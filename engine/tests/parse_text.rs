@@ -1193,7 +1193,8 @@ fn each_check_of_a_wsf_layout_rejects_alone() {
     const BLOCK: &str = "\r\n<signature>\r\n** SIG ** MAA=\r\n</signature>\r\n";
     // An element of the name that is not in the markers' spelling.
     const OTHER: &str = "<signature ></signature >";
-    let root = "WSF requires a single unqualified job root";
+    let root = "WSF requires an unqualified job or package root";
+    let jobs = "a job of a WSF package must be its unqualified child";
     let one = "WSF requires exactly one signature element";
     let element = "invalid WSF signature element";
     let placement = "invalid WSF signature placement";
@@ -1218,7 +1219,123 @@ fn each_check_of_a_wsf_layout_rejects_alone() {
         (format!("<!DOCTYPE job><job>{BLOCK}</job>"), "DTD detected"),
         (format!("<jobs>{BLOCK}</jobs>"), root),
         (format!("<job xmlns=\"urn:x\">{BLOCK}</job>"), root),
-        (format!("<package><job>{BLOCK}</job></package>"), root),
+        (
+            format!("<package><job/><job>{BLOCK}</job></package>"),
+            "accepted",
+        ),
+        (
+            format!("<package><job>{BLOCK}</job><x/></package>"),
+            "accepted",
+        ),
+        (
+            format!("<package xmlns=\"urn:x\"><job>{BLOCK}</job></package>"),
+            root,
+        ),
+        (
+            format!("<package xmlns:p=\"urn:x\"><p:job/><job>{BLOCK}</job></package>"),
+            jobs,
+        ),
+        (
+            format!("<package><job><job/></job><job>{BLOCK}</job></package>"),
+            jobs,
+        ),
+        (
+            format!("<package><!--{BLOCK}</job>--></package>"),
+            "WSF package has no job",
+        ),
+        (format!("<package>{OTHER}<job>{BLOCK}</job></package>"), one),
+        (
+            format!("<package><job>{BLOCK}</job><job></job ></package>"),
+            element,
+        ),
+        (
+            format!("<package><job>{BLOCK}</job><job></job></package>"),
+            element,
+        ),
+        // A script is not read as XML: Microsoft's rule for a file that does
+        // not open with `<?XML?>`.
+        (
+            format!("<job><script>a < b && c</script><script>\u{b}</script >{BLOCK}</job>"),
+            "accepted",
+        ),
+        (
+            format!("<job><script a='>' b=\"'>\">a & </scripts></script>{BLOCK}</job>"),
+            "accepted",
+        ),
+        (
+            format!("<job><script\tsrc=\"a\"/><x>é</x><script\r\n>é & </script>{BLOCK}</job>"),
+            "accepted",
+        ),
+        (
+            format!("<job><!-- <script> --><![CDATA[<script>]]><?a <script>?>{BLOCK}</job>"),
+            "accepted",
+        ),
+        // One mark is the encoding's; the parser passes over a second.
+        (
+            format!(
+                "\u{feff}\u{feff}<?xml version=\"1.0\"?><job><script>a & b</script>{BLOCK}</job>"
+            ),
+            "InvalidWsh: ",
+        ),
+        (
+            format!("\u{feff}\u{feff}<?xml version=\"1.0\"?><job><script>a</script>{BLOCK}</job>"),
+            "accepted",
+        ),
+        // A loose reader may end the script where rssig would not.
+        (
+            format!("<job><script>a</SCRIPT ><x/><script>b</script>{BLOCK}</job>"),
+            "InvalidWsh: ",
+        ),
+        (
+            format!("<job><script>a</script x><x><script>b</script></x>{BLOCK}</job>"),
+            "InvalidWsh: ",
+        ),
+        (
+            format!("<job><script>a</script/><x/><script>b</script>{BLOCK}</job>"),
+            "InvalidWsh: ",
+        ),
+        (
+            format!("<job><script>& </script-a></scripté></script:a></script>{BLOCK}</job>"),
+            "accepted",
+        ),
+        (
+            format!("<job><script><![CDATA[</script x>]]></script>{BLOCK}</job>"),
+            "accepted",
+        ),
+        (
+            format!("<job><script><![CDATA[</SCRIPT>]]></script>{BLOCK}</job>"),
+            "accepted",
+        ),
+        // The comment is passed whole: its end is not read as a tag.
+        (
+            format!("<job><!-- <'--><script>a & b</script>{BLOCK}</job>"),
+            "accepted",
+        ),
+        (
+            format!("<job><script></job><signature ></signature ><job></script>{BLOCK}</job>"),
+            "accepted",
+        ),
+        (
+            format!("<?XML version=\"1.0\"?><job><script>a & b</script>{BLOCK}</job>"),
+            "InvalidWsh: ",
+        ),
+        (
+            format!("<?xml version=\"1.0\"?><job><script>a & b</script>{BLOCK}</job>"),
+            "InvalidWsh: ",
+        ),
+        (format!("<job><x>a & b</x>{BLOCK}</job>"), "InvalidWsh: "),
+        (
+            format!("<job><scripts>a & b</scripts>{BLOCK}</job>"),
+            "InvalidWsh: ",
+        ),
+        (format!("<job><script>a & b{BLOCK}</job>"), "InvalidWsh: "),
+        (format!("<job><script a=\"{BLOCK}</job>"), "InvalidWsh: "),
+        (format!("<job><script>{BLOCK}</script></job>"), one),
+        // What an XML parser would end after the CDATA section ends here.
+        (
+            format!("<job><script><![CDATA[</script>]]></script>{BLOCK}</job>"),
+            "InvalidWsh: ",
+        ),
         (
             format!("<job><job/>{BLOCK}</job>"),
             "nested WSF jobs unsupported",
@@ -1268,6 +1385,22 @@ fn each_check_of_a_wsf_layout_rejects_alone() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// WSH-012: what a script holds counts, though it is not read as XML.
+#[cfg(feature = "xml")]
+#[test]
+fn wsh_012_counts_what_a_script_holds() {
+    let filled = |count| {
+        let text = format!(
+            "<job><script>{}</script>\r\n<signature>\r\n** SIG ** MAA=\r\n</signature>\r\n</job>",
+            "=".repeat(count)
+        );
+        Wsh::parse(text.as_bytes(), WshKind::Wsf).map(|_| ())
+    };
+    filled(1000).unwrap();
+    let error = format!("{:#}", filled(1 << 22).unwrap_err());
+    assert!(error.contains("too many < and = characters"), "{error}");
+}
+
 #[test]
 fn truncated_script_and_rdp_inputs_fail_without_panicking() {
     for bytes in [
@@ -1296,11 +1429,10 @@ fn truncated_script_and_rdp_inputs_fail_without_panicking() {
 
 #[cfg(feature = "xml")]
 #[test]
-fn wsf_xml_adapter_rejects_malformed_placement_dtds_and_multiple_jobs() {
+fn wsf_xml_adapter_rejects_malformed_placement_and_dtds() {
     for bytes in [
         include_bytes!("../../tests/fixtures/bad-wsh-xml.wsf").as_slice(),
         include_bytes!("../../tests/fixtures/bad-wsh-dtd.wsf").as_slice(),
-        include_bytes!("../../tests/fixtures/bad-wsh-multijob.wsf").as_slice(),
         include_bytes!("../../tests/fixtures/bad-wsh-placement.wsf").as_slice(),
     ] {
         assert_eq!(

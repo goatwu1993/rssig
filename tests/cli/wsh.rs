@@ -644,17 +644,6 @@ fn wsh_bad_mixed_vbs() {
 }
 
 #[test]
-fn wsh_bad_multijob_wsf() {
-    failure(
-        "bad-wsh-multijob.wsf",
-        "trusted",
-        "invalid_wsh",
-        "Invalid Windows Script Host file",
-        "wsh",
-    );
-}
-
-#[test]
 fn wsh_bad_nested_job_wsf() {
     failure(
         "bad-wsh-nested-job.wsf",
@@ -1543,6 +1532,60 @@ fn wsh_010_the_namespace_of_the_prefix_xml_counts() {
 #[test]
 fn wsh_010_the_limit_is_asked_before_the_signature_is_read() {
     refused_for_its_xml("bad-wsh-xml-malformed-cms.wsf");
+}
+
+/// WSH-005: a package whose last job ends in the signature.
+#[test]
+fn wsh_good_multijob_wsf() {
+    success("good-wsh-multijob.wsf", "trusted", "wsf_authenticode");
+}
+
+/// WSH-005: `<` and `&` in a script, which only a declaration has read as XML.
+#[test]
+fn wsh_good_raw_script_wsf() {
+    success("good-wsh-raw-script.wsf", "trusted", "wsf_authenticode");
+}
+
+#[test]
+fn wsh_bad_raw_script_digest_wsf() {
+    failure(
+        "bad-wsh-raw-script-digest.wsf",
+        "trusted",
+        "script_digest_mismatch",
+        "Script digest mismatch",
+        "script_digest",
+    );
+}
+
+#[test]
+fn wsh_bad_raw_script_declared_wsf() {
+    failure(
+        "bad-wsh-raw-script-declared.wsf",
+        "trusted",
+        "invalid_wsh",
+        "Invalid Windows Script Host file",
+        "wsh",
+    );
+}
+
+#[test]
+fn wsh_wsh_independent_jsign_package_wsf() {
+    success(
+        "wsh-independent-jsign-package.wsf",
+        "integrity",
+        "wsf_authenticode",
+    );
+}
+
+#[test]
+fn wsh_wsh_jsign_package_input_wsf() {
+    failure(
+        "wsh-jsign-package-input.wsf",
+        "trusted",
+        "unsigned",
+        "Missing embedded signature",
+        "wsh",
+    );
 }
 
 /// WSH-010: a script may open with the declaration in capitals, as Microsoft

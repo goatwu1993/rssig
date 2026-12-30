@@ -60,12 +60,12 @@ Observed ones. A new entry takes the next free number.
 
 | ID | Decision | Status | Pins |
 |---|---|---|---|
+| [WSH-002](#wsh-002-text-that-does-not-decode-one-way-only-is-refused) | Text that does not decode one way only is refused | Decided | acceptance |
+| [WSH-005](#wsh-005-a-signed-wsf-is-a-job-or-a-package-whose-last-job-ends-in-the-signature) | A signed WSF is a job, or a package whose last job ends in the signature | Decided | acceptance |
+| [WSH-006](#wsh-006-the-signed-content-names-the-sip-of-the-style) | The signed content names the SIP of the style | Decided | acceptance |
 | [WSH-001](#wsh-001-the-script-hash-covers-the-text-and-the-position-of-the-signature) | The script hash covers the text and the position of the signature | Observed | acceptance |
-| [WSH-002](#wsh-002-text-that-does-not-decode-one-way-only-is-refused) | Text that does not decode one way only is refused | Observed | acceptance |
 | [WSH-003](#wsh-003-a-script-holds-one-signature-block-in-its-exact-framing) | A script holds one signature block in its exact framing | Observed | acceptance |
 | [WSH-004](#wsh-004-a-script-holds-the-signature-marks-of-its-own-style-alone) | A script holds the signature marks of its own style alone | Observed | acceptance |
-| [WSH-005](#wsh-005-a-signed-wsf-is-xml-with-one-job-that-ends-in-the-signature) | A signed WSF is XML with one job that ends in the signature | Observed | acceptance |
-| [WSH-006](#wsh-006-the-signed-content-names-the-sip-of-the-style) | The signed content names the SIP of the style | Observed | acceptance |
 | [WSH-007](#wsh-007-a-signed-script-verifies-with-a-sha-256-or-sha-384-or-sha-512-digest) | A signed script verifies with a SHA-256 or SHA-384 or SHA-512 digest | Observed | acceptance |
 | [WSH-008](#wsh-008-an-encoded-script-verifies-by-its-stored-text) | An encoded script verifies by its stored text | Observed | acceptance |
 | [WSH-009](#wsh-009-a-script-verifies-in-each-encoding-its-bytes-name) | A script verifies in each encoding its bytes name | Observed | acceptance |
@@ -74,6 +74,103 @@ Observed ones. A new entry takes the next free number.
 | [WSH-011](#wsh-011-a-script-with-no-part-of-a-signature-block-is-unsigned) | A script with no part of a signature block is unsigned | Observed | diagnostics |
 
 ## Tier 1: fail-open
+
+### WSH-002: Text that does not decode one way only is refused
+
+A byte order mark names UTF-8, UTF-16LE or UTF-16BE. Without one a `.wsf` is
+UTF-8, and a VBScript or JScript is ASCII. In a script whose style is chosen
+(WSH-011), these are `invalid_wsh` at `wsh`, signed or not: a byte outside ASCII
+in a VBScript or JScript without a mark, invalid UTF-8, an odd number of bytes or
+an unpaired surrogate in UTF-16, a NUL, and a file over 64 MiB (over 128 MiB,
+the command line's LIMIT-005 decides first). An XML declaration selects no other
+encoding.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #509: "Keep refusing" text beyond ASCII without a mark
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft's pages name no encoding.
+  - jsign `SignableScript.java:93-109` reads a VBScript or JScript without a mark
+    as UTF-8 from its command line, which names no encoding, and as Windows-1252
+    when told `UTF-8`, as its Ant task is by default (`JsignTask.java:100`). That
+    "mimics the behavior of the Windows MultiByteToWideChar function used by
+    signtool to decode .vbs and .js files" (`Windows1252Extended.java`). A `.wsf`
+    is UTF-8. It replaces what does not decode.
+  - osslsigncode `script.c:771-780` hashes U+FFFD for each byte of a `.js` that
+    `utf.c:75-172` cannot decode.
+  - Written argument: jsign signs the same bytes as two texts, and nothing in the
+    file says which. Were a match of either enough, anyone could strip a UTF-8
+    mark, which is not hashed, and a host would read other text. No page of
+    Microsoft's confirms what jsign says of signtool.
+  - The 64 MiB are rssig's own bound ([parser-bounds.md](parser-bounds.md)).
+- **Unit tests:** `each_check_of_the_wsh_parser_rejects_alone` in
+  `engine/tests/parse_text.rs`;
+  `resource_limits_reject_before_base64_or_xml_allocation` in
+  `engine/src/wsh.rs`.
+
+### WSH-005: A signed WSF is a job, or a package whose last job ends in the signature
+
+A signed `.wsf` is XML of at most 100,000 nodes, without a DTD. Unless it opens
+with `<?XML`, in any letter case, what stands between a `<script>` tag and the
+next `</script>` is not read, so it may hold `<` and `&`; if an end tag spelled
+otherwise comes first, that script and any later one are read. The parser
+also reads some that XML 1.0 refuses (BUILD-T066).
+
+The root is a `job`, with no `job` inside it, or a `package`, whose every `job`
+is its child, all in no namespace. The file has one `signature` element, in no
+namespace and without attributes: the last child element of the last job, which
+is the block of WSH-003 itself, directly before the file's last `</job>`.
+Anything else is `invalid_wsh` at `wsh`, such as a block in CDATA, a comment or
+a script.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #509: "Accept both as documented"
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft's
+    [`<script>`](https://learn.microsoft.com/en-us/previous-versions/windows/internet-explorer/ie-developer/windows-scripting/dzfdccyf(v=vs.84))
+    (read 2026-12-30): "If XML validation is not enabled, the XML parser ignores
+    all lines inside the `<script>` element"; `<?XML?>` enables it. Its example is
+    a `<package>` of two jobs.
+  - Microsoft conflicts with itself on the place: the WSH 5.6 article has a
+    `<signature>` element, the signing article a comment after `</job>`.
+  - jsign `WindowsScript.java:87-89` puts the block before the last `</job>`,
+    whatever the jobs, and parses no XML.
+  - Written argument: a host reads the elements and a hash the text, so rssig
+    accepts only a file where both find the same block.
+- **Unit tests:** `each_check_of_a_wsf_layout_rejects_alone` in
+  `engine/tests/parse_text.rs`;
+  `a_dtd_and_a_document_of_over_100_000_nodes_are_refused` in
+  `engine/src/parse/xml.rs`.
+
+### WSH-006: The signed content names the SIP of the style
+
+The SignedData holds an SpcIndirectDataContent whose data type is
+SPC_SIPINFO_OBJID (1.3.6.1.4.1.311.2.1.30), with seven values: the version 1,
+the style's UUID, and five zeros. The UUIDs, as stored, are in
+[wsh.md](wsh.md#sip-checks-and-json). Anything else, such as the UUID of another
+style, is `malformed_cms` at `cms`, before the hash is compared.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #509: "Keep refusing" what osslsigncode signs
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft's scripting guide prints a signed VBScript. Its block decodes to
+    this type, version 1, `4EF02916-9927-B54D-8FE5-ACE10F17EBAB` and five zeros.
+  - jsign `VBScript.java:93`, `JScript.java:93` and `WindowsScript.java:93`: the
+    same three UUIDs and version.
+  - signify (60fa494) `docs/authenticode_files.rst` lists the three GUIDs for
+    `wshext.dll`.
+  - osslsigncode `script.c:181-206` (`script_spc_sip_info_get`) signs a `.js`
+    with PowerShell's UUID and version 65536, which rssig refuses. It finds
+    a digest mismatch in a `.js` that jsign signed. No reference compares these
+    values when it verifies.
+  - Written argument: they say how the digest beside them was made, and
+    PowerShell's leaves out the position (WSH-001). osslsigncode signs a `.ps1`
+    and a `.js` of one text with the same identifier and digest, so accepting its
+    `.js` would let anyone move the signature of the one to the other.
+- **Unit tests:** `each_part_of_a_scripts_sip_data_is_checked_alone` in
+  `engine/src/wsh.rs`.
 
 ### WSH-001: The script hash covers the text and the position of the signature
 
@@ -107,39 +204,6 @@ the digest in SpcIndirectDataContent; otherwise the result is
   `independent_mutations_preserve_valid_cms_signatures` in `engine/src/wsh.rs`.
 - **Note:** the independently signed scripts of WSH-007 to WSH-009 hold these bytes
   against jsign's own hash. No file signed on Windows is committed.
-
-### WSH-002: Text that does not decode one way only is refused
-
-A byte order mark names UTF-8, UTF-16LE or UTF-16BE. Without one a `.wsf` is
-UTF-8, and a VBScript or JScript is ASCII. In a script whose style is chosen
-(WSH-011), these are `invalid_wsh` at `wsh`, signed or not: a byte outside ASCII
-in a VBScript or JScript without a mark, invalid UTF-8, an odd number of bytes or
-an unpaired surrogate in UTF-16, a NUL, and a file over 64 MiB (over 128 MiB,
-the command line's LIMIT-005 decides first). An XML declaration selects no other
-encoding.
-
-- **Status:** Observed
-- **Decided by:** —
-- **Pins:** acceptance
-- **Sources:**
-  - Microsoft's pages name no encoding.
-  - jsign `SignableScript.java:93-109` reads a VBScript or JScript without a mark
-    as UTF-8 from its command line, which names no encoding, and as Windows-1252
-    when told `UTF-8`, as its Ant task is by default (`JsignTask.java:100`). That
-    "mimics the behavior of the Windows MultiByteToWideChar function used by
-    signtool to decode .vbs and .js files" (`Windows1252Extended.java`). A `.wsf`
-    is UTF-8. It replaces what does not decode.
-  - osslsigncode `script.c:771-780` hashes U+FFFD for each byte of a `.js` that
-    `utf.c:75-172` cannot decode.
-  - Written argument: nothing in such a file names its encoding, and jsign signs
-    the same bytes as two texts, so rssig cannot say which was signed. No page of
-    Microsoft's confirms what jsign says of signtool. Accepting either is the
-    owner's call: WSH-T003.
-  - The 64 MiB are rssig's own bound ([parser-bounds.md](parser-bounds.md)).
-- **Unit tests:** `each_check_of_the_wsh_parser_rejects_alone` in
-  `engine/tests/parse_text.rs`;
-  `resource_limits_reject_before_base64_or_xml_allocation` in
-  `engine/src/wsh.rs`.
 
 ### WSH-003: A script holds one signature block in its exact framing
 
@@ -200,63 +264,6 @@ is signed soundly and named `.js` is refused, not read as unsigned.
 - **Unit tests:** `each_check_of_the_wsh_parser_rejects_alone` in
   `engine/tests/parse_text.rs`; `mixed_wsh_styles_fail_as_they_did` in
   `engine/src/format.rs`; `library_dispatch_and_serialized_domain_contract` in
-  `engine/src/wsh.rs`.
-
-### WSH-005: A signed WSF is XML with one job that ends in the signature
-
-A signed `.wsf` is XML of at most 100,000 nodes, without a DTD. The parser also
-reads some that XML 1.0 refuses, such as the opening of WSH-010, an `xmlns`
-repeated in one tag and a reference to a surrogate (BUILD-T066). The root is a
-`job` in no namespace, with no `job` inside it. It has one `signature` element,
-in no namespace and without attributes: the root's last child element, which is
-the block of WSH-003 itself, directly before the file's last `</job>`. Anything
-else is `invalid_wsh` at `wsh`, such as a block in CDATA or in a comment.
-
-- **Status:** Observed
-- **Decided by:** —
-- **Pins:** acceptance
-- **Sources:**
-  - Departure: Microsoft documents
-    [several jobs](https://learn.microsoft.com/en-us/previous-versions/windows/internet-explorer/ie-developer/windows-scripting/20cxbyht(v=vs.84))
-    in a `<package>`, and, without an
-    [`<?XML?>`](https://learn.microsoft.com/en-us/previous-versions/windows/internet-explorer/ie-developer/windows-scripting/ha27d40x(v=vs.84))
-    opening, "syntax that is less strict". Accepting either is the owner's call:
-    WSH-T003.
-  - Microsoft conflicts with itself on the place: the WSH 5.6 article has a
-    `<signature>` element, the signing article a comment after `</job>`.
-  - jsign `WindowsScript.java:87-89` puts the block before the last `</job>`,
-    whatever the jobs, and parses no XML.
-  - Written argument: a host reads the elements and a hash the text, so rssig
-    accepts only a file where both find the same block.
-- **Unit tests:** `each_check_of_a_wsf_layout_rejects_alone` in
-  `engine/tests/parse_text.rs`;
-  `a_dtd_and_a_document_of_over_100_000_nodes_are_refused` in
-  `engine/src/parse/xml.rs`.
-
-### WSH-006: The signed content names the SIP of the style
-
-The SignedData holds an SpcIndirectDataContent whose data type is
-SPC_SIPINFO_OBJID (1.3.6.1.4.1.311.2.1.30), with seven values: the version 1,
-the style's UUID, and five zeros. The UUIDs, as stored, are in
-[wsh.md](wsh.md#sip-checks-and-json). Anything else, such as the UUID of another
-style, is `malformed_cms` at `cms`, before the hash is compared.
-
-- **Status:** Observed
-- **Decided by:** —
-- **Pins:** acceptance
-- **Sources:**
-  - Microsoft's scripting guide prints a signed VBScript. Its block decodes to
-    this type, version 1, `4EF02916-9927-B54D-8FE5-ACE10F17EBAB` and five zeros.
-  - jsign `VBScript.java:93`, `JScript.java:93` and `WindowsScript.java:93`: the
-    same three UUIDs and version.
-  - signify (60fa494) `docs/authenticode_files.rst` lists the three GUIDs for
-    `wshext.dll`.
-  - osslsigncode `script.c:181-206` (`script_spc_sip_info_get`) signs a `.js`
-    with PowerShell's UUID and version 65536, which rssig refuses. No reference
-    compares these values when it verifies.
-  - Written argument: they say how the digest beside them was made, and
-    PowerShell's leaves out the position (WSH-001).
-- **Unit tests:** `each_part_of_a_scripts_sip_data_is_checked_alone` in
   `engine/src/wsh.rs`.
 
 ## Tier 2: availability
@@ -339,6 +346,7 @@ reading it would take more XML steps, counted as
 [APPX-015](appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)
 says, than 1,048,576 and 16 for each octet of its text as UTF-8: `invalid_wsh` at `wsh`, under
 either signature policy and with integrity only, whatever its signature holds.
+A script WSH-005 leaves unread takes none.
 One element may have about 1,550 attributes where no namespace is declared, and
 about 900 with the prefix `xml`. A script that opens with
 `<?XML version="1.0" standalone="yes" ?>`, in capitals, is read.

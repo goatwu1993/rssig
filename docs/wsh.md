@@ -21,7 +21,7 @@ UTF-16LE, followed by the four-byte little-endian signature insertion position,
 measured in UTF-16 code units. Line endings, whitespace, and every unsigned WSF
 suffix byte after decoding remain significant. No XML canonicalization or Unicode
 normalization is performed. The inserted CRLF and signature block are excluded.
-VBScript/JScript insert at the end; WSF inserts immediately before `</job>`.
+VBScript/JScript insert at the end; WSF inserts immediately before the last `</job>`.
 
 Encoded `.vbe` and `.jse` content is hashed as stored, using the VBScript/JScript
 SIP respectively. Verification does not decode, validate, or certify the runtime
@@ -44,10 +44,13 @@ begin or end marker, or another style's payload prefix, anywhere in the text. CM
 trailing bytes, including zero padding, are rejected.
 
 WSF is parsed as XML with DTDs disabled and a 100,000-node limit. It requires one
-unqualified `job` root with no nested jobs and exactly one unqualified `signature`
-element, without attributes, directly under the root as its last element child.
+unqualified `job` root with no nested jobs, or `package` root whose jobs are its
+children, and exactly one unqualified `signature` element, without attributes, as
+the last element child of the last job. What a `<script>` holds is not read as XML
+unless the file opens with `<?XML?>`
+([WSH-005](wsh-decisions.md#wsh-005-a-signed-wsf-is-a-job-or-a-package-whose-last-job-ends-in-the-signature)).
 The parsed node must coincide exactly with the text block; CDATA/comment lookalikes
-and ambiguous insertion positions are rejected. Multi-job packages, namespace
+and ambiguous insertion positions are rejected. Namespace
 variants, detached signatures, and arbitrary XMLDSig are unsupported. This is not
 WSF schema or script runtime validation; external script references are never
 fetched. Each input is limited to 64 MiB and encoded signature text to 16 MiB,
@@ -96,10 +99,10 @@ blocks/WSF. Additional unit tests isolate signature math from changed text/SIP
 metadata, exercise truncated inputs, and check library dispatch/domain serialization.
 Ordinary tests consume committed fixtures and never execute or regenerate them.
 
-Eight independent jsign 7.6 signatures cover the five extensions plus Unicode
-UTF-8 BOM VBScript/JScript/WSF. They use the existing public deterministic RSA-2048
+Nine independent jsign 7.6 signatures cover the five extensions, Unicode
+UTF-8 BOM VBScript/JScript/WSF, and a WSF package with `<` and `&` in its scripts. They use the existing public deterministic RSA-2048
 identity from `export_msi_test_identity` (CN `rssig independent MSI test signer`)
-and are tested explicitly in integrity-only mode. Tampered counterparts change
+and are tested explicitly in integrity-only mode. Tampered counterparts of the first eight change
 only one unsigned body byte and preserve the complete CMS. Manifest entries pin
 hashes, provenance, licenses, and expected cases. These are specific format checks,
 not full interoperability validation.
@@ -113,8 +116,8 @@ cargo test --locked export_msi_test_identity -- --ignored
 
 The exporter writes public test-only `key.pem`/`certificate.pem` to
 `std::env::temp_dir()/rssig-msi-test-signing`. Copy each committed
-`wsh-jsign-input.<ext>` (and `wsh-jsign-utf8-bom-input.<ext>`) to its corresponding
-`wsh-independent-jsign.<ext>` or `wsh-independent-jsign-utf8-bom.<ext>` name
+`wsh-jsign-input.<ext>` (and `wsh-jsign-utf8-bom-input.<ext>`, `wsh-jsign-package-input.wsf`) to its corresponding
+`wsh-independent-jsign.<ext>`, `wsh-independent-jsign-utf8-bom.<ext>` or `wsh-independent-jsign-package.wsf` name
 in a temporary directory. Sign each with jsign 7.6 and a JRE:
 
 ```sh

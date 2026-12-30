@@ -396,7 +396,7 @@ pub(super) fn write(out: &mut Generated) {
         .as_bytes(),
     );
     out.put(
-        "bad-wsh-multijob.wsf",
+        "good-wsh-multijob.wsf",
         signed(
             out,
             "<package><job/><!-- rssig --><job></job></package>\r\n",
@@ -405,6 +405,25 @@ pub(super) fn write(out: &mut Generated) {
             "",
         )
         .as_bytes(),
+    );
+    // WSH-005: scripts whose text is no XML, as jsign is given them too; the
+    // same after the declaration that has them read as XML; and with one
+    // operator of the first script changed after signing.
+    let raw = "<package>\r\n<job id=\"a\">\r\n<script language=\"VBScript\">\r\n\
+        ' rssig test-only: 1 < 2 & 3\r\n</script>\r\n</job>\r\n<job id=\"b\">\r\n\
+        <script language=\"JScript\">\r\n// rssig test-only: 1 < 2 && 3\r\n</script>\r\n\
+        </job>\r\n</package>\r\n";
+    out.put("wsh-jsign-package-input.wsf", raw.as_bytes());
+    let raw_good = signed(out, raw, Style::Wsf, h, "");
+    out.put("good-wsh-raw-script.wsf", raw_good.as_bytes());
+    out.put(
+        "bad-wsh-raw-script-digest.wsf",
+        raw_good.replacen("1 < 2", "1 > 2", 1).as_bytes(),
+    );
+    let declared = format!("<?XML version=\"1.0\" standalone=\"yes\" ?>\r\n{raw}");
+    out.put(
+        "bad-wsh-raw-script-declared.wsf",
+        signed(out, &declared, Style::Wsf, h, "").as_bytes(),
     );
     // WSH-010: one element of the most attributes the limit allows, and of
     // one more, without a prefix and with `xml`, whose namespace is declared
