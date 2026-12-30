@@ -15,6 +15,7 @@ use super::path::{
     AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
 use crate::domain::{ErrorCode, Stage, VerificationError};
+use crate::early_time::{not_after, not_before};
 #[cfg(test)]
 use crate::verify::budget::Tally;
 use alloc::{
@@ -532,6 +533,8 @@ fn same_anchor(a: &TrustAnchor<'_>, b: &TrustAnchor<'_>) -> bool {
 /// as `UnknownIssuer` is, never replaces its default `UnknownIssuer`.
 fn ranked(rejection: &PathRejection) -> webpki::Error {
     let at = |seconds: u64| UnixTime::since_unix_epoch(Duration::from_secs(seconds));
+    // webpki offers rssig's check no path with a date before 1970 (PATH-020).
+    let from_1970 = |date: i64| u64::try_from(date).expect("a date webpki reads");
     match rejection {
         PathRejection::Unreadable => webpki::Error::BadDer,
         PathRejection::AnchorWithoutRoot
@@ -544,14 +547,14 @@ fn ranked(rejection: &PathRejection) -> webpki::Error {
             at: time,
         } => webpki::Error::CertNotValidYet {
             time: at(*time),
-            not_before: UnixTime::since_unix_epoch(super::not_before(certificate)),
+            not_before: at(from_1970(not_before(certificate))),
         },
         PathRejection::ExpiredAtFraction {
             certificate,
             at: time,
         } => webpki::Error::CertExpired {
             time: at(*time),
-            not_after: UnixTime::since_unix_epoch(super::not_after(certificate)),
+            not_after: at(from_1970(not_after(certificate))),
         },
         PathRejection::Revoked => webpki::Error::CertRevoked,
         PathRejection::RevocationUnknown => webpki::Error::UnknownRevocationStatus,

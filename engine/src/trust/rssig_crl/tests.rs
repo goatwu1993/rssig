@@ -524,6 +524,17 @@ fn each_rule_reads_as_webpki_reads_it() {
             edit(&|p| p.this_update = b"\x17\x0d251301000000Z".to_vec()).der(),
             malformed("BadDerTime"),
         ),
+        // PATH-020 reads a certificate's date before 1970, not a CRL's (CRL-T159).
+        (
+            "a thisUpdate before 1970",
+            edit(&|p| p.this_update = b"\x17\x0d691231235959Z".to_vec()).der(),
+            malformed("BadDerTime"),
+        ),
+        (
+            "a nextUpdate before 1970",
+            edit(&|p| p.next_update = b"\x18\x0f19691231235959Z".to_vec()).der(),
+            malformed("BadDerTime"),
+        ),
         (
             "a GeneralizedTime nextUpdate",
             edit(&|p| p.next_update = b"\x18\x0f20250101000000Z".to_vec()).der(),
@@ -1011,6 +1022,17 @@ fn each_rule_reads_as_webpki_reads_it() {
             admitted.clone(),
         ),
         (
+            "a revocationDate before 1970",
+            edit(&|p| {
+                p.entries = Parts::with_entries(&[&tlv(
+                    0x30,
+                    &cat(&[&[0x02, 0x01, 0x01], b"\x17\x0d691231235959Z"]),
+                )])
+            })
+            .der(),
+            malformed("BadDerTime"),
+        ),
+        (
             "a revocationDate in hour 24",
             edit(&|p| {
                 p.entries = Parts::with_entries(&[&tlv(
@@ -1097,6 +1119,11 @@ fn each_rule_reads_as_webpki_reads_it() {
             ])
             .der(),
             malformed("ExtensionValueInvalid"),
+        ),
+        (
+            "an invalidityDate before 1970",
+            with_entry_extensions(&[&ce(24, None, b"\x18\x0f19691231235959Z")]).der(),
+            malformed("BadDerTime"),
         ),
         (
             "an invalidityDate in February's 30th",

@@ -44,7 +44,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-017](#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) | A path certificate is a version 3 certificate of three fields | Observed | acceptance |
 | [PATH-018](#path-018-an-extension-is-read-with-an-explicit-false-as-not-critical) | An extension is read with an explicit FALSE as not critical | Observed | acceptance |
 | [PATH-019](#path-019-a-distrusted-key-fails-the-path) | A distrusted key fails the path | Observed | acceptance |
-| [PATH-020](#path-020-validity-times-are-read-in-whole-seconds-from-1970) | Validity times are read in whole seconds from 1970 | Observed | acceptance |
+| [PATH-020](#path-020-validity-times-are-read-in-whole-seconds-in-any-year) | Validity times are read in whole seconds, in any year | Decided | acceptance |
 | [PATH-021](#path-021-an-unsupported-signature-algorithm-names-the-algorithm-or-the-key) | An unsupported signature algorithm names the algorithm or the key | Observed | diagnostics |
 | [PATH-022](#path-022-dns-ip-and-email-name-constraints-are-processed) | DNS, IP and email name constraints are processed | Decided | acceptance |
 | [PATH-023](#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | A name constraint outside RFC 5280's syntax fails the path | Observed | acceptance |
@@ -2368,29 +2368,38 @@ any root for the same anchor (CRL-015, CRL-053).
   that a root whose cRLDistributionPoints holds a point that names no CRL
   anchors a path (PATH-T060), though OpenSSL rejects it, as PATH-038 says.
 
-### PATH-020: Validity times are read in whole seconds from 1970
+### PATH-020: Validity times are read in whole seconds, in any year
 
 A certificate's notBefore and notAfter are a UTCTime `YYMMDDHHMMSSZ`, read
 as the years 1950 to 2049, or a GeneralizedTime `YYYYMMDDHHMMSSZ`, with no
-fraction and no offset, and a valid calendar date. A time before 1970 is not
-read. Any other form fails the certificate (`certificate_chain_invalid` at
-`certificate_chain`, `BadDerTime`), and so does notBefore after notAfter
-(`InvalidCertValidity`). How the time read is compared is TIME-006's.
+fraction and no offset, and a valid calendar date, of the years 0 to 9999. A
+result gives one before 1970 as a negative number. Any other form fails the
+certificate: x509-cert does not decode it, or the path builder does not read it
+(`certificate_chain_invalid` at `certificate_chain`, `BadDerTime`). So does
+notBefore after notAfter (`InvalidCertValidity`). How the time read is compared
+is TIME-006's. A CRL's date before 1970 is not read (CRL-T159).
 
-- **Status:** Observed
-- **Decided by:** —
+- **Status:** Decided
+- **Decided by:** owner, PR #375 (2026-12-23, Claude conversation, "Read the
+  date": "Accepts more than today: files whose certificate starts before 1970.")
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 section 4.1.2.5: UTCTime through 2049, GeneralizedTime from
     2050, both in Zulu time with seconds and no fraction.
   - rssig's path builder, `rssig_path/mod.rs` (`read_time`,
     `check_validity`), matched against webpki 0.103.16 `time.rs`
-    (`UnixTime::from_der`) and `verify_cert.rs` (`check_validity`).
-  - Departure to end: RFC 5280 has no lower bound. A validity that begins
-    before 1970 (NIST PKITS 4.2.3) is to be read: answered in PR #375;
-    PATH-T041 carries it out.
+    (`UnixTime::from_der`) and `verify_cert.rs` (`check_validity`), but for
+    the years before 1970, which webpki refuses: the path differential's
+    predicted difference `EarlyValidity`.
+  - NIST PKITS 4.2.3: a valid path whose end entity begins in 1950.
 - **Unit tests:** `times_read_as_utc_or_generalized_time`,
-  `validity_includes_both_ends` (`engine/src/trust/rssig_path/tests.rs`).
+  `validity_includes_both_ends`, `a_time_of_any_year_is_read_to_its_second`,
+  `a_validity_that_ends_before_1970_has_expired`
+  (`engine/src/trust/rssig_path/tests.rs`),
+  `a_date_before_1970_is_read_to_its_second`,
+  `a_stand_in_is_not_the_date_it_stands_in_with`
+  (`engine/src/early_time/tests.rs`), `a_validity_is_read_only_here`
+  (`engine/src/tests/certificate_oids.rs`).
 
 ### PATH-024: A path holds at most six intermediates
 

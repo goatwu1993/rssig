@@ -6,10 +6,11 @@
 //! RFC 5280 section 7.1 makes support for it optional; OpenSSL reads it as
 //! UCS-4 text, and the owner decided rssig does too (PATH-034).
 //!
-//! The decode here reads a copy that differs from the file in two ways alone:
-//! this identifier octet, and the order of the attributes of an RDN that are
+//! The decode here reads a copy that differs from the file in three ways alone:
+//! this identifier octet, the order of the attributes of an RDN that are
 //! not in DER order (`crate::set_order`, LIMIT-T051), which `der` would put in
-//! order itself. Neither changes a length, so no offset after them moves. Before
+//! order itself, and a digit of the year of a certificate's date before 1970
+//! (`crate::early_time`). None changes a length, so no offset after them moves. Before
 //! `x509-cert` reads a certificate or CRL, `readable` re-tags each UniversalString
 //! attribute value of its issuer and subject as a primitive PRIVATE tag
 //! number 28 (0xDC), which `der` holds as any other value: the length and
@@ -329,15 +330,16 @@ fn trim_name(name: &mut x509_cert::name::Name) {
 }
 
 /// A certificate decoded as `x509-cert` decodes it, but for the
-/// UniversalString names described in the module documentation, its lists
-/// with the room they need. One over a limit is not decoded (PATH-041), nor is
+/// UniversalString names described in the module documentation and a date
+/// before 1970 (`crate::early_time`), its lists with the room they need. One over a limit is not decoded (PATH-041), nor is
 /// one `x509-cert` decodes whose names the walk does not read whole: what it
 /// would refuse there was not looked at. None is known
 /// (`every_certificate_x509_cert_decodes_has_its_names_located`).
 pub(crate) fn decode_certificate(der: &[u8]) -> Result<Certificate, CertificateError> {
     use ::der::Decode;
     let fields = fields_within_limits(der)?;
-    let (readable, walked) = walked_readable(der, Kind::Certificate)?;
+    let (mut readable, walked) = walked_readable(der, Kind::Certificate)?;
+    crate::early_time::put_stand_ins(der, &mut readable);
     let mut certificate = Certificate::from_der(&readable)?;
     if !walked {
         return Err(CertificateLimit::Fields(fields).into());
@@ -396,11 +398,25 @@ pub(crate) fn name_der(name: &Name) -> Result<Vec<u8>, Error> {
     Ok(restored(name.to_der()?, Kind::Name))
 }
 
-/// The DER of `certificate` with its UniversalString name values as they
-/// were read.
+/// The DER of `certificate`, built or decoded, with its UniversalString name
+/// values as they were read; a date before 1970 has its stand-in, so one that
+/// was decoded is encoded by [`read_certificate_der`].
 #[cfg(feature = "verify-core")]
 pub(crate) fn certificate_der(certificate: &Certificate) -> Result<Vec<u8>, Error> {
     Ok(restored(certificate.to_der()?, Kind::Certificate))
+}
+
+/// [`certificate_der`] of the certificate decoded from `der`, with its dates as
+/// `der` has them (`crate::early_time`).
+#[cfg(feature = "verify-core")]
+pub(crate) fn read_certificate_der(
+    certificate: &Certificate,
+    der: &[u8],
+) -> Result<Vec<u8>, Error> {
+    Ok(crate::early_time::restore(
+        certificate_der(certificate)?,
+        der,
+    ))
 }
 
 /// The DER of `crl` with its UniversalString name values as they were read.

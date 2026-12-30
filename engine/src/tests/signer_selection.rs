@@ -164,6 +164,38 @@ fn cms_signer_selection_shared_timestamp_and_detached() {
     }
 }
 
+/// CMS-004, PATH-020: two certificates of the signer's issuer and serial that
+/// x509-cert decodes alike, for one is dated before 1970 and the other with
+/// the year that stands in for it, are two, in either order.
+#[test]
+fn a_signer_dated_before_1970_and_its_stand_in_are_ambiguous() {
+    use ::der::Decode;
+    let good = include_bytes!("../../../tests/fixtures/good-pe64.exe");
+    let dated = |certificate: &[u8], year: &[u8]| {
+        let decoded = Certificate::from_der(certificate).unwrap();
+        let not_before = decoded.tbs_certificate.validity.not_before.to_der();
+        let not_before = not_before.unwrap();
+        assert_eq!(not_before[0], 0x17);
+        let at = certificate
+            .windows(not_before.len())
+            .position(|octets| octets == not_before)
+            .unwrap();
+        let mut certificate = certificate.to_vec();
+        certificate[at + 2..at + 4].copy_from_slice(year);
+        certificate
+    };
+    for years in [[b"50", b"30"], [b"30", b"50"]] {
+        let bytes = noncanonical_certificates::rewrite_certificates(good, true, |certificate| {
+            years.map(|year| dated(certificate, year)).concat()
+        });
+        let error =
+            verify::verify_pe(&bytes, &verify::VerifyOptions::integrity_only(NOW)).unwrap_err();
+        let error = error.error();
+        assert_eq!(error.code, domain::ErrorCode::AmbiguousSignerCertificate);
+        assert_eq!(error.details()["matching_certificates"], 2);
+    }
+}
+
 #[test]
 fn cms_signer_embedded_duplicates_do_not_supply_trust() {
     let bytes = include_bytes!("../../../tests/fixtures/good-cms-signer-duplicate.exe");

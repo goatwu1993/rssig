@@ -1010,8 +1010,8 @@ fn an_unpredicted_difference_beside_a_predicted_one_panics() {
     assert_difference(
         compare::<ChecksMore>(&inputs(&leaf, &[&different, &plain]), &|_| Ok(())),
         "it checks 3 signature(s) over 472 octet(s), rssig's builder with its \
-         predicted differences undone (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, \
-         PATH-044, PATH-045, LIMIT-001) 2 over 472",
+         predicted differences undone (PATH-020, PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, \
+         PATH-039, PATH-044, PATH-045, LIMIT-001) 2 over 472",
     );
 }
 
@@ -1268,6 +1268,70 @@ fn a_report_whose_message_does_not_list_its_purposes_is_not_predicted() {
         },
         "the report has no message",
     );
+}
+
+/// PATH-020: a search whose signer or candidate has a date before 1970, which
+/// webpki 0.103.16 does not read, is compared with the prediction, which fails
+/// it as webpki does; a root's validity neither reads. The first second of 1970
+/// webpki reads.
+#[test]
+fn a_validity_before_1970_is_compared_with_the_prediction() {
+    let plain = [
+        Forged::leaf("publisher", 3, "issuer", 2),
+        Forged::ca("issuer", 2, "root", 1),
+        Forged::ca("root", 1, "root", 1),
+    ];
+    let long = forge::tlv(0x18, b"19691231235959Z");
+    let short = forge::tlv(0x17, b"500101000000Z");
+    let first = forge::tlv(0x17, b"700101000000Z");
+    let late = forge::generalized(forge::NOW + 1000);
+    for (at, validity, accepted, predicted) in [
+        (0, [&short, &late], true, true),
+        (1, [&long, &late], true, true),
+        (0, [&short, &long], false, true),
+        (1, [&short, &long], false, true),
+        (2, [&short, &long], true, false),
+        (0, [&first, &late], true, false),
+        (1, [&first, &late], true, false),
+    ] {
+        let mut certs = plain.clone();
+        certs[at].validity = forge::seq(&validity.map(Clone::clone));
+        let [signer, ca, root] = certs.map(|cert| cert.der());
+        let inputs = Inputs {
+            signer,
+            candidates: vec![ca],
+            roots: vec![root],
+        };
+        let candidates = [CertificateDer::from(inputs.candidates[0].clone())];
+        let roots = [CertificateDer::from(inputs.roots[0].clone())];
+        let found: Vec<_> = PredictedDifference::of_search(&inputs.signer, &candidates, &roots)
+            .into_iter()
+            .map(|(_, kind)| kind)
+            .collect();
+        let (kinds, compared_as): (&[_], _) = if predicted {
+            (&[PredictedDifference::EarlyValidity], Compared::Predicted)
+        } else {
+            (&[], Compared::Accepted)
+        };
+        assert_eq!(found, kinds);
+        #[cfg(feature = "std")]
+        let before = mine();
+        assert_eq!(
+            compared::<Webpki>(&inputs, &|_| Ok(())),
+            (None, Some(compared_as))
+        );
+        #[cfg(feature = "std")]
+        assert_eq!(
+            mine().predicted_accepted - before.predicted_accepted,
+            usize::from(accepted && predicted)
+        );
+        #[cfg(not(feature = "std"))]
+        let _ = accepted;
+        // rssig's own builder is not what webpki is held to.
+        if predicted {
+            assert!(compare::<Rssig>(&inputs, &|_| Ok(())).is_some());
+        }
+    }
 }
 
 /// PATH-039 (PATH-T032): a search whose signer or candidate meets the
@@ -1786,6 +1850,33 @@ fn an_email_name_constraint_webpki_does_not_apply_is_compared_with_the_predictio
                 compared::<Webpki>(&inputs, &|_| Ok(())),
                 (None, Some(Compared::Accepted))
             );
+        }
+    }
+}
+
+/// PATH-020: a verdict that names a certificate takes none with a date before
+/// 1970, which webpki offers on no path: here an unrelated candidate, the only
+/// certificate before the CA that x509-cert decodes.
+#[cfg(all(feature = "std", feature = "chain-harness"))]
+#[test]
+fn a_raw_verdict_names_no_certificate_with_a_date_before_1970() {
+    let mut signer = Forged::leaf("publisher", 3, "issuer", 2);
+    signer.serial = forge::tlv(0x02, &[1; 22]);
+    assert!(DecodedCertificate::decode(&signer.der()).is_err());
+    let ca = Forged::ca("issuer", 2, "root", 1).der();
+    let root = Forged::ca("root", 1, "root", 1).der();
+    let early = forge::tlv(0x17, b"500101000000Z");
+    let ended = forge::tlv(0x18, b"19691231235959Z");
+    let late = forge::generalized(NOW + 1000);
+    for validity in [[&early, &ended], [&early, &late], [&late, &ended]] {
+        let mut other = Forged::ca("unrelated", 5, "unrelated", 5);
+        other.validity = forge::seq(&validity.map(Clone::clone));
+        assert!(DecodedCertificate::decode(&other.der()).is_ok());
+        for code in [7, 8] {
+            let mut data = signer.der();
+            data.extend(other.der());
+            data.extend(forge::tlv(0x04, &[0, code]));
+            crate::harness::compare_paths_input(&data, &[&ca], &[&root], NOW);
         }
     }
 }

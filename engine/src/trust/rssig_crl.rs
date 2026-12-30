@@ -59,11 +59,11 @@
 //! CRL-060, CRL-067, CRL-056) panics (`crl_differential.rs`).
 use super::crl_reading::{CrlDefect, CrlReading, Malformation, Unjudged};
 use super::rssig_path::PathError;
-use super::rssig_path::read_time;
 use super::rssig_path::reader::{
     CONTEXT_0, INTEGER, OCTET_STRING, OID, Reader, SEQUENCE, nested, nonnegative_integer,
     optional_boolean, read_all, small_unsigned, whole_octets,
 };
+use super::rssig_path::{FROM_1970, read_time};
 #[cfg(test)]
 use ::der::Encode;
 use alloc::collections::BTreeSet;
@@ -463,10 +463,10 @@ fn tbs_cert_list<'a>(
         return Err(Fault::SignatureAlgorithmMismatch);
     }
     tbs.expect(SEQUENCE)?;
-    read_time(tbs)?;
+    read_time(tbs, FROM_1970)?;
     // nextUpdate is required here: a CRL without it reaches this reader
     // only as its stand-in copy ([`read`]).
-    read_time(tbs)?;
+    read_time(tbs, FROM_1970)?;
     let entries = if tbs.peek(SEQUENCE) {
         tbs.expect_limited(SEQUENCE, MAX_SIZE)?
     } else {
@@ -670,7 +670,7 @@ fn entry(der: &mut Reader<'_>, rules: Rules) -> Result<(), Fault> {
     // `lenient_certificate_serial_number`).
     der.expect(INTEGER)
         .map_err(|_| Fault::InvalidSerialNumber)?;
-    read_time(der)?;
+    read_time(der, FROM_1970)?;
     if der.at_end() {
         return Ok(());
     }
@@ -694,7 +694,7 @@ fn entry(der: &mut Reader<'_>, rules: Rules) -> Result<(), Fault> {
                 match id_ce(id) {
                     Some(21) => once(&mut reason, || reason_code(value)),
                     Some(24) => once(&mut invalidity, || {
-                        read_all(value, BAD_DER, |time| Ok(read_time(time)?))
+                        read_all(value, BAD_DER, |time| Ok(read_time(time, FROM_1970)?))
                     }),
                     Some(29) => Err(Fault::UnsupportedIndirectCrl),
                     _ => unprocessed(critical),

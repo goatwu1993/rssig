@@ -34,6 +34,8 @@ pub(crate) struct SignedData<'a> {
 /// value (content octets) of the element it names.
 #[derive(Clone)]
 pub(crate) struct Cert<'a> {
+    /// Whose reading this is, for what is read of it later (`validity`).
+    pub(super) reading: Reading,
     /// The whole certificate as given.
     pub(super) der: &'a [u8],
     pub(super) signed: SignedData<'a>,
@@ -121,7 +123,7 @@ const POLICY_EXTENSIONS: [u8; 4] = [32, 33, 36, 54];
 ///
 /// Each predicted difference is a rule rssig decided against webpki's,
 /// named here with its entry and in the differential's
-/// `PredictedDifference`; a later one (PATH-T035 to PATH-T037, PATH-T041)
+/// `PredictedDifference`; a later one (PATH-T035 to PATH-T037)
 /// adds its own and is undone in the same place. PATH-037's
 /// (`IssuerNameSpelling`) is undone in the search, which takes names as one
 /// only by their bytes when it reads as webpki does (`Names::class`).
@@ -134,7 +136,8 @@ pub(crate) enum Reading {
     /// (PATH-027), a unique identifier is no field of a certificate or root
     /// (PATH-045), the search takes none of rssig's name-constraint rules
     /// webpki lacks (`names.rs`, PATH-022, PATH-023, PATH-036) nor its key-identifier
-    /// rule (`key_identifiers`, PATH-039), it compares names by their
+    /// rule (`key_identifiers`, PATH-039), it fails a validity with a date before
+    /// 1970 (`first_year`, PATH-020), it compares names by their
     /// bytes, as webpki does (PATH-037), it counts a candidate that does
     /// not read at every step (PATH-044), and it stops after webpki's
     /// path-build calls (`WEBPKI_PATH_BUILD_CALLS`, LIMIT-001). Test builds
@@ -147,6 +150,19 @@ pub(crate) enum Reading {
 }
 
 impl Reading {
+    /// The first year a certificate's validity may name (PATH-020): any a
+    /// GeneralizedTime writes, or webpki's 1970.
+    pub(super) fn first_year(self) -> i64 {
+        match self {
+            Self::Rssig => 0,
+            #[cfg(any(
+                feature = "path-differential",
+                all(feature = "revocation-crosscheck", debug_assertions)
+            ))]
+            Self::Webpki => super::FROM_1970,
+        }
+    }
+
     /// Whether a critical extension, not one the builder remembers, with
     /// the id-ce last octet `id_ce` (`None` outside id-ce) is let through.
     fn lets_critical(self, id_ce: Option<u8>) -> bool {
@@ -269,6 +285,7 @@ impl<'a> Cert<'a> {
                 let subject = tbs.expect(SEQUENCE)?;
                 let spki = tbs.expect(SEQUENCE)?;
                 let mut cert = Cert {
+                    reading,
                     der,
                     signed,
                     issuer,

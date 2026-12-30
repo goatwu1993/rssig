@@ -975,6 +975,24 @@ fn write_formats(out: &mut Files, label: &str, leaf: &Certificate, issuer: &Cert
         put(out, format!("{format}-{label}.{extension}"), file);
     }
 }
+/// A validity date before 1970, which x509-cert cannot write, and the date of
+/// the same length it writes in its place here.
+const DATES_BEFORE_1970: [(&[u8], &[u8]); 2] = [
+    (b"\x17\x0d300101000000Z", b"\x17\x0d500101000000Z"),
+    (b"\x18\x0f39691231235959Z", b"\x18\x0f19691231235959Z"),
+];
+
+/// `der` with each date of `DATES_BEFORE_1970` in the place of the one written.
+fn with_dates_before_1970(mut der: Vec<u8>) -> Vec<u8> {
+    for (written, date) in DATES_BEFORE_1970 {
+        for at in 0..der.len().saturating_sub(written.len()) {
+            if der[at..].starts_with(written) {
+                der[at..at + date.len()].copy_from_slice(date);
+            }
+        }
+    }
+    der
+}
 /// An Authenticode SignedData over `content` (an SpcIndirectDataContent),
 /// signed by `leaf` with the generator's key 42, embedding `leaf` and then
 /// `candidates` in order.
@@ -2909,6 +2927,45 @@ fn generate(out: &mut Files) {
         &padded,
         core::slice::from_ref(&ca),
     );
+    // PATH-020: dates before 1970. An intermediate from 1950 with a signer from
+    // the last second of 1969; a signer whose validity ended in that second;
+    // and the root, with a validity that did.
+    let written = DATES_BEFORE_1970.map(|(written, _)| {
+        <x509_cert::time::Time as ::der::Decode>::from_der(written).expect("a time x509-cert reads")
+    });
+    let early = |cert: &Certificate, dates: [Option<_>; 2], key: &SigningKey| {
+        let mut cert = cert.clone();
+        let validity = &mut cert.tbs_certificate.validity;
+        validity.not_before = dates[0].unwrap_or(validity.not_before);
+        validity.not_after = dates[1].unwrap_or(validity.not_after);
+        let tbs = with_dates_before_1970(cert.tbs_certificate.to_der().unwrap());
+        let signature: Signature = key.sign(&tbs);
+        cert.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+        cert
+    };
+    let ended = [Some(written[0]), Some(written[1])];
+    for (label, signer, issuer) in [
+        (
+            "good-path-before-1970",
+            early(&leaf, [Some(written[1]), None], &ca_key),
+            early(&ca, [Some(written[0]), None], &root_key),
+        ),
+        (
+            "bad-path-leaf-ended-before-1970",
+            early(&leaf, ended, &ca_key),
+            ca.clone(),
+        ),
+    ] {
+        let base = base_pe(true);
+        let content = image_content(&base, true, None);
+        let cms = with_dates_before_1970(signed_data(&content, &signer, &[issuer]));
+        put(out, format!("{label}.exe"), attach(base, &cms, true));
+    }
+    put(
+        out,
+        "path-root-before-1970.der".to_string(),
+        with_dates_before_1970(early(&root, ended, &root_key).to_der().unwrap()),
+    );
     let mut lower = ca.clone();
     lower.tbs_certificate.issuer = name("upper");
     // Cross-signing: the AKI names the new issuer's key (PATH-039).
@@ -3863,7 +3920,7 @@ fn certificate_paths_fixtures_preserve_image_cms_and_certificate_signatures() {
                             .unwrap(),
                         crypto::Hash::Sha256,
                         cert.signature_algorithm.oid.as_bytes(),
-                        &cert.tbs_certificate.to_der().unwrap(),
+                        &with_dates_before_1970(cert.tbs_certificate.to_der().unwrap()),
                         cert.signature.as_bytes().unwrap(),
                     )
                     .is_ok()
@@ -4091,7 +4148,7 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
     for (name, bytes) in files() {
         let certificates = match name.rsplit_once('.').map(|(_, ext)| ext) {
             Some("der") if !name.starts_with("path-chain-") => {
-                vec![Certificate::from_der(bytes).unwrap()]
+                vec![crate::universal_string::decode_certificate(bytes).unwrap()]
             }
             // A run of certificates: a fuzz seed (TEST-T037).
             Some("der") => {
@@ -4192,7 +4249,7 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
             let signer = signer_of(
                 &format!("{name}: {subject}"),
                 &cert.signature_algorithm.oid,
-                &cert.tbs_certificate.to_der().unwrap(),
+                &with_dates_before_1970(cert.tbs_certificate.to_der().unwrap()),
                 cert.signature.as_bytes().unwrap(),
             );
             found.insert(
@@ -6216,6 +6273,47 @@ fn the_unique_identifier_cases_rest_on_the_added_fields() {
         tbs.subject_unique_id = None;
         assert_eq!(tbs, plain.tbs_certificate, "{file}");
     }
+}
+
+/// PATH-020: the files with a date before 1970 are `good-path-basic.exe` and
+/// its root with those dates and nothing else changed.
+#[test]
+fn the_cases_before_1970_rest_on_the_dates() {
+    let (root, issuer) = (
+        committed_certificate("path-root.der"),
+        committed_certificate("path-issuer.der"),
+    );
+    let leaf = committed_certificate("path-leaf.der");
+    let early_root =
+        crate::report::DecodedCertificate::decode(&committed("path-root-before-1970.der")).unwrap();
+    assert_eq!(
+        [
+            crate::early_time::not_before(&early_root),
+            crate::early_time::not_after(&early_root)
+        ],
+        [-631_152_000, -1]
+    );
+    for (what, early, plain) in [
+        ("root", (*early_root).clone(), &root),
+        ("CA", embedded("good-path-before-1970.exe", &root), &issuer),
+        (
+            "signer",
+            embedded("good-path-before-1970.exe", &issuer),
+            &leaf,
+        ),
+        (
+            "ended signer",
+            embedded("bad-path-leaf-ended-before-1970.exe", &issuer),
+            &leaf,
+        ),
+    ] {
+        let mut tbs = early.tbs_certificate;
+        assert_ne!(tbs, plain.tbs_certificate, "{what}");
+        tbs.validity = plain.tbs_certificate.validity;
+        assert_eq!(tbs, plain.tbs_certificate, "{what}");
+    }
+    let ca = embedded("bad-path-leaf-ended-before-1970.exe", &root);
+    assert_eq!(ca, issuer);
 }
 
 /// LIMIT-011: no CRL signer is tried where the source has the issuer's own CRL,

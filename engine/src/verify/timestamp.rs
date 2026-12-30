@@ -618,4 +618,18 @@ mod time_tests {
             assert!(time(tag, text).is_err(), "{text}");
         }
     }
+
+    /// PATH-020 reads a certificate's date before 1970, not a signingTime's or
+    /// a genTime's.
+    #[test]
+    fn a_signing_time_before_1970_is_not_read() {
+        for (der, read) in [
+            (&b"\x17\x0d700101000000Z"[..], true),
+            (b"\x17\x0d691231235959Z", false),
+            (b"\x18\x0f19700101000000Z", true),
+            (b"\x18\x0f19691231235959Z", false),
+        ] {
+            assert_eq!(crate::parse::ParsedTime::parse(der).is_ok(), read);
+        }
+    }
 }

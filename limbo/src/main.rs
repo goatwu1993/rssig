@@ -971,7 +971,7 @@ fn with_differential(
          | | Count |\n| --- | ---: |\n\
          | Searches compared: accepted | {} |\n\
          | Searches compared: rejected | {} |\n\
-         | Searches compared with the prediction where a certificate, a root or the search's names have a predicted difference (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045), or the search more path-build calls than webpki allows (LIMIT-001) | {} |\n\
+         | Searches compared with the prediction where a certificate, a root or the search's names have a predicted difference (PATH-020, PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045), or the search more path-build calls than webpki allows (LIMIT-001) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
          | Signers with a predicted difference, read as predicted (PATH-027, PATH-045) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
@@ -1403,7 +1403,7 @@ mod tests {
         assert!(
             totals.contains(
                 "| Searches compared with the prediction where a certificate, a root \
-                 or the search's names have a predicted difference (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045), or the search more path-build calls than webpki allows (LIMIT-001) | 7 |"
+                 or the search's names have a predicted difference (PATH-020, PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045), or the search more path-build calls than webpki allows (LIMIT-001) | 7 |"
             ),
             "{text}"
         );

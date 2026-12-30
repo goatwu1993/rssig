@@ -1078,8 +1078,11 @@ pub struct CertificateReport {
     pub version: u8,
     pub subject: DistinguishedName,
     pub issuer: DistinguishedName,
-    pub not_before: u64,
-    pub not_after: u64,
+    /// notBefore, in seconds since the Unix epoch, negative before 1970
+    /// (PATH-020).
+    pub not_before: i64,
+    /// notAfter, as `not_before`.
+    pub not_after: i64,
     pub public_key_algorithm: OidReport,
     pub signature_algorithm: OidReport,
     /// extKeyUsage; left out when the certificate does not carry it or it

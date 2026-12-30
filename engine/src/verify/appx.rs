@@ -51,7 +51,8 @@ fn binding_signers(
 /// verifies each copy over its own bytes (PATH-032), so such a pair is met in
 /// practice in integrity-only verification.
 fn binding_digest(signature: &VerifiedSignature) -> Result<String> {
-    let reencoded = crate::universal_string::certificate_der(signature.signer.decoded())
+    let signer = &signature.signer;
+    let reencoded = crate::universal_string::read_certificate_der(signer.decoded(), signer.der())
         .map_err(crate::compat_error)?;
     Ok(hex_digest(&reencoded))
 }

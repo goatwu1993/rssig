@@ -19,8 +19,9 @@ use super::revocation::{
     revocation_failure,
 };
 use super::signer::{SignerRequirements, SigningTime};
-use super::{issued_after, loading, not_after, not_before, policy};
+use super::{issued_after, loading, policy};
 use crate::domain::{ErrorCode, Stage, VerificationError};
+use crate::early_time::{is_after, not_after, not_before};
 use crate::report::DecodedCertificate;
 use crate::result::{DecidedWithoutNextUpdate, RevokedAfterSigning};
 use crate::verify::budget::Budget;
@@ -503,7 +504,7 @@ impl PathEvaluator<'_, '_> {
                         "candidate path rejected: {:?} expires at {}, within the second \
                          of the fractional signing time",
                         crate::report::name_display(&cert.tbs_certificate.subject),
-                        not_after(cert).as_secs()
+                        not_after(cert)
                     ),
                 );
                 // TIME-005: the builder accepted this path at the whole
@@ -887,7 +888,7 @@ pub(super) fn path_error(
         issued_after_signing,
     ) && viable.is_none()
         && *time == at
-        && not_before(rejected).as_secs() == not_before(cert).as_secs()
+        && not_before(rejected) == not_before(cert)
     {
         // Every candidate path failed; report the issuer that postdates signing.
         return requirements.not_valid_at_signing(cert, at);
@@ -926,7 +927,7 @@ pub(super) fn path_error(
             "fractional timestamp exceeds certificate validity",
         )
         .about(cert)
-        .detail("not_after", not_after(cert).as_secs())
+        .detail("not_after", not_after(cert))
         .detail("validation_time", seconds)
         .detail("fractional_seconds", fraction);
     }
@@ -1063,7 +1064,7 @@ fn path_check_failure<'c>(
     Ok(fractional_at.and_then(|at| {
         path_certificates
             .iter()
-            .find(|cert| not_after(cert).as_secs() <= at)
+            .find(|cert| !is_after(not_after(cert), at))
             .map(|cert| PathCheckFailure::ExpiredAtFraction(cert, at))
     }))
 }

@@ -737,7 +737,7 @@ fn verify_signer_inner<'a, 'c>(
         }
         matching_certificates += 1;
         if let Some(first) = selected {
-            ambiguous |= **candidate != **first;
+            ambiguous |= candidate != first;
             // Certificates that decode alike but are written differently are
             // one candidate; the smaller encoding is the one reported, so
             // that the order they come in never shows (CMS-004, PATH-031).

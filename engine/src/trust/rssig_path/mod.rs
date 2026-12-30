@@ -9,8 +9,9 @@
 //! rssig's rules, and agrees with webpki 0.103.16 exactly, including where
 //! webpki departs from RFC 5280 (every such place names the task that will
 //! decide it), but for the rules rssig decided otherwise on purpose: the
-//! path differential's predicted differences (PATH-027, PATH-022, PATH-023,
-//! PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001), which `Reading::Webpki` undoes. Each rule,
+//! path differential's predicted differences (PATH-020, PATH-022, PATH-023,
+//! PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001), which
+//! `Reading::Webpki` undoes. Each rule,
 //! with the decision entry that owns it and the webpki source it was matched against, is
 //! listed in `docs/path-builder.md`.
 //!
@@ -38,6 +39,7 @@ use super::names::{CanonicalName, NameKey};
 use super::path::{
     AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
+use crate::early_time::{is_after, not_after, not_before};
 #[cfg(test)]
 use crate::verify::budget::Tally;
 use alloc::{
@@ -64,6 +66,10 @@ use reader::{
     read_all_optional, small_unsigned, whole_octets,
 };
 use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm, UnixTime};
+
+/// The first year webpki 0.103.16 reads (`time.rs`, `UnixTime::from_der`),
+/// and a CRL's times may name.
+pub(super) const FROM_1970: i64 = 1970;
 
 /// At most this many signature checks in one search; one more ends it with
 /// `MaximumSignatureChecksExceeded`. webpki 0.103.16 `verify_cert.rs`,
@@ -249,7 +255,25 @@ impl PathBuilder for Prediction {
 #[cfg(all(feature = "revocation-crosscheck", debug_assertions))]
 pub(crate) fn has_predicted_difference(der: &[u8]) -> bool {
     let (rssig, webpki) = readings(der);
-    rssig != webpki
+    rssig != webpki || has_early_validity(der)
+}
+
+/// Test-only: whether `der` reads and one of the dates of its validity is
+/// before 1970, which webpki 0.103.16 fails (`BadDerTime`) where the search
+/// checks its validity and rssig reads (PATH-020). A date that does not read
+/// fails both alike, and the one before it decides which failure webpki has.
+#[cfg(any(
+    feature = "path-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
+pub(crate) fn has_early_validity(der: &[u8]) -> bool {
+    let Ok(cert) = Cert::read(der) else {
+        return false;
+    };
+    let mut validity = Reader::new(cert.validity);
+    core::iter::from_fn(|| read_time(&mut validity, Reading::Rssig.first_year()).ok())
+        .take(2)
+        .any(|seconds| seconds < 0)
 }
 
 /// Test-only: whether webpki 0.103.16 fails the names of `certificates`, from
@@ -1285,7 +1309,7 @@ fn before_usage(
     sub_cas: usize,
 ) -> core::result::Result<(), PathError> {
     read_all(cert.validity, PathError::BadDer, |validity| {
-        check_validity(validity, time)
+        check_validity(validity, time, cert.reading.first_year())
     })?;
     if role == Role::CrlSigner {
         return Ok(());
@@ -1381,23 +1405,27 @@ pub(crate) fn key_identifier_rules<'a>(
 
 /// notBefore <= time <= notAfter, both inclusive, in whole seconds
 /// (webpki `check_validity`).
-fn check_validity(validity: &mut Reader<'_>, time: u64) -> core::result::Result<(), PathError> {
-    let not_before = read_time(validity)?;
-    let not_after = read_time(validity)?;
-    let at = |seconds| UnixTime::since_unix_epoch(Duration::from_secs(seconds));
+fn check_validity(
+    validity: &mut Reader<'_>,
+    time: u64,
+    first_year: i64,
+) -> core::result::Result<(), PathError> {
+    let not_before = read_time(validity, first_year)?;
+    let not_after = read_time(validity, first_year)?;
+    let at = UnixTime::since_unix_epoch(Duration::from_secs(time));
     if not_before > not_after {
         return Err(PathError::InvalidCertValidity);
     }
-    if time < not_before {
+    if is_after(not_before, time) {
         return Err(PathError::CertNotValidYet {
-            time: at(time),
-            not_before: at(not_before),
+            time: at,
+            not_before,
         });
     }
-    if time > not_after {
+    if u64::try_from(not_after).map_or(true, |not_after| time > not_after) {
         return Err(PathError::CertExpired {
-            time: at(time),
-            not_after: at(not_after),
+            time: at,
+            not_after,
         });
     }
     Ok(())
@@ -1466,12 +1494,16 @@ fn check_usage(
 }
 
 /// A UTCTime or GeneralizedTime as seconds since the epoch: `YYMMDDHHMMSSZ`
-/// (years 1950 to 2049) or `YYYYMMDDHHMMSSZ`, no fraction or offset, no
-/// time before 1970 (webpki `time.rs`, `UnixTime::from_der`), for a
-/// certificate's validity and a CRL's times (`rssig_crl.rs`). A tag or
+/// (years 1950 to 2049) or `YYYYMMDDHHMMSSZ`, no fraction or offset, in no
+/// year before `first_year`, for a certificate's validity
+/// (`Reading::first_year`) and a CRL's times (`rssig_crl.rs`, `FROM_1970`,
+/// as webpki `time.rs`, `UnixTime::from_der`). A tag or
 /// length that does not read, or octets after the `Z`, is
 /// `TrailingData(Time)`; any other defect is `BadDerTime`.
-pub(super) fn read_time(reader: &mut Reader<'_>) -> core::result::Result<u64, PathError> {
+pub(super) fn read_time(
+    reader: &mut Reader<'_>,
+    first_year: i64,
+) -> core::result::Result<i64, PathError> {
     let utc = reader.peek(UTC_TIME);
     let tag = if utc { UTC_TIME } else { GENERALIZED_TIME };
     nested(
@@ -1479,9 +1511,9 @@ pub(super) fn read_time(reader: &mut Reader<'_>) -> core::result::Result<u64, Pa
         tag,
         PathError::TrailingData(Structure::Time),
         |value| {
-            let mut two = |min: u64, max: u64| -> core::result::Result<u64, PathError> {
+            let mut two = |min: i64, max: i64| -> core::result::Result<i64, PathError> {
                 let mut digit = || match value.read_byte() {
-                    Some(octet @ b'0'..=b'9') => Ok(u64::from(octet - b'0')),
+                    Some(octet @ b'0'..=b'9') => Ok(i64::from(octet - b'0')),
                     _ => Err(PathError::BadDerTime),
                 };
                 let number = digit()? * 10 + digit()?;
@@ -1505,7 +1537,7 @@ pub(super) fn read_time(reader: &mut Reader<'_>) -> core::result::Result<u64, Pa
             if value.read_byte() != Some(b'Z') {
                 return Err(PathError::BadDerTime);
             }
-            if year < 1970 {
+            if year < first_year {
                 return Err(PathError::BadDerTime);
             }
             let days = days_before_year(year) + days_before_month(year, month) + day - 1;
@@ -1514,11 +1546,11 @@ pub(super) fn read_time(reader: &mut Reader<'_>) -> core::result::Result<u64, Pa
     )
 }
 
-fn leap(year: u64) -> bool {
-    year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+fn leap(year: i64) -> bool {
+    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
 }
 
-fn days_in_month(year: u64, month: u64) -> u64 {
+fn days_in_month(year: i64, month: i64) -> i64 {
     match month {
         2 if leap(year) => 29,
         2 => 28,
@@ -1527,13 +1559,15 @@ fn days_in_month(year: u64, month: u64) -> u64 {
     }
 }
 
-/// Days from 1970-01-01 to the first of `year` (`year >= 1970`).
-fn days_before_year(year: u64) -> u64 {
-    let before = |y: u64| y * 365 + y / 4 - y / 100 + y / 400;
+/// Days from 1970-01-01 to the first of `year`, negative before it.
+fn days_before_year(year: i64) -> i64 {
+    // Rounded down, for the year before the year 0.
+    let leaps = |y: i64, every| y.div_euclid(every);
+    let before = |y: i64| y * 365 + leaps(y, 4) - leaps(y, 100) + leaps(y, 400);
     before(year - 1) - before(1969)
 }
 
-fn days_before_month(year: u64, month: u64) -> u64 {
+fn days_before_month(year: i64, month: i64) -> i64 {
     (1..month).map(|m| days_in_month(year, m)).sum()
 }
 
@@ -1598,14 +1632,14 @@ fn ranked(rejection: &PathRejection) -> PathError {
             at: time,
         } => PathError::CertNotValidYet {
             time: at(*time),
-            not_before: UnixTime::since_unix_epoch(super::not_before(certificate)),
+            not_before: not_before(certificate),
         },
         PathRejection::ExpiredAtFraction {
             certificate,
             at: time,
         } => PathError::CertExpired {
             time: at(*time),
-            not_after: UnixTime::since_unix_epoch(super::not_after(certificate)),
+            not_after: not_after(certificate),
         },
         PathRejection::Revoked => PathError::CertRevoked,
         PathRejection::RevocationUnknown => PathError::UnknownRevocationStatus,

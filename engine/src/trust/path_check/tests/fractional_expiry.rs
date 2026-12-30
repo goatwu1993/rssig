@@ -15,8 +15,8 @@ fn the_signer_and_every_intermediate_are_compared_with_the_fraction() {
     .unwrap();
     let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
     let leaf = DecodedCertificate::decode(sd.certificate_choices()[0].as_der()).unwrap();
-    let at = not_after(&root).as_secs();
-    assert!(not_after(&leaf).as_secs() > at);
+    let at = u64::try_from(not_after(&root)).unwrap();
+    assert!(is_after(not_after(&leaf), at));
     let path = [leaf, root];
     assert!(matches!(
         path_check_failure(&path, None, Some(at), &PolicyInputs::RSSIG, &Default::default()),
@@ -49,7 +49,7 @@ fn the_signer_and_every_intermediate_are_compared_with_the_fraction() {
         "../../../../../tests/fixtures/path-policy-require-explicit-critical-ca.der"
     ))
     .unwrap();
-    let at = not_after(&requiring).as_secs();
+    let at = u64::try_from(not_after(&requiring)).unwrap();
     let policies_fail = [signer, requiring];
     assert!(matches!(
         path_check_failure(

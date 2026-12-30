@@ -13,7 +13,7 @@ right is asked of two independent corpora, each run through both builders:
 [x509-limbo](limbo.md) and [NIST PKITS](pkits.md) (PATH-T038). Neither run
 found a difference between the builders. PKITS found where both depart from
 RFC 5280: issuers found by exact names only (PATH-037 now finds them by
-OpenSSL's name comparison), no time before 1970 (PATH-T041), and the departures already listed here (PATH-T036, and the unique identifiers, which PATH-045 now reads). It found no path accepted that it rejects: with rssig's policy
+OpenSSL's name comparison), no time before 1970 (PATH-020 now reads it), and the departures already listed here (PATH-T036, and the unique identifiers, which PATH-045 now reads). It found no path accepted that it rejects: with rssig's policy
 processing (PATH-027) and without the name forms rssig does not process, the
 results PKITS gives such an application are rssig's.
 
@@ -34,7 +34,8 @@ PATH-023, PATH-036): an empty subtree list or none, a dNSName constraint with
 a leading period, a signer's constraints, and an rfc822Name constraint over an
 email name, taken under `Reading::Rssig`
 only (`names.rs`) and told apart by `PredictedDifference::of_constraints`
-for the signer, each candidate and each root. PATH-039's key-identifier
+for the signer, each candidate and each root. A validity with a date before
+1970, which webpki fails, is one more (PATH-020). PATH-039's key-identifier
 rule is one more of the search (`key_identifiers` in `mod.rs`): a signer or
 candidate that has no authorityKeyIdentifier, or an empty one, and a candidate with no subjectKeyIdentifier, taken under
 `Reading::Rssig` only and told apart by
@@ -120,7 +121,7 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 | Rule | Entry | Matched against webpki 0.103.16 |
 | --- | --- | --- |
 | Valid at the time: notBefore <= time <= notAfter, whole seconds, both ends included; notBefore after notAfter is `InvalidCertValidity` | [TIME-006](time.md#time-006-an-untimestamped-signer-is-validated-at-the-validation-time-inclusive-at-whole-seconds) | `verify_cert.rs`, `check_validity` |
-| A time is UTCTime `YYMMDDHHMMSSZ` (1950 to 2049) or GeneralizedTime `YYYYMMDDHHMMSSZ`, no fraction or offset, not before 1970 | [PATH-020](path.md#path-020-validity-times-are-read-in-whole-seconds-from-1970) (PATH-T041) | `time.rs`, `UnixTime::from_der` |
+| A time is UTCTime `YYMMDDHHMMSSZ` (1950 to 2049) or GeneralizedTime `YYYYMMDDHHMMSSZ` of any year, no fraction or offset | [PATH-020](path.md#path-020-validity-times-are-read-in-whole-seconds-in-any-year) | `time.rs`, `UnixTime::from_der` (which refuses a year before 1970: a predicted difference) |
 | The signer is not a CA; an issuer has basicConstraints with cA | [PATH-003](path.md#path-003-intermediates-must-be-cas-and-a-ca-cannot-sign) | `verify_cert.rs`, `check_basic_constraints` |
 | An issuer's pathLenConstraint bounds the issuers below it, the signer's own issuer not counted; a self-issued issuer counts (PATH-T036) | [PATH-004](path.md#path-004-path-length-constraints-are-enforced) | `verify_cert.rs`, `check_basic_constraints`, `build_chain_inner` (`sub_ca_count`) |
 | A certificate with extKeyUsage must list the usage (absent, any usage passes); an empty one fails | [PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-or-a-chain-free-of-ekus) (the signer's own is judged before any search; an Authenticode signer without one (but MSIX/AppX's, PATH-T063) needs a path where no other certificate, every root of the anchor's key, or of a key on the path, included, carries one (Application Policies is not one): rssig's path check, `check_eku_free`, which webpki has no equivalent of) | `verify_cert.rs`, `check_eku`, `KeyUsage::required_if_present` |

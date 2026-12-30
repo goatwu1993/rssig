@@ -1038,18 +1038,18 @@ fn validity_includes_both_ends() {
     at(NOW, NOW).accepts(&[0]);
     at(NOW + 1, NOW + 2).fails(PathError::CertNotValidYet {
         time: UnixTime::since_unix_epoch(Duration::from_secs(NOW)),
-        not_before: UnixTime::since_unix_epoch(Duration::from_secs(NOW + 1)),
+        not_before: (NOW + 1) as i64,
     });
     at(NOW - 2, NOW - 1).fails(PathError::CertExpired {
         time: UnixTime::since_unix_epoch(Duration::from_secs(NOW)),
-        not_after: UnixTime::since_unix_epoch(Duration::from_secs(NOW - 1)),
+        not_after: (NOW - 1) as i64,
     });
     at(NOW + 1, NOW - 1).fails(PathError::InvalidCertValidity);
     // The signer is judged the same way.
     signer_changed(|leaf| leaf.validity = forge::validity(NOW - 2, NOW - 1)).fails(
         PathError::CertExpired {
             time: UnixTime::since_unix_epoch(Duration::from_secs(NOW)),
-            not_after: UnixTime::since_unix_epoch(Duration::from_secs(NOW - 1)),
+            not_after: (NOW - 1) as i64,
         },
     );
 }
@@ -1060,11 +1060,14 @@ fn times_read_as_utc_or_generalized_time() {
         ca_changed(|ca| ca.validity = forge::seq(&[not_before, forge::generalized(NOW + 1000)]))
     };
     with(forge::utc(NOW - 1000)).accepts(&[0]);
-    // A UTCTime year of 50 or more is in the 1900s; before 1970 is not read.
-    with(tlv(0x17, b"691231235959Z")).fails(PathError::BadDerTime);
+    // A UTCTime year of 50 or more is in the 1900s, and any year is read.
+    with(tlv(0x17, b"691231235959Z")).accepts(&[0]);
+    with(tlv(0x17, b"500101000000Z")).accepts(&[0]);
     with(tlv(0x17, b"700101000000Z")).accepts(&[0]);
     with(tlv(0x18, b"19700101000000Z")).accepts(&[0]);
-    with(tlv(0x18, b"19691231235959Z")).fails(PathError::BadDerTime);
+    with(tlv(0x18, b"19691231235959Z")).accepts(&[0]);
+    with(tlv(0x18, b"00000101000000Z")).accepts(&[0]);
+    with(tlv(0x18, b"19690229000000Z")).fails(PathError::BadDerTime);
     // 2024-02-29 is a day; 2023-02-29 and 2100-02-29 are not.
     with(tlv(0x18, b"20240229000000Z")).accepts(&[0]);
     with(tlv(0x18, b"20230229000000Z")).fails(PathError::BadDerTime);
@@ -1098,6 +1101,48 @@ fn times_read_as_utc_or_generalized_time() {
         ])
     })
     .fails(PathError::BadDer);
+}
+
+/// PATH-020: a validity that ends before 1970 ended then, whatever the time,
+/// and one that ends before it begins is none.
+#[test]
+fn a_validity_that_ends_before_1970_has_expired() {
+    let ends = |not_before: &[u8], not_after: &[u8]| {
+        let validity = forge::seq(&[tlv(0x18, not_before), tlv(0x18, not_after)]);
+        let mut chain = signer_changed(|leaf| leaf.validity = validity);
+        chain.time = 0;
+        chain
+    };
+    ends(b"19500101000000Z", b"19691231235959Z").fails(PathError::CertExpired {
+        time: UnixTime::since_unix_epoch(Duration::ZERO),
+        not_after: -1,
+    });
+    ends(b"19691231235959Z", b"19500101000000Z").fails(PathError::InvalidCertValidity);
+}
+
+/// PATH-020: `read_time` of the first of each month of the years 0 to 2100,
+/// counted on from 0000-01-01, and of none before the first year asked for.
+#[test]
+fn a_time_of_any_year_is_read_to_its_second() {
+    let mut day = -719_528;
+    for year in 0..=2100_i64 {
+        let leap = year % 4 == 0 && year % 100 != 0 || year % 400 == 0;
+        let february = if leap { 29 } else { 28 };
+        for (month, days) in [31, february, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+            .into_iter()
+            .enumerate()
+        {
+            let der = tlv(
+                0x18,
+                alloc::format!("{year:04}{:02}01000001Z", month + 1).as_bytes(),
+            );
+            let read = |first| read_time(&mut Reader::new(&der), first);
+            assert_eq!(read(0), Ok(day * 86_400 + 1), "{year}");
+            assert_eq!(read(year), read(0));
+            assert_eq!(read(year + 1), Err(PathError::BadDerTime));
+            day += days;
+        }
+    }
 }
 
 #[test]
@@ -1641,7 +1686,7 @@ fn counted(
 /// call, as the search did, read them 389,648 times when the limit was 200,000
 /// calls. The search reads twelve. Every parse of a certificate while it runs, the
 /// signer's, the root's and the differential's own included, is a few for
-/// each certificate of the chain, wherever in the search it is made: eight
+/// each certificate of the chain, wherever in the search it is made: nine
 /// each at most, and one more each with two of the signer for the prediction,
 /// which this search, past webpki's limit, is compared with (LIMIT-001).
 #[test]
@@ -1655,7 +1700,7 @@ fn a_search_reads_each_candidate_once() {
         });
     });
     assert_eq!(read, 12);
-    assert!(parsed <= 9 * 14 + 2, "{parsed} certificates parsed");
+    assert!(parsed <= 10 * 14 + 2, "{parsed} certificates parsed");
 }
 
 /// LIMIT-T036: a search whose signer is issued by a root reads no candidate.
@@ -3470,7 +3515,7 @@ fn failures_and_webpki_errors() -> Vec<(PathError, webpki::Error)> {
         (
             PathError::CertExpired {
                 time: at(2),
-                not_after: at(1),
+                not_after: 1,
             },
             W::CertExpired {
                 time: at(2),
@@ -3480,7 +3525,7 @@ fn failures_and_webpki_errors() -> Vec<(PathError, webpki::Error)> {
         (
             PathError::CertNotValidYet {
                 time: at(1),
-                not_before: at(2),
+                not_before: 2,
             },
             W::CertNotValidYet {
                 time: at(1),
@@ -3657,8 +3702,14 @@ fn each_failure_is_reported_as_webpki_reports_its_error() {
             ours,
             PathError::IntermediateExtensions | PathError::ChainCarriesEku
         ) {
-            // The EKU contexts hold octets and arcs, which print differently.
-            if !matches!(ours, PathError::RequiredEkuNotFoundContext(_)) {
+            // The EKU contexts hold octets and arcs, and a date is signed here
+            // (PATH-020), which print differently.
+            if !matches!(
+                ours,
+                PathError::RequiredEkuNotFoundContext(_)
+                    | PathError::CertExpired { .. }
+                    | PathError::CertNotValidYet { .. }
+            ) {
                 assert_eq!(alloc::format!("{ours:?}"), alloc::format!("{theirs:?}"));
             }
         }

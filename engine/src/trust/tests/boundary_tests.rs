@@ -1972,11 +1972,16 @@ const UNITS: [Unit; 3] = [
             // A type that is no DER OID cannot be told from an email name's
             // (PATH-022).
             "oid::is_oid_content",
+            // A date of a rejected certificate, and how a date compares with
+            // a time (PATH-020).
+            "early_time::is_after",
+            "early_time::not_after",
+            "early_time::not_before",
         ],
         // An issuer is found by OpenSSL's name comparison, `names`
         // (PATH-037), and the names compared so far are the verification's
         // (LIMIT-T048).
-        trust_names: &["TrustCache", "names", "not_after", "not_before", "path"],
+        trust_names: &["TrustCache", "names", "path"],
         externals: &["alloc", "anyhow", "core", "rustls_pki_types", "serde_json"],
     },
     Unit {
@@ -2248,6 +2253,8 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
             // PATH-T033: which name-constraint rules of rssig's search,
             // ones webpki lacks, a search's certificates and roots meet.
             "rssig_path::constraint_rules",
+            // PATH-020: which of them have a date before 1970.
+            "rssig_path::has_early_validity",
             // PATH-T032: which signer and candidates meet the
             // key-identifier rule of rssig's search, which webpki lacks.
             "rssig_path::key_identifier_rules",
@@ -2276,7 +2283,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
 /// test-only module needs is declared behind a cfg that only tests and
 /// the test-only features meet, so a product build cannot name it.
 #[cfg(feature = "std")]
-const REACHED: [(&str, &str, bool); 21] = [
+const REACHED: [(&str, &str, bool); 22] = [
     // The builder and the reader themselves.
     ("rssig_path::PathError", "rssig_path/mod.rs", true),
     ("rssig_path::Rssig", "rssig_path/mod.rs", true),
@@ -2300,6 +2307,7 @@ const REACHED: [(&str, &str, bool); 21] = [
         "rssig_path/mod.rs",
         false,
     ),
+    ("rssig_path::has_early_validity", "rssig_path/mod.rs", false),
     (
         "rssig_path::has_predicted_difference",
         "rssig_path/mod.rs",

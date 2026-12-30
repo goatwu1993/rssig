@@ -426,7 +426,10 @@ subject writes an attribute value as a UniversalString (PATH-034), the
 certificate holds that value under the private tag `Tag::Private` number 28
 (0xDC), with the file's length and content octets (UCS-4). The bytes of the
 choice are always `as_der()`; re-encoding `x509()` with x509-cert writes 0xDC
-where the file has 0x1C. Other defined choices (`[0]` through `[3]`) retain their
+where the file has 0x1C. Nor does it hold a time before 1970 (PATH-020): in its
+place `x509()` has the UTCTime 80 years, or the GeneralizedTime 2000 years,
+later, which nothing in it tells from that date. `x509::Certificate::from_der` of
+`as_der()` gives the dates. Other defined choices (`[0]` through `[3]`) retain their
 complete DER. Their outer envelope and constructed-value framing are checked,
 with a limit of 32 nesting levels and 16,384 elements per opaque choice.
 Their internal semantics and signatures are not verified. Unknown choice tags,
@@ -1179,6 +1182,17 @@ compiles, and may drop the `mut`. A container whose root entry has a sibling is 
   `ErrorCode::InvalidEku` at `Stage::Certificate`
   ([RDP-003](rdp-decisions.md#rdp-003-an-rdp-signer-lists-code-signing-server-authentication-or-rdp-signing)).
 
+#### A certificate's dates are signed, and may be before 1970
+
+`not_before` and `not_after` of `domain::CertificateReport`, and the methods of
+those names on `x509::Certificate`, were `u64` and are `i64`: a date before 1970
+is negative, as are the error details `not_before` and `not_after`. A certificate
+or root with one was refused as malformed (`ErrorCode::MalformedCms`,
+`DecodeError`) and is now read and judged by it
+([PATH-020](path.md#path-020-validity-times-are-read-in-whole-seconds-in-any-year)).
+`parse::CertificateChoice::x509()` cannot hold such a date and has another in its
+place ([CertificateChoices](#certificatechoices)).
+
 #### An RDP `signscope` may name `EnableRdsAadAuth` and `RedirectWebAuthn`
 
 A file whose `signscope` names either was `ErrorCode::UnsupportedRdpScope`. It
@@ -1401,7 +1415,7 @@ error, whose bytes it holds, not from its JSON:
 
 ```rust
 # #[cfg(feature = "verify")]
-fn not_after(error: &rssig_engine::domain::VerificationError) -> Option<u64> {
+fn not_after(error: &rssig_engine::domain::VerificationError) -> Option<i64> {
     Some(error.certificate()?.not_after())
 }
 ```
