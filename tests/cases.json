@@ -74999,6 +74999,45 @@
       }
     },
     {
+      "id": "crl-027-cross-expired-path-beside-revoked-path-is-expired",
+      "input": "crl-path-cross-expired-first.exe",
+      "decision": "CRL-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-path-root-revoked-issuer.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_expired",
+                "stage": "certificate_chain",
+                "details": {
+                  "not_after": 1799999999
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-017-fetch-completes-the-path-beside-an-expired-path",
       "input": "crl-path-cross-expired-first.exe",
       "decision": "CRL-017",
