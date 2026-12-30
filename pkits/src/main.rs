@@ -199,7 +199,7 @@ const CAPABILITIES: &[(&str, bool, &str)] = &[
     // reject the path."
     ("directory-name-constraints", true, "4.13"),
     ("rfc822-name-constraints", true, "4.13"),
-    ("uri-name-constraints", false, "4.13"),
+    ("uri-name-constraints", true, "4.13"),
     // Section 4.14: "If an application is unable to determine the status of
     // a certificate in one or more of the tests below as a result of being
     // unable to process all aspects of the cRLDistributionPoints extension

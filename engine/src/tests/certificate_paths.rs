@@ -946,6 +946,20 @@ fn issuer_respelled() -> Vec<u8> {
 fn email_constraint(list: u8, host: &[u8]) -> Vec<u8> {
     seq(&[tlv(list, &seq(&[tlv(0x81, host)]))])
 }
+/// PATH-022: the URI of `good-path-uri-name.exe`.
+const URI_NAME: &str = "https://www.mail.invalid/publisher";
+/// PATH-022: each root with a URI constraint: its file's label, whether its one
+/// subtree is permitted (0xa0) or excluded (0xa1), and that subtree.
+const URI_ROOTS: [(&str, u8, &str); 4] = [
+    ("root-uri-permitted", 0xa0, "elsewhere.invalid"),
+    ("root-uri-excluded", 0xa1, ".mail.invalid"),
+    ("root-uri-domain-permitted", 0xa0, ".mail.invalid"),
+    ("root-uri-elsewhere-excluded", 0xa1, "elsewhere.invalid"),
+];
+/// A nameConstraints with one list, of tag `list`, of one URI subtree.
+fn uri_constraint(list: u8, base: &str) -> Vec<u8> {
+    seq(&[tlv(list, &seq(&[uri(base)]))])
+}
 pub(super) fn write_pe(
     out: &mut Files,
     label: &str,
@@ -3534,6 +3548,27 @@ fn generate(out: &mut Files) {
             write_cert(out, "root-email-excluded-undecodable-ski", &damaged);
         }
     }
+    // PATH-022: a URI, and roots that permit or exclude one.
+    let mut uri_name = leaf.clone();
+    extension(
+        &mut uri_name,
+        "2.5.29.17",
+        false,
+        Some(seq(&[uri(URI_NAME)])),
+    );
+    sign(&mut uri_name, &ca_key);
+    write_pe(out, "good-path-uri-name", &uri_name, &[ca.clone()]);
+    for (label, list, base) in URI_ROOTS {
+        let mut constrained = root.clone();
+        extension(
+            &mut constrained,
+            "2.5.29.30",
+            true,
+            Some(uri_constraint(list, base)),
+        );
+        sign(&mut constrained, &root_key);
+        write_cert(out, label, &constrained);
+    }
     // PATH-022 (PATH-T036): roots that permit or exclude directoryNames, for
     // the signer of good-path-basic.exe, `CN=SEC-06 publisher` under
     // `CN=SEC-06 issuer`, and one with a directoryName in its subjectAltName.
@@ -6045,6 +6080,31 @@ fn the_directory_name_cases_rest_on_one_added_name_or_constraint() {
     let signer = held("bad-path-self-issued-signer-name-excluded.exe");
     assert_eq!(signer[0].subject, signer[0].issuer);
     assert_eq!(signer[1], excluding[2]);
+}
+
+/// PATH-022: each URI case rests on a committed certificate with one URI or
+/// one URI constraint added.
+#[test]
+fn the_uri_name_cases_rest_on_one_added_name_or_constraint() {
+    let added = |cert: &Certificate, base: &str, oid: &str, value: Vec<u8>| {
+        let mut tbs = cert.tbs_certificate.clone();
+        let extensions = tbs.extensions.as_mut().unwrap();
+        extensions.retain(|e| e.extn_id.to_string() != oid);
+        assert_eq!(tbs, committed_certificate(base).tbs_certificate);
+        assert_eq!(extension_value(cert, oid), value);
+    };
+    for (label, list, base) in URI_ROOTS {
+        let root = committed_certificate(&format!("path-{label}.der"));
+        added(
+            &root,
+            "path-root.der",
+            "2.5.29.30",
+            uri_constraint(list, base),
+        );
+    }
+    let issuer = committed_certificate("path-issuer.der");
+    let signer = embedded("good-path-uri-name.exe", &issuer);
+    added(&signer, "path-leaf.der", "2.5.29.17", seq(&[uri(URI_NAME)]));
 }
 
 /// PATH-022 (PATH-T073): each email-name case rests on a committed certificate

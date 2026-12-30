@@ -62,6 +62,7 @@ nc_dns
 nc_email_eai
 nc_match
 nc_minmax_valid
+nc_uri
 partial_line_read
 pkcs7_get_content_digest
 policy_id

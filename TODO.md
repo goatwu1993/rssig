@@ -218,9 +218,6 @@ that.
 - [ ] **PATH-T084** fix: Decide a certificate whose issuer name is empty.
   Its path verifies, and no entry says so. RFC 5280 section 4.1.2.4 forbids it; Bouncy Castle does not parse it
   (`TBSCertificate.java`), and OpenSSL refuses it only in its strict check. Mind the budget effect of a refusal.
-- [ ] **PATH-T082** fix: Process URI name constraints.
-  Owner decision (PR #375): "Names, emails, URIs (Recommended)" (2026-12-23).
-  Detail in [path-t082.md](docs/tasks/path-t082.md).
 - [ ] **PATH-T077** fix: Say, and ask the owner about, what PATH-023 and PATH-039 newly accept other than at a work limit (owner decision).
   By an uncommitted probe, a path they refuse can let a file verify on a second path where it would otherwise have failed; neither entry
   says so. Detail in [path-t077.md](docs/tasks/path-t077.md).

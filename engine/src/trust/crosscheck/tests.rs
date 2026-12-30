@@ -3573,17 +3573,22 @@ fn a_discount_in_a_crl_of_another_key_is_proved_alike() {
     assert!(refused.contains("cannot be authenticated"), "{refused}");
 }
 
-/// PATH-022 (PATH-T074): webpki fails an rfc822Name under a constraint that
+/// PATH-022: webpki fails an rfc822Name or a URI under a constraint that
 /// rssig finds it within, only once it has judged every status: at the root or
 /// at the signer's CA that failure is predicted, and a signer or CA its chosen
 /// CRL revokes is still caught.
 #[test]
-fn a_signer_within_an_email_constraint_is_still_judged() {
-    let constrained = |signer_crl: Crl, ca_crl: Crl, at_root: bool| {
+fn a_signer_within_an_email_or_uri_constraint_is_still_judged() {
+    let forms: [(u8, &[u8], &[u8]); 2] = [
+        (0x81, b"a@example.com", b"example.com"),
+        (0x86, b"https://a.example.com/", b".example.com"),
+    ];
+    let constrained = |form: usize, signer_crl: Crl, ca_crl: Crl, at_root: bool| {
+        let (tag, name, base) = forms[form];
         let mut case = chain(signer_crl, ca_crl);
-        let names = tlv(0x30, &tlv(0x81, b"a@example.com"));
+        let names = tlv(0x30, &tlv(tag, name));
         case.signer = with_extension(&case.signer, "2.5.29.17", names, &key(2));
-        let subtree = tlv(0x30, &tlv(0x81, b"example.com"));
+        let subtree = tlv(0x30, &tlv(tag, base));
         let value = tlv(0x30, &tlv(0xa0, &subtree));
         let certificate = if at_root {
             &mut case.root
@@ -3597,13 +3602,13 @@ fn a_signer_within_an_email_constraint_is_still_judged() {
         revoked: vec![serial],
         ..current()
     };
-    for at_root in [true, false] {
+    for (form, at_root) in [(0, true), (0, false), (1, true), (1, false)] {
         assert_eq!(
-            constrained(current(), current(), at_root).confirm(false),
+            constrained(form, current(), current(), at_root).confirm(false),
             None
         );
         for (signer_crl, ca_crl) in [(revoking(30), current()), (current(), revoking(20))] {
-            let message = constrained(signer_crl, ca_crl, at_root)
+            let message = constrained(form, signer_crl, ca_crl, at_root)
                 .confirm(false)
                 .expect("the cross-check catches it");
             assert!(message.contains("webpki Failed(CertRevoked)"), "{message}");

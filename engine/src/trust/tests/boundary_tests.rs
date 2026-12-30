@@ -2257,9 +2257,9 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
             "rssig_path::constraint_rules",
             // PATH-020: which of them have a date before 1970.
             "rssig_path::has_early_validity",
-            // PATH-T036: which certificates carry a directoryName constraint,
-            // and which self-issued ones rssig's search may exempt.
-            "rssig_path::directory_constraints",
+            // PATH-T036: which certificates carry a directoryName constraint, or
+            // a URI one over a URI (PATH-T082), and which self-issued ones rssig's search may exempt.
+            "rssig_path::directory_and_uri_constraints",
             // PATH-T032: which signer and candidates meet the
             // key-identifier rule of rssig's search, which webpki lacks.
             "rssig_path::key_identifier_rules",
@@ -2309,7 +2309,7 @@ const REACHED: [(&str, &str, bool); 24] = [
     ("rssig_path::algorithm_oid", "rssig_path/mod.rs", false),
     ("rssig_path::constraint_rules", "rssig_path/mod.rs", false),
     (
-        "rssig_path::directory_constraints",
+        "rssig_path::directory_and_uri_constraints",
         "rssig_path/mod.rs",
         false,
     ),

@@ -279,8 +279,8 @@ pub(crate) fn has_early_validity(der: &[u8]) -> bool {
 /// Test-only: the error webpki 0.103.16 fails the names of `certificates` with, from
 /// the one `anchor` issued down to the signer, under the name constraints
 /// among them and the anchor's, though rssig's rules pass them: it fails every
-/// rfc822Name under an rfc822Name constraint and every name under a directoryName
-/// one (PATH-022), and exempts no self-issued intermediate (PATH-005), so it
+/// rfc822Name under an rfc822Name constraint, every URI under a URI one and every
+/// name under a directoryName one (PATH-022), and exempts no self-issued intermediate (PATH-005), so it
 /// may also find a name or a constraint rssig does not compare malformed. The revocation
 /// cross-check predicts webpki's result by it for a path rssig accepts, so
 /// names rssig's rules fail are not predicted, and webpki's failure of them
@@ -449,7 +449,7 @@ pub(crate) fn constraint_rules<'a>(
         else {
             continue;
         };
-        if email && names::constrained_forms(constraints).0 {
+        if email && names::constrained_forms(constraints).email {
             found.push((der, PathError::NameConstraintViolation));
         }
         match names::constraints_rule(constraints) {
@@ -462,21 +462,35 @@ pub(crate) fn constraint_rules<'a>(
 }
 
 /// Test-only: each candidate and configured root with a directoryName
-/// constraint, which rssig's search compares with each subject under it
-/// (PATH-022) and webpki 0.103.16 fails each under: the path differential's
-/// `PredictedDifference::DirectoryNameConstraint`.
+/// constraint, and each with a URI one where the signer or a candidate holds
+/// a URI. rssig's search compares each subject, or that URI, with it
+/// (PATH-022) and webpki 0.103.16 fails each under it: the path differential's
+/// `PredictedDifference::DirectoryNameConstraint` and `UriNameConstraint`.
 #[cfg(feature = "path-differential")]
-pub(crate) fn directory_constraints<'a>(
+pub(crate) fn directory_and_uri_constraints<'a>(
+    signer: &'a [u8],
     candidates: &[&'a [u8]],
     roots: &[&'a [u8]],
-) -> Vec<&'a [u8]> {
-    let constrains = |der: &&[u8]| {
+) -> (Vec<&'a [u8]>, Vec<&'a [u8]>) {
+    let (mut directory, mut uri) = (Vec::new(), Vec::new());
+    for der in candidates.iter().chain(roots).copied() {
         let anchor = Anchor::read(der).ok();
-        let constraints = anchor.and_then(|anchor| anchor.name_constraints);
-        constraints.is_some_and(|constraints| names::constrained_forms(constraints).1)
-    };
-    let all = candidates.iter().chain(roots).copied();
-    all.filter(constrains).collect()
+        let Some(constraints) = anchor.and_then(|anchor| anchor.name_constraints) else {
+            continue;
+        };
+        let forms = names::constrained_forms(constraints);
+        if forms.directory {
+            directory.push(der);
+        }
+        if forms.uri {
+            uri.push(der);
+        }
+    }
+    let mut certificates = core::iter::once(signer).chain(candidates.iter().copied());
+    if !uri.is_empty() && !certificates.any(names::holds_uri) {
+        uri.clear();
+    }
+    (directory, uri)
 }
 
 /// Test-only: each self-issued candidate rssig's search may exempt where

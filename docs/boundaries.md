@@ -283,11 +283,11 @@ algorithms, names or extension ids is no DER OID (a padded arc:
 [PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets)),
 nor, until ALG-T009, when it holds a valid OID its decoder refuses (fewer than three or
 more than 39 content octets, a first sub-identifier of 120 or more, an arc of five
-octets whose last is 0x10 or more or of six or more). A URI is rejected under any URI
-name constraint, inside the subtree or not (PATH-T082), and an email name under an
-rfc822Name one when either does not read, such as one with a quoted local part
-or a U-label host
-([PATH-022](path.md#path-022-dns-ip-email-and-directory-name-constraints-are-processed)). A CRL
+octets whose last is 0x10 or more or of six or more). An email name is rejected under any
+rfc822Name name constraint, and a URI under any URI one, when either does not read,
+such as an address with a quoted local part, a URI whose host is an IP address or has
+one label, or a U-label host
+([PATH-022](path.md#path-022-dns-ip-email-uri-and-directory-name-constraints-are-processed)). A CRL
 signed by another certified key of the certificate's issuer, such as a
 separate CRL-signing certificate, is used when it names that key's
 certificate, which the file must embed unless it stands on the path

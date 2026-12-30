@@ -12,6 +12,8 @@
 //!   constraint, an emailAddress in the subject and a SmtpUTF8Mailbox among
 //!   them, where webpki fails every rfc822Name and compares neither of the
 //!   others;
+//! - URIs (PATH-022), which rssig compares with a URI constraint by their host
+//!   and webpki fails under any;
 //! - directoryNames (PATH-022), the subject among them, which rssig compares
 //!   with a directoryName constraint and webpki fails under any;
 //! - a self-issued intermediate, which rssig exempts from the constraints
@@ -44,6 +46,10 @@ const UTF8_STRING: u8 = 0x0c;
 /// (appendix A.1). It bounds the work of one comparison.
 const MAX_EMAIL: usize = 255;
 
+/// The most octets a URI's scheme and authority may have. It bounds the work
+/// of reading one, and leaves a host of the longest a userinfo and a port.
+const MAX_URI_AUTHORITY: usize = 512;
+
 /// One GeneralName, as far as name constraints read it.
 #[derive(Clone, Copy)]
 enum Name<'a> {
@@ -63,11 +69,15 @@ enum Name<'a> {
     /// A certificate's SmtpUTF8Mailbox: an email name that is an otherName
     /// too.
     Mailbox(Option<Address<'a>>),
-    /// A uniformResourceIdentifier. Its value is never compared: any URI
-    /// constraint fails it.
-    Uri,
+    /// A uniformResourceIdentifier as it is written: a constraint, or a
+    /// certificate's name under `Reading::Webpki`, which any URI constraint
+    /// fails.
+    Uri(&'a [u8]),
+    /// The host of a certificate's URI; `None` when it does not read as one
+    /// with a host that is a fully qualified domain name.
+    UriHost(Option<&'a [u8]>),
     /// An otherName's content octets. Its type may make it an email name
-    /// (`Name::with_email`).
+    /// (`Name::presented`).
     Other(&'a [u8]),
     /// x400Address, ediPartyName or registeredID, by its tag.
     Unsupported(u8),
@@ -75,9 +85,11 @@ enum Name<'a> {
 
 impl Name<'_> {
     /// A name of a certificate, with the address read where it is an email
-    /// name: once, however many subtrees it is compared with.
-    fn with_email(self) -> Self {
+    /// name and the host where it is a URI: once, however many subtrees it is
+    /// compared with.
+    fn presented(self) -> Self {
         match self {
+            Name::Uri(value) => Name::UriHost(uri_host(value)),
             Name::Rfc822(value) => Name::Email(Address::ascii(value)),
             Name::Other(value) if is_mailbox(value) => Name::Mailbox(Address::mailbox(value)),
             other => other,
@@ -140,10 +152,70 @@ fn is_atext(octet: u8) -> bool {
         || matches!(octet, b'!' | b'#'..=b'\'' | b'*' | b'+' | b'-' | b'/' | b'=' | b'?' | b'^'..=b'~')
 }
 
-/// Whether an email address's host is a DNS name: no address literal, no
+/// Whether an email address's or a URI's host is a DNS name: no address literal, no
 /// wildcard and no empty label, a trailing one included.
 fn valid_host(host: &[u8]) -> bool {
     !host.is_empty() && !host.starts_with(b".") && valid_dns(host, Role::Constraint)
+}
+
+/// The host of a URI, `scheme "://" [ userinfo "@" ] host [ ":" port ]` and
+/// then its end, or a "/", "?" or "#" and octets that are not read (RFC 3986
+/// section 3). `None` for any other, which RFC 5280 section 4.2.1.10 has
+/// rejected where it has no host that is a fully qualified domain name, and
+/// where OpenSSL and Bouncy Castle would take different hosts (PATH-022): a
+/// second "@", an empty port, no "//".
+fn uri_host(uri: &[u8]) -> Option<&[u8]> {
+    // One octet more, which a longer authority would hold.
+    let head = uri.get(..=MAX_URI_AUTHORITY).unwrap_or(uri);
+    let colon = head.iter().position(|octet| *octet == b':')?;
+    let (scheme, rest) = (head.get(..colon)?, head.get(colon + 1..)?);
+    let scheme_octet = |c: &u8| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'-' | b'.');
+    if !scheme.first()?.is_ascii_alphabetic() || !scheme.iter().all(scheme_octet) {
+        return None;
+    }
+    let rest = rest.strip_prefix(b"//")?;
+    let end = rest.iter().position(|c| matches!(c, b'/' | b'?' | b'#'));
+    let authority = match end {
+        Some(end) => rest.get(..end)?,
+        None if head.len() <= MAX_URI_AUTHORITY => rest,
+        None => return None,
+    };
+    let host_and_port = match authority.iter().position(|octet| *octet == b'@') {
+        Some(at) => {
+            if !authority.get(..at)?.iter().all(|c| is_userinfo(*c)) {
+                return None;
+            }
+            authority.get(at + 1..)?
+        }
+        None => authority,
+    };
+    let host = match host_and_port.iter().position(|octet| *octet == b':') {
+        Some(at) => {
+            if !is_port(host_and_port.get(at + 1..)?) {
+                return None;
+            }
+            host_and_port.get(..at)?
+        }
+        None => host_and_port,
+    };
+    (valid_host(host) && host.contains(&b'.')).then_some(host)
+}
+
+/// Whether an octet is one RFC 3986 section 3.2.1 allows in a userinfo. A "%"
+/// is not checked to begin an escape: no octet of a userinfo is compared.
+fn is_userinfo(octet: u8) -> bool {
+    octet.is_ascii_alphanumeric()
+        || matches!(octet, b'!' | b'$'..=b'.' | b':' | b';' | b'=' | b'_' | b'~')
+}
+
+/// Whether `port` is a decimal number up to 65535: OpenSSL refuses a URI with
+/// another, or with none after the ":".
+fn is_port(port: &[u8]) -> bool {
+    let number = port.iter().try_fold(0u32, |number, octet| {
+        let digit = octet.is_ascii_digit().then(|| u32::from(octet - b'0'))?;
+        Some(number * 10 + digit).filter(|number| *number <= 65_535)
+    });
+    !port.is_empty() && number.is_some()
 }
 
 /// Read one GeneralName (webpki `subject_name/mod.rs`, `GeneralName`).
@@ -153,7 +225,7 @@ fn general_name<'a>(reader: &mut Reader<'a>) -> Result<Name<'a>, PathError> {
         0x82 => Name::Dns(value),
         0xa4 => Name::Directory(value),
         0x87 => Name::Ip(value),
-        0x86 => Name::Uri,
+        0x86 => Name::Uri(value),
         0xa0 => Name::Other(value),
         0x81 => Name::Rfc822(value),
         0xa3 | 0xa5 | 0x88 => Name::Unsupported(tag),
@@ -349,7 +421,7 @@ fn check_certificates<'p, 'v: 'p>(
             while !names.at_end() {
                 let mut name = general_name(&mut names)?;
                 if reading == Reading::Rssig {
-                    name = name.with_email();
+                    name = name.presented();
                 }
                 conforms(name, permitted, excluded, directories, limits, reading)?;
             }
@@ -408,27 +480,38 @@ pub(super) fn constraints_rule(value: &[u8]) -> Option<PathError> {
 }
 
 /// Test-only: whether a NameConstraints value (its content octets) has an
-/// rfc822Name subtree, and whether a directoryName one, as far as it reads. The
-/// path differential's prediction (`differential.rs`,
-/// `PredictedDifference::of_constraints`).
+/// rfc822Name subtree, whether a directoryName one and whether a URI one, as
+/// far as it reads. The path differential's prediction (`differential.rs`,
+/// `PredictedDifference::of_search`).
 #[cfg(feature = "path-differential")]
-pub(super) fn constrained_forms(value: &[u8]) -> (bool, bool) {
-    fn search(value: &[u8], (email, directory): (&mut bool, &mut bool)) -> Result<(), PathError> {
+pub(super) fn constrained_forms(value: &[u8]) -> ConstrainedForms {
+    fn search(value: &[u8], found: &mut ConstrainedForms) -> Result<(), PathError> {
         let mut value = Reader::new(value);
         for tag in [CONTEXT_0, CONTEXT_1] {
             let mut list = Reader::new(subtrees(&mut value, tag)?.unwrap_or_default());
             while !list.at_end() {
                 let base = general_name(&mut Reader::new(list.expect(SEQUENCE)?))?;
-                *email |= matches!(base, Name::Rfc822(_));
-                *directory |= matches!(base, Name::Directory(_));
+                found.email |= matches!(base, Name::Rfc822(_));
+                found.directory |= matches!(base, Name::Directory(_));
+                found.uri |= matches!(base, Name::Uri(_));
             }
         }
         Ok(())
     }
-    let (mut email, mut directory) = (false, false);
+    let mut found = ConstrainedForms::default();
     // What stands before the octets that do not read counts.
-    let _ = search(value, (&mut email, &mut directory));
-    (email, directory)
+    let _ = search(value, &mut found);
+    found
+}
+
+/// Test-only: which of the name forms rssig compares and webpki 0.103.16
+/// fails under any constraint a NameConstraints value has a subtree of.
+#[cfg(feature = "path-differential")]
+#[derive(Default)]
+pub(super) struct ConstrainedForms {
+    pub(super) email: bool,
+    pub(super) directory: bool,
+    pub(super) uri: bool,
 }
 
 /// Test-only: whether `der`, read as a signer or candidate is, has an email
@@ -452,6 +535,26 @@ pub(super) fn holds_email_name(der: &[u8]) -> bool {
         match general_name(&mut names) {
             Ok(Name::Rfc822(_)) => return true,
             Ok(Name::Other(other)) if is_mailbox(other) => return true,
+            Ok(_) => {}
+            Err(_) => return false,
+        }
+    }
+    false
+}
+
+/// Test-only: whether `der`, read as a signer or candidate is, has a URI in its
+/// subjectAltName as far as that reads. A certificate that does not read has
+/// none: it is on no path.
+#[cfg(feature = "path-differential")]
+pub(super) fn holds_uri(der: &[u8]) -> bool {
+    let Ok(cert) = Cert::read(der) else {
+        return false;
+    };
+    let names = cert.extension(Remembered::SubjectAltName);
+    let mut names = Reader::new(names.unwrap_or_default());
+    while !names.at_end() {
+        match general_name(&mut names) {
+            Ok(Name::Uri(_)) => return true,
             Ok(_) => {}
             Err(_) => return false,
         }
@@ -530,11 +633,11 @@ fn conforms<'a>(
                 {
                     directories.within(name, base, kind)?
                 }
-                // A URI constraint is not processed (PATH-T082), nor by webpki
-                // a directoryName one: it never permits, and always excludes, a
-                // name of its form.
+                // webpki processes no directoryName or URI constraint: one
+                // never permits, and always excludes, a name of its form.
                 (Name::Directory(_) | Name::Subject(_), Name::Directory(_))
-                | (Name::Uri, Name::Uri) => kind == Kind::Excluded,
+                | (Name::Uri(_), Name::Uri(_)) => kind == Kind::Excluded,
+                (Name::UriHost(host), Name::Uri(base)) => uri_matches(host, base)?,
                 (Name::Unsupported(name), Name::Unsupported(base)) if name == base => {
                     return Err(PathError::NameConstraintViolation);
                 }
@@ -584,18 +687,37 @@ fn email_matches(
         };
         return Ok(local && name.host.eq_ignore_ascii_case(mailbox.host));
     }
+    host_matches(name.host, constraint)
+}
+
+/// Whether a URI, by its host, is within a URI subtree (PATH-022; RFC 5280
+/// section 4.2.1.10): of one host, or, with a leading period, of every host
+/// below a domain. A URI whose host does not read (`uri_host`) fails the path,
+/// as does a constraint of neither form; a host of one label is not the "fully
+/// qualified domain name" the section asks for, in either.
+fn uri_matches(host: Option<&[u8]>, constraint: &[u8]) -> Result<bool, PathError> {
+    match host {
+        Some(host) if constraint.contains(&b'.') => host_matches(host, constraint),
+        _ => Err(PathError::NameConstraintViolation),
+    }
+}
+
+/// Whether `host` is the constraint's host, or, where it has a leading period,
+/// below its domain, without regard to ASCII case. A constraint of neither form
+/// fails the path.
+fn host_matches(host: &[u8], constraint: &[u8]) -> Result<bool, PathError> {
     if !valid_host(constraint.strip_prefix(b".").unwrap_or(constraint)) {
         return Err(PathError::NameConstraintViolation);
     }
     Ok(if constraint.starts_with(b".") {
         // A host starts with no period, so one that ends in the constraint
         // has at least one label more.
-        let below = name.host.len().checked_sub(constraint.len());
+        let below = host.len().checked_sub(constraint.len());
         below
-            .and_then(|at| name.host.get(at..))
+            .and_then(|at| host.get(at..))
             .is_some_and(|end| end.eq_ignore_ascii_case(constraint))
     } else {
-        name.host.eq_ignore_ascii_case(constraint)
+        host.eq_ignore_ascii_case(constraint)
     })
 }
 

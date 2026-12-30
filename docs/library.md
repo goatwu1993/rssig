@@ -2073,7 +2073,7 @@ included. Each is now compared with the constraint: inside it, it can verify,
 and outside it, or when either does not read, it fails with
 `ErrorCode::CertificateChainInvalid` at `Stage::CertificateChain`, its
 `details` `failure` `name_constraint_violation`
-([PATH-022](path.md#path-022-dns-ip-email-and-directory-name-constraints-are-processed);
+([PATH-022](path.md#path-022-dns-ip-email-uri-and-directory-name-constraints-are-processed);
 PATH-T073, PATH-T074). The path of a CRL's own signer (CRL-007) follows the same
 rule, so a CRL whose signer's email name is inside the constraint is now used. A signature whose first path fails so can now verify by a later
 path that is valid on its own, where that first path failed as
@@ -2095,7 +2095,7 @@ certificate under it. Such an intermediate is now exempt from both
 ([PATH-004](path.md#path-004-path-length-constraints-are-enforced),
 [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors)),
 and each subject and directoryName is compared with a directoryName constraint
-([PATH-022](path.md#path-022-dns-ip-email-and-directory-name-constraints-are-processed);
+([PATH-022](path.md#path-022-dns-ip-email-uri-and-directory-name-constraints-are-processed);
 PATH-T036): inside it, a signer, timestamp signer, RDP signer or CRL signer
 (CRL-007) can verify, and outside it, it fails as before with
 `ErrorCode::CertificateChainInvalid`, its `details` `failure`
@@ -2106,6 +2106,18 @@ file with many of one name that passed can reach a limit
 (`signature_check_limit`), and a path so accepted is chosen where it was passed
 over, so what then rejects the file, such as `ambiguous_issuer_keys` where the
 two keys' CRLs do not name their key, does so though a later path is valid.
+
+#### A URI is compared with a URI constraint
+
+A signer, timestamp signer, RDP signer, CRL signer (CRL-007) or intermediate with a
+URI in its subjectAltName failed under any URI name constraint. Its host is now
+compared with the constraint
+([PATH-022](path.md#path-022-dns-ip-email-uri-and-directory-name-constraints-are-processed);
+PATH-T082): inside it, the certificate can verify, and outside it, or when either does not
+read, it fails as before with `ErrorCode::CertificateChainInvalid`, its `details`
+`failure` `name_constraint_violation`. A path so accepted is chosen where it was
+passed over, so what then rejects the file, such as `ambiguous_issuer_keys`, a work
+limit or a CRL its request brings, does so though a later path is valid.
 
 #### XML for which the parser would reserve over 288 MiB is refused
 
