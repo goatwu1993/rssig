@@ -38,6 +38,7 @@ mod signature_policy;
 mod signed_data_version;
 mod signer_selection;
 mod signer_views;
+mod signing_certificates;
 mod timestamp_structure;
 mod trust_loading;
 pub(crate) mod tsa_name_seeds;
@@ -214,6 +215,23 @@ fn signer_info(
         parts.push(tlv(0xa1, &unsigned.concat()));
     }
     seq(&parts)
+}
+/// The signingCertificateV2 attribute that names `cert` by its SHA-256.
+fn signing_certificate_v2(cert: &Certificate) -> Vec<u8> {
+    let hash = crypto::Hash::Sha256.digest(&cert.to_der().unwrap());
+    let certificates = seq(&[seq(&[tlv(4, &hash)])]);
+    attr(cms::SIGNING_CERTIFICATE_V2, seq(&[certificates]))
+}
+/// The SignerInfo of an RFC 3161 token over the TSTInfo `info`, whose signed
+/// attributes are `extra` and those a token needs (TSA-011).
+fn token_signer_info(
+    id: &Identity,
+    info: &[u8],
+    mut extra: Vec<Vec<u8>>,
+    unsigned: Vec<Vec<u8>>,
+) -> Vec<u8> {
+    extra.push(signing_certificate_v2(&id.cert));
+    signer_info(id, info, Some(cms::TST_INFO), extra, unsigned)
 }
 /// The DER AlgorithmIdentifier of `hash`, with NULL parameters.
 fn hash_alg(hash: crypto::Hash) -> Vec<u8> {
@@ -756,7 +774,7 @@ fn timestamped_pe(legacy: bool, bad_imprint: bool, wrong_eku: bool, time: u64) -
             vec![2, 1, 1],
             tm(time).to_der().unwrap(),
         ]);
-        let ts = signer_info(tsa, &info, Some(cms::TST_INFO), vec![], vec![]);
+        let ts = token_signer_info(tsa, &info, vec![], vec![]);
         attr(
             cms::RFC3161,
             signed_data(tsa, tlv(4, &info), cms::TST_INFO, ts),
@@ -823,7 +841,7 @@ fn timestamped_with(nested: usize, rfc3161: bool, more: Vec<u8>) -> Vec<u8> {
             vec![2, 1, 1],
             tm(NOW).to_der().unwrap(),
         ]);
-        let token = signer_info(&tsa, &info, Some(cms::TST_INFO), vec![], vec![]);
+        let token = token_signer_info(&tsa, &info, vec![], vec![]);
         // The token holds no certificates: the TSA's is the signature's own
         // (`verify_timestamp` adds those to the token's), which keeps each
         // signature small. Version 3, as RFC 5652 derives it (CMS-010).
@@ -1094,6 +1112,7 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
         "cms_audit::write_guarded_attributes",
         cms_audit::write_guarded_attributes,
     ),
+    ("signing_certificates::write", signing_certificates::write),
     ("cms_audit::write_signed_set", cms_audit::write_signed_set),
     (
         "cms_audit::write_attribute_order",

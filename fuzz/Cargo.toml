@@ -186,6 +186,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "match_signing_certificate"
+path = "fuzz_targets/match_signing_certificate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "order_names"
 path = "fuzz_targets/order_names.rs"
 test = false

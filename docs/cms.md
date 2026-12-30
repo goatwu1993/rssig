@@ -410,7 +410,8 @@ An unknown attribute's value is kept as opaque DER and does not affect
 verification, whatever the length of its OID. Its OID must still be a valid,
 minimally encoded OBJECT IDENTIFIER: a subidentifier starting with 0x80 is
 `invalid_signature` at `cms`, signed or unsigned. The four attributes of CMS-023
-are not unknown ones.
+are not unknown ones, and [TSA-011](tsa.md#tsa-011-an-rfc-3161-tokens-signer-signs-a-signing-certificate-that-names-it-first) reads two of
+them in an RFC 3161 token's signer.
 
 - **Status:** Decided
 - **Decided by:** written choice, PR #24 (LIB-T002) and PR #37 (CMS-T001);
@@ -772,7 +773,8 @@ timestamp's signer, `invalid_timestamp` at `timestamp`.
 It is judged after the signature's timestamp and both certificate paths, so it
 spares no work that a limit counts and an earlier failure stays the error, but
 before a CRL source is asked (CRL-011); the signer comes before its timestamp's. Which
-certificate a signingCertificate names is not checked. A file refused only for
+certificate a signingCertificate names is checked in an RFC 3161 token's signer
+alone ([TSA-011](tsa.md#tsa-011-an-rfc-3161-tokens-signer-signs-a-signing-certificate-that-names-it-first)). A file refused only for
 size (LIMIT-007), or because an earlier one closed a CRL source they share (CRL-039),
 can pass where this rule refuses a signature or file.
 

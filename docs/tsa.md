@@ -35,6 +35,7 @@ Observed ones. A new entry takes the next free number.
 | [TSA-008](#tsa-008-a-tsa-name-mismatch-reports-the-name-and-the-certificate-after-the-token-verifies) | A tsa name mismatch reports the name and the certificate, after the token verifies | Observed | diagnostics |
 | [TSA-009](#tsa-009-a-tsa-eku-failure-names-what-it-failed-exclusivity-first) | A TSA EKU failure names what it failed, exclusivity first | Observed | diagnostics |
 | [TSA-010](#tsa-010-a-pkcs9-countersignature-needs-a-signingtime) | A PKCS#9 countersignature needs a signingTime | Observed | acceptance |
+| [TSA-011](#tsa-011-an-rfc-3161-tokens-signer-signs-a-signing-certificate-that-names-it-first) | An RFC 3161 token's signer signs a signing certificate that names it first | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -446,6 +447,43 @@ token carries its time in TSTInfo genTime (TSA-005) and needs no signingTime.
   (`countersignature lacks signingTime`); the entry and its cases pin it. The
   difference from the references is a rejection of what they accept, so
   loosening it is an acceptance change.
+
+### TSA-011: An RFC 3161 token's signer signs a signing certificate that names it first
+
+The signed attributes of an RFC 3161 token's signer hold a signingCertificate or
+a signingCertificateV2, and the first ID of each one present names the
+certificate that signed: by the digest of its DER and, where the ID has them, by
+its serial number and an issuer of one directoryName, compared as TSA-006
+compares names. A later ID may name any certificate or none, but must decode, as
+the policies after the IDs must. Anything else is
+`invalid_timestamp` at `timestamp`, or `unsupported_algorithm` where the first ID's
+digest algorithm is not one of ALG-004's. SHA-1 needs no `--allow-sha1` here.
+
+It is judged with CMS-023, after both certificate paths, and has its effects on
+other results. A PKCS#9 countersignature is not held to it.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #375 (2026-12-23, in the Claude conversation:
+  "Require and match (Recommended)") and PR #502
+  (2026-12-30, in the Claude conversation, "Allow it for TSA-011", for a file
+  that passes by size or by an open CRL source)
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 3161 section 2.4.2 requires the attribute; RFC 5816 allows the second;
+    RFC 5035 sections 3 to 6 give their form and that of the issuer.
+  - OpenSSL (`crypto/ts/ts_rsp_verify.c:161`, `crypto/ess/ess_lib.c:237-363`)
+    checks both where both are present, and every ID. Bouncy Castle
+    (`tsp/TimeStampToken.java:127-172`) reads the first ID alone, of
+    signingCertificate where both are present. So rssig is stricter than Bouncy
+    Castle and, on later IDs, looser than OpenSSL: of 117 tokens in Microsoft's
+    packages, each had a second ID that names no certificate of the token
+    (2026-12-23).
+  - SHA-1 only identifies the certificate here: the token's signature covers it.
+- **Unit tests:** those of `engine/src/tests/signing_certificates.rs`;
+  `a_guarded_attribute_spares_none_of_a_signatures_work`,
+  `a_guarded_attribute_hides_no_other_error` and
+  `a_guarded_attribute_leaves_the_crl_source_open_for_a_later_file` in
+  `engine/src/tests/cms_audit.rs`.
 
 ## Tier 2: availability
 

@@ -439,7 +439,7 @@ fn artifact(fault: &str) -> Vec<u8> {
         &tsa,
         tlv(4, &info),
         cms::TST_INFO,
-        signer_info(&tsa, &signed, Some(cms::TST_INFO), vec![], vec![]),
+        token_signer_info(&tsa, &signed, vec![], vec![]),
     );
     let rfc = attr(cms::RFC3161, token.clone());
     let counter = attr(

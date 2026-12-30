@@ -63972,6 +63972,523 @@
       }
     },
     {
+      "id": "tsa-011-good-signing-certificate-alone",
+      "input": "good-rfc3161-signing-certificate.exe",
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "timestamp": {
+                    "signing_time": 1800000000,
+                    "kind": "rfc3161"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-011-good-both-name-the-tsa",
+      "input": "good-rfc3161-signing-certificate-both.exe",
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "timestamp": {
+                    "signing_time": 1800000000,
+                    "kind": "rfc3161"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-011-good-a-later-id-of-no-certificate",
+      "input": "good-rfc3161-signing-certificate-later-id.exe",
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "timestamp": {
+                    "signing_time": 1800000000,
+                    "kind": "rfc3161"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-011-neither-attribute",
+      "input": "bad-rfc3161-signing-certificate-missing.exe",
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "has no signingCertificate or signingCertificateV2"
+        }
+      }
+    },
+    {
+      "id": "tsa-011-neither-attribute-integrity-only",
+      "input": "bad-rfc3161-signing-certificate-missing.exe",
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "has no signingCertificate or signingCertificateV2"
+        }
+      }
+    },
+    {
+      "id": "tsa-011-neither-attribute-rdp",
+      "input": "bad-rdp-rfc3161-signing-certificate-missing.rdp",
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "has no signingCertificate or signingCertificateV2"
+        }
+      }
+    },
+    {
+      "id": "tsa-011-signing-certificate-of-another-hash",
+      "input": "bad-rfc3161-signing-certificate-hash.exe",
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "signingCertificate does not name the TSA certificate first"
+        }
+      }
+    },
+    {
+      "id": "tsa-011-signing-certificate-v2-of-another-hash",
+      "input": "bad-rfc3161-signing-certificate-v2-hash.exe",
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "signingCertificateV2 does not name the TSA certificate first"
+        }
+      }
+    },
+    {
+      "id": "tsa-011-the-tsa-named-second",
+      "input": "bad-rfc3161-signing-certificate-second.exe",
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "signingCertificateV2 does not name the TSA certificate first"
+        }
+      }
+    },
+    {
+      "id": "tsa-011-another-serial-number",
+      "input": "bad-rfc3161-signing-certificate-serial.exe",
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "signingCertificateV2 does not name the TSA certificate first"
+        }
+      }
+    },
+    {
+      "id": "tsa-011-one-of-two-names-another",
+      "input": "bad-rfc3161-signing-certificate-both-disagree.exe",
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "signingCertificateV2 does not name the TSA certificate first"
+        }
+      }
+    },
+    {
+      "id": "tsa-011-a-malformed-later-id",
+      "input": "bad-rfc3161-signing-certificate-malformed-later-id.exe",
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "signingCertificateV2 is malformed"
+        }
+      }
+    },
+    {
+      "id": "tsa-011-a-result-shortened-by-the-refused-token-fits-the-limit",
+      "input": "bad-rfc3161-signing-certificate-missing-beside-nested.exe",
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any",
+        "--max-report-bytes",
+        "1700"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "nested_depth": 0,
+                  "verified": false,
+                  "error": {
+                    "code": "invalid_timestamp",
+                    "stage": "timestamp"
+                  }
+                },
+                {
+                  "nested_depth": 1,
+                  "parent": 0,
+                  "verified": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-011-a-refused-file-leaves-the-commands-room-to-a-later-one",
+      "inputs": [
+        "bad-rfc3161-signing-certificate-missing.exe",
+        "good-pe64.exe"
+      ],
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--max-total-report-bytes",
+        "1500"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            },
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-011-a-shortened-result-leaves-the-commands-room-to-a-later-one",
+      "inputs": [
+        "bad-rfc3161-signing-certificate-missing-beside-nested.exe",
+        "good-pe64.exe"
+      ],
+      "decision": "TSA-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any",
+        "--max-total-report-bytes",
+        "2700"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            },
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "time-001-lifetime-expired",
       "input": "time-lifetime-expired.exe",
       "decision": "TIME-001",

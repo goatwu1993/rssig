@@ -919,7 +919,7 @@ fn set_order_figures() {
             tm(NOW - 100).to_der().unwrap(),
             tlv(0xa0, &name),
         ]);
-        let token = signer_info(&tsa, &info, Some(cms::TST_INFO), vec![], vec![]);
+        let token = token_signer_info(&tsa, &info, vec![], vec![]);
         let der = tsa.cert.to_der().unwrap();
         let der = rewritten(&der, &tsa.root_key, |tbs| {
             extend(tbs, [0x55, 0x1d, 0x11], &tlv(0x30, &name));

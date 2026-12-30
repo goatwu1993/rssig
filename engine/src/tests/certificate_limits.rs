@@ -97,7 +97,7 @@ fn holding(content: &[u8], place: Place, certificate: &[u8], nested: Vec<u8>) ->
                 vec![2, 1, 1],
                 tm(NOW).to_der().unwrap(),
             ]);
-            let token = signer_info(&tsa, &info, Some(cms::TST_INFO), vec![], vec![]);
+            let token = token_signer_info(&tsa, &info, vec![], vec![]);
             let token = seq(&[
                 vec![2, 1, 3],
                 tlv(0x31, &sha256_alg()),

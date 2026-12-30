@@ -99,7 +99,7 @@ use path::{AcceptedPath, PathBuilder};
 pub(crate) use path_check::path_checks_hold_no_usage;
 use path_check::{PathEvaluator, builder_candidates, embedded_certificate, path_error};
 use policy::DOES_NOT_DECODE;
-pub(crate) use policy::PolicyInputs;
+pub(crate) use policy::{PolicyInputs, policies_decode};
 pub(crate) use revocation::SignedAt;
 use revocation::ambiguous_issuer_keys;
 use signer::SignerRequirements;

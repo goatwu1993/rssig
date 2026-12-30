@@ -687,7 +687,7 @@ fn timestamp(spec: &Spec, parent: &[u8]) -> Vec<Vec<u8>> {
                 &tsa,
                 tlv(4, &info),
                 cms::TST_INFO,
-                signer_info(&tsa, &info, Some(cms::TST_INFO), vec![], vec![]),
+                token_signer_info(&tsa, &info, vec![], vec![]),
                 tsa_intermediates
                     .iter()
                     .map(|c| c.to_der().unwrap())

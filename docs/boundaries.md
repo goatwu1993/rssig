@@ -57,7 +57,9 @@ signingCertificateV2, receiptRequest or cmsAlgorithmProtect attribute is
 rejected among the unsigned attributes, repeated or with a second value, and so
 is a cmsAlgorithmProtect that names other algorithms than the SignerInfo's
 ([CMS-023](cms.md#cms-023-an-ess-or-cmsalgorithmprotect-attribute-is-signed-occurs-once-and-names-the-signers-algorithms),
-which rejects more than OpenSSL and Bouncy Castle). A PKCS#9 countersignature's signingTime is a
+which rejects more than OpenSSL and Bouncy Castle). An RFC 3161 token's signer
+must have one of the first two, whose first ID names the TSA certificate
+([TSA-011](tsa.md#tsa-011-an-rfc-3161-tokens-signer-signs-a-signing-certificate-that-names-it-first)). A PKCS#9 countersignature's signingTime is a
 UTCTime before 2050 and a GeneralizedTime without a fraction from 2050 on, as
 RFC 5652 section 11.3 requires
 ([TSA-005](tsa.md#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly),

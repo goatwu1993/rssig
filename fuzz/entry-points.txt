@@ -40,6 +40,7 @@ engine/src/lib.rs fuzz_appx_publisher: parse_appx_publisher
 engine/src/lib.rs fuzz_compare_crls: compare_crls
 engine/src/lib.rs fuzz_detect_markers: detect_markers
 engine/src/lib.rs fuzz_order_names: order_names
+engine/src/lib.rs fuzz_signing_certificate: match_signing_certificate
 engine/src/lib.rs fuzz_tsa_name: match_tsa_name
 engine/src/lib.rs fuzz_written_names: written_names
 engine/src/lib.rs fuzz_xml_steps: xml_steps

@@ -8,9 +8,10 @@ use crate::{
     result::Timestamp,
     trust,
 };
+use ::der::{Decode, Encode};
 #[cfg(test)]
 use alloc::vec;
-use alloc::{string::String, vec::Vec};
+use alloc::{format, string::String, vec::Vec};
 use anyhow::{Context, Result, ensure};
 
 /// `timestamp_in_future`, with the timestamp's fraction only when it has one
@@ -30,9 +31,9 @@ fn timestamp_in_future(at: u64, fractional_seconds: Option<&str>, now: u64) -> V
 /// The signer's one timestamp, if any. `authenticode` is false for an RDP
 /// signer: `VerifyOptions::allow_countersignature_content_type` lets only a
 /// legacy Authenticode countersignature carry contentType id-data (CMS-006).
-/// Beside it stands what CMS-023 says of the timestamp's own signer
-/// (`cms::Signer::guarded`), which the caller fails for after the signature's
-/// certificate path.
+/// Beside it stands what CMS-023 (`cms::Signer::guarded`) and, for an RFC 3161
+/// token, TSA-011 say of the timestamp's own signer, which the caller fails
+/// for after the signature's certificate path.
 pub(crate) fn verify_timestamp(
     certificates: &[crate::report::DecodedCertificate],
     signer: &cms::Signer<'_, '_>,
@@ -155,7 +156,8 @@ pub(crate) fn verify_timestamp(
             } else {
                 None
             };
-            guarded = tsa.guarded;
+            let named = check_signing_certificate(&tsa.signed, tsa.cert);
+            guarded = tsa.guarded.and(named);
             timestamp = Some(Timestamp {
                 kind: TimestampKind::Rfc3161,
                 signing_time: at,
@@ -220,6 +222,141 @@ pub(crate) fn verify_timestamp(
     Ok((timestamp, guarded))
 }
 
+/// TSA-011: an RFC 3161 token's signer signs a signingCertificate or a
+/// signingCertificateV2, and the first ID of each it signs names `cert`, the
+/// certificate that verified the token. A later ID may name any certificate.
+/// CMS-023 holds each attribute to one instance and one value.
+fn check_signing_certificate(
+    signed: &cms::Attributes<'_>,
+    cert: &crate::report::DecodedCertificate,
+) -> Result<()> {
+    let mut found = false;
+    for (id, name) in [
+        (cms::SIGNING_CERTIFICATE, "signingCertificate"),
+        (cms::SIGNING_CERTIFICATE_V2, "signingCertificateV2"),
+    ] {
+        let Some(value) = cms::attribute(signed, id)? else {
+            continue;
+        };
+        found = true;
+        let v2 = id == cms::SIGNING_CERTIFICATE_V2;
+        let named = names_certificate(value, v2, cert)
+            .with_context(|| format!("the token's {name} is malformed"))?;
+        ensure!(
+            named,
+            "the token's {name} does not name the TSA certificate first"
+        );
+    }
+    ensure!(
+        found,
+        "the token's signer has no signingCertificate or signingCertificateV2"
+    );
+    Ok(())
+}
+
+/// Whether the first ID of a SigningCertificate, or of a SigningCertificateV2
+/// where `v2`, names `cert`: by the digest of its octets and, where the ID has
+/// them, by its serial number and an issuer of one directoryName, compared as
+/// TSA-006 compares names. Every ID, and the policies after them, must have
+/// their shape (RFC 5035 sections 3 to 6).
+fn names_certificate(
+    value: Node<'_>,
+    v2: bool,
+    cert: &crate::report::DecodedCertificate,
+) -> Result<bool> {
+    let fields = value.expect(0x30)?.children()?;
+    let (ids, policies) = match fields.as_slice() {
+        [ids] => (ids, None),
+        [ids, policies] => (ids, Some(policies)),
+        _ => anyhow::bail!("expected a list of IDs and at most one of policies"),
+    };
+    // RFC 5035 lets the list be empty, as a certificate's may not be.
+    if let Some(policies) = policies.map(|list| list.expect(0x30)).transpose()? {
+        ensure!(
+            policies.body.is_empty() || trust::policies_decode(policies.full),
+            "the policies do not decode"
+        );
+    }
+    let ids = ids.expect(0x30)?.children()?;
+    let ids = ids
+        .iter()
+        .map(|id| CertificateId::read(*id, v2))
+        .collect::<Result<Vec<_>>>()?;
+    let first = ids.first().context("the list of IDs is empty")?;
+    let hash = match first.algorithm {
+        Some(algorithm) => cms::algorithm(algorithm)?,
+        None if v2 => Hash::Sha256,
+        None => Hash::Sha1,
+    };
+    if first.digest != hash.digest(cert.der()) {
+        return Ok(false);
+    }
+    let Some((names, serial)) = first.issuer_serial else {
+        return Ok(true);
+    };
+    let names = der::fields(names, 1)?;
+    let issuer = trust::directory_name(names[0]).context("the issuer is no directoryName")?;
+    let own = &cert.tbs_certificate;
+    let own_issuer = crate::universal_string::name_der(&own.issuer).map_err(crate::compat_error)?;
+    let own_serial = own.serial_number.to_der().map_err(crate::compat_error)?;
+    Ok(serial.full == own_serial
+        && trust::NameDigest::of(issuer) == trust::NameDigest::of(&own_issuer))
+}
+
+fn judge_oid(node: Node<'_>) -> Result<()> {
+    ensure!(
+        crate::oid::is_oid_content(node.expect(6)?.body),
+        "malformed OID"
+    );
+    Ok(())
+}
+
+/// An ESSCertID, or an ESSCertIDv2, which alone may name its digest's
+/// algorithm. The issuer is GeneralNames.
+struct CertificateId<'a> {
+    algorithm: Option<Node<'a>>,
+    digest: &'a [u8],
+    issuer_serial: Option<(Node<'a>, Node<'a>)>,
+}
+
+impl<'a> CertificateId<'a> {
+    fn read(id: Node<'a>, v2: bool) -> Result<Self> {
+        let fields = id.expect(0x30)?.children()?;
+        let (algorithm, fields) = match fields.as_slice() {
+            [algorithm, rest @ ..] if v2 && algorithm.tag == 0x30 => {
+                let fields =
+                    crate::parse::cms::algorithm_fields(*algorithm, "invalid hashAlgorithm")?;
+                judge_oid(fields[0])?;
+                (Some(*algorithm), rest)
+            }
+            fields => (None, fields),
+        };
+        let (digest, issuer_serial) = match fields {
+            [digest] => (digest, None),
+            [digest, issuer_serial] => {
+                let fields = der::fields(issuer_serial.expect(0x30)?, 2)?;
+                let (issuer, serial) = (fields[0].expect(0x30)?, fields[1]);
+                let names = issuer.children()?;
+                ensure!(!names.is_empty(), "the issuer has no name");
+                for name in names {
+                    crate::universal_string::judge_general_name(name.full)
+                        .map_err(|_| anyhow::anyhow!("an issuer does not decode"))?;
+                }
+                ::der::asn1::IntRef::from_der(serial.full).map_err(crate::compat_error)?;
+                (digest, Some((issuer, serial)))
+            }
+            _ => anyhow::bail!("expected a digest and at most an issuer and serial number"),
+        };
+        let digest = digest.expect(4)?.body;
+        ensure!(!digest.is_empty(), "an ID's digest is empty");
+        Ok(Self {
+            algorithm,
+            digest,
+            issuer_serial,
+        })
+    }
+}
+
 /// TSA-006: the TSTInfo `tsa` field (`[0] EXPLICIT GeneralName`) must name
 /// the certificate that verified the token (RFC 3161 section 2.4.2). A
 /// directoryName matches the subject or a directoryName in the
@@ -275,6 +412,48 @@ pub(crate) fn check_tsa_name(field: &[u8], cert: &crate::report::DecodedCertific
     .into())
 }
 
+/// Fuzzing and tests only: [`check_signing_certificate`] on `input`, a Name
+/// and then the value of the attribute, taken as each of the two, for a
+/// certificate of that subject and issuer; whether the value names it as each,
+/// or `None` when the Name does not decode. Panics unless the value that RFC
+/// 5035 makes of the certificate names it.
+#[cfg(any(all(test, feature = "verify"), feature = "fuzzing"))]
+pub(crate) fn fuzz_signing_certificate(mut input: &[u8]) -> Option<[bool; 2]> {
+    use ::der::{Header, Tag, TagNumber};
+    let name = der::take(&mut input).ok()?.full;
+    let cert = fuzz_certificate(name, &[])?;
+    let value = der::take(&mut input).ok()?;
+    let encode = |tag, body: &[u8]| {
+        let header = Header::new(tag, body.len()).and_then(|header| header.to_der());
+        [&header.expect("an input's length encodes"), body].concat()
+    };
+    let issuer = crate::universal_string::name_der(&cert.tbs_certificate.issuer).ok()?;
+    let directory = Tag::ContextSpecific {
+        constructed: true,
+        number: TagNumber::N4,
+    };
+    let names = encode(Tag::Sequence, &encode(directory, &issuer));
+    let serial = cert.tbs_certificate.serial_number.to_der().ok()?;
+    let issuer_serial = encode(Tag::Sequence, &[names, serial].concat());
+    fn judge(id: &[u8], value: Node<'_>, cert: &crate::report::DecodedCertificate) -> Result<()> {
+        check_signing_certificate(&Vec::from([(id.to_vec(), Vec::from([value]))]), cert)
+    }
+    Some(
+        [
+            (cms::SIGNING_CERTIFICATE, Hash::Sha1),
+            (cms::SIGNING_CERTIFICATE_V2, Hash::Sha256),
+        ]
+        .map(|(id, hash)| {
+            let digest = encode(Tag::OctetString, &hash.digest(cert.der()));
+            let made = [digest, issuer_serial.clone()].concat();
+            let made = (0..3).fold(made, |body, _| encode(Tag::Sequence, &body));
+            let made = der::one(&made, 0x30).expect("the value made is one SEQUENCE");
+            judge(id, made, &cert).expect("the value made of the certificate names it");
+            judge(id, value, &cert).is_ok()
+        }),
+    )
+}
+
 /// Fuzzing and tests only (TSA-T005): [`check_tsa_name`] on a `tsa` field
 /// and a TSA certificate that carries `subject` (a DER Name) and one
 /// subjectAltName extension per entry of `alt_names`, whose value is that
@@ -292,6 +471,18 @@ pub(crate) fn fuzz_tsa_name(
     subject: &[u8],
     alt_names: &[&[u8]],
 ) -> Option<core::result::Result<(), VerificationError>> {
+    let cert = fuzz_certificate(subject, alt_names)?;
+    Some(check_tsa_name(field, &cert).map_err(|error| {
+        VerificationError::from_internal(error, ErrorCode::InvalidTimestamp, Stage::Timestamp)
+    }))
+}
+
+/// The certificate of [`fuzz_tsa_name`].
+#[cfg(any(all(test, feature = "verify"), feature = "fuzzing"))]
+fn fuzz_certificate(
+    subject: &[u8],
+    alt_names: &[&[u8]],
+) -> Option<crate::report::DecodedCertificate> {
     use ::der::asn1::{BitString, GeneralizedTime, OctetString};
     use x509_cert::{
         certificate::{Certificate, TbsCertificate, Version},
@@ -349,16 +540,11 @@ pub(crate) fn fuzz_tsa_name(
         signature_algorithm: signature,
         signature: BitString::from_bytes(&[]).expect("no octets"),
     };
-    let cert = {
-        // An encoding that fails is not the report's concern.
-        crate::report::DecodedCertificate::from_decoded(
-            cert.clone(),
-            &crate::universal_string::certificate_der(&cert).unwrap_or_default(),
-        )
-    };
-    Some(check_tsa_name(field, &cert).map_err(|error| {
-        VerificationError::from_internal(error, ErrorCode::InvalidTimestamp, Stage::Timestamp)
-    }))
+    // An encoding that fails is not the report's concern.
+    Some(crate::report::DecodedCertificate::from_decoded(
+        cert.clone(),
+        &crate::universal_string::certificate_der(&cert).unwrap_or_default(),
+    ))
 }
 
 /// 2050-01-01T00:00:00Z, the first second a UTCTime cannot write.
