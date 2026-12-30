@@ -626,7 +626,7 @@ fn verify_signer<'a>(
             Stage::Appx,
         )?;
     }
-    let timestamp = tagged(
+    let (timestamp, timestamp_guarded) = tagged(
         verify_timestamp(&sd.certs, &signer, options, budget, true),
         ErrorCode::InvalidTimestamp,
         Stage::Timestamp,
@@ -653,6 +653,13 @@ fn verify_signer<'a>(
     } else {
         None
     };
+    // Last, so that they spare none of the work above (CMS-023).
+    tagged(signer.guarded, ErrorCode::InvalidSignature, Stage::Cms)?;
+    tagged(
+        timestamp_guarded,
+        ErrorCode::InvalidTimestamp,
+        Stage::Timestamp,
+    )?;
     let certificate = signer.cert.object();
     log_signer(
         budget,

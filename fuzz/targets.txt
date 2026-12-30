@@ -21,6 +21,7 @@ compare_paths der
 compare_crls crl
 policy_tree
 match_tsa_name tsaname
+match_algorithm_protect
 order_names der crl
 written_names der crl
 decode_x509 der crl
