@@ -39,6 +39,7 @@ fn recipe(cab: &[u8], extended: bool) -> (Vec<u8>, Vec<u8>) {
     }
     payload.extend(clsid(0x86));
     let prehash = crypto::Hash::Sha256.digest(&metadata);
+    // No name in the root sorts before EX.
     let mut input = if extended { prehash.clone() } else { vec![] };
     input.extend(payload);
     (crypto::Hash::Sha256.digest(&input), prehash)

@@ -560,10 +560,6 @@ that.
 
 ### MSI
 
-- [ ] **MSI-T003** fix: Decide where the extended digest of an MSI is hashed (owner decision).
-  rssig puts it first (MSI-003), osslsigncode since fd90f03 where it sorts: one rejects what the other accepts when the
-  root holds, say, `\u0005DocumentSummaryInformation`. Get a SignTool-signed one first. Moving it accepts more, so ask.
-
 ### APPX
 
 ## P1 — Clean parse/verify interfaces

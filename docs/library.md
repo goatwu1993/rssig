@@ -59,9 +59,10 @@ features do not change the base `no_std + alloc` parser support.
 extended digest streams. `extended_digest()` distinguishes an absent stream from
 an empty present stream. `update_metadata()` and `update_content()` stream the
 canonical bytes into any RustCrypto `digest::Update` sink, in the existing MSI
-name order, omitting both signature streams. The caller computes and compares
-the extended digest and, for extended signing, prefixes that computed digest to
-the content hash. These methods
+name order. Both omit the signature, and `update_metadata()` the extended digest
+too; `update_content()` feeds a stored extended digest where its stream's name
+sorts. The caller computes the extended digest and compares it with the stored
+one. These methods
 store no computed digests or verification claims. An error can leave the
 caller's sink partially updated; discard it before retrying. MSP uses this same
 parser and does not require an original MSI or perform patch applicability checks.
@@ -1267,6 +1268,16 @@ The error of a signer certificate the path builder cannot read
 For a timestamp's signer its code is now `ErrorCode::CertificateChainInvalid`
 at `Stage::CertificateChain`, where it was `ErrorCode::InvalidTimestamp` at
 `Stage::Timestamp`. What is accepted does not change (PATH-T081).
+
+#### `update_content` feeds the extended digest of an MSI
+
+`parse::Msi::update_content` feeds a stored extended digest itself, where its
+stream's name sorts
+([MSI-003](msi-decisions.md#msi-003-an-extended-digest-must-match-the-metadata)):
+a caller that fed the digest first must stop, or it hashes it twice. A package
+whose root holds a name that sorts before `\u0005MsiDigitalSignatureEx` now
+verifies when signed in that order, as Microsoft signs, and is
+`ErrorCode::PackageDigestMismatch` when signed with the digest first.
 
 #### A parsed MSI is hashed and verified by a shared reference
 

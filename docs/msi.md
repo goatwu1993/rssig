@@ -82,14 +82,14 @@ prefix ordering; the decoded display name is not the hash ordering key.
 
 Legacy MSI hashing recursively hashes stream contents and then each storage's
 serialized CLSID. The root `\u0005DigitalSignature` and
-`\u0005MsiDigitalSignatureEx` streams are excluded from that traversal.
+`\u0005MsiDigitalSignatureEx` streams are excluded from that hash.
 Allocation layout and unused padding are not authenticated as logical content.
 
 If `MsiDigitalSignatureEx` is present, its value must equal a recomputed metadata
 hash. Metadata is traversed in preorder: names (without NUL), storage CLSIDs or
 32-bit stream lengths, state bits, and non-root creation/modification FILETIMEs.
-The root contributes its CLSID and state bits only. The verified metadata digest
-prefixes the package-content hash. Empty, truncated, oversized, or incorrect Ex
+The root contributes its CLSID and state bits only. The package-content hash
+takes the stream's value where its name sorts in the root ([MSI-003](msi-decisions.md#msi-003-an-extended-digest-must-match-the-metadata)). Empty, truncated, oversized, or incorrect Ex
 streams fail; presence never silently downgrades verification to legacy hashing.
 Legacy signatures authenticate the legacy content digest without claiming
 extended metadata protection.

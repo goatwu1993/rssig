@@ -886,6 +886,7 @@
       "cases": [
         "msi-001-stream-content",
         "msi-001-legacy-stream-content",
+        "msi-003-extended-digest-hashed-first",
         "msi-001-legacy-root-clsid"
       ],
       "gap": ""

@@ -16,10 +16,8 @@ mod msi {
         let metadata = metadata.finalize();
         assert_eq!(package.extended_digest(), Some(&metadata[..]));
         let mut first = Sha256::new();
-        first.update(metadata);
         package.update_content(&mut first).unwrap();
         let mut second = Sha256::new();
-        second.update(metadata);
         package.update_content(&mut second).unwrap();
         assert_eq!(first.finalize(), second.finalize());
         // Empty extended evidence stays present; parsing makes no digest claim.

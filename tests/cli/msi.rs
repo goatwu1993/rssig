@@ -98,7 +98,7 @@ fn pe64() {
             .as_ref()
             .unwrap()
             .value,
-        "6613892dcd2f9bff6155defe44398120c1358c4fc45a6c2d799058a5654239f5"
+        "a75cb11b775afa914efea54324fb21ce116f80b87818fa800623157632b22314"
     );
     assert_eq!(
         signature
@@ -772,6 +772,19 @@ fn bad_extended_digest() {
         "MSI extended digest mismatch",
         Some("package_digest"),
         Some("MSI extended digest mismatch"),
+    );
+}
+
+#[test]
+fn bad_extended_digest_first() {
+    let output = run_fixture("msi-bad-extended-digest-first.msi", INTEGRITY);
+    expect_failure(
+        &output,
+        1,
+        "package_digest_mismatch",
+        "MSI package digest mismatch",
+        Some("package_digest"),
+        Some("MSI package digest mismatch"),
     );
 }
 
