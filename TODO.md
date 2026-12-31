@@ -68,9 +68,9 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T162` | CRL-T161 fix: Decide if an RDP usage with an irreplaceable CRL still hides one without (owner decision) |
+| `CRL` | `CRL-T163` | CRL-T162 docs: Say in CRL-033's rule which full CRL ends a round of requests (owner decision) |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
-| `PATH` | `PATH-T087` | PATH-T086 test: Pin that an embedded certificate whose RDN repeats an attribute is refused without a path too |
+| `PATH` | `PATH-T089` | PATH-T088 test: Pin a file whose first path, inside an email constraint, fails later |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
 | `CMS` | `CMS-T026` | CMS-T025 test: Give the specification's cases paths that do not name the checkout |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
@@ -89,10 +89,10 @@ that.
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T081` | TEST-T080 test: Bring `set_order_figures` to TSA-T014's rule, and find each ignored test that fails |
+| `TEST` | `TEST-T083` | TEST-T082 test: Tell in `make break-conditions` a test that breaks a copy of a file from one that reads it |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T073` | DOC-T072 docs: Record the development cycle as an `ARCH-` entry |
-| `BUILD` | `BUILD-T075` | BUILD-T074 build: Name the lint passes that `make quick` leaves out for a change of the engine |
+| `DOC` | `DOC-T074` | DOC-T073 docs: Say how a session shows a macOS-only effect before a merge |
+| `BUILD` | `BUILD-T076` | BUILD-T075 test: Refuse another ref in the checks of CI's lint, library, package and coverage jobs |
 
 ## P0 — Verification correctness and bounded work
 
@@ -104,9 +104,6 @@ that.
 - [ ] **LIMIT-T075** fix: Settle the error of a CRL signer's search at a limit before a ninth try (owner decision).
   It is `crl_signers`, fatal under `any`, by LIMIT-011's words but by no test. The search's own limit accepts more
   there. Detail in [limit-t075.md](docs/tasks/limit-t075.md).
-- [ ] **LIMIT-T087** fix: Decide whether a file's path searches need a bound together (owner decision).
-  Each has its own (LIMIT-001, LIMIT-011); LIMIT-T027 cut a file's budget. A 55 KB RDP file of 64 signers, each made
-  as the one of `rdp_with_signers` is, beside 63 CRLs, 14 KB in all, takes 71 s, 14 s without revocation (LIMIT-T057).
 - [ ] **LIMIT-T088** fix: Refuse or read once a package's deflated entries of blocks that hold nothing.
   One of 1 MiB takes 10 to 13 s in a bundle's row of `held_memory_figures`, and 128 MiB would take minutes. Detail in
   [limit-t088.md](docs/tasks/limit-t088.md). Found by LIMIT-T060.
@@ -238,6 +235,12 @@ that.
 - [ ] **PATH-T086** test: Pin that an embedded certificate whose RDN repeats an attribute is refused without a path too.
   PATH-048 has no case. Add an integrity-only one, list the entry in `PATH_FREE_ENTRIES` (`tests/spec.rs`) and
   POLICY-009's Note, and repeat an attribute in the subject alone in its unit test. Found in PATH-T072.
+- [ ] **PATH-T087** fix: Decide whether a name whose RDN repeats an attribute is read (owner decision: it accepts more).
+  rssig refuses such a certificate or CRL as it is decoded (PATH-048); OpenSSL and Bouncy Castle keep every member and
+  read it. TSA-006 refuses the same in a TSTInfo's `tsa` name. Recommended: read all three as both references do.
+- [ ] **PATH-T088** test: Pin a file whose first path, inside an email constraint, fails later.
+  PR #478, from reading the code: that path is now chosen first, so its later failure rejects a file that another path
+  would verify (PATH-009, PATH-022). No case shows it.
 
 ### TIME
 
@@ -742,6 +745,12 @@ that.
 - [ ] **TEST-T080** test: Bring `set_order_figures` to TSA-T014's rule, and find each ignored test that fails.
   Since PR #502 the six rows of its timestamp tokens ("a token's tsa, in its signer's names" and the same, integrity
   only) end as a signingCertificateV2 that does not name the TSA. No CI job runs it, so nothing showed it.
+- [ ] **TEST-T081** test: Fail a review ledger's row that leaves a finding to a task and names no open one.
+  `make pr-check` judges neither the Found nor the Fixed cell, so a finding left to another task can merge with
+  none. Give such a cell one form, for example `tracked: <ID>`.
+- [ ] **TEST-T082** test: Tell in `make break-conditions` a test that breaks a copy of a file from one that reads it.
+  Of 99 changes to `tests/repository/ci.rs`, 91 were under "only a test that reads the checkout fails without" in
+  PR #465, so the list BUILD-T067 works from does not show which of them a broken copy fails.
 
 ### BUILD
 
@@ -869,6 +878,9 @@ that.
 - [ ] **BUILD-T074** build: Name the lint passes that `make quick` leaves out for a change of the engine.
   In PR #503 `make lint-decoders` and the no_std tests failed in CI on a change that passed `make quick`. Name in
   docs/testing.md, "Development cycle", which pass each kind of engine change needs, or have `make pr-check` say it.
+- [ ] **BUILD-T075** test: Refuse another ref in the checks of CI's lint, library, package and coverage jobs.
+  With `ref: main` on the checkout of all six, every repository test passes; on `verify` one fails. Copy
+  `verify_job_problems` (`tests/repository/ci.rs`). Found in BUILD-T029 (PR #465).
 
 ### CRL
 
@@ -904,6 +916,9 @@ that.
 - [ ] **CRL-T161** fix: Decide if an RDP usage with an irreplaceable CRL still hides one without (owner decision).
   `completable_by_crl` (`engine/src/rdp.rs`) ranks a usage stuck on such a CRL, where another certificate has none, as
   one that only lacks CRLs; the first wins. Ranking it lower asks about the other, and accepts files rejected today.
+- [ ] **CRL-T162** docs: Say in CRL-033's rule which full CRL ends a round of requests (owner decision).
+  Only its Note says that the CRL must name the issuer byte for byte; the entry is Decided and pins acceptance. No
+  behavior changes. Found in the review of PR #523.
 - [ ] **CRL-T157** test: Pin that a spent CRL source puts an address whose body is over its room first.
   In `HttpCrlSource::crls` (`src/crl.rs`) no test fails when the `||` between the two size conditions of `known`
   becomes `&&`: it orders addresses and accepts nothing. Found by the mutants of LIMIT-T027.
@@ -1197,6 +1212,9 @@ that.
 - [ ] **DOC-T072** docs: Record the development cycle as an `ARCH-` entry.
   Waits for BUILD-T022: its later steps settle which commands the entry names, and its test. DOC-T020 wrote the
   other entries of [docs/architecture-decisions.md](docs/architecture-decisions.md).
+- [ ] **DOC-T073** docs: Say how a session shows a macOS-only effect before a merge.
+  The daily run shows it after. PR #465's session started `ci.yml` by hand on its branch; only the release checklist
+  asks for such a run, and docs/fuzzing.md limits it for the fuzz workflow (owner, 2026-12-23).
 
 ### BUILD
 
