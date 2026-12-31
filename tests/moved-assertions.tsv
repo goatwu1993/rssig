@@ -36,11 +36,11 @@ path-031-certificate-report-holds-the-input-bytes	length	/results/0/signatures/0
 path-031-certificate-report-holds-the-input-bytes	json	/results/0/signatures/0/trust/chain/0/sha256	case:path-031-certificate-report-holds-the-input-bytes:/results/0/signatures/0/path/0/sha256
 path-031-certificate-report-holds-the-input-bytes	json	/results/0/signatures/0/trust/chain/1/sha256	case:path-031-certificate-report-holds-the-input-bytes:/results/0/signatures/0/path/1/sha256
 path-031-certificate-report-holds-the-input-bytes	json	/results/0/signatures/0/trust/chain/2/sha256	case:path-031-certificate-report-holds-the-input-bytes:/results/0/signatures/0/path/2/sha256
-msi-pe64	length	/results/0/signatures/0/trust/chain	case:msi-pe64:/results/0/signatures/0/path
-msi-pe64	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:msi-pe64:/results/0/signatures/0/path/0/subject
-msi-pe64	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:msi-pe64:/results/0/signatures/0/path/0/subject
-msi-pe64	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:msi-pe64:/results/0/signatures/0/path/1/subject
-msi-pe64	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:msi-pe64:/results/0/signatures/0/path/1/subject
+msi-007-trusted-without-revocation	length	/results/0/signatures/0/trust/chain	case:msi-007-trusted-without-revocation:/results/0/signatures/0/path
+msi-007-trusted-without-revocation	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:msi-007-trusted-without-revocation:/results/0/signatures/0/path/0/subject
+msi-007-trusted-without-revocation	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:msi-007-trusted-without-revocation:/results/0/signatures/0/path/0/subject
+msi-007-trusted-without-revocation	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:msi-007-trusted-without-revocation:/results/0/signatures/0/path/1/subject
+msi-007-trusted-without-revocation	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:msi-007-trusted-without-revocation:/results/0/signatures/0/path/1/subject
 cli-absent-values-certificate-without-eku-or-path-length	length	/results/0/signatures/0/trust/chain	case:cli-absent-values-certificate-without-eku-or-path-length:/results/0/signatures/0/path
 cli-absent-values-certificate-without-eku-or-path-length	json	/results/0/signatures/0/trust/chain/0/basic_constraints/critical	case:cli-absent-values-parse-certificate-without-eku-or-path-length:/results/0/signatures/0/certificate_choices/0/certificate/basic_constraints/critical
 cli-absent-values-certificate-without-eku-or-path-length	json	/results/0/signatures/0/trust/chain/0/basic_constraints/ca	case:cli-absent-values-parse-certificate-without-eku-or-path-length:/results/0/signatures/0/certificate_choices/0/certificate/basic_constraints/ca
@@ -74,21 +74,21 @@ appx-012-msix	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	
 appx-012-msix	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:appx-012-msix:/results/0/signatures/0/path/0/subject
 appx-012-msix	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:appx-012-msix:/results/0/signatures/0/path/1/subject
 appx-012-msix	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:appx-012-msix:/results/0/signatures/0/path/1/subject
-msp-trusted	length	/results/0/signatures/0/trust/chain	case:msp-trusted:/results/0/signatures/0/path
-msp-trusted	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:msp-trusted:/results/0/signatures/0/path/0/subject
-msp-trusted	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:msp-trusted:/results/0/signatures/0/path/0/subject
-msp-trusted	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:msp-trusted:/results/0/signatures/0/path/1/subject
-msp-trusted	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:msp-trusted:/results/0/signatures/0/path/1/subject
-msp-legacy	length	/results/0/signatures/0/trust/chain	case:msp-legacy:/results/0/signatures/0/path
-msp-legacy	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:msp-legacy:/results/0/signatures/0/path/0/subject
-msp-legacy	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:msp-legacy:/results/0/signatures/0/path/0/subject
-msp-legacy	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:msp-legacy:/results/0/signatures/0/path/1/subject
-msp-legacy	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:msp-legacy:/results/0/signatures/0/path/1/subject
-msp-v4	length	/results/0/signatures/0/trust/chain	case:msp-v4:/results/0/signatures/0/path
-msp-v4	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:msp-v4:/results/0/signatures/0/path/0/subject
-msp-v4	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:msp-v4:/results/0/signatures/0/path/0/subject
-msp-v4	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:msp-v4:/results/0/signatures/0/path/1/subject
-msp-v4	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:msp-v4:/results/0/signatures/0/path/1/subject
+msi-007-msp-trusted	length	/results/0/signatures/0/trust/chain	case:msi-007-msp-trusted:/results/0/signatures/0/path
+msi-007-msp-trusted	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:msi-007-msp-trusted:/results/0/signatures/0/path/0/subject
+msi-007-msp-trusted	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:msi-007-msp-trusted:/results/0/signatures/0/path/0/subject
+msi-007-msp-trusted	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:msi-007-msp-trusted:/results/0/signatures/0/path/1/subject
+msi-007-msp-trusted	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:msi-007-msp-trusted:/results/0/signatures/0/path/1/subject
+msi-007-msp-legacy	length	/results/0/signatures/0/trust/chain	case:msi-007-msp-legacy:/results/0/signatures/0/path
+msi-007-msp-legacy	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:msi-007-msp-legacy:/results/0/signatures/0/path/0/subject
+msi-007-msp-legacy	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:msi-007-msp-legacy:/results/0/signatures/0/path/0/subject
+msi-007-msp-legacy	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:msi-007-msp-legacy:/results/0/signatures/0/path/1/subject
+msi-007-msp-legacy	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:msi-007-msp-legacy:/results/0/signatures/0/path/1/subject
+msi-007-msp-cfb-version-4	length	/results/0/signatures/0/trust/chain	case:msi-007-msp-cfb-version-4:/results/0/signatures/0/path
+msi-007-msp-cfb-version-4	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:msi-007-msp-cfb-version-4:/results/0/signatures/0/path/0/subject
+msi-007-msp-cfb-version-4	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:msi-007-msp-cfb-version-4:/results/0/signatures/0/path/0/subject
+msi-007-msp-cfb-version-4	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:msi-007-msp-cfb-version-4:/results/0/signatures/0/path/1/subject
+msi-007-msp-cfb-version-4	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:msi-007-msp-cfb-version-4:/results/0/signatures/0/path/1/subject
 policy-007-trusted-pe	length	/results/0/signatures/0/trust/chain	case:policy-007-trusted-pe:/results/0/signatures/0/path
 policy-007-trusted-pe	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:policy-007-trusted-pe:/results/0/signatures/0/path/0/subject
 policy-007-trusted-pe	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:policy-007-trusted-pe:/results/0/signatures/0/path/0/subject
@@ -547,9 +547,9 @@ cms-004-signer-held-twice-reports-the-smaller-encoding-reversed	json	/results/0/
 path-031-certificate-report-holds-the-input-bytes	length	/results/0/signatures/0/embedded_certificates	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	2
 path-031-certificate-report-holds-the-input-bytes	json	/results/0/signatures/0/embedded_certificates/0/sha256	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3"
 path-031-certificate-report-holds-the-input-bytes	json	/results/0/signatures/0/embedded_certificates/1/sha256	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
-msi-pe64	length	/results/0/signatures/0/certificate/extended_key_usage/usages	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
-msi-pe64	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/oid	test:tests/cli/signer_certificates.rs::an_msi_and_a_powershell_signer_name_the_code_signing_purpose
-msi-pe64	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/name	test:tests/cli/signer_certificates.rs::an_msi_and_a_powershell_signer_name_the_code_signing_purpose
+msi-007-trusted-without-revocation	length	/results/0/signatures/0/certificate/extended_key_usage/usages	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+msi-007-trusted-without-revocation	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/oid	test:tests/cli/signer_certificates.rs::an_msi_and_a_powershell_signer_name_the_code_signing_purpose
+msi-007-trusted-without-revocation	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/name	test:tests/cli/signer_certificates.rs::an_msi_and_a_powershell_signer_name_the_code_signing_purpose
 crl-012-msi-current-crl	length	/results/0/crls/0/issuer/common_names	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
 crl-012-msi-current-crl	json	/results/0/crls/0/issuer/common_names/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"rssig test root"
 crl-012-msi-current-crl	json	/results/0/crls/0/this_update	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1799999900

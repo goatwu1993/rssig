@@ -21,7 +21,7 @@ section; a skeleton index has only the latter.
 | `CLI-` | [cli.md](cli.md) (skeleton) | Command-line arguments, help, exit codes, read errors |
 | `INSPECT-` | [inspect.md](inspect.md) | What `parse` reports |
 | `PE-` | [pe-decisions.md](pe-decisions.md) | PE parsing and hashing |
-| `MSI-` | [msi-decisions.md](msi-decisions.md) (skeleton) | MSI and MSP parsing and hashing |
+| `MSI-` | [msi-decisions.md](msi-decisions.md) | MSI and MSP parsing and hashing |
 | `CAB-` | [cab-decisions.md](cab-decisions.md) | CAB parsing and hashing |
 | `NAVX-` | [navx-decisions.md](navx-decisions.md) | NAVX parsing and hashing |
 | `PS-` | [ps-decisions.md](ps-decisions.md) | PowerShell and PowerShell XML scripts |

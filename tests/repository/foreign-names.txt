@@ -104,6 +104,7 @@ general_subtree
 public_values_eq
 
 # osslsigncode
+DIRENT_MAX_DEPTH
 MS_CATALOG_LIST
 MS_CTL_OBJID
 appx_compare_hashes
@@ -118,12 +119,22 @@ cab_obsolete_link_get
 cab_pkcs7_extract
 cab_verify_digests
 cat_add_content_type
+dirent_cmp_hash
+msi_check_file
+msi_dirent_new
+msi_hash_dir
+msi_prehash_dir
+msi_spc_sip_info_get
+msi_verify_digests
+parse_entry
+parse_header
 pe_append_pkcs7
 pe_ctx_get
 pe_digest_calc_bio
 pe_page_hash_calc
 pe_pkcs7_get_file
 pe_verify_page_hash
+prehash_metadata
 read_mini_stream
 script_digest_convert
 script_spc_sip_info_get
@@ -137,6 +148,7 @@ CertificateVerifier
 
 # relic
 DigestPowershell
+ListDir
 MakePatch
 NotSignedError
 OidCatalogList

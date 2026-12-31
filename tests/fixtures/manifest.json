@@ -1243,7 +1243,7 @@
         "msi::bad_directory_cycle"
       ],
       "cases": [
-        "msi-bad-directory-cycle"
+        "msi-005-directory-cycle"
       ]
     },
     {
@@ -1257,7 +1257,7 @@
         "msi::bad_empty_extended"
       ],
       "cases": [
-        "msi-bad-empty-extended"
+        "msi-003-empty-extended-digest"
       ]
     },
     {
@@ -1271,7 +1271,7 @@
         "msi::bad_empty_signature"
       ],
       "cases": [
-        "msi-bad-empty-signature"
+        "msi-009-empty-signature-stream"
       ]
     },
     {
@@ -1285,7 +1285,7 @@
         "msi::bad_extended_digest"
       ],
       "cases": [
-        "msi-bad-extended-digest"
+        "msi-003-wrong-extended-digest"
       ]
     },
     {
@@ -1299,7 +1299,7 @@
         "msi::bad_extended_size"
       ],
       "cases": [
-        "msi-bad-extended-size"
+        "msi-003-short-extended-digest"
       ]
     },
     {
@@ -1313,7 +1313,7 @@
         "msi::bad_extended_storage"
       ],
       "cases": [
-        "msi-bad-extended-storage"
+        "msi-004-extended-digest-storage"
       ]
     },
     {
@@ -1355,7 +1355,7 @@
         "msi::bad_legacy_clsid"
       ],
       "cases": [
-        "msi-bad-legacy-clsid"
+        "msi-001-legacy-root-clsid"
       ]
     },
     {
@@ -1369,7 +1369,7 @@
         "msi::bad_legacy_stream"
       ],
       "cases": [
-        "msi-bad-legacy-stream"
+        "msi-001-legacy-stream-content"
       ]
     },
     {
@@ -1397,7 +1397,7 @@
         "msi::bad_metadata_flags"
       ],
       "cases": [
-        "msi-bad-metadata-flags"
+        "msi-003-stream-state-bits"
       ]
     },
     {
@@ -1411,7 +1411,7 @@
         "msi::bad_metadata_name"
       ],
       "cases": [
-        "msi-bad-metadata-name"
+        "msi-003-stream-name"
       ]
     },
     {
@@ -1425,7 +1425,7 @@
         "msi::bad_metadata_time"
       ],
       "cases": [
-        "msi-bad-metadata-time"
+        "msi-003-storage-modified-time"
       ]
     },
     {
@@ -1439,7 +1439,7 @@
         "msi::bad_name_length"
       ],
       "cases": [
-        "msi-bad-name-length"
+        "msi-005-name-length"
       ]
     },
     {
@@ -1453,7 +1453,7 @@
         "msi::bad_nested_signature_stream"
       ],
       "cases": [
-        "msi-bad-nested-signature-stream"
+        "msi-004-nested-signature-stream"
       ]
     },
     {
@@ -1481,7 +1481,7 @@
         "msi::bad_sector_size"
       ],
       "cases": [
-        "msi-bad-sector-size"
+        "msi-005-sector-size"
       ]
     },
     {
@@ -1523,7 +1523,7 @@
         "msi::bad_signature_name_case"
       ],
       "cases": [
-        "msi-bad-signature-name-case"
+        "msi-004-signature-name-in-another-case"
       ]
     },
     {
@@ -1537,7 +1537,7 @@
         "msi::bad_signature_storage"
       ],
       "cases": [
-        "msi-bad-signature-storage"
+        "msi-004-signature-storage"
       ]
     },
     {
@@ -1621,7 +1621,7 @@
         "msi::bad_sip_reserved"
       ],
       "cases": [
-        "msi-bad-sip-reserved"
+        "msi-006-sip-reserved"
       ]
     },
     {
@@ -1635,7 +1635,7 @@
         "msi::bad_sip_type"
       ],
       "cases": [
-        "msi-bad-sip-type"
+        "msi-006-pe-data-type"
       ]
     },
     {
@@ -1649,7 +1649,7 @@
         "msi::bad_sip_uuid"
       ],
       "cases": [
-        "msi-bad-sip-uuid"
+        "msi-006-sip-uuid"
       ]
     },
     {
@@ -1663,7 +1663,7 @@
         "msi::bad_sip_version"
       ],
       "cases": [
-        "msi-bad-sip-version"
+        "msi-006-sip-version"
       ]
     },
     {
@@ -1677,7 +1677,7 @@
         "msi::bad_storage_clsid"
       ],
       "cases": [
-        "msi-bad-storage-clsid"
+        "msi-003-storage-clsid"
       ]
     },
     {
@@ -1691,7 +1691,7 @@
         "msi::bad_stream_chain"
       ],
       "cases": [
-        "msi-bad-stream-chain"
+        "msi-005-stream-chain"
       ]
     },
     {
@@ -1705,7 +1705,7 @@
         "msi::bad_stream_content"
       ],
       "cases": [
-        "msi-bad-stream-content"
+        "msi-001-stream-content"
       ]
     },
     {
@@ -1719,7 +1719,7 @@
         "msi::bad_stream_overflow"
       ],
       "cases": [
-        "msi-bad-stream-overflow"
+        "msi-005-stream-length"
       ]
     },
     {
@@ -1733,7 +1733,7 @@
         "msi::bad_stream_size"
       ],
       "cases": [
-        "msi-bad-stream-size"
+        "msi-003-stream-length"
       ]
     },
     {
@@ -1790,7 +1790,7 @@
         "msi::bad_truncated"
       ],
       "cases": [
-        "msi-bad-truncated"
+        "msi-005-truncated-header"
       ]
     },
     {
@@ -1833,7 +1833,7 @@
         "msi::good_legacy"
       ],
       "cases": [
-        "msi-good-legacy"
+        "msi-007-legacy"
       ]
     },
     {
@@ -1876,7 +1876,7 @@
         "crl-003-msi-forged-crl",
         "policy-009-msi-integrity-only",
         "msi-missing-crl-policy",
-        "msi-pe64",
+        "msi-007-trusted-without-revocation",
         "crl-016-msi-revoked",
         "msi-rfc9457-invalid-arguments",
         "path-001-msi-unrelated-root"
@@ -1922,7 +1922,7 @@
         "msi::good_sha384"
       ],
       "cases": [
-        "msi-good-sha384"
+        "msi-007-sha384"
       ]
     },
     {
@@ -1935,7 +1935,7 @@
         "msi::good_sha512"
       ],
       "cases": [
-        "msi-good-sha512"
+        "msi-007-sha512"
       ]
     },
     {
@@ -1948,7 +1948,7 @@
         "msi::good_storage_depth"
       ],
       "cases": [
-        "msi-good-storage-depth"
+        "msi-008-storage-depth-at-the-limit"
       ]
     },
     {
@@ -1961,7 +1961,7 @@
         "msi::good_v4"
       ],
       "cases": [
-        "msi-good-v4"
+        "msi-007-cfb-version-4"
       ]
     },
     {
@@ -1989,7 +1989,7 @@
         "msi::unsigned"
       ],
       "cases": [
-        "msi-unsigned"
+        "msi-009-no-signature-stream"
       ]
     },
     {
@@ -2045,7 +2045,7 @@
         "msi::bad_encoded_signature"
       ],
       "cases": [
-        "msi-bad-encoded-signature"
+        "msi-004-encoded-signature-name"
       ]
     },
     {
@@ -2073,7 +2073,7 @@
         "msi::bad_oversized_extended"
       ],
       "cases": [
-        "msi-bad-oversized-extended"
+        "msi-008-extended-digest-over-the-limit"
       ]
     },
     {
@@ -2101,7 +2101,7 @@
         "msi::bad_repeated_name"
       ],
       "cases": [
-        "msi-bad-repeated-name"
+        "msi-002-repeated-name"
       ]
     },
     {
@@ -2115,7 +2115,7 @@
         "msi::bad_repeated_name_case"
       ],
       "cases": [
-        "msi-bad-repeated-name-case"
+        "msi-002-repeated-name-in-another-case"
       ]
     },
     {
@@ -2129,7 +2129,7 @@
         "msi::bad_storage_depth"
       ],
       "cases": [
-        "msi-bad-storage-depth"
+        "msi-008-storage-depth-over-the-limit"
       ]
     },
     {
@@ -2142,7 +2142,7 @@
         "msi::good_shared_chain"
       ],
       "cases": [
-        "msi-good-shared-chain"
+        "msi-008-shared-chain-at-the-limit"
       ]
     },
     {
@@ -2156,7 +2156,7 @@
         "msi::bad_shared_chain"
       ],
       "cases": [
-        "msi-bad-shared-chain"
+        "msi-008-shared-chain-over-the-limit"
       ]
     },
     {
@@ -2169,7 +2169,7 @@
         "msi::good_colliding_names"
       ],
       "cases": [
-        "msi-good-colliding-names"
+        "msi-008-colliding-names-at-the-limit"
       ]
     },
     {
@@ -2183,7 +2183,7 @@
         "msi::bad_colliding_names"
       ],
       "cases": [
-        "msi-bad-colliding-names"
+        "msi-008-colliding-names-over-the-limit"
       ]
     },
     {
@@ -2197,7 +2197,7 @@
         "msi::bad_root_sibling"
       ],
       "cases": [
-        "msi-bad-root-sibling"
+        "msi-002-root-sibling"
       ]
     },
     {
@@ -2211,7 +2211,7 @@
         "msi::bad_total_stream_size"
       ],
       "cases": [
-        "msi-bad-total-stream-size"
+        "msi-005-total-stream-length"
       ]
     },
     {
@@ -2225,7 +2225,7 @@
         "msi::bad_trailing_data"
       ],
       "cases": [
-        "msi-bad-trailing-data"
+        "msi-005-trailing-data"
       ]
     },
     {
@@ -2243,7 +2243,7 @@
         "msi::independent_jsign"
       ],
       "cases": [
-        "msi-independent-jsign"
+        "msi-007-independent-jsign"
       ]
     },
     {
@@ -8201,7 +8201,7 @@
         "msp::untrusted"
       ],
       "cases": [
-        "msp-trusted",
+        "msi-007-msp-trusted",
         "crl-016-msp-revoked",
         "path-001-msp-unrelated-root",
         "policy-008-msp-without-revocation"
@@ -8218,7 +8218,7 @@
         "msp::legacy"
       ],
       "cases": [
-        "msp-legacy"
+        "msi-007-msp-legacy"
       ]
     },
     {
@@ -8232,7 +8232,7 @@
         "msp::cfb_v4"
       ],
       "cases": [
-        "msp-v4"
+        "msi-007-msp-cfb-version-4"
       ]
     },
     {
@@ -8274,7 +8274,7 @@
         "msp::tampered_transform"
       ],
       "cases": [
-        "msp-transform-tampered"
+        "msi-001-msp-transform-stream"
       ],
       "paired_good": "msp-good.msp"
     },
@@ -8289,7 +8289,7 @@
         "msp::tampered_cab"
       ],
       "cases": [
-        "msp-cab-tampered"
+        "msi-001-msp-cabinet-stream"
       ],
       "paired_good": "msp-good.msp"
     },
@@ -8304,7 +8304,7 @@
         "msp::tampered_patch_clsid"
       ],
       "cases": [
-        "msp-clsid-tampered"
+        "msi-001-msp-legacy-root-clsid"
       ],
       "paired_good": "msp-good-legacy.msp"
     },
@@ -8319,7 +8319,7 @@
         "msp::tampered_metadata"
       ],
       "cases": [
-        "msp-metadata-tampered"
+        "msi-003-msp-transform-state-bits"
       ],
       "paired_good": "msp-good.msp"
     },
@@ -8349,7 +8349,7 @@
         "msp::unsigned"
       ],
       "cases": [
-        "msp-unsigned"
+        "msi-009-msp-no-signature-stream"
       ]
     },
     {
@@ -8362,7 +8362,7 @@
         "msp::independent_jsign"
       ],
       "cases": [
-        "msp-independent-jsign"
+        "msi-007-msp-independent-jsign"
       ],
       "signer": "jsign 7.6",
       "source": "https://github.com/ebourg/jsign/releases/tag/7.6",
@@ -8381,7 +8381,7 @@
         "msp::independent_jsign_tampered"
       ],
       "cases": [
-        "msp-independent-jsign-tampered"
+        "msi-001-msp-independent-jsign-transform-stream"
       ],
       "paired_good": "msp-independent-jsign.msp"
     },

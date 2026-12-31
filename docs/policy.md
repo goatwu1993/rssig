@@ -408,12 +408,11 @@ bytes do not match a signature fails in this mode as in any other.
   `tsa_name_mismatch_integrity_only` (TSA-006) in
   `tests/cli/timestamp_structure.rs`;
   `every_check_that_needs_no_path_is_pinned_under_integrity_only`,
-  `integrity_only_pinning_needs_a_file_rejected_with_a_code`,
-  `no_excluded_entry_rejects_a_file_alike_under_integrity_only` and
-  `every_claimed_format_rejection_holds_under_integrity_only` in
+  `integrity_only_pinning_needs_a_file_rejected_with_a_code` and
+  `no_excluded_entry_rejects_a_file_alike_under_integrity_only` in
   `tests/spec.rs`.
 - **Note:** that each entry's check still runs in this mode is pinned, for
-  every acceptance entry of a numbered format index (`PE-`, `CAB-`, `NAVX-`, `PS-`, `WSH-`, `RDP-`, `APPX-`), `CMS-`, `ALG-`,
+  every acceptance entry of a format index (`PE-`, `MSI-`, `CAB-`, `NAVX-`, `PS-`, `WSH-`, `RDP-`, `APPX-`), `CMS-`, `ALG-`,
   `TSA-`, `LIMIT-` and `CLI-` (which has none numbered yet), and for
   TIME-004, PATH-033, PATH-034, PATH-040, PATH-041, POLICY-001, POLICY-002,
   POLICY-010, POLICY-012 and POLICY-013, by
@@ -437,15 +436,12 @@ bytes do not match a signature fails in this mode as in any other.
   since those pin how a failure reads, not that the check runs, and no other
   entry of `PATH-`, `CRL-`, `TIME-`, `TRUST-`, `POLICY-` or `INSPECT-`,
   which judge a path, revocation and CRL retrieval, a certificate's time,
-  the trust inputs this mode refuses, the modes themselves, or `parse`. The unnumbered format index (`MSI-`) has candidate rules,
-  not entries: every claimed `verify` case of theirs that rejects a file
-  still rejects it with the same code in this mode;
-  once an index is numbered, its entries are held as above.
+  the trust inputs this mode refuses, the modes themselves, or `parse`.
   `every_check_that_needs_no_path_is_pinned_under_integrity_only` in
   `tests/spec.rs` fails when an entry in that scope, or a new one, has no
   such case, or when an index is added that it neither holds nor excludes;
   `integrity_only_pinning_needs_a_file_rejected_with_a_code` shows what it
-  counts (only `verify` cases, since `parse` can judge a file otherwise);
+  counts (only `verify` cases, since `parse` can judge a file otherwise); and
   `no_excluded_entry_rejects_a_file_alike_under_integrity_only` runs every
   rejecting `verify` case of another excluded or unreached acceptance entry,
   and of TSA-003, PATH-007, PATH-008 and RDP-003, under `--integrity-only` (again, or
@@ -454,9 +450,7 @@ bytes do not match a signature fails in this mode as in any other.
   for a file whose nested signature fails CMS-001 in every mode (an excluded
   entry that only accepts cannot be told apart so, since a file verifies in
   this mode whether or not its check needs a path, and is held by being
-  listed, as POLICY-010 is); and
-  `every_claimed_format_rejection_holds_under_integrity_only` holds the
-  unnumbered format index's claimed rejections.
+  listed, as POLICY-010 is).
 
 ### POLICY-010: Verifying again gives the same result
 

@@ -80,7 +80,7 @@ that.
 | `CLI` | `CLI-T024` | CLI-T023 fix: Print one prose member on an error, not `message` and `detail` both |
 | `INSPECT` | `INSPECT-T009` | INSPECT-T008 feat: Name the certificate that signed in each signer `parse` prints |
 | `PE` | `PE-T009` | PE-T008 docs: Trim the PE entries over the word limit |
-| `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
+| `MSI` | `MSI-T004` | MSI-T003 fix: Decide where the extended digest of an MSI is hashed (owner decision) |
 | `CAB` | `CAB-T011` | CAB-T010 docs: Trim the CAB entries over the word limit |
 | `NAVX` | `NAVX-T005` | NAVX-T004 test: Read the SIP identity of a NAVX file signed outside Microsoft's build |
 | `PS` | `PS-T005` | PS-T004 docs: Correct what PS-006 says jsign reads without a byte order mark |
@@ -557,6 +557,12 @@ that.
   rssig reads neither among the unsigned attributes of an RFC 3161 token's signer or a legacy countersignature, and no
   case or entry pins that (CMS-020 covers the signed set). Honouring one there is ask-first. Found in CMS-T014.
 
+### MSI
+
+- [ ] **MSI-T003** fix: Decide where the extended digest of an MSI is hashed (owner decision).
+  rssig puts it first (MSI-003), osslsigncode since fd90f03 where it sorts: one rejects what the other accepts when the
+  root holds, say, `\u0005DocumentSummaryInformation`. Get a SignTool-signed one first. Moving it accepts more, so ask.
+
 ### APPX
 
 ## P1 — Clean parse/verify interfaces
@@ -675,7 +681,7 @@ that.
   file, its check in `tests/spec.rs` and every mention: docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
-  Waits for CLI-T001 and MSI-T001.
+  Waits for CLI-T001.
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
   report-compatibility scan (`tests/repository/compatibility.rs`), `tests/manifest.rs`'s
@@ -1060,12 +1066,6 @@ that.
   4 rows of CRL signers' keys (`engine/src/tests/held_memory.rs`, PR #395) and 35 of `held_memory/names.rs` (PR #414): `RSSIG_FIGURE_ONLY="(l)"` prints all 39.
   "The rows (l)" of [verification-budgets.md](docs/verification-budgets.md) says what is true of the 35 alone, and `docs/limit.md` cites one of the 4 as "row (l)".
 
-### MSI
-
-- [ ] **MSI-T001** refactor: Number the `MSI-` index. Fill
-  [docs/msi-decisions.md](docs/msi-decisions.md) from its skeleton. Move an
-  `embedded-signature` case to `CMS-` where its rule is shared.
-
 ### PS
 
 - [ ] **PS-T003** fix: Decide what a script without a byte order mark that Windows signed in its ANSI code page gives
@@ -1171,7 +1171,7 @@ that.
   pinning cases, and link it from the README and from docs/boundaries.md, which describe CRL handling only in general terms.
 - [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of docs/architecture.md or AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
-  Waits for CLI-T001 and MSI-T001.
+  Waits for CLI-T001.
 - [ ] **DOC-T031** docs: Say where the calls made without asking are listed for the 1.0 gate.
   docs/release.md, "Before 1.0.0", has the owner review each of them; they are in each PR's description under
   "Decided without asking", or `decided_without_asking` of its form. Say how DOC-T012 collects them.
