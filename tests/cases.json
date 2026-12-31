@@ -79727,9 +79727,9 @@
       }
     },
     {
-      "id": "crl-026-a-failure-naming-the-point-by-its-normalized-url-is-recorded-for-it",
+      "id": "crl-055-a-failure-naming-the-point-by-a-clean-spelling-is-recorded-as-given",
       "input": "good-crl-discovery.exe",
-      "decision": "CRL-026",
+      "decision": "CRL-055",
       "crl_responses": {},
       "crl_certificate_responses": {
         "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19": {

@@ -4483,12 +4483,12 @@ fn specification_a_scripted_url_must_name_a_listed_point() {
     assert_eq!(reported, 1, "{:?}", result.failures);
 }
 
-/// The case that names its point by the normalized URL tests that only while
-/// its spelling differs from the listed one and normalizes to it: spelled as
+/// The CRL-055 case that names its point by a clean spelling tests that only
+/// while the spelling differs from the listed one and normalizes to it: spelled as
 /// listed, it would pass as the exact-spelling case does, and spelled as some
 /// other point, the runner fails it.
 #[test]
-fn specification_a_point_named_by_its_normalized_url_is_spelled_otherwise() {
+fn specification_a_point_named_by_a_clean_spelling_is_spelled_otherwise() {
     let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
     let suite: Suite = serde_json::from_str(include_str!("cases.json")).unwrap();
     let fixtures = parent.join(&suite.fixtures);
@@ -4497,7 +4497,7 @@ fn specification_a_point_named_by_its_normalized_url_is_spelled_otherwise() {
         .cases
         .iter()
         .find(|c| {
-            c.id == "crl-026-a-failure-naming-the-point-by-its-normalized-url-is-recorded-for-it"
+            c.id == "crl-055-a-failure-naming-the-point-by-a-clean-spelling-is-recorded-as-given"
         })
         .unwrap();
     let answers = case.crl_certificate_responses.as_ref().unwrap();

@@ -375,12 +375,6 @@ that.
   closure names listed point B is recorded with `final_url` B beside B's own
   entry, which CRL-055 rejects for a body naming no URL (found in PR #136
   review).
-- [ ] **CRL-T080** refactor: Reindex the case that names a point by its normalized URL under CRL-055.
-  `crl-026-a-failure-naming-the-point-by-its-normalized-url-is-recorded-for-it`
-  pins which spelling a failure is recorded under, the question CRL-055 has
-  answered since CRL-T057, while it names CRL-026 (the outcome kinds); move
-  and rename it, with its guard test, in a reindex PR (the agent's call
-  before 1.0, AGENTS.md, "Ask the owner first"; found in PR #141 review).
 - [ ] **CRL-T082** fix: Decide whether a clean redirect target that respells the body's own point is a redirect.
   A body naming point P that reports `final_url` as another clean spelling of
   P (an upper-case host, an explicit default port) keeps that target as

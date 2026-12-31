@@ -1955,8 +1955,8 @@ serialized as the WHATWG URL Standard does (the `url` crate's `Url`), which
 lower-cases the scheme and host and drops a default port. The engine matches a
 source's URL to a listed point the same way, and the report keeps the
 source's spelling when it passes screening
-(`crl-026-a-failure-naming-the-point-by-its-normalized-url-is-recorded-for-it`,
-guarded by `specification_a_point_named_by_its_normalized_url_is_spelled_otherwise`),
+(`crl-055-a-failure-naming-the-point-by-a-clean-spelling-is-recorded-as-given`,
+guarded by `specification_a_point_named_by_a_clean_spelling_is_spelled_otherwise`),
 otherwise the point as listed (the two CRL-055 withheld-spelling cases, guarded
 by `specification_a_point_named_by_a_withheld_spelling_fails_screening`).
 The runner fails a case whose URL is not one of them, and its message
@@ -2021,8 +2021,8 @@ shared result code, each pins its own entry's part:
 - `crl-047-whole-request-abort-is-reported` and
   `crl-047-an-abort-beside-a-revoking-crl-leaves-the-result-unmarked` (a
   definite result after an abort keeps its code, unmarked)
-- `crl-026-a-failure-naming-the-point-is-recorded-for-it` and
-  `crl-026-a-failure-naming-the-point-by-its-normalized-url-is-recorded-for-it`
+- `crl-026-a-failure-naming-the-point-is-recorded-for-it`
+- `crl-055-a-failure-naming-the-point-by-a-clean-spelling-is-recorded-as-given`
 - `crl-034-an-answer-with-several-bodies-settles-the-status`
 - `crl-049-a-body-that-is-not-a-crl-is-recorded-for-the-point-it-left`,
   `crl-049-an-over-cap-body-is-recorded-for-the-point-it-left` and
