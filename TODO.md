@@ -1180,8 +1180,6 @@ that.
 
 ### POLICY
 
-- [ ] **POLICY-T006** test: Pin every cell of the verification-state table in cases.
-  The cells [states](docs/compatibility.md#verification-states) names as pinned by no case yet. From DOC-T006.
 - [ ] **POLICY-T015** docs: Trim the POLICY entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
   CMS-T012 corrects some of their sources; either may go first, and the second takes what is left.

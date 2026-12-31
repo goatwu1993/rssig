@@ -3,7 +3,7 @@
 //! member and a changed table both fail here.
 use rssig::cli;
 use serde_json::Value;
-use std::{ffi::OsString, path::Path};
+use std::{collections::BTreeSet, ffi::OsString, path::Path};
 
 /// The document, relative to the repository root.
 const DOCUMENT: &str = "docs/compatibility.md";
@@ -181,4 +181,101 @@ fn a_state_cell_matches_only_its_value() {
     assert!(matches("present", Some(&yes)) && matches("`true`", Some(&yes)));
     assert!(!matches("`false`", Some(&yes)) && !matches("`true`", None));
     assert!(matches("`\"good\"`", Some(&Value::from("good"))));
+}
+
+/// The options of a command, without their values.
+fn options(command: &[&str]) -> BTreeSet<String> {
+    command
+        .iter()
+        .filter(|argument| argument.starts_with("--"))
+        .map(|&argument| argument.to_owned())
+        .collect()
+}
+
+/// Whether `case` is accepted and runs the command of `state` with its options
+/// and no other: an option such as `--allow-countersignature-content-type`
+/// changes what the table shows.
+fn shows(case: &Value, state: &str) -> bool {
+    let argv: Vec<&str> = case["command"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|argument| argument.as_str().unwrap())
+        .collect();
+    let run = command(state, "");
+    argv[0] == run[0] && options(&argv) == options(&run) && case["expect"]["exit_code"] == 0
+}
+
+/// Whether `expect`, a case's expectation, requires what `cell` says at
+/// `pointer`. A member is absent too when an object above it is.
+fn pins(expect: &Value, pointer: &str, cell: &str) -> bool {
+    if cell != "absent" {
+        return matches(cell, expect["json"].pointer(pointer));
+    }
+    expect["json_absent"].as_array().is_some_and(|absent| {
+        absent.iter().any(|absent| {
+            pointer
+                .strip_prefix(absent.as_str().unwrap())
+                .is_some_and(|below| below.is_empty() || below.starts_with('/'))
+        })
+    })
+}
+
+/// The portable specification holds the whole table: each cell is expected by
+/// an accepted case that runs the state's command with no other option
+/// (POLICY-T006).
+#[test]
+fn every_cell_of_the_verification_states_is_pinned_by_a_case() {
+    let document = std::fs::read_to_string(root().join(DOCUMENT)).unwrap();
+    let rows = table(&document, STATES);
+    let suite = std::fs::read_to_string(root().join("tests/cases.json")).unwrap();
+    let suite: Value = serde_json::from_str(&suite).unwrap();
+    let mut unpinned = Vec::new();
+    for (column, state) in rows[0].iter().enumerate().skip(1) {
+        let expectations: Vec<&Value> = suite["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|case| shows(case, state))
+            .map(|case| &case["expect"])
+            .collect();
+        for row in &rows[1..] {
+            let pointer = row[0].trim_matches('`');
+            if !expectations.iter().any(|e| pins(e, pointer, &row[column])) {
+                unpinned.push(format!("{state} {pointer}: {}", row[column]));
+            }
+        }
+    }
+    assert_eq!(unpinned, Vec::<String>::new());
+}
+
+/// Only the member itself, or an object above it, stands for its absence, and
+/// a value is pinned only by that value.
+#[test]
+fn a_case_pins_a_cell_only_by_what_it_expects() {
+    let expect = serde_json::json!({
+        "json": {"a": {"b": false}},
+        "json_absent": ["/a/path", "/policy"],
+    });
+    assert!(pins(&expect, "/a/b", "`false`") && pins(&expect, "/a/b", "present"));
+    assert!(!pins(&expect, "/a/b", "`true`") && !pins(&expect, "/a/b", "absent"));
+    assert!(pins(&expect, "/a/path", "absent") && pins(&expect, "/policy/trust", "absent"));
+    assert!(!pins(&expect, "/a/paths", "absent") && !pins(&expect, "/a", "absent"));
+    assert!(!pins(&expect, "/a/path", "present") && !pins(&expect, "/a/c", "`false`"));
+    assert!(!pins(&serde_json::json!({"json": {}}), "/a", "absent"));
+}
+
+/// A case stands for a state only when it is accepted under the state's own
+/// command and options.
+#[test]
+fn a_case_shows_a_state_only_with_its_command_and_options() {
+    let case = |command: &[&str], exit: u8| serde_json::json!({"command": command, "expect": {"exit_code": exit}});
+    let integrity = ["verify", "--integrity-only", "--time", "1"];
+    assert!(shows(&case(&integrity, 0), "integrity-only"));
+    assert!(!shows(&case(&integrity, 1), "integrity-only"));
+    assert!(!shows(&case(&integrity, 0), "trusted"));
+    let allowing = [&integrity[..], &["--allow-countersignature-content-type"]].concat();
+    assert!(!shows(&case(&allowing, 0), "integrity-only"));
+    assert!(shows(&case(&["parse"], 0), "parse-only"));
+    assert!(!shows(&case(&["verify"], 0), "parse-only"));
 }
