@@ -9606,6 +9606,7 @@
       "paired_good": "good-countersignature.exe",
       "cases": [
         "cms-006-bad-countersignature-content-type-data-by-default",
+        "cms-026-a-content-type-without-the-option-reports-not-allowed",
         "cms-006-good-countersignature-content-type-data",
         "policy-006-the-allowance-is-reported",
         "policy-006-the-allowance-is-reported-for-integrity-only",
@@ -9620,7 +9621,8 @@
       "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_content_type_fixtures",
       "paired_good": "good-countersignature-content-type-data.exe",
       "cases": [
-        "cms-006-bad-countersignature-content-type-signed-data"
+        "cms-006-bad-countersignature-content-type-signed-data",
+        "cms-026-a-content-type-signed-data-reports-not-id-data-under-the-option"
       ]
     },
     {
@@ -9631,7 +9633,8 @@
       "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_content_type_fixtures",
       "paired_good": "good-countersignature-content-type-data.exe",
       "cases": [
-        "cms-006-bad-countersignature-content-type-not-oid"
+        "cms-006-bad-countersignature-content-type-not-oid",
+        "cms-026-a-content-type-that-is-no-oid-reports-not-id-data-under-the-option"
       ]
     },
     {
@@ -9675,7 +9678,8 @@
       "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_content_type_fixtures",
       "paired_good": "good-rdp-countersignature.rdp",
       "cases": [
-        "cms-006-bad-rdp-countersignature-content-type-data"
+        "cms-006-bad-rdp-countersignature-content-type-data",
+        "cms-026-an-rdp-countersignature-content-type-reports-not-allowed-under-the-option"
       ]
     },
     {

@@ -3014,6 +3014,7 @@ failed in `details.reason`: `countersignature_content_type_not_allowed` or
 not id-data under the option is now `countersignature contentType must be
 id-data`
 ([CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content),
+[CMS-026](cms.md#cms-026-a-countersignatures-contenttype-failure-names-what-it-failed),
 [POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data),
 CMS-T006).
 

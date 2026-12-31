@@ -789,7 +789,7 @@ fn verify_signer_inner<'a, 'c>(
             // CMS-006: RFC 5652 section 11.4 forbids contentType in a
             // countersignature, but Microsoft's legacy Authenticode timestamps
             // carry id-data, so with the allowance (POLICY-006) id-data alone
-            // is accepted there.
+            // is accepted there. CMS-026: the reason names which check failed.
             Expected::Countersignature { id_data } => {
                 let rejection = match attribute(&signed, CONTENT_TYPE)? {
                     None => None,

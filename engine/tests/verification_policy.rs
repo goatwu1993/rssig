@@ -182,7 +182,7 @@ fn constructors_leave_the_critical_tsa_eku_off_and_the_bundle_reports_it() {
 
 /// CMS-006 through the library: every constructor leaves
 /// `allow_countersignature_content_type` off, so a legacy countersignature
-/// carrying contentType fails `invalid_timestamp` with its own reason; a caller
+/// carrying contentType fails `invalid_timestamp` with its own reason (CMS-026); a caller
 /// sets it on and an id-data one verifies, the result's policy reporting the allowance
 /// in force (POLICY-006). Any other value still fails with a distinct reason,
 /// and a countersignature without contentType verifies either way.

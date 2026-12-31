@@ -1284,17 +1284,6 @@ that.
   then commit portable expectations. A competitor's success exit is not necessarily
   a trusted verdict; competitors remain maintenance tools.
 
-### CMS
-
-- [ ] **CMS-T007** refactor: Move CMS-006's countersignature contentType
-  diagnostics to their own entry. CMS-006 (Decided, acceptance) also states the
-  `details.reason` values `countersignature_content_type_not_allowed` and
-  `countersignature_content_type_not_id_data`, and the cases pinning them carry
-  CMS-006; a rule with both sides is two entries, as TSA-003 (acceptance) and
-  TSA-009 (diagnostics) are, so renaming a reason does not touch a Decided
-  acceptance entry. Add an Observed diagnostics entry, retag those cases and
-  leave POLICY-006 to report the option only (found in PR #190).
-
 ### PE
 
 - [ ] **PE-T003** test: Extend PE layout evidence before broadening support. Cover
