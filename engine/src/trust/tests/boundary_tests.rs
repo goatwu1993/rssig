@@ -1427,6 +1427,280 @@ fn product_sources() -> Vec<(alloc::string::String, alloc::string::String)> {
     found
 }
 
+/// What the engine's product code takes from `std`, each path as
+/// [`paths_after`] reads it: what `core` and `alloc` have too, the readers of
+/// a borrowed buffer, a file's name as a report holds it, and the types that
+/// turn a file's own times into text. What two of them can do beyond that is
+/// [`REACHING_CALLS`]'s.
+#[cfg(feature = "std")]
+const STD_PATHS: &[&str] = &[
+    "borrow::Cow",
+    "collections::BTreeMap",
+    "collections::BTreeSet",
+    "collections::btree_map::Entry::Vacant",
+    "hash::Hash",
+    "hash::Hasher",
+    // Over a borrowed buffer and the CFB reader's streams of it.
+    "io::Cursor",
+    "io::Read",
+    "iter::from_fn",
+    // A name, for a report and for the CFB reader.
+    "path::Path",
+    "path::PathBuf",
+    "str::from_utf8",
+    // What test-only modules, which the scan reads too, count with.
+    "thread::LocalKey",
+    "thread_local",
+    // The CFB reader's form of the times a package holds.
+    "time::SystemTime",
+    "time::UNIX_EPOCH",
+];
+
+/// [`production_text`] of `source`, whose tests may also stand under
+/// `all(test, ..)` with a feature of the product, or under `#[test]` alone.
+#[cfg(feature = "std")]
+fn engine_text(source: &str) -> alloc::string::String {
+    let mut source = source.replace("#[test]\n", "#[cfg(test)]\n");
+    for feature in ["verify-core", "appx"] {
+        let gate = alloc::format!("all(test, feature = \"{feature}\")");
+        source = source.replace(&gate, "test");
+    }
+    production_text(&source)
+}
+
+/// The methods and functions of the listed types that reach the system: those
+/// of `Path` that ask the file system, and those of `SystemTime` that read the
+/// clock.
+#[cfg(feature = "std")]
+const REACHING_CALLS: &[&str] = &[
+    "canonicalize",
+    "elapsed",
+    "exists",
+    "is_dir",
+    "is_file",
+    "is_symlink",
+    "metadata",
+    "now",
+    "read_dir",
+    "read_link",
+    "symlink_metadata",
+    "try_exists",
+];
+
+/// What of `text`, product code ([`engine_text`]), reaches past what the engine
+/// is given (ARCH-003): a path of `std` that [`STD_PATHS`] does not list, a
+/// module under another name (`std as`, `self as`), a macro that writes to a
+/// stream or reads the build's environment, and one of [`REACHING_CALLS`]
+/// after a `.` or a `::`, called or passed on.
+#[cfg(feature = "std")]
+fn reaches_outside(text: &str) -> alloc::collections::BTreeSet<alloc::string::String> {
+    let mut found: alloc::collections::BTreeSet<_> = paths_after(text, "std::")
+        .into_iter()
+        .filter(|path| !STD_PATHS.contains(&path.as_str()))
+        .map(|path| alloc::format!("std::{path}"))
+        .collect();
+    let words: Vec<&str> = text
+        .split(|c: char| !ident_char(c))
+        .filter(|word| !word.is_empty())
+        .collect();
+    for pair in words.windows(2) {
+        if pair[1] == "as" && ["std", "self"].contains(&pair[0]) {
+            found.insert(pair.join(" "));
+        }
+    }
+    let code: alloc::string::String = text.split_whitespace().collect();
+    for name in REACHING_CALLS {
+        // `now` takes no receiver: after a `.` it is a field, the time given.
+        let before: &[&str] = if *name == "now" {
+            &["::"]
+        } else {
+            &[".", "::"]
+        };
+        for before in before {
+            let call = alloc::format!("{before}{name}");
+            if code
+                .match_indices(&call)
+                .any(|(at, _)| !code[at + call.len()..].starts_with(ident_char))
+            {
+                found.insert(call);
+            }
+        }
+    }
+    for call in [
+        "print!",
+        "println!",
+        "eprint!",
+        "eprintln!",
+        "dbg!",
+        "env!",
+        "option_env!",
+    ] {
+        if text
+            .match_indices(call)
+            .any(|(at, _)| !text[..at].ends_with(ident_char))
+        {
+            found.insert(call.into());
+        }
+    }
+    found
+}
+
+/// ARCH-003: the engine's product code reads no file, clock, environment or
+/// network, writes to no stream and starts no process: it takes from `std`
+/// only [`STD_PATHS`], each of which it uses, and calls none of
+/// [`REACHING_CALLS`]. A dependency's own reads are not seen here.
+#[cfg(feature = "std")]
+#[test]
+fn the_engine_reaches_nothing_outside_its_input() {
+    let mut problems = Vec::new();
+    let mut used = alloc::collections::BTreeSet::new();
+    let mut scanned = 0;
+    for (name, text) in product_sources() {
+        let text = engine_text(&text);
+        scanned += text.len();
+        used.extend(paths_after(&text, "std::"));
+        for found in reaches_outside(&text) {
+            problems.push(alloc::format!("{name}: {found}"));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let unused: Vec<_> = STD_PATHS
+        .iter()
+        .filter(|path| !used.contains(**path))
+        .collect();
+    assert!(unused.is_empty(), "listed and not used: {unused:?}");
+    assert!(scanned > 1_000_000, "only {scanned} bytes scanned");
+}
+
+#[cfg(feature = "std")]
+#[test]
+fn a_reach_outside_the_engine_is_found_in_each_form() {
+    let found = |source: &str| {
+        reaches_outside(&engine_text(source))
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    for (source, expected) in [
+        ("fn f() { std::fs::read(p); }", "std::fs::read"),
+        (
+            "use std::{io::Read, net::TcpStream};",
+            "std::net::TcpStream",
+        ),
+        ("use std::env;", "std::env"),
+        ("use std::process::Command;", "std::process::Command"),
+        ("use std::time::Instant;", "std::time::Instant"),
+        ("use std::io::*;", "std::io::*"),
+        ("use std as s;", "std as"),
+        ("extern crate std as s;", "std as"),
+        ("use std::{self as s};", "self as"),
+        ("fn f() { SystemTime::now(); }", "::now"),
+        ("fn f() { t.unwrap_or_else(SystemTime::now); }", "::now"),
+        ("fn f() { UNIX_EPOCH.elapsed(); }", ".elapsed"),
+        ("fn f(p: &Path) { p.read_dir(); }", ".read_dir"),
+        ("fn f(p: &Path) { p\n    .exists(); }", ".exists"),
+        ("fn f() { env!(\"X\"); }", "env!"),
+        ("fn f() { option_env!(\"X\"); }", "option_env!"),
+        ("fn f() { std::println!(); }", "println!"),
+        ("fn f() { eprintln!(); }", "eprintln!"),
+        ("fn f() { dbg!(x); }", "dbg!"),
+    ] {
+        assert!(
+            found(source).iter().any(|f| f == expected),
+            "{source}: {:?}",
+            found(source)
+        );
+    }
+    for source in [
+        "use std::{io::{Cursor, Read}, time::UNIX_EPOCH};",
+        "// std::fs::read(p)\nfn f() -> &str { \"std::fs::read println!\" }",
+        "#[cfg(test)]\nmod tests { use std::fs; }",
+        "#[cfg(all(test, feature = \"verify-core\"))]\nmod tests { use std::fs; }",
+        "#[test]\nfn f() { println!(); }",
+        "fn f() { my_println!(); }",
+        "fn f(p: &Path) { p.metadata_of(); p.file_name(); let now = options.now; }",
+    ] {
+        assert_eq!(
+            found(source),
+            Vec::<alloc::string::String>::new(),
+            "{source}"
+        );
+    }
+}
+
+/// How often `source`'s product code has const-oid read an OID's octets, by a
+/// name that shows it: a decoder of `ObjectIdentifier`, called or passed on,
+/// `decode::<ObjectIdentifier>()`, or the type cast to a trait. Not seen: a
+/// call whose type is inferred (`let oid: ObjectIdentifier = f(b)?`), and a
+/// structure of x509-cert that holds an OID.
+#[cfg(feature = "std")]
+fn const_oid_reads(source: &str) -> usize {
+    let text: alloc::string::String = engine_text(source).split_whitespace().collect();
+    [
+        "ObjectIdentifier::from_der",
+        "ObjectIdentifier::decode",
+        "ObjectIdentifier::from_bytes",
+        "ObjectIdentifier::try_from",
+        "ObjectIdentifier>()",
+        "ObjectIdentifieras",
+    ]
+    .iter()
+    .map(|form| text.matches(form).count())
+    .sum()
+}
+
+/// ARCH-004: const-oid misreads some OIDs and refuses others, so product code
+/// has it read one directly only here.
+#[cfg(feature = "std")]
+#[test]
+fn const_oid_decodes_an_oid_only_where_listed() {
+    let found: Vec<_> = product_sources()
+        .into_iter()
+        .map(|(name, text)| (name, const_oid_reads(&text)))
+        .filter(|(_, reads)| *reads > 0)
+        .collect();
+    let found: Vec<_> = found.iter().map(|(name, n)| (name.as_str(), *n)).collect();
+    assert_eq!(
+        found,
+        [
+            // Octets that rssig encoded itself, from a Publisher's dotted text.
+            ("parse/appx/publisher.rs", 1),
+            // An attribute's, whose octets `validate_oid` checked and which is
+            // held beside them (CMS-011).
+            ("parse/signer.rs", 1),
+            // The three octets of an id under 2.5.29, which rssig puts together.
+            ("trust/extensions.rs", 1),
+            // An issuer key's algorithm, of a certificate that
+            // `oid::certificate_from_der` admitted.
+            ("trust/issuer_key.rs", 1),
+            // The usage a path is asked for: one of rssig's own constants.
+            ("trust/signer.rs", 2),
+        ]
+    );
+}
+
+#[cfg(feature = "std")]
+#[test]
+fn each_named_read_of_an_oid_by_const_oid_is_counted() {
+    for source in [
+        "fn f() { ObjectIdentifier::from_bytes(b); }",
+        "fn f() { ::der::asn1::ObjectIdentifier::from_der(b); }",
+        "fn f() { b.and_then(ObjectIdentifier::from_der_partial); }",
+        "fn f() { ObjectIdentifier::decode_value(r, h); }",
+        "fn f() { ObjectIdentifier::try_from(b); }",
+        "fn f() { r.decode::<der::asn1::ObjectIdentifier>(); }",
+        "fn f() { <ObjectIdentifier as Decode>::from_der(b); }",
+    ] {
+        assert_eq!(const_oid_reads(source), 1, "{source}");
+    }
+    for source in [
+        "fn f() { ObjectIdentifier::new(text); }",
+        "#[cfg(test)]\nmod tests { fn f() { ObjectIdentifier::from_bytes(b); } }",
+        "// ObjectIdentifier::from_bytes(b)\n",
+    ] {
+        assert_eq!(const_oid_reads(source), 0, "{source}");
+    }
+}
+
 /// Each form in which the product code of `source` uses the word `details`,
 /// with how often: the word with what stands directly before and after it,
 /// blanks and line breaks left out, and the call that follows, so that

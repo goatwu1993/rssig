@@ -16,17 +16,19 @@ clock depends on `rssig-engine` alone.
 
 ## Constraints
 
+The reasons are the `ARCH-` entries ([architecture-decisions.md](architecture-decisions.md)).
+
 | Subject | Rule |
 |---|---|
-| parsing, hashing, CMS, signatures, paths, timestamps, revocation | pure Rust, with RustCrypto primitives behind our adapter. Never OpenSSL (system or vendored), ring, aws-lc, WinVerifyTrust, native validation or a subprocess crypto tool, in either package |
-| path building and CRLs | rssig's own builder (`engine/src/trust/rssig_path/`) and reader (`engine/src/trust/rssig_crl.rs`). rssig alone decides revocation, in the path callback |
-| webpki | test-only: the test features run it beside both, and fail on a difference that is not a [predicted difference](glossary.md). No product build compiles it |
+| parsing, hashing, CMS, signatures, paths, timestamps, revocation | pure Rust, with RustCrypto primitives behind our adapter. Never OpenSSL (system or vendored), ring, aws-lc, WinVerifyTrust, native validation or a subprocess crypto tool, in either package ([ARCH-002](architecture-decisions.md#arch-002-all-cryptography-is-pure-rust-in-rssigs-process)) |
+| path building and CRLs | rssig's own builder (`engine/src/trust/rssig_path/`) and reader (`engine/src/trust/rssig_crl.rs`). rssig alone decides revocation, in the path callback ([ARCH-001](architecture-decisions.md#arch-001-rssig-builds-paths-and-reads-crls-with-its-own-code-and-webpki-only-checks-it-in-tests)) |
+| webpki | test-only: the test features run it beside both, and fail on a difference that is not a [predicted difference](glossary.md). No product build compiles it ([ARCH-001](architecture-decisions.md#arch-001-rssig-builds-paths-and-reads-crls-with-its-own-code-and-webpki-only-checks-it-in-tests)) |
 | the OS | may supply root certificates only: `rustls-native-certs`, in `src/roots.rs`. The engine gets roots and errors through `TrustStore::from_system_roots`, rejects a partial enumeration and validates each root |
 | trust anchors | Trust anchors must come from the configured root store. Embedded certificates are untrusted candidates. A mathematically valid signature alone is not a trusted signature |
 | doubt | Fail closed for malformed/unsupported data and unknown revocation status. Any integrity-only or revocation-disabled mode must be explicit and reflected in JSON. An unsupported policy is documented |
 | `anyhow` | internal only: a public boundary returns rssig's error types, or `std` and `core` ones |
-| CRL fetching | a new request, URL, time or transport limit goes in `HttpCrlSource`, never in `Retrieval` ([crl-retrieval.md](crl-retrieval.md#where-the-engine-ends-and-the-application-begins), CRL-039) |
-| a default | goes in the application, with an interface in the engine |
+| CRL fetching | a new request, URL, time or transport limit goes in `HttpCrlSource`, never in `Retrieval` ([crl-retrieval.md](crl-retrieval.md#where-the-engine-ends-and-the-application-begins), CRL-039, [ARCH-003](architecture-decisions.md#arch-003-the-engine-decides-from-what-it-is-given-and-the-application-does-the-io)) |
+| a default | goes in the application, with an interface in the engine ([ARCH-003](architecture-decisions.md#arch-003-the-engine-decides-from-what-it-is-given-and-the-application-does-the-io)). One that would accept a legacy feature is an option instead ([ARCH-006](architecture-decisions.md#arch-006-each-feature-only-legacy-signatures-carry-has-an-option-of-its-own-and-no-default-changes-for-one)) |
 | a dependency change | review the resolved graph of both packages |
 
 ## Engine modules (`engine/src/`)

@@ -27,7 +27,7 @@ a new task takes its scope's number from [Next task numbers](#next-task-numbers)
 and raises it by one in the same change. Its document, when it has one, is
 `docs/tasks/<scope>-t<nnn>.md` in lowercase. The scope is one of the closed
 list in [scopes.yml](scopes.yml): every decision prefix in
-[docs/decisions.md](docs/decisions.md), the formats with no decision index
+[docs/decisions.md](docs/decisions.md) but `ARCH` (such work is `LIB`, `BUILD` or `DOC`), the formats with no decision index
 yet (`CAT`, `P7S`), and `TEST`, `LIB`, `DOC` and `BUILD` for work on the
 repository itself. The same scope, lowercase, is the scope of the PR title.
 
@@ -91,7 +91,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T081` | TEST-T080 test: Bring `set_order_figures` to TSA-T014's rule, and find each ignored test that fails |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T072` | DOC-T071 docs: Run the mutants beside the review and let an entry leave out what rssig does not do |
+| `DOC` | `DOC-T073` | DOC-T072 docs: Record the development cycle as an `ARCH-` entry |
 | `BUILD` | `BUILD-T075` | BUILD-T074 build: Name the lint passes that `make quick` leaves out for a change of the engine |
 
 ## P0 — Verification correctness and bounded work
@@ -1154,8 +1154,6 @@ that.
   one table cell of `docs/validation-time.md` (the CRL row), which is hard to read
   and to cite. Move it to its own document with one rule per line and its
   pinning cases, and link it from the README and from docs/boundaries.md, which describe CRL handling only in general terms.
-- [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
-  The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of docs/architecture.md or AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
 - [ ] **DOC-T031** docs: Say where the calls made without asking are listed for the 1.0 gate.
   docs/release.md, "Before 1.0.0", has the owner review each of them; they are in each PR's description under
   "Decided without asking", or `decided_without_asking` of its form. Say how DOC-T012 collects them.
@@ -1211,6 +1209,9 @@ that.
 - [ ] **DOC-T068** docs: Decide whether one prompt may take the owner's open questions past three (owner decision).
   `coordinate-release` allows three open at once and `owner-question` up to four in one prompt, which the coordinator
   cannot count before it is asked. Cap a prompt, or say that the limit only holds back new sessions.
+- [ ] **DOC-T072** docs: Record the development cycle as an `ARCH-` entry.
+  Waits for BUILD-T022: its later steps settle which commands the entry names, and its test. DOC-T020 wrote the
+  other entries of [docs/architecture-decisions.md](docs/architecture-decisions.md).
 
 ### BUILD
 
