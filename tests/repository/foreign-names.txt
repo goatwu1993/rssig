@@ -42,7 +42,6 @@ check_pem
 check_purpose_code_sign
 check_purpose_timestamp_sign
 check_sig_alg_match
-check_signing_allowed
 cms_check_attribute
 check_crl_chain
 check_crl_path
@@ -55,7 +54,6 @@ get_header_and_data
 in_utf8
 internal_verify
 is_unicode_valid
-ku_reject
 load_crl
 load_crl_crldp
 nc_dns

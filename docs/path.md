@@ -38,7 +38,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-011](#path-011-configured-anchors-are-keys) | Configured anchors are keys | Decided | acceptance |
 | [PATH-012](#path-012-the-reported-anchor-is-the-one-whose-constraints-accepted-the-path) | The reported anchor is the one whose constraints accepted the path | Decided | diagnostics |
 | [PATH-013](#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path) | A path certificate whose extension does not decode fails the path | Decided | acceptance |
-| [PATH-014](#path-014-a-path-certificate-that-repeats-an-extension-fails-the-path) | A path certificate that repeats an extension fails the path | Observed | acceptance |
+| [PATH-014](#path-014-a-path-certificate-that-repeats-an-extension-fails-the-path) | A path certificate that repeats an extension fails the path | Decided | acceptance |
 | [PATH-015](#path-015-a-certificate-report-marks-an-extension-it-cannot-decode) | A certificate report marks an extension it cannot decode | Observed | diagnostics |
 | [PATH-016](#path-016-a-path-certificate-must-be-der-as-the-path-builder-reads-it) | A path certificate must be DER as the path builder reads it | Observed | acceptance |
 | [PATH-017](#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) | A path certificate is a version 3 certificate of three fields | Observed | acceptance |
@@ -82,11 +82,16 @@ cryptographically valid cycle (A→B→A) terminates with `untrusted_root` in
 either order.
 
 - **Status:** Decided
-- **Decided by:** written argument (docs/architecture.md, "Constraints": trust anchors come only from the configured root store)
+- **Decided by:** references agree; docs/architecture.md, "Constraints", keeps it: trust anchors come only from the configured root store
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 section 6.1: a path starts at a trust anchor the relying party
     chose; embedded certificates are untrusted candidates.
+  - OpenSSL trusts a chain only for a certificate of its store
+    (`crypto/x509/x509_vfy.c:1070-1150`, `check_trust`). Bouncy Castle wants
+    one of the caller's anchors to have signed the top certificate
+    (`PKIXCertPathValidatorSpi.java:126-135`;
+    `CertPathValidatorUtilities.java:175-240`, `findTrustAnchor`).
 
 ### PATH-002: An issuer is identified by its key, not its name
 
@@ -95,11 +100,23 @@ wrong-key issuer of the same name the path is `certificate_chain_invalid`,
 and with both, the signature-valid issuer is chosen in either order.
 
 - **Status:** Decided
-- **Decided by:** written argument
+- **Decided by:** references agree, that an issuer is the one whose key verifies the
+  signature; written choice, that the search goes on past one whose key does not
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 section 6.1.3 (a)(1): each certificate's signature is verified
     with the working public key.
+  - OpenSSL fails a certificate its issuer's key does not verify
+    (`crypto/x509/x509_vfy.c:2636-2643`), and so does Bouncy Castle
+    (`RFC3280CertPathUtilities.java:1262-1275`, `processCertA`).
+  - Either order is Bouncy Castle's rule, which tries each issuer of the name
+    (`PKIXCertPathBuilderSpi.java:253-263`). OpenSSL takes one candidate, as
+    PATH-009 says, and here passes over the wrong key only when the
+    authorityKeyIdentifier (any of its fields), key type or validity time tells the
+    two apart (`v3_purp.c:1319-1324`, `x509_vfy.c:442-452`). The key identifier does in this entry's
+    fixtures, and OpenSSL 3.0.13 accepts both orders. rssig does
+    not compare the identifiers when it picks an issuer (PATH-039), so it accepts
+    what OpenSSL rejects: a wrong key first that none of these tells apart.
 
 ### PATH-003: Intermediates must be CAs, and a CA cannot sign
 
@@ -108,12 +125,23 @@ cA=false is `certificate_chain_invalid`); a CA certificate cannot act as the
 signing leaf; a leaf may omit BasicConstraints.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #40 (PATH-T001); enforced by rssig's
+- **Decided by:** references agree, for an intermediate; written choice, PR #40
+  (PATH-T001), for the signer; enforced by rssig's
   path builder (`check_basic_constraints`), as by webpki 0.103.16 before
   PATH-T029
 - **Pins:** acceptance
 - **Sources:**
-  - RFC 5280 sections 4.2.1.9 and 6.1.4 (k).
+  - An intermediate: RFC 5280 sections 4.2.1.9 and 6.1.4 (k); OpenSSL
+    (`crypto/x509/x509_vfy.c:657-663`); Bouncy Castle
+    (`RFC3280CertPathUtilities.java:1941-1968`, `prepareNextCertK`).
+  - The signer: rssig rejects more than all three. Step (k) prepares
+    certificates 1 to n-1 only, and section 4.2.1.9 forbids no end certificate
+    with cA true. OpenSSL accepts "both CA and non-CA certificates" there
+    (`x509_vfy.c:617-626`; 3.0.13 accepts this entry's CA signer). Bouncy Castle
+    runs `prepareNextCertK` for issuers only
+    (`PKIXCertPathValidatorSpi.java:354-389`). rssig keeps webpki's rule
+    (`CaUsedAsEndEntity`): a key that issues certificates is not also taken for
+    a publisher's.
 
 ### PATH-004: Path length constraints are enforced
 
@@ -123,13 +151,16 @@ its issuer as PATH-037 compares names, does not count: a CA's new key,
 certified by its old one. It still takes one of PATH-024's places.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #40 (PATH-T001); the self-issued issuer:
+- **Decided by:** references agree, PR #40 (PATH-T001); the self-issued issuer:
   owner, PR #375 (2026-12-23, "Exempt from both (Recommended)": "Accepts more:
   valid key-renewal chains. Also rejects more: a file stuffed with junk
   same-name CAs that passes today can hit the 100-signature limit")
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 sections 4.2.1.9 and 6.1.4 (l), (m).
+  - OpenSSL (`crypto/x509/x509_vfy.c:752-757`) and Bouncy Castle
+    (`RFC3280CertPathUtilities.java:1970-2021`, `prepareNextCertL` and
+    `prepareNextCertM`) enforce the constraint.
   - OpenSSL 3a3f1356 (`crypto/x509/x509_vfy.c:756-757`) and Bouncy Castle
     e03fee0b (`RFC3280CertPathUtilities.java`, `prepareNextCertL`) exempt one
     too. webpki 0.103.16 counts it (`PredictedDifference::SelfIssuedIssuer`).
@@ -147,12 +178,21 @@ whatever their form (PATH-022), and its own apply below it. A self-issued signer
 or CRL signer, is not exempt.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #40 (PATH-T001); the self-issued
+- **Decided by:** references agree, for an intermediate's constraints, PR #40
+  (PATH-T001); written choice, for an anchor's; the self-issued
   intermediate: owner, PR #375 (2026-12-23, "Exempt from both (Recommended)",
   quoted in PATH-004)
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 sections 4.2.1.10 and 6.1.3 (b), (c).
+  - An anchor's: the references differ. OpenSSL applies them, as "it is to be
+    assumed it expects them to be obeyed" (`crypto/x509/x509_vfy.c:874-884`).
+    Bouncy Castle applies only those the caller gives beside the anchor, not its
+    certificate's (`RFC3280CertPathUtilities.java:1435-1445`). rssig follows
+    OpenSSL, which rejects more: a root's owner wrote them to be kept.
+  - A CN: OpenSSL compares it with a DNS constraint only when the caller asks
+    (`x509_vfy.c:886-900`), Bouncy Castle never
+    (`RFC3280CertPathUtilities.java:1003-1037`).
   - OpenSSL 3a3f1356 (`crypto/x509/x509_vfy.c:803-804`) and Bouncy Castle
     e03fee0b (`RFC3280CertPathUtilities.java`, `processCertBC`) exempt one but
     the last certificate too; on a CRL signer's path Bouncy Castle exempts the
@@ -334,7 +374,7 @@ extKeyUsage until the owner decides (PATH-T063):
 
 - A signing leaf that carries an extKeyUsage must list code signing
   (`invalid_eku` at `certificate`). anyExtendedKeyUsage does not stand for it,
-  and beside it changes nothing.
+  and neither it nor serverAuth beside it changes anything.
 - A signing leaf without an extKeyUsage is accepted only on a path where no
   other certificate carries one: no intermediate, and no configured root of
   the anchor's key, whatever its name and name constraints, with revocation on
@@ -453,16 +493,33 @@ the member has one type in every error.
   - anyExtendedKeyUsage: Microsoft's sentence asks only that the signer contain
     the code-signing value. RFC 5280 section 4.2.1.12 has a CA list
     anyExtendedKeyUsage "in addition to the particular key purposes required by
-    the applications", and lets an application refuse it without them.
+    the applications", and lets an application refuse it without them, so a CA
+    that lists it alone is refused as a signer is.
     osslsigncode (`osslsigncode.c:2553-2557`) and jsign
     (`CertificateVerifier.java:140-152`) look for code signing alone. OpenSSL's
     code-signing purpose, which a caller must choose, refuses the two together
     (`v3_purp.c:1208-1209`), after the CA/Browser Forum's rules for issuing
     code-signing certificates.
+  - serverAuth beside code signing: the same line of OpenSSL refuses it, and
+    Bouncy Castle leaves it to the caller. rssig accepts it, on the same
+    grounds: Microsoft's sentence asks for the code-signing value and excludes
+    no other, and RFC 5280 section 4.2.1.12 asks only that "the intended purpose
+    is present". The CA/Browser Forum's rule binds the CA that issues.
+  - An intermediate's extKeyUsage that omits code signing: rssig rejects more
+    than every source here but webpki. Microsoft's sentence does not speak of it beside a
+    signer that lists code signing; jsign, osslsigncode and relic read none (above);
+    OpenSSL's code-signing purpose asks of an issuer only that it is a CA
+    (`v3_purp.c:1166-1171`), and Bouncy Castle reads none, though it refuses a critical one
+    (PATH-006). rssig keeps webpki's
+    rule: a CA certificate restricted to other purposes "MUST only be used for one of
+    the purposes indicated" (RFC 5280 section 4.2.1.12), so it does not vouch
+    for a code signer.
   - Context only, not an authority for this format rule: OpenSSL 3a3f1356's
     code-signing purpose rejects a leaf without an extKeyUsage
     (`crypto/x509/v3_purp.c:1203-1207`, `check_purpose_code_sign`); Bouncy
     Castle leaves extKeyUsage to the caller.
+- **Unit tests:** `a_code_signer_may_list_server_authentication_too`
+  (`engine/src/trust/tests/signer_key_usage.rs`).
 - **Note:** before PATH-T054 a signer without an extKeyUsage failed before
   any path was built (`invalid_eku` at `certificate`, "signer certificate
   lacks required EKU"), whatever its chain carried.
@@ -475,10 +532,24 @@ unrestricted. rssig checks both itself, in its path check: its path builder,
 like the TLS-oriented webpki it was matched against, does not.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #40 (PATH-T001)
+- **Decided by:** references agree, for an intermediate; written choice, PR #40
+  (PATH-T001), for the signer
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 section 4.2.1.3.
+  - An intermediate: OpenSSL (`crypto/x509/v3_purp.c:928-932`, `check_ca`) and
+    Bouncy Castle (`RFC3280CertPathUtilities.java:2023-2042`,
+    `prepareNextCertN`).
+  - The signer: the references differ. Bouncy Castle reads no KeyUsage there.
+    OpenSSL's code-signing purpose, which a caller must choose, wants one that is
+    present, critical, with digitalSignature and with neither keyCertSign nor
+    cRLSign (`v3_purp.c:1185-1201`), after the CA/Browser Forum's rules for
+    issuing. rssig asks for digitalSignature in one that is present, since the
+    RFC has that bit asserted for a key that verifies signatures on data. With
+    Bouncy Castle it accepts one that is absent, not critical (the RFC's "SHOULD")
+    or has the other bits too (PATH-046).
+- **Unit tests:** `a_key_usage_that_is_not_critical_or_has_crl_sign_too_is_accepted`
+  (`engine/src/trust/tests/signer_key_usage.rs`).
 
 ### PATH-013: A path certificate whose extension does not decode fails the path
 
@@ -663,32 +734,36 @@ to a CRL's issuer, holding a BMPString or UTF8String that is no Unicode text
   and TSA-005
 - **Pins:** acceptance
 - **Sources:**
-  - OpenSSL 3.3 (7f736187) decodes a certificate's extensions only when it
+  - OpenSSL 3a3f1356 decodes a certificate's extensions only when it
     validates a path (`crypto/x509/v3_purp.c`,
     `ossl_x509v3_cache_extensions`, reached from `x509_vfy.c` and
-    `X509_check_purpose`), not when it parses one (`crypto/x509/x_x509.c`),
+    `X509_check_purpose`, `:95`), not when it parses one (`crypto/x509/x_x509.c`),
     and with chain verification off (`CMS_NO_SIGNER_CERT_VERIFY` in
-    `crypto/cms/cms_smime.c`) it checks none: the reason a report and an
+    `crypto/cms/cms_smime.c:419`) it checks none: the reason a report and an
     integrity-only verification do not fail on one.
-  - OpenSSL 3.3 (7f736187) `crypto/x509/v3_purp.c:401-587`
+  - OpenSSL 3a3f1356 `crypto/x509/v3_purp.c:580-850`
     (`ossl_x509v3_cache_extensions` marks the certificate `EXFLAG_INVALID`
-    when basicConstraints (454), keyUsage (490), extKeyUsage (534),
-    subjectKeyIdentifier (552), authorityKeyIdentifier (556), subjectAltName
-    (571), nameConstraints (574) or cRLDistributionPoints (577-579) is present
-    and does not decode), `v3_purp.c:961-973` (`ossl_x509_likely_issued` fails
+    when basicConstraints (663), keyUsage (711), extKeyUsage (755),
+    subjectKeyIdentifier (773), authorityKeyIdentifier (777), subjectAltName
+    (809), nameConstraints (812) or cRLDistributionPoints (819) is present
+    and does not decode), `v3_purp.c:1287-1299` (`ossl_x509_likely_issued` fails
     when either certificate is invalid, so neither the leaf nor a CA can be
-    linked to an issuer) and `crypto/x509/x509_vfy.c:545-561`
-    (`X509_check_ca` is 0 for an invalid CA: `X509_V_ERR_INVALID_CA`).
+    linked to an issuer) and `crypto/x509/x509_vfy.c:647-664`
+    (`X509_check_ca`, `v3_purp.c:975-982`, is 0 for an invalid CA:
+    `X509_V_ERR_INVALID_CA`). It also marks a pathLenConstraint that is negative
+    or over 255 (`v3_purp.c:649-657`), and rssig agrees: `x509-cert` reads it as
+    a `u8`.
     BoringSSL (289645a4) `crypto/x509/v3_purp.cc:255-419` does the same for
     the same eight (307, 323, 371, 377, 382, 396, 401, 404) and
     `v3_purp.cc:429-438` (`X509_check_issued`). Both agree with rssig on
     which extensions are judged; their decoders are more lenient in what
     decodes (below).
-  - Bouncy Castle (bb81bfa7) rejects basicConstraints and keyUsage when it
-    builds the certificate (`X509CertificateObject.java:311-356`),
+  - Bouncy Castle e03fee0b rejects basicConstraints and keyUsage when it
+    builds the certificate
+    (`jcajce/provider/asymmetric/x509/X509CertificateObject.java:311-358`),
     subjectAltName and nameConstraints in path validation
-    (`RFC3280CertPathUtilities.java:1015-1022`, `1505-1512`) and
-    cRLDistributionPoints when it checks revocation (`1765-1773`). Its
+    (`RFC3280CertPathUtilities.java:1014-1023`, `:1501-1514`) and
+    cRLDistributionPoints when it checks revocation (`:1766-1774`). Its
     validator does not read extKeyUsage (left to the caller),
     subjectKeyIdentifier or authorityKeyIdentifier: it differs for those
     three, where rssig takes OpenSSL's and BoringSSL's stricter reading.
@@ -730,8 +805,8 @@ to a CRL's issuer, holding a BMPString or UTF8String that is no Unicode text
     it (`:1297-1299`; `crypto/x509/x509_vfy.c:505-516`), so a clean copy
     serves beside it (OpenSSL 3.0.13, run on such roots). Bouncy Castle
     e03fee0b decodes a root's basicConstraints and keyUsage when it builds the
-    certificate (`X509CertificateObject.java:43`, `:311-360`) and no other of
-    the eight. rssig rejects more than either, by the owner's answers. Where
+    certificate (`jcajce/provider/asymmetric/x509/X509CertificateObject.java:43`,
+    `:311-358`) and no other of the eight. rssig rejects more than either, by the owner's answers. Where
     it is judged, after the search and not in it, is the agent's call: the
     search never goes on to a path that accepts a file refused before.
   - Not followed: OpenSSL decodes an IA5String without checking its
@@ -1104,29 +1179,35 @@ equal. It is judged where PATH-013 is, and reported the same way:
   built. The report now marks the repeat (PATH-015).
 - A configured root is a key (PATH-011) and is not judged by this rule.
 
-- **Status:** Observed
-- **Decided by:** —
+- **Status:** Decided
+- **Decided by:** references agree (OpenSSL and Bouncy Castle), for a signer and an
+  intermediate; owner, PR #108, for integrity-only verification
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 section 4.2: "A certificate MUST NOT include more than one
     instance of a particular extension."
-  - Bouncy Castle (bb81bfa7)
-    `core/src/main/java/org/bouncycastle/asn1/x509/Extensions.java:131-136`
+  - Bouncy Castle e03fee0b
+    `core/src/main/java/org/bouncycastle/asn1/x509/Extensions.java:132-155`
     refuses to build the extensions of any certificate that repeats an OID
     ("repeated extension found"), unless the property
     `org.bouncycastle.x509.ignore_repeated_extensions` is set. rssig agrees
     with it for every extension.
-  - OpenSSL 3.3 (7f736187) `crypto/x509/v3_lib.c:186-199` (`X509V3_get_d2i`
-    returns NULL with `*crit = -2` for an extension found more than once) and
-    `crypto/x509/v3_purp.c:401-587` (`ossl_x509v3_cache_extensions` marks the
-    certificate `EXFLAG_INVALID` for that result, for the eight extensions
-    PATH-013 names). BoringSSL (289645a4) `crypto/x509/v3_lib.cc:228-241` and
-    `v3_purp.cc:255-419` do the same. Both agree with rssig for those eight.
-  - Not followed: OpenSSL and BoringSSL look for a repeat only of the
-    extensions they cache, so a certificate that repeats another extension
-    (authorityInfoAccess, an unfamiliar OID) verifies there. rssig rejects it, as RFC 5280 and Bouncy Castle do: a relying
-    party that read either instance could disagree with one that read the
-    other, and no CA has a reason to issue such a certificate.
+  - OpenSSL 3a3f1356 marks a certificate that repeats any extension, a familiar
+    one or not (`crypto/x509/v3_purp.c:461-541`, `scan_ext_flags`), and fails
+    each chain certificate so marked: "RFC 5280, 4.2: a given extension MUST NOT
+    appear more than once" (`crypto/x509/x509_vfy.c:639-641`,
+    `X509_V_ERR_DUPLICATE_EXTENSION`). It agrees with rssig for every extension.
+    3.3 looked only at the extensions it caches.
+  - A configured root that repeats one: both refuse it, OpenSSL as it does the rest
+    of the chain and Bouncy Castle as it reads any certificate. rssig accepts more,
+    as PATH-011 says.
+  - Not followed: BoringSSL (289645a4) looks for a repeat only of an extension
+    it reads, such as the eight PATH-013 names (`crypto/x509/v3_lib.cc:227-245`,
+    `v3_purp.cc:255-420`) and the policy extensions (`policy.cc:184-190`,
+    `:306-311`, `:475-480`, `:496-501`). A certificate that repeats one it does
+    not read (authorityInfoAccess, an unfamiliar OID) verifies there. A relying
+    party that read either instance could disagree with one that read the other,
+    and no CA has a reason to issue such a certificate.
   - rssig's path builder (`rssig_path/cert.rs`, `remember`) rejects a repeat
     of an extension it keeps with `ExtensionValueInvalid`, and ignores a
     repeat of any other, as webpki 0.103.16 `x509.rs` (`set_extension_once`)
@@ -1163,7 +1244,11 @@ it (PATH-009), and a configured root is refused when it is loaded
     (`read_tag_and_get_value_limited`, `TWO_BYTE_DER_SIZE`).
   - Written argument: the size bound is not RFC 5280's; it is the one the
     builder was matched against, and no certificate rssig has met is near
-    it. Whether to raise it is not decided here.
+    it. Whether to raise it is not decided here. Neither reference has it, so both
+    accept a larger certificate: OpenSSL takes any length that fits a `long`
+    (`crypto/asn1/asn1_lib.c:142-181`), Bouncy Castle one of 31 bits
+    (`ASN1InputStream.java:484-528`). Both readers also take a length that is
+    indefinite or not the shortest, which rssig refuses as no DER.
 - **Unit tests:** `a_length_that_is_not_shortest_or_too_long_is_refused`,
   `a_value_of_the_size_limit_or_more_is_refused`,
   `octets_after_the_certificate_are_refused`,
@@ -1597,6 +1682,13 @@ fail.
     loaded: a store with one refused root refuses every root
     (`TrustStore::from_system_roots`), which would make rssig unusable with
     an OS store that held one.
+  - A minimum or a maximum: OpenSSL fails one other than a minimum of zero, and
+    only when a name of the subtree's form is compared with it
+    (`crypto/x509/v3_ncons.c:485-501`, `nc_minmax_valid`, called at `:528` and
+    `:552`). Bouncy Castle reads both fields (`GeneralSubtree.java:57-93`) and its
+    path validation never looks at them. rssig rejects more than either, a minimum of zero written
+    out included: DER leaves a default out, and a bound no profile gives a
+    meaning is not one to guess at. It is judged as webpki judges it.
   - rssig's path builder, `rssig_path/names.rs` (`check_certificates`,
     `dns_matches`), matched against webpki 0.103.16 `subject_name/mod.rs`
     (`general_subtree`) for the minimum and maximum. For the other two webpki
@@ -1848,6 +1940,12 @@ verification (LIMIT-011).
     CVE-2023-0464: a chain whose policy tree grows exponentially took
     OpenSSL unbounded time and memory; OpenSSL 3.1.1 and 3.0.9 fixed it with
     this cap.
+  - Bouncy Castle caps the tree against the same attack at 8,192 nodes by default,
+    counted as they stand after each certificate
+    (`CertPathValidatorUtilities.java:440-455`, `checkPolicyTreeSize`), so it
+    accepts some trees rssig rejects. rssig takes OpenSSL's cap: it is checked
+    before a node is added, so the tree never outgrows it, not even inside one
+    certificate, and a real path's tree is far below either.
   - Written argument for the steps: the node cap does not bound the work of
     comparing a certificate's many policies with a wide level, or of
     copying a mapping's many policies; 100,000 is far beyond any real path
@@ -2416,7 +2514,7 @@ An otherwise valid CA missing keyCertSign does not prevent selection of an
 acceptable alternative with the same subject and key, in either order.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #40 (PATH-T001); narrowed by the
+- **Decided by:** written choice, PR #40 (PATH-T001); narrowed by the
   owner on 2026-12-10 (Claude conversation, PR #232, PATH-032): the rule does
   not reach across copies of one certificate that re-encode alike, of which
   only the first in the file is a candidate, as OpenSSL does.
@@ -2424,6 +2522,15 @@ acceptable alternative with the same subject and key, in either order.
 - **Sources:**
   - Written argument: a valid embedded issuer must not be lost because
     another candidate was tried first (as TIME-008 for signing time).
+  - The references differ. Bouncy Castle tries each issuer of the name until a
+    path validates (`PKIXCertPathBuilderSpi.java:253-263`), so it accepts both
+    orders. OpenSSL takes the first untrusted certificate whose name,
+    key type and validity time fit and that the authorityKeyIdentifier matches, without its KeyUsage
+    (`crypto/x509/x509_vfy.c:417-456`, `get0_best_issuer_sk`, called at `:4176`),
+    and builds no other chain when that one fails (`:266-303`). Of this entry's
+    fixtures, OpenSSL 3.0.13 rejects the one with the unfit CA first. rssig
+    follows Bouncy Castle and accepts more: the path it accepts is valid on its
+    own, and the order of the certificates in a file is nobody's statement.
 
 ### PATH-010: Cross-signed paths lead to the configured root
 
@@ -2434,10 +2541,18 @@ trusted path in either order. The first acceptable path is reported; no
 shortest, newest or strongest preference is promised.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #40 (PATH-T001)
+- **Decided by:** written choice, PR #40 (PATH-T001)
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 section 6.1 (any path to a chosen trust anchor is acceptable).
+  - The references differ, as PATH-009 says: Bouncy Castle goes on to the next
+    issuer. OpenSSL looks in its store first at each step (trusted first, its
+    default: `crypto/x509/x509_vfy.c:3946-3957`, `:4022-4045`), then takes one
+    embedded issuer. So the root it is given changes the chain, but the first
+    candidate decides it: OpenSSL 3.0.13 rejects this entry's fixture with the other
+    cross-signature first, which ends at no root it has, and the one with the cycle
+    first, whose longer chain breaks a path length. It accepts the reverse orders. rssig follows Bouncy Castle and accepts more, for
+    PATH-009's reason.
 
 ### PATH-011: Configured anchors are keys
 
@@ -2474,6 +2589,21 @@ any root for the same anchor (CRL-015, CRL-053).
   - RFC 5280 section 6.1.1 (d): trust anchor information is a name and key,
     optionally with constraints. Failing a path for a root's extension that
     does not decode departs from it and rejects more (PATH-013).
+  - The references differ. Bouncy Castle takes a root's name and key
+    (`PKIXCertPathValidatorSpi.java:236-248`) and asks of its certificate only
+    that it decodes (`:137-142`, `:498-532`). OpenSSL judges the root as it does
+    the chain below it: its validity ("In addition to RFC 5280 requirements",
+    `crypto/x509/x509_vfy.c:2647-2650`), an unknown critical
+    extension (`:642-644`), cA FALSE or a KeyUsage without keyCertSign
+    (`:647-664`; `v3_purp.c:928-932`) and its path length (`:752-754`). OpenSSL
+    3.0.13 rejects this entry's expired root, and the one whose basicConstraints and
+    KeyUsage forbid issuing. rssig follows Bouncy Castle and RFC 5280, which
+    accepts more: configuring a root is the user's statement that its key is
+    trusted, and the root's own certificate cannot vouch for or against itself.
+  - Both references refuse a root that repeats an extension (PATH-014), and rssig
+    accepts one, unless it repeats an extension the path builder keeps, which
+    root loading refuses (TRUST-003). Whether to refuse every repeat is
+    PATH-T085 (owner decision).
 - **Note:** the cases pin the rule at the validation time only; no case pins
   a root re-issued after a lifetime signing time (PATH-T008). A case pins
   that a root whose cRLDistributionPoints holds a point that names no CRL
@@ -2530,6 +2660,13 @@ and is reported only when no candidate failed for a reason ranked higher
     (`MAX_SUB_CA_COUNT`).
   - Written argument: RFC 5280 sets no depth; a bound keeps the search's
     work small, and six is the one the builder was matched against.
+  - The references differ. OpenSSL's default depth is 100
+    (`crypto/x509/x509_vpm.c:944-946`), so rssig rejects paths it accepts. Bouncy
+    Castle's validator has no bound, but its path builder stops by default at
+    five intermediates that are not self-issued
+    (`PKIXExtendedBuilderParameters.java:26`,
+    `PKIXCertPathBuilderSpi.java:163-169`), which a caller can raise. rssig
+    accepts a sixth, and counts a self-issued one (PATH-004).
 - **Unit tests:** `at_most_six_issuers_stand_between_the_signer_and_the_root`
   (`engine/src/trust/rssig_path/tests.rs`).
 

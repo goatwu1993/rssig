@@ -10,4 +10,4 @@ At `751f223f` PATH-013 made 109 claims in 2,493 words: a case shows 41, a Rust
 test alone 25, nothing 13 ([path-t079.md](path-t079.md)); another entry holds
 15, and 15 are reference readings or history. Its rule, decider and reasons fit
 in 249 words. The trial took the reference readings as the entry gives them;
-the trim reads each one it keeps at its source, unless PATH-T055 has.
+the trim reads each one it keeps at its source.
