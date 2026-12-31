@@ -56,7 +56,8 @@ Each multiple is of the copies the parser makes: a script is decoded, and a Wind
 without its signature; a WSF's scripts are blanked in one more copy, and the XML parser holds up to four copies of a text that
 has a reference or a lone carriage return, as it joins what follows; an RDP file's text is held as decoded, with its line
 ends changed, by setting and as signed.
-Text of UTF-16 holds the most, as a character of two octets there takes three once decoded.
+Text of UTF-16 holds more than UTF-8, as a character of two octets there takes three once decoded, and a PowerShell script in
+Windows-1252 (PS-010) the most, as one octet can take three.
 
 A deflated entry can be nearly all blocks that hold nothing. One of fixed codes takes 10 bits, and the reader builds
 its tables again for each: about 3 s for each MiB each time the entry is inflated. That is at most four times,
@@ -78,6 +79,8 @@ one run on 2026-12-31 on four cores, MB of 2^20 octets:
 | a PowerShell script in UTF-8 | 128 MB | 260 MB | 791 MB | 1.65 s | 7.4 s |
 | a PowerShell script of what nearly is a marker | 128 MB | 260 MB | 791 MB | 1.53 s | 7.4 s |
 | a PowerShell script of three digest algorithms | 128 MB | 260 MB | 791 MB | 3.97 s | 22.2 s |
+| a PowerShell script of two readings and three digest algorithms | 128 MB | 259 MB | 791 MB | 7.76 s | 22.2 s |
+| a PowerShell script in Windows-1252 | 128 MB | 515 MB | 791 MB | 3.66 s | 7.4 s |
 | a PowerShell script in UTF-16 | 128 MB | 450 MB | 791 MB | 1.53 s | 7.4 s |
 | PowerShell XML in UTF-16 | 128 MB | 450 MB | 791 MB | 1.54 s | 7.4 s |
 | a JScript in ASCII | 64 MB | 194 MB | 407 MB | 1.10 s | 4.2 s |

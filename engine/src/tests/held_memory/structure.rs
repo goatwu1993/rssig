@@ -120,10 +120,11 @@ fn powershell(xml: bool, wide: bool, letter: &str, octets: usize) -> Vec<u8> {
     }
 }
 
-/// A PowerShell script of one comment of `octets` octets, of three signatures
-/// that digest it with an algorithm each.
-fn three_algorithms(octets: usize) -> Vec<u8> {
-    let body = format!("# {}\r\n", NARROW.repeat(octets));
+/// A PowerShell script of the comment `text`, of three signatures that digest
+/// it, or `read` in its place, with an algorithm each.
+fn three_algorithms(text: &str, read: Option<&str>) -> Vec<u8> {
+    let comment = |text| format!("# {text}\r\n");
+    let (written, body) = (comment(text), comment(read.unwrap_or(text)));
     let signed = |hash, unsigned| {
         let content = powershell_fixtures::content(&body, hash, None);
         signed_with_unsigned(hash, content, unsigned)
@@ -131,7 +132,7 @@ fn three_algorithms(octets: usize) -> Vec<u8> {
     let nested = [crypto::Hash::Sha384, crypto::Hash::Sha512].map(|hash| signed(hash, vec![]));
     let unsigned = vec![attr(cms::NESTED, nested.concat())];
     let block = powershell_fixtures::block(&signed(crypto::Hash::Sha256, unsigned));
-    format!("{body}{block}").into_bytes()
+    format!("{written}{block}").into_bytes()
 }
 
 /// A script of Windows Script Host of one comment, or for a WSF of one
@@ -256,7 +257,31 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         (
             "a PowerShell script of three digest algorithms",
             6,
-            Box::new(|| three_algorithms(FILE - 8192)),
+            Box::new(|| three_algorithms(&NARROW.repeat(FILE - 8192), None)),
+        ),
+        (
+            // PS-010: each algorithm digests both readings.
+            "a PowerShell script of two readings and three digest algorithms",
+            6,
+            Box::new(|| {
+                // One letter beyond ASCII, so that each has all the units.
+                let text = NARROW.repeat(FILE - 8192);
+                three_algorithms(&format!("{text}é"), Some(&format!("{text}Ã©")))
+            }),
+        ),
+        (
+            // 0x80 is the euro sign, of three octets once decoded.
+            "a PowerShell script in Windows-1252",
+            6,
+            Box::new(|| {
+                let count = FILE - 8192;
+                let mut file = b"# ".to_vec();
+                file.resize(count, 0x80);
+                let read = format!("# {}", "€".repeat(count - 2));
+                let content = powershell_fixtures::content(&read, crypto::Hash::Sha256, None);
+                file.extend(powershell_fixtures::block(&sign(&content)).bytes());
+                file
+            }),
         ),
         (
             "a PowerShell script in UTF-16",

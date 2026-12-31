@@ -1337,3 +1337,48 @@ fn powershell_binary_precedence() {
     assert_eq!(output.success().policy.trust, PolicyTrust::Roots);
     assert_eq!(output.success().policy.revocation, PolicyRevocation::Crl);
 }
+
+/// PS-010: each signature reports the hash of the reading it is over.
+#[test]
+fn powershell_windows_1252() {
+    for (fixture, signatures) in [
+        ("good-powershell-windows1252-of-utf8.ps1", 1),
+        ("good-powershell-windows1252-nested.ps1", 3),
+        ("good-powershell-windows1252.ps1", 1),
+    ] {
+        let output = run_fixture(fixture, &WINDOWS_1252);
+        expect_success(&output);
+        let reported = output.json["results"][0]["signatures"].as_array().unwrap();
+        assert_eq!(reported.len(), signatures, "{fixture}");
+        for signature in reported {
+            assert!(signature["digests"]["script"]["value"].is_string());
+        }
+    }
+    expect_failure(
+        &run_fixture("bad-powershell-windows1252-digest.ps1", &WINDOWS_1252),
+        1,
+        "script_digest_mismatch",
+        "Script digest mismatch",
+        Some("script_digest"),
+        None,
+    );
+}
+/// PS-010: a script that neither reading matches reports the hash of the first.
+#[test]
+fn powershell_mismatch_reports_the_utf8_reading() {
+    let output = run_fixture("bad-powershell-digest.ps1", &WINDOWS_1252);
+    assert_eq!(
+        output.json["results"][0]["error"]["details"]["digest"]["computed"],
+        "d6ef789229af3ae978bcf5f377cf3fd195233fb02ed4a41fe95cc4309349db65"
+    );
+}
+const WINDOWS_1252: [&str; 8] = [
+    "verify",
+    "--no-system-roots",
+    "--roots",
+    "fixtures/root.der",
+    "--crl",
+    "fixtures/good.crl",
+    "--time",
+    "1800000000",
+];

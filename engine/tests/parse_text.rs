@@ -44,6 +44,44 @@ fn powershell_preserves_stored_bytes_encoding_and_canonical_utf16() {
     );
 }
 
+/// PS-010: which scripts have a second reading, and what each byte is in it.
+#[test]
+fn a_script_without_a_byte_order_mark_is_also_windows_1252_text() {
+    let block = "\r\n# SIG # Begin signature block\r\n# AAAA\r\n# SIG # End signature block\r\n";
+    let other = |script: &Powershell<'_>| {
+        let mut digest = Sha256::new();
+        script
+            .update_windows_1252_digest(&mut digest)
+            .then(|| digest.finalize())
+    };
+    let of = |text: &str| {
+        let units: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        Sha256::digest(units)
+    };
+    for (body, encoding, second) in [
+        ("# a", TextEncoding::Utf8, None),
+        ("# é€", TextEncoding::Utf8, Some("# Ã©â‚¬")),
+        ("\u{feff}# é", TextEncoding::Utf8Bom, None),
+    ] {
+        let file = format!("{body}{block}");
+        let script = Powershell::parse(file.as_bytes()).unwrap();
+        assert_eq!((script.body(), script.encoding()), (body, encoding));
+        assert_eq!(other(&script), second.map(of), "{body}");
+    }
+    // Every byte from 0x80 on, as Microsoft's table of the code page has it.
+    // The five bytes it leaves undefined are control characters.
+    let high: Vec<u8> = (0x80..=0xff).collect();
+    let file = [&high, block.as_bytes()].concat();
+    let script = Powershell::parse(&file).unwrap();
+    let latin: String = ('\u{a0}'..='\u{ff}').collect();
+    assert_eq!(
+        script.body(),
+        format!("€\u{81}‚ƒ„…†‡ˆ‰Š‹Œ\u{8d}Ž\u{8f}\u{90}‘’“”•–—˜™š›œ\u{9d}žŸ{latin}")
+    );
+    assert_eq!(script.encoding(), TextEncoding::Windows1252);
+    assert_eq!(other(&script), None);
+}
+
 /// PS-002, PS-004, PS-005 and PS-006: each check of the script parser, in both
 /// comment styles, has a row that would be accepted without it. Three have none,
 /// as another check rejects each such file too: reversed markers, an empty
@@ -236,7 +274,7 @@ fn each_check_of_the_powershell_parser_rejects_alone() {
                 format!("\u{feff}\0{good}"),
                 NUL,
             ),
-            // PS-005 and PS-006: UTF-8 without a byte order mark.
+            // PS-006 and PS-008: UTF-8 without a byte order mark.
             (
                 "non-ASCII text",
                 format!("{open}\u{e9}{close}{good}"),
@@ -304,7 +342,7 @@ fn each_check_of_the_powershell_parser_rejects_alone() {
         surrogate[2..4].copy_from_slice(&[0, 0xd8]);
         let (utf8, utf16) = ("invalid utf-8", "invalid utf-16");
         // 0xff and the comment mark after it are no byte order mark, and 0xff is
-        // neither UTF-8 nor ASCII.
+        // neither UTF-8 nor ASCII: Windows-1252 text in a script (PS-010).
         let invalid = [b"\xff", good.as_bytes()].concat();
         let marked_invalid = [b"\xef\xbb\xbf\xff", good.as_bytes()].concat();
         for (what, bytes, expected) in [
@@ -327,7 +365,7 @@ fn each_check_of_the_powershell_parser_rejects_alone() {
             (
                 "invalid UTF-8",
                 &invalid,
-                if xml { "must be ASCII" } else { utf8 },
+                if xml { "must be ASCII" } else { "accepted" },
             ),
             (
                 "invalid UTF-8 after a byte order mark",
@@ -433,7 +471,9 @@ fn canonical_inputs_pin_bom_line_endings_unicode_offsets_and_rdp_scope_order() {
 #[test]
 fn text_parser_errors_and_unsupported_scope_details_are_typed() {
     for (bytes, kind) in [
-        (b"\xff".as_slice(), ErrorKind::InvalidPowershell),
+        (b"\0".as_slice(), ErrorKind::InvalidPowershell),
+        // PS-010: Windows-1252 text with no block.
+        (b"\xff".as_slice(), ErrorKind::UnsignedPowershell),
         (
             include_bytes!("../../tests/fixtures/unsigned-powershell.ps1").as_slice(),
             ErrorKind::UnsignedPowershell,

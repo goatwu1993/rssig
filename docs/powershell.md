@@ -4,7 +4,7 @@
 `.psm1`, and `.psd1` files. Scripts are never executed. CMS, certificates, trust
 chains, local CRLs, nested signatures, RFC 3161 timestamps, and PKCS#9
 countersignatures use the existing pure Rust verification engine. The rules, each
-with its reason and source, are [PS-001 to PS-009](ps-decisions.md).
+with its reason and source, are [PS-001 to PS-010](ps-decisions.md).
 
 ## Detection and encoding
 
@@ -19,12 +19,12 @@ formats. `verify_powershell` explicitly requires a hash-comment PowerShell scrip
 and reports unsigned scripts without depending on filenames.
 
 Supported text encodings are strict UTF-8, with or without a BOM, and UTF-16LE or
-UTF-16BE with a BOM. Invalid UTF-8, odd UTF-16 byte counts, unpaired surrogates,
-NULs, UTF-16 without a BOM, UTF-32, and legacy code-page encodings are rejected.
-There is no lossy decoding or platform-dependent ANSI fallback. BOM-less UTF-8
-is an explicit rssig encoding rule; Windows can hash such a script by its ANSI
-code page instead
-([PS-008](ps-decisions.md#ps-008-utf-8-and-utf-16-text-with-any-line-ends-verifies)).
+UTF-16BE with a BOM. A script without a BOM also verifies when it was signed as
+Windows-1252 text, as Windows signs it where that is the ANSI code page
+([PS-010](ps-decisions.md#ps-010-a-script-without-a-byte-order-mark-also-verifies-as-windows-1252-text)).
+Invalid UTF-8 after a BOM, odd UTF-16 byte counts, unpaired surrogates, NULs,
+UTF-16 without a BOM and UTF-32 are rejected. There is no lossy decoding, and the
+machine's code page is not read.
 
 ## Hashing and block rules
 

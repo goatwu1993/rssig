@@ -276,7 +276,8 @@ VBE/JSE text remains opaque; no script decoder or host runs.
 
 These objects borrow exact original input through `as_bytes()` and expose
 `encoding(): TextEncoding`, decoded `body()`, and decoded `signature()` CMS bytes.
-`TextEncoding` distinguishes UTF-8, UTF-8 BOM, UTF-16LE BOM, and UTF-16BE BOM. The
+`TextEncoding` distinguishes UTF-8, UTF-8 BOM, UTF-16LE BOM, UTF-16BE BOM and, for a
+hash-comment script that is not valid UTF-8, Windows-1252. The
 signature and body allocate; their accessors borrow existing storage. PowerShell
 retains U+FEFF in the body and hash input; WSH strips its encoding BOM. Stored
 line endings and Unicode code units retain the existing format-specific rules.
@@ -285,6 +286,8 @@ impl digest::Update)` streams the same bytes without materializing that buffer.
 WSH appends the little-endian `insertion_position()` measured in UTF-16 code
 units. WSF removes only the signature block and retains the closing job tag and
 trailing text in its body. Neither method asserts that the hash matches a signer.
+`Powershell::update_windows_1252_digest` feeds the same for a script's second
+reading, and returns whether it has one (PS-010).
 
 `parse::Rdp::parse(bytes)` exposes original `as_bytes()`, `encoding()`, original
 line endings in `decoded_text()` (BOM excluded), decoded detached `signature()`,
@@ -1162,6 +1165,16 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### A PowerShell script signed as Windows-1252 text verifies
+
+A `.ps1`, `.psm1` or `.psd1` without a byte order mark also verifies when its
+signature is over its bytes read as Windows-1252
+([PS-010](ps-decisions.md#ps-010-a-script-without-a-byte-order-mark-also-verifies-as-windows-1252-text)).
+It was `script_digest_mismatch`, or `invalid_powershell` when not valid UTF-8.
+An unsigned script that is not valid UTF-8 is `unsigned`, and a changed one
+`script_digest_mismatch`. `parse::TextEncoding` gains `Windows1252`: add it where
+you match every variant.
 
 #### Four failures have a code that says what failed
 

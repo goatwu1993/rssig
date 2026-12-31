@@ -30,6 +30,12 @@ impl Powershell<'_> {
         self.update_digest(&mut crate::crypto::DigestSink(digest.as_mut()));
         digest.finalize().to_vec()
     }
+    /// The digest of the script's other reading, if it has one (PS-010).
+    pub(crate) fn windows_1252_digest(&self, hash: Hash) -> Option<Vec<u8>> {
+        let mut digest = hash.hasher();
+        self.update_windows_1252_digest(&mut crate::crypto::DigestSink(digest.as_mut()))
+            .then(|| digest.finalize().to_vec())
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -174,7 +180,7 @@ mod tests {
         let json = serde_json::to_value(error).unwrap();
         assert_eq!(json["code"], "unsigned");
         assert_eq!(json["stage"], "powershell");
-        let rejection = crate::verify_powershell(b"\xff", &options).unwrap_err();
+        let rejection = crate::verify_powershell(b"\0", &options).unwrap_err();
         let json = serde_json::to_value(rejection.error()).unwrap();
         assert_eq!(json["code"], "invalid_powershell");
         assert_eq!(json["stage"], "powershell");

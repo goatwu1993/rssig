@@ -231,8 +231,9 @@ pub(super) fn write(out: &mut Generated) {
         "bad-powershell-malformed-cms.ps1",
         format!("{BODY}{}", block(&[0, 0])).as_bytes(),
     );
-    let mut utf8 = good.as_bytes().to_vec();
-    utf8[0] = 255;
+    // PS-005: after a byte order mark; without one it is PS-010's.
+    let mut utf8 = bom_good.as_bytes().to_vec();
+    utf8[3] = 255;
     out.put("bad-powershell-utf8.ps1", &utf8);
     let mut utf16: Vec<_> = bom_good.encode_utf16().flat_map(u16::to_le_bytes).collect();
     utf16.pop();
@@ -246,6 +247,38 @@ pub(super) fn write(out: &mut Generated) {
             .flat_map(u16::to_le_bytes)
             .collect::<Vec<_>>(),
     );
+    // PS-010: `BODY` in UTF-8, signed as the Windows-1252 text of its bytes.
+    let read = BODY.replace("é 😀", "Ã© ðŸ˜€");
+    let of_read = content(&read, crypto::Hash::Sha256, None);
+    let signature = signed_with(crypto::Hash::Sha256, of_read.clone());
+    out.put(
+        "good-powershell-windows1252-of-utf8.ps1",
+        format!("{BODY}{}", block(&signature)).as_bytes(),
+    );
+    // Two signatures of one algorithm, and one of another.
+    let other = cms_for(&read, crypto::Hash::Sha384, None);
+    let nested = attr(crate::cms::NESTED, [signature.clone(), other].concat());
+    let nested = signed_with_unsigned(crypto::Hash::Sha256, of_read, vec![nested]);
+    out.put(
+        "good-powershell-windows1252-nested.ps1",
+        format!("{BODY}{}", block(&nested)).as_bytes(),
+    );
+    // Text saved in the code page, which is not UTF-8; and one byte changed.
+    let (before, after) = ("# rssig test-only\r\n# caf", "\r\n");
+    let read = format!("{before}é{after}");
+    let signature = block(&cms_for(&read, crypto::Hash::Sha256, None));
+    for (name, byte) in [
+        ("good-powershell-windows1252.ps1", 0xe9),
+        ("bad-powershell-windows1252-digest.ps1", 0xe8),
+    ] {
+        let bytes = [
+            before.as_bytes(),
+            &[byte],
+            after.as_bytes(),
+            signature.as_bytes(),
+        ];
+        out.put(name, bytes.concat());
+    }
 }
 
 /// PS-003: the signed content names the PowerShell SIP, and each field that
