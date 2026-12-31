@@ -286,12 +286,9 @@ For a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
 - **Time.** Decoding and reporting take at most 1 s, and 1 s for each MiB of the
   file, or 30 s beside a store's CRLs, on a shared machine of four cores: a
   measurement to compare with, which no test pins. Path searches have no bound
-  by the file's octets, only their own limits (LIMIT-001). RDP files of up to 64 signers
-  were to take 30 s, webpki's comparison included, and one no longer does
-  (LIMIT-T057): 64 signers and 50 other certificates took 22.7 s when LIMIT-T049
-  stated it, and since then a median of 35.9 s on main at 95b3174, 20.2 s of it
-  webpki's, and of 34.1 s, 19.4 s of it webpki's, with PATH-041 (five runs each,
-  in turn).
+  by the file's octets, only their own limits (LIMIT-001). The four rows (a), RDP
+  files of up to 64 signers, take at most 10 s each in a product build
+  ([below](#what-the-rows-a-take)).
 
 `held_memory_figures` (`engine/src/tests/held_memory.rs`) prints every row and
 asserts the memory of each the bound covers, with a twentieth of it as margin:
@@ -330,6 +327,34 @@ The most they hold, on 2026-12-24, and of a TSA on 2026-12-29:
 The rows `(l) 32 RDP tokens` are of the most tokens the count of 64 leaves a file, each asking one TSA certificate of 12 MB for a name of its
 own. Held to 17 s, the time above for their 16 MiB, each takes 1.1 to 1.2 s, where a long name took 30 s before LIMIT-T068, short names 26 s
 and dNSNames 17 s (medians of nine on 2026-12-29, and of three on 2026-12-25).
+
+### What the rows (a) take
+
+A test build also searches each path with webpki, which `held_memory_figures` prints as a part of its time and a product build does not do. So the
+bound of these rows is of the product command, on the input the test writes (LIMIT-T057):
+
+```sh
+rows="$(mktemp -d)"
+RSSIG_FIGURE_ONLY="(a)" RSSIG_FIGURE_KEEP="$rows" cargo test --release --locked -p rssig-engine --lib held_memory_figures -- --ignored
+cargo build --release --locked
+for row in "$rows"/*/; do
+  crls=(); for crl in "$row"*.crl; do crls+=(--crl "$crl"); done
+  echo "$row"
+  time target/release/rssig verify --no-system-roots --roots "${row}0.root" "${crls[@]}" --time 1800000000 "${row}file" > /dev/null
+done
+```
+
+The median of five runs on 2026-12-31, on four cores:
+
+| Row | Time |
+| --- | --- |
+| (a) and 50 other certificates (64 signers) | 6.9 s |
+| (a) 64 RDP signers | 5.2 s |
+| (a) 1 RDP signer and 112 other certificates | 1.2 s |
+| (a) 64 RDP signers of 16,200 distribution point names | 0.5 s |
+
+The first took 21.8 s in the test build of LIMIT-T049 (`c1914091`, one run on the same machine), 11.1 s of it webpki's, and takes 23.8 s now (the median of three),
+16.7 s of it webpki's: what slowed is the comparison, and rssig's own part fell from 10.7 s to 7.0 s.
 
 ## What a verification whose signatures fail holds
 

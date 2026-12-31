@@ -581,7 +581,8 @@ pub(super) fn rust_sources() -> Vec<(String, String)> {
 /// other file writes put in the system temporary directory the temporary
 /// signing key and certificate `msi_fixtures` gives an external signer, and
 /// the inputs `held_memory`, its `names` and `set_aside_figures` measure in
-/// another process; `held_memory`, `names` and `bundle_report_figures`, whose
+/// another process, or `held_memory` in the directory `RSSIG_FIGURE_KEEP`
+/// gives a run by hand; `held_memory`, `names` and `bundle_report_figures`, whose
 /// `reset_peak` `set_aside_figures` calls, also reset a process's peak memory in `/proc`.
 /// It searches this package's sources for the standard library's and `cfb`'s
 /// ways to create, write, copy or rename a file, imported grouped, aliased or
