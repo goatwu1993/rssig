@@ -177,6 +177,251 @@ pull request writes its section from the sources the
 [migration notes](library.md#migration-notes) describe each library change in full.
 The [changelog](../CHANGELOG.md) has the pull requests of each release.
 
+### From 0.3 to 0.4
+
+Released on 2026-12-31. The minimum supported Rust version stays 1.89. Where two
+migration notes name one member, the first holds.
+
+**JSON result.** `schema_version` is 2 for `verify` and `parse`. The members
+that moved are in tables: [`verify`](library.md#a-verification-returns-a-verification-or-a-rejection-and-the-command-prints-an-answer),
+[`parse`](library.md#parse-prints-each-part-once-and-inspect-returns-an-inspection)
+and [errors](library.md#an-error-names-a-crl-by-four-fields-and-gives-its-certificates-as-objects).
+
+- `signatures` lists every signature of the file, the failed ones too: read
+  `verified` on each, and do not count entries. `signature_outcomes` is gone.
+- `policy` says once what was checked (`trust`, `revocation`, `signatures`,
+  `validation_time`); it replaces `chain_trusted` and `revocation_checked`.
+- `warnings`, on the result and on each signature, say what an accepted file
+  leaves open.
+- `path` names each certificate from the signer to the root, by `sha256` and
+  `subject`. Certificate reports are gone from `verify`; `--include` gives PEM.
+- `trust.revocation.crls` is gone from a signature and from its timestamp: with
+  `--include crls` the result's `crls` lists each CRL once, as `{sha256, pem}`.
+- An error names a certificate as `{sha256, subject}` and a CRL as `{sha256,
+  issuer, this_update, next_update}`. `details.certificate_subject` is gone. A
+  long value of the file is `{length, sha256}`; a list of purposes or CRL
+  entries stops at 16 and an `_omitted` member counts the rest.
+- `details.crl.revoked_certificates` is gone: `details.crl_entries` holds the
+  entries that list the certificate, with `revocation_time` and `extensions`.
+- `details.resource`: `reports` is `signatures_and_timestamps`. Gone with the
+  per-verification budget: `certificate_entries`, `cms_objects`, `cms_bytes`,
+  `certificates`, `report_certificates`, `decoded_bytes`, `hash_bytes`, `containers`,
+  `path_searches`, `path_work`, `name_constraint_comparisons`, `policy_steps`,
+  `crypto_operations`. New: `certificate_name_bytes`, `certificate_fields`,
+  `crl_signers`, `crl_signature_checks` and five `inspection_` ones.
+- `details.failure` is never `ca_used_as_end_entity`: a CA certificate may sign.
+- Codes that changed for the same file, the ones most met:
+
+| Failure | 0.3 | 0.4 |
+| --- | --- | --- |
+| a second certificate-table entry of a PE | none, or by its content | `duplicate_certificate_entry` (new) |
+| a SHA-1 digest in a timestamp, without `--allow-sha1` | `invalid_timestamp` | `weak_algorithm` |
+| a timestamp signer whose certificate the path builder cannot read | `invalid_timestamp` | `certificate_chain_invalid` |
+| `parse` past an inspection bound | `malformed_cms` | `resource_limit_exceeded` |
+| an embedded certificate on no path that the path builder cannot read | `certificate_chain_invalid` | that of the signer's own paths, such as `untrusted_root` |
+| an unsigned PowerShell script that is not UTF-8 | `invalid_powershell` | `unsigned` |
+| a signer without extKeyUsage that fails for another reason too | `invalid_eku` | that reason's, such as `untrusted_root` |
+| page hashes of a PE with headers over a page | `invalid_certificate` | `invalid_pe` |
+| a bundle that declares over 256 MiB with its packages | `resource_limit_exceeded` | `invalid_appx` |
+| a failure whose report was over 64 KiB and now fits | `resource_limit_exceeded`, its own code in `original_code` | its own code, such as `certificate_revoked` |
+| an error rssig has no code for | `invalid_certificate` | `internal_error` |
+
+**Verdicts, accepted that was rejected.**
+
+- Formats:
+  - NAVX with any SIP UUID (NAVX-003);
+  - a `.wsf` that is a package or whose script holds `<` or `&` (WSH-005);
+  - an MSI whose extended digest is hashed where its name sorts, as Microsoft's
+    are (MSI-003);
+  - a PowerShell script signed as Windows-1252 text (PS-010);
+  - an RDP `signature` with spaces in one of two layouts (RDP-011), more
+    settings and `signscope` names (RDP-002, RDP-004), and a signer for RDP
+    signing alone (RDP-003).
+- CMS:
+  - signed attributes not in DER order, when the signature is right over them as
+    written (CMS-008).
+- Paths:
+  - an issuer named in another case, spacing or string type (PATH-037);
+  - an Authenticode signer without extKeyUsage on a chain without one, but not
+    in MSIX/AppX (PATH-007);
+  - a CA certificate as signer (PATH-003);
+  - unique identifiers (PATH-045);
+  - validity before 1970 (PATH-020);
+  - names inside an email, URI or directory name constraint (PATH-022);
+  - a self-issued intermediate under a path length (PATH-004) or a name
+    constraint (PATH-005);
+  - a file whose first path 0.3 chose and then failed, as in a key rollover, when
+    0.4 refuses a certificate of that path and a later path is good (PATH-013,
+    PATH-022, PATH-023, PATH-039).
+- Revocation:
+  - a signer or TSA revoked after its timestamp for a reason that states no
+    compromise (TIME-015, TIME-017);
+  - a CRL signed by another certified key of the issuer (CRL-007);
+  - a partition CRL whose name matches in any form RFC 5280 has (CRL-009,
+    CRL-010);
+  - a certificate that only a CRL lists whose issuer differs by the case of a
+    non-ASCII letter or by a non-ASCII space, or that has a distribution point
+    name that is no Unicode text, when another CRL clears it (CRL-041, CRL-013);
+  - with `--fetch-crls`, a certificate that only a supplied CRL with its
+    distribution point fields out of order lists, when the source's newer CRL
+    clears it (CRL-067);
+  - with `--fetch-crls`, a file beside a CRL with a bad signature, or a
+    retrieved body that does not load, that names the issuer only up to such a
+    letter or space: the source is still asked, and the status is known
+    (CRL-018, CRL-061);
+  - a file whose root shares its key with another configured root that may not
+    sign CRLs, when their names differ by a non-ASCII letter's case or a
+    non-ASCII space (CRL-053).
+- Inputs:
+  - PEM of any line width (TRUST-009).
+- Limits:
+  - a file refused only by a removed counter (LIMIT-003), or by a report limit
+    that the shorter result now fits (LIMIT-007);
+  - a path found after 200,000 to 262,144 issuers tried (LIMIT-001);
+  - a file after one whose DNS lookup hung under `--fetch-crls` (CRL-039).
+
+**Verdicts, rejected that was accepted.**
+
+- One signature, in every format but RDP:
+  - an Authenticode SignedData, primary or nested, with several SignerInfos
+    (CMS-017), of a version other than 1 (CMS-010), or whose digest algorithms
+    are not its signer's alone (CMS-018). A timestamp token's is unchanged;
+  - a second PE certificate-table entry (PE-008).
+- Attributes:
+  - one where RFC 5652 forbids it (CMS-019);
+  - a second signingTime value (CMS-022, and CMS-009 in a timestamp token);
+  - a misplaced, repeated or contradicting ESS or cmsAlgorithmProtect one
+    (CMS-023);
+  - a countersignature's signingTime in the wrong form (TSA-005);
+  - an RFC 3161 token that does not name its signer (TSA-011), or whose `tsa`
+    name differs from it by a non-ASCII letter's case or a non-ASCII space
+    (TSA-006).
+- RDP:
+  - a signed file with one of 48 settings its `signscope` leaves out (0.3 listed
+    it in `unsigned_settings`, RDP-002), and a signer for Remote Desktop
+    Authentication alone (RDP-003).
+- MSI:
+  - a digest hashed first where another name sorts before it (MSI-003);
+  - a storage that repeats a name (MSI-002) or is more than 32 deep;
+  - stream chains longer than the file;
+  - a root entry with a sibling;
+  - too many names whose hashes collide (MSI-008).
+- AppX and `.wsf`:
+  - signatures of a bundle over 4 MiB expanded (APPX-014);
+  - XML that costs too much to read (APPX-015, APPX-017, WSH-010, WSH-012);
+  - a package entry of too many DEFLATE blocks (APPX-018);
+  - a `.wsf` without `<?XML?>` whose script holds `</script>` before its end tag
+    (WSH-005).
+- Paths:
+  - a certificate extension with a field repeated or out of order, or a name
+    that is no Unicode text (PATH-013);
+  - a distribution point that names nothing (PATH-038);
+  - a policy listed twice (PATH-028);
+  - empty name constraints (PATH-023);
+  - a self-issued certificate without key identifiers (PATH-039);
+  - a name that is no Unicode text (PATH-040);
+  - a certificate with a name over 1 MiB or over 16,384 fields (PATH-041);
+  - an email address outside its constraint (PATH-022);
+  - a file whose newly accepted path (PATH-004, PATH-005, PATH-022) is tried
+    before the one 0.3 used and then fails, as by a CRL, or whose many
+    self-issued intermediates take the search to a limit (LIMIT-001).
+- Your roots and CRLs:
+  - a path that ends at a configured root with an extension that does not decode,
+    a clean copy beside it or not (PATH-013);
+  - every file, with exit 2, when the issuer or subject of a root in a `--roots`
+    file, or the issuer of a CRL in a `--crl` file, is no Unicode text, though
+    no path uses it; one such root of the system fails the system's roots
+    (PATH-040). Remove that root or CRL.
+- Revocation:
+  - a certificate listed by a CRL that 0.3 could not match or read (CRL-009,
+    CRL-010), or by a CRL of the issuer's other key (CRL-007);
+  - a CRL with its distribution point fields out of order (CRL-067) or a name
+    that is no Unicode text (CRL-013);
+  - a certificate that only a CRL clears whose issuer differs by the case of a
+    non-ASCII letter or by a non-ASCII space (CRL-041);
+  - a key rollover whose CRLs name no key and whose issuers are spelled
+    differently (CRL-008);
+  - a certificate the issuer's own CRL lists only as `removeFromCRL`, beside a
+    CRL of the issuer's other key (CRL-016);
+  - a certificate of more than 16 distribution points relative to its issuer,
+    where a partition CRL asks for one (CRL-010).
+- Limits:
+  - under `--signatures any`, over 64 signatures and timestamps, with the nested
+    ones that do not parse or have several signers counted too (LIMIT-003);
+  - a CRL that may list a certificate, whose signer is certified on no path and
+    one of the paths tried is cut at the depth limit (LIMIT-011).
+- Inputs:
+  - PEM with bare CR line ends, an empty line in its body (TRUST-009), or a
+    BEGIN marker that does not start its line (TRUST-006).
+
+**CLI.** `verify` gains `--include certificates` and `--include crls`, and
+`parse` gains `--include der`; without it `parse` prints no DER but the
+`raw_value_hex` of a name attribute it cannot read as text. No option is removed or
+renamed. A stdout that is closed or not open for writing is exit 2
+before anything runs, and stderr says why a write failed.
+
+**Library API.**
+
+- Every verify function returns `Result<Verification, Rejection>`, not
+  `Result<VerificationBundle, VerificationError>`; `?` still works. The JSON is
+  built by `answer`. `VerificationBundle`, `SignatureReport`, `SignatureOutcome`,
+  `TrustReport`, `RevocationReport`, `TimestampReport`, `CrlReport`, `CrlRole` and
+  `DecidedWithoutNextUpdate` are gone, and so are the `signature_policy` and
+  `signature_outcomes` of `VerificationError`: read the `Rejection`.
+- `FileSuccess::new` takes an `Answer`, its field `answer` (was `verification`);
+  the `verification` of a bundle's package is an `Answer`.
+- `x509::Certificate` and `x509::Crl` hold their DER; results and errors give
+  them. `VerificationError::details` is a method.
+- `inspect::{pe, cms, cab, navx}` return `Inspection`, not `ParseReport`. Each DER
+  member of the parse reports is an `Option<String>`, and some moved or went (the
+  `parse` table above).
+- `detail` takes a `NamedCertificate`, and no longer a `CertificateReport` or a
+  `DistinguishedName`. `RevokedCertificateReport::extensions` holds
+  `FailureExtensionReport`.
+- `parse::Pe::signatures()` is `signature()`. `verify_parsed_msi` and the `Msi`
+  digest methods take `&Msi`, and `Msi::update_content` feeds the extended digest
+  itself: a caller that fed it first must stop.
+- `CertificateReport::not_before` and `not_after` are `i64`.
+- Matches that are no longer exhaustive: `parse::RdpScope` (13 new variants) and
+  `parse::TextEncoding` (`Windows1252`).
+- A root over a limit of PATH-041 is `TrustLoadErrorCode::LimitExceeded` (new).
+- No counter bounds the length of an input: a caller bounds what it does not
+  trust before it calls (LIMIT-005).
+- `roxmltree` is held at `=0.21.2`: a program that needs a later 0.21 cannot use
+  the engine.
+- `rssig`: `cli::run_process`, `cli::UnwritableStdout` and
+  `cli::SystemRootListing` are new.
+
+**`tests/cases.json` and its schema.** The file grows from 1,608 to 2,621 cases.
+No property is added or removed. `decision` is now required, an expected value
+is never `null`, and `crl_requests` needs `crl_responses`. The new
+`tests/output.schema.json` states the output of `verify` and `parse`.
+
+- An ID now starts with its decision's prefix and number, so 831 of the 1,608
+  old IDs are gone. 790 of those cases are under a new ID with nothing else
+  changed but `decision` and `expect`: match them on every other property, the
+  `crl_` ones too.
+- 14 repeated another case and were dropped:
+  `powershell-independent-jsign-parser`,
+  `powershell-independent-tampered-parser`, `rdp-independent-nfedera-parser`,
+  `rdp-bad-independent-setting-parser`, `psxml-independent-ascii-parser`,
+  `appx-publisher-parser`, `appxbundle-identity-parser`,
+  `wsh-independent-jsign-vbs-parser`, `msi-extended-parser`,
+  `msi-empty-extended-parser`, `parse-recursive-depth8` and
+  `cli-report-vocabulary-asn1-tag-of-a-*-crl-issuer` (three).
+- 27 changed another property too (some only gained `--include der`), or went
+  with the rule they pinned. 15 that kept their ID changed another property.
+- Six cases with no other property changed have another exit code:
+
+| 0.3 case | 0.4 case | Exit code |
+| --- | --- | --- |
+| `limit-wide-64` | `cms-017-rejects-a-pe-signature-with-64-signerinfos` | 0 to 1 |
+| `limit-001-rdp-searches-33` | `limit-001-33-rdp-signers-of-two-searches-verify` | 1 to 0 |
+| `path-034-chain-with-universal-string-names-is-not-chained-to-a-root-spelled-otherwise` | `path-037-chain-with-universal-string-names-chains-to-a-root-spelled-otherwise` | 1 to 0 |
+| `crl-dp-dns-name-unknown` | `crl-010-dns-name-partition-alone-decides` | 1 to 0 |
+| `crl-dp-relative-idp-unsupported` | `crl-010-relative-partition-alone-decides-for-a-relative-point` | 1 to 0 |
+| `crl-dp-relative-expanded-name-unknown` | `crl-010-directory-name-partition-alone-decides-for-a-relative-point` | 1 to 0 |
+
 ### From 0.2 to 0.3
 
 Released on 2026-12-15. The minimum supported Rust version stays 1.89.

@@ -1210,11 +1210,6 @@ that.
 
 ### BUILD
 
-- [ ] **BUILD-T027** build: Release 0.4.0, the release where every verdict names its reason (owner decision).
-  The milestone: every case names a decision, every index is numbered, the
-  limbo class-4 and PKITS fail-closed rows are decided, and the known contract
-  changes are made before the 1.0 freeze. Its exit criteria, workstreams and
-  order of work are in [build-t027.md](docs/tasks/build-t027.md).
 - [ ] **BUILD-T009** build: Build reproducible release artifacts in CI (owner
   decision). On a `v*` tag, build the runtime-tested Linux and macOS targets
   twice from different paths, fail on differing digests, and upload archives

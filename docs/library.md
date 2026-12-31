@@ -622,16 +622,16 @@ or signature succeeds while verification rejects it.
 
 ```toml
 # Containers, scripts, RDP and CMS on core + alloc (an allocator is required).
-rssig-engine = { version = "0.3", default-features = false }
+rssig-engine = { version = "0.4", default-features = false }
 
 # WSF structural inspection without std: add features = ["xml"].
 # MSI/MSP or AppX structural inspection with std, without verification:
 # features = ["msi"] or ["appx"], or both.
 # All verifiers and reports, with explicit roots and CRLs (the default):
-# rssig-engine = "0.1"
+# rssig-engine = { version = "0.4" }
 # Plus CRL retrieval through a source of your own: features = ["retrieval"].
 # The defaults an application can reuse (HTTP CRL source, OS roots, CLI):
-# rssig = { version = "0.3", default-features = false, features = ["crl-fetch", "system-roots"] }
+# rssig = { version = "0.4", default-features = false, features = ["crl-fetch", "system-roots"] }
 ```
 
 The engine's default `verify` feature enables `std`, all supported format
@@ -3490,7 +3490,7 @@ human-readable error strings.
 
 ## Shared verification without std (LIB-T009)
 
-Use `rssig-engine = { version = "0.3", default-features = false, features = ["verify-core"] }`
+Use `rssig-engine = { version = "0.4", default-features = false, features = ["verify-core"] }`
 for shared verification with `core + alloc`. The engine's `verify` feature (its
 default) adds every format and `std`. Add `msi` or `appx` to `verify-core`
 independently to enable those host adapters.

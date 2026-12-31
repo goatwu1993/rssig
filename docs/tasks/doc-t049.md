@@ -38,9 +38,8 @@ wording chosen makes them more.
   the first may also break an index that lists Decided entries first. Say
   when an entry is promoted and what happens to its place. **Ask** where it
   changes AGENTS.md.
-- **A release task's rules for its tasks.** That ALG-T011 moves no verdict is
-  said in [build-t027.md](build-t027.md) alone, which nothing tells a session
-  that takes ALG-T011 to read. Have section 1 of the take-task skill search
+- **A release task's rules for its tasks.** That ALG-T011 moves no verdict was
+  in BUILD-T027's document alone, which its session was not told to read. Have section 1 of the take-task skill search
   the release task's document for the ID.
 - **Giving a claim up.** The take-task skill says how a claim starts and how
   it is taken over, not how a session that is blocked lets go: one closes the
@@ -115,7 +114,6 @@ Not to be done here:
 | no time limit for a stopped session, nor notice of one that stopped before its draft | DOC-T036 |
 | How priority and the printed order rank | DOC-T036 |
 | who reviews the coordinator's milestone pull request; a follow-up with no milestone line | DOC-T036 |
-| the exit criterion whose step the checklist lacks | BUILD-T027, DOC-T036 |
 | tags that docs/release.md names and nobody pushed | BUILD-T037 |
 | whether a title copies the entry's | DOC-T033 |
 | the level of `/code-review`; the wait for CI outlives a shell call | DOC-T037 |
