@@ -126,6 +126,7 @@ cargo install cargo-fuzz --version 0.13.2 --locked
 make fuzz                         # seed, then 30 seconds per target
 make fuzz FUZZ_SECONDS=3600       # longer local run
 make fuzz FUZZ_TARGETS=parse_pe   # one target
+make fuzz FUZZ_JOBS=4             # four targets at a time, each up to a core and 2 GiB
 make fuzz-cmin                    # shrink local corpora to inputs that add coverage
 cargo +nightly fuzz run parse_pe -- -max_len=131072 -timeout=10
 ```
@@ -135,7 +136,10 @@ Homebrew `cargo` is first on `PATH`, and passes the host `--target` explicitly:
 a prebuilt (musl) cargo-fuzz binary otherwise selects a musl target that the
 address sanitizer cannot use. Add `--target <host triple>` when calling
 `cargo fuzz` directly with such a binary. Every target runs even after one
-fails; the failures are listed at the end.
+fails; the failures are listed at the end. Each line of output starts with its
+target's name, so `grep '^parse_pe: '` reads one target of a saved log
+(`every_target_runs_and_each_that_failed_is_named`). `make fuzz-cmin` takes
+`FUZZ_JOBS` too.
 
 `make fuzz-seed` (or `fuzz/seed-corpus.sh`) copies committed fixtures into
 `fuzz/corpus/<target>/`. The corpus, `fuzz/artifacts/`, and `fuzz/target/` are
@@ -173,18 +177,17 @@ it short.
 
 ## Continuous integration
 
-`.github/workflows/fuzz.yml` runs `make fuzz` in one job, so all targets share
-one build:
+`.github/workflows/fuzz.yml` runs `make fuzz` in one job, four targets at a
+time (`FUZZ_JOBS`), so all targets share one build:
 
 | Trigger | Per target | Corpus cache |
 | --- | --- | --- |
 | Schedule on `main` every six hours, at 02:13, 08:13, 14:13 and 20:13 UTC | 60 seconds | Restored, minimized, saved |
-| Weekly schedule on `main`, Mondays 03:17 UTC | 900 seconds, or 16,200 divided by the number of targets if less | Restored, minimized, saved |
-| Manual dispatch | `seconds` input, at most 16,200 divided by the number of targets: 270 minutes of fuzzing, leaving 75 of the 345-minute job for the build, cache and minimization | Restored, minimized, saved |
+| Weekly schedule on `main`, Mondays 03:17 UTC | 900 seconds, or the most a manual run may ask for if less | Restored, minimized, saved |
+| Manual dispatch | `seconds` input, at most 16,200 divided by the rounds of four targets (`the_rounds_of_targets_share_270_minutes`): 270 minutes of fuzzing, leaving 75 of the 345-minute job for the build, cache and minimization | Restored, minimized, saved |
 
-The six-hourly and weekly durations shrink to 16,200 seconds divided by the
-number of targets when they would exceed it, so adding targets never fails
-those runs; a larger manual `seconds` input is refused.
+The six-hourly and weekly durations shrink to that most when they would exceed
+it, so adding targets never fails those runs; a larger manual `seconds` input is refused.
 
 A push to `main` starts no fuzz run (owner, 2026-12-23, BUILD-T043), and neither
 does a pull request (owner, 2026-12-23, BUILD-T048). So no check of a pull
@@ -251,8 +254,8 @@ So a later run starts without the dropped inputs, but for the committed seeds, a
 can pass while the bug is still there: **a green run after a red one does not show
 that the finding is fixed.**
 
-When the shrink stops, as it does at a target that no longer builds or after 60
-minutes, the run is red and nothing is saved, whether or not a target failed.
+When the shrink fails, as it does when a target no longer builds (the others are
+still shrunk) or after 60 minutes, the run is red and nothing is saved, whether or not a target failed.
 
 The six-hourly runs are a regression smoke
 test; the weekly run is the one expected to find new behavior. The nightly

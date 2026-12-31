@@ -8,17 +8,16 @@ on:
   # drop one.
   # tests/repository/fuzz_workflow.rs pins the times.
   schedule:
-    # Every six hours. The run due at 02:13 takes about an hour, so it is
-    # about over when the weekly one is due at 03:17, and the next is due five
-    # hours after that, about as long as the weekly one takes. As GitHub starts
-    # them late, the runs can still overlap.
+    # Every six hours. The run due at 02:13 is over when the weekly one is due at
+    # 03:17, and that one, of about two hours, before the next at 08:13. As GitHub
+    # starts them late, the runs can still overlap.
     - cron: "13 2,8,14,20 * * *"
     # Weekly longer run, Mondays 03:17 UTC. FUZZ_SECONDS below names it.
     - cron: "17 3 * * 1"
   workflow_dispatch:
     inputs:
       seconds:
-        description: Seconds to fuzz each target (at most 16200 divided by the number of targets)
+        description: Seconds to fuzz each target (at most 16200 divided by a quarter of the number of targets, rounded up)
         default: "300"
 
 permissions:
@@ -43,8 +42,12 @@ jobs:
     timeout-minutes: 345
     env:
       CARGO_TERM_COLOR: always
-      # 60 seconds per target every six hours; weekly 900, or 16,200 divided by
-      # the number of targets if less (the check below).
+      # Targets at a time, one a core of the runner. Four may take 2,048 MB each
+      # (FUZZ_FLAGS in the Makefile), half its memory. `make` and the check below
+      # read it.
+      FUZZ_JOBS: 4
+      # 60 seconds per target every six hours; weekly 900, or less when the rounds
+      # of targets would pass 270 minutes (the check below).
       FUZZ_SECONDS: ${{ inputs.seconds || (github.event.schedule == '17 3 * * 1' && '900') || '60' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -64,7 +67,9 @@ jobs:
           if [ "$targets" -eq 0 ]; then
             echo "fuzz/targets.txt lists no targets"; exit 1
           fi
-          max=$((16200 / targets))
+          # FUZZ_JOBS targets at a time take this many rounds.
+          rounds=$(((targets + FUZZ_JOBS - 1) / FUZZ_JOBS))
+          max=$((16200 / rounds))
           if [ "$max" -eq 0 ]; then
             echo "$targets targets cannot share 270 minutes"; exit 1
           fi
@@ -72,7 +77,7 @@ jobs:
             # A requested duration is refused; the fixed six-hourly and weekly
             # durations shrink to fit as targets are added.
             if [ "${{ github.event_name }}" = workflow_dispatch ]; then
-              echo "seconds must be at most $max: $targets targets share 270 minutes of the job timeout"; exit 1
+              echo "seconds must be at most $max: $targets targets, $FUZZ_JOBS at a time, share 270 minutes of the job timeout"; exit 1
             fi
             echo "FUZZ_SECONDS=$max" >> "$GITHUB_ENV"
           fi
@@ -142,12 +147,12 @@ jobs:
               find "$corpus" -type f -exec cmp -s {} "$failed" \; -print -delete
             fi
           done
-      # A target that does not build stops this step, and nothing is saved. Each
+      # A target that does not build fails this step, and nothing is saved. Each
       # input that hangs costs ten seconds or more here, so a bug many inputs reach
       # could take the job to its timeout, at which GitHub cancels it. This step's
       # own is a failure, so the run is red, and it comes first while the steps
       # before it take under 285 minutes. The longest shrink of a weekly run so far
-      # took 25 minutes, after 276 of fuzzing.
+      # took 25 minutes, after 276 of fuzzing, one target at a time.
       - name: Minimize the corpus
         id: minimize
         if: ${{ !cancelled() && steps.drop.outcome == 'success' }}
