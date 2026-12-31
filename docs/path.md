@@ -3512,7 +3512,7 @@ UTF8String) are now accepted, as PKITS expects
     lower-cased, any byte with its high bit set copied as it is), and each SET
     OF sorted as DER sorts it (`crypto/asn1/tasn_enc.c:405-460`, `qsort` at
     `:453`). `v3_purp.c:780` sets `EXFLAG_SI` by the same comparison.
-  - Bouncy Castle e03fee0b (read, not run):
+  - Bouncy Castle e03fee0b:
     `RFC3280CertPathUtilities.java:1317-1321` chains names with
     `X500Name.equals`, which compares the DER, each SET sorted
     (`X500Name.java:265-290`, `ASN1Set.java:396-426`), then the style's
@@ -3523,10 +3523,13 @@ UTF8String) are now accepted, as PKITS expects
     `:672-697`), and matches the RDNs in reverse order or as a
     multiset (`AbstractX500NameStyle.java:150-200`); its builder finds
     candidates with the JDK's `X509CertSelector`
-    (`prov/.../CertPathValidatorUtilities.java:1253-1263`). On case the two
-    references agree, and rssig follows them. Bouncy Castle accepts more than
-    rssig in three ways: it matches RDNs in another order; it reads as text,
-    unchecked, four kinds of value rssig compares by their exact bytes as
+    (`prov/.../CertPathValidatorUtilities.java:1253-1263`), which keeps the
+    RDNs' order and compares as text only UTF8String and PrintableString
+    values, so in a run (`make references`) its builder finds no issuer
+    whose RDNs are in another order, nor one named by a UniversalString
+    where the certificate names it by a UTF8String. On case the two references agree, and rssig follows them. Given a path,
+    Bouncy Castle's validator accepts more than rssig in three ways: it
+    matches RDNs in another order; it reads as text, unchecked, four kinds of value rssig compares by their exact bytes as
     malformed (a PrintableString outside its set,
     `ASN1PrintableString.java:122`, `:230-232`; a VisibleString outside its
     range, `ASN1VisibleString.java:95-98`, `:142-145`; a non-ASCII IA5String,

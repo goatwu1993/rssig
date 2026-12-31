@@ -688,7 +688,7 @@ pub(crate) fn repository_paths(root: &Path) -> Vec<String> {
 
 /// The files under `root` that a source archive holds, by path with `/`
 /// separators: regular files and links to one, but no build output (`target`
-/// at the top and in the detached `fuzz`, `limbo` and `pkits` crates),
+/// at the top and in the detached `fuzz`, `limbo`, `pkits` and `references` crates),
 /// another checkout (a directory holding `.git`), an editor's by-product, a
 /// link that leads nowhere, or a link to a directory, which is not followed.
 fn walk_paths(root: &Path) -> Vec<String> {
@@ -710,10 +710,16 @@ fn walk_paths(root: &Path) -> Vec<String> {
             }
         }
     }
-    let build: Vec<PathBuf> = ["target", "fuzz/target", "limbo/target", "pkits/target"]
-        .iter()
-        .map(|dir| root.join(dir))
-        .collect();
+    let build: Vec<PathBuf> = [
+        "target",
+        "fuzz/target",
+        "limbo/target",
+        "pkits/target",
+        "references/target",
+    ]
+    .iter()
+    .map(|dir| root.join(dir))
+    .collect();
     let mut found = Vec::new();
     walk(root, &build, root, &mut found);
     found.sort();
@@ -1511,6 +1517,7 @@ fn the_scan_without_git_skips_build_output_checkouts_and_links_that_lead_nowhere
         "fuzz/target/y.md",
         "limbo/target/z.md",
         "pkits/target/w.md",
+        "references/target/u.md",
         "other/v.md",
         "docs/._a.md",
     ] {

@@ -536,7 +536,11 @@
         "crl-059-tied-crls-report-the-one-without-next-update",
         "crl-059-tied-crls-report-the-one-without-next-update-reversed",
         "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding",
-        "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding-reversed"
+        "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding-reversed",
+        "crl-016-delta-crl-removing-the-signer-beside-a-full-crl",
+        "crl-016-indirect-entry-of-another-ca-beside-a-full-crl",
+        "crl-003-fetch-unsupported-algorithm-of-another-key-asks-nothing",
+        "crl-061-revoking-crl-whose-issuer-is-in-segments-is-skipped"
       ]
     },
     {
@@ -720,7 +724,40 @@
         "crl-016-an-older-expired-listing-beside-a-crl-without-next-update-does-not-count",
         "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count",
         "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding",
-        "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding-reversed"
+        "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding-reversed",
+        "path-016-bad-leaf-past-65535-octets",
+        "path-016-bad-leaf-length-padded",
+        "path-027-good-leaf-maps-any-policy",
+        "path-013-bad-leaf-san-x400-address",
+        "crl-010-point-of-some-reasons-then-of-all-partition-decides",
+        "cms-003-bad-signer-issuer-in-another-string-type",
+        "path-048-bad-leaf-name-attribute-repeated",
+        "path-006-good-ca-critical-eku",
+        "path-006-good-ca-critical-crldp",
+        "path-023-bad-ca-constraint-minimum-zero-written-out",
+        "path-022-bad-uri-ipv4-host",
+        "path-022-bad-uri-one-label-host",
+        "path-024-good-six-intermediates",
+        "path-024-bad-seven-intermediates",
+        "path-037-issuer-name-rdns-in-another-order",
+        "path-037-issuer-name-with-a-tab-for-a-space",
+        "alg-006-rsa-exponent-past-33-bits",
+        "alg-006-rsa-4112",
+        "alg-005-rsa-pss-signer",
+        "alg-004-sha224-digest",
+        "crl-052-critical-authority-key-identifier-decides",
+        "crl-056-v1-crl-refused",
+        "crl-056-crl-without-extensions-refused",
+        "tsa-005-policy-past-4096-octets-verifies",
+        "path-013-bad-leaf-san-universal-string-directory-name",
+        "path-033-bad-leaf-extension-oid-of-two-octets",
+        "path-034-bad-leaf-universal-strings-in-one-rdn",
+        "path-016-signer-with-a-stray-field",
+        "crl-052-critical-reason-code-of-another-certificate",
+        "crl-016-delta-crl-removing-the-signer-beside-a-full-crl",
+        "crl-016-indirect-entry-of-another-ca-beside-a-full-crl",
+        "crl-003-fetch-unsupported-algorithm-of-another-key-asks-nothing",
+        "crl-061-revoking-crl-whose-issuer-is-in-segments-is-skipped"
       ]
     },
     {
@@ -9084,7 +9121,14 @@
         "crl-048-an-authentic-crl-from-a-source-revokes",
         "crl-049-a-body-past-the-retained-crl-cap-is-recorded-for-the-point-it-left",
         "policy-004-an-aborted-retrieval-keeps-the-outcomes",
-        "crl-002-fetch-no-next-update-crl-clears-the-certificate"
+        "crl-002-fetch-no-next-update-crl-clears-the-certificate",
+        "crl-052-critical-authority-key-identifier-decides",
+        "crl-056-v1-crl-refused",
+        "crl-056-crl-without-extensions-refused",
+        "crl-052-critical-reason-code-of-another-certificate",
+        "crl-016-delta-crl-removing-the-signer-beside-a-full-crl",
+        "crl-016-indirect-entry-of-another-ca-beside-a-full-crl",
+        "crl-003-fetch-unsupported-algorithm-of-another-key-asks-nothing"
       ]
     },
     {
@@ -17217,6 +17261,18 @@
       "license": "Apache-2.0",
       "cases": [
         "tsa-004-duplicate-counter"
+      ],
+      "paired_good": "tsa-good.exe"
+    },
+    {
+      "file": "tsa-duplicate-counter-second-bad.exe",
+      "sha256": "9207a5fc2e15adc9dc032eb9d5103c9b421b21cfdd42e680c1fa88e2b943eb83",
+      "bytes": 3072,
+      "description": "TEST-T084: duplicate-counter-second-bad. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-004-duplicate-counter-whose-second-does-not-verify"
       ],
       "paired_good": "tsa-good.exe"
     },
@@ -25633,6 +25689,428 @@
       "paired_good": "good-rdp-rfc3161.rdp",
       "cases": [
         "tsa-011-neither-attribute-rdp"
+      ]
+    },
+    {
+      "file": "good-difference-ca-critical-eku.exe",
+      "sha256": "d5fa4538b19fdcf176a230f2826ffa189f735423f6adafcb3cee0a36f3b78669",
+      "bytes": 2120,
+      "description": "PATH-006: a signer below one intermediate of root.der with a critical extKeyUsage of codeSigning. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-011-good-root-repeats-an-unfamiliar-extension",
+        "path-006-good-ca-critical-eku"
+      ]
+    },
+    {
+      "file": "root-repeated-extension.der",
+      "sha256": "494dd41b7b3cb9f0788995dc950047a5ff2793bb7b3b8ee170f70a71ab8bc683",
+      "bytes": 341,
+      "description": "PATH-011: a root of the name and key of root.der with the noncritical extension 1.2.3.4.5 twice. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-011-good-root-repeats-an-unfamiliar-extension"
+      ]
+    },
+    {
+      "file": "bad-difference-leaf-past-65535-octets.exe",
+      "sha256": "1c038d26c4d9e768217800c9c6b76d0df2fe786941377398b693bbb6763cc6e0",
+      "bytes": 67312,
+      "description": "PATH-016: a signer that root.der issued, of over 65,535 octets by a noncritical extension 1.2.3.4.5 with 65,536 zero octets. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-016-bad-leaf-past-65535-octets"
+      ]
+    },
+    {
+      "file": "bad-difference-leaf-length-padded.exe",
+      "sha256": "766433ce07e3b05a39251d82b59b170bf4a7fe91e888438cde72bf52be3523ea",
+      "bytes": 1744,
+      "description": "PATH-016: a signer that root.der issued, whose outer length is written in four octets where DER takes two. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-016-bad-leaf-length-padded"
+      ]
+    },
+    {
+      "file": "good-difference-leaf-maps-any-policy.exe",
+      "sha256": "2ffcdd2565ce51f3417e4e04a118703ba5a38293e92e91d165b66d20b2c015e7",
+      "bytes": 1792,
+      "description": "PATH-027: a signer that root.der issued, with anyPolicy in certificatePolicies and a noncritical policyMappings from anyPolicy to 1.2.3.4. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-027-good-leaf-maps-any-policy"
+      ]
+    },
+    {
+      "file": "bad-difference-leaf-name-attribute-repeated.exe",
+      "sha256": "2f39d787925ce1b94288bdfbfed0095266e18953358100f336ad6ba838cabee9",
+      "bytes": 1784,
+      "description": "PATH-048: a signer that root.der issued, whose subject is one RDN with the same commonName twice. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-048-bad-leaf-name-attribute-repeated-integrity-only",
+        "path-048-bad-leaf-name-attribute-repeated"
+      ]
+    },
+    {
+      "file": "bad-alg-rsa-4112.exe",
+      "sha256": "2cde85d1edfbc49711776c3be3d63d8b3474eae4207b736391f71d4792f007b6",
+      "bytes": 2664,
+      "description": "ALG-006: a signer that root.der issued, with an RSA key of 4,112 bits and exponent 65537, whose signature is right. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-006-rsa-4112-integrity-only",
+        "alg-006-rsa-4112"
+      ]
+    },
+    {
+      "file": "bad-difference-leaf-san-x400-address.exe",
+      "sha256": "4e685236b67de7a6162a7ff130fa4600dd0fdb1df52cd4ee3a693d8477920486",
+      "bytes": 1760,
+      "description": "PATH-013: a signer that root.der issued, whose subjectAltName is one x400Address. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-013-bad-leaf-san-x400-address"
+      ]
+    },
+    {
+      "file": "crl-root-point-of-some-reasons-then-of-all.crl",
+      "sha256": "8249a7a015b114fdf9de43d97c7dfc8d9a7217b7333b3bd9f4c3f6bf6fe3c438",
+      "bytes": 241,
+      "description": "CRL-010: a current CRL of root.der that lists nothing, whose issuingDistributionPoint names the URI of good-crl-point-of-some-reasons-then-of-all.exe. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-010-point-of-some-reasons-then-of-all-partition-decides"
+      ]
+    },
+    {
+      "file": "good-crl-point-of-some-reasons-then-of-all.exe",
+      "sha256": "760938cb4589de374a8bab1184dd1ef9ef028d6bf39032cdba552d28ff82373f",
+      "bytes": 1848,
+      "description": "CRL-010: a signer that root.der issued, whose cRLDistributionPoints names one URI in two points, the first of keyCompromise alone, the second without reasons. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-010-point-of-some-reasons-then-of-all-partition-decides"
+      ]
+    },
+    {
+      "file": "bad-cms-signer-issuer-printable.exe",
+      "sha256": "efab22ae41cd1e5dec5aa7533ae2b59821a8a369d82b4dab89197a495878deb4",
+      "bytes": 1744,
+      "description": "CMS-003: a signer that root.der issued, named in the SignerInfo by the same issuer text as a PrintableString; the certificate has a UTF8String. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-003-bad-signer-issuer-in-another-string-type"
+      ]
+    },
+    {
+      "file": "good-difference-ca-critical-crldp.exe",
+      "sha256": "37fa5b1f6605d01ea7404fba7823c3e92fd2d7747fdc089910d7a49f28818b44",
+      "bytes": 2160,
+      "description": "PATH-006: a signer below one intermediate of root.der with critical cRLDistributionPoints. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-006-good-ca-critical-crldp"
+      ]
+    },
+    {
+      "file": "bad-difference-ca-constraint-minimum-zero.exe",
+      "sha256": "757f0eea08b33b29bc495f71c73d2e218fbb90e4f51c4bf917d9baa1868c3c61",
+      "bytes": 2128,
+      "description": "PATH-023: a signer without names below one intermediate of root.der whose nameConstraints excludes a dNSName with `minimum` 0, DER's default, written out. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-023-bad-ca-constraint-minimum-zero-written-out"
+      ]
+    },
+    {
+      "file": "bad-difference-uri-ipv4-host.exe",
+      "sha256": "651a1565d3f8ce89b2d67d1274d3973caa119a127e9d9e002ad185a0839ab9cd",
+      "bytes": 2160,
+      "description": "PATH-022: a signer with the URI http://192.0.2.1/ below one intermediate of root.der whose nameConstraints excludes the URI host .example.com. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-022-bad-uri-ipv4-host"
+      ]
+    },
+    {
+      "file": "bad-difference-uri-one-label-host.exe",
+      "sha256": "e2ab201169b8486c4e502457addc5afadfc759a5f39873e352587f8da9ce9be6",
+      "bytes": 2160,
+      "description": "PATH-022: a signer with the URI http://server/ below one intermediate of root.der whose nameConstraints excludes the URI host .example.com. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-022-bad-uri-one-label-host"
+      ]
+    },
+    {
+      "file": "good-difference-six-intermediates.exe",
+      "sha256": "f655379b0d13735129130820201a195800305534c512e878f862ee43a9afea3e",
+      "bytes": 3824,
+      "description": "PATH-024: a signer below six intermediates of root.der. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-024-good-six-intermediates"
+      ]
+    },
+    {
+      "file": "bad-difference-seven-intermediates.exe",
+      "sha256": "f6de159b1789a71826c05754b06954d10e5d56af3d7aee449f8371d23cb5be29",
+      "bytes": 4168,
+      "description": "PATH-024: a signer below seven intermediates of root.der. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-024-bad-seven-intermediates"
+      ]
+    },
+    {
+      "file": "bad-issuer-name-rdn-order.exe",
+      "sha256": "e99442d32e4bb3725f6c531fc552fed034df2bcf5e8d1ec7bddaebd647abdba0",
+      "bytes": 2256,
+      "description": "PATH-037: good-intermediate.exe with the intermediate's subject written as the two RDNs CN=rssig, CN=intermediate and the signer's issuer as the same two in the other order. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-037-issuer-name-rdns-in-another-order"
+      ]
+    },
+    {
+      "file": "good-issuer-name-tab.exe",
+      "sha256": "4304ca4370a514eb7a7f52833054f2e35e90278edf2d2a8c166826dc191a9e5f",
+      "bytes": 2224,
+      "description": "PATH-037: good-intermediate.exe with a tab in the signer's issuer where the intermediate's subject has a space. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-037-issuer-name-with-a-tab-for-a-space"
+      ]
+    },
+    {
+      "file": "bad-alg-rsa-exponent.exe",
+      "sha256": "2c3fe9e3e18885117e780017b803af05b7faf0d5d635e6f7fb15c164742fea54",
+      "bytes": 2144,
+      "description": "ALG-006: a signer that root.der issued, with an RSA key of 2,048 bits and exponent 2^33 + 1, whose signature is right. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-006-rsa-exponent-past-33-bits"
+      ]
+    },
+    {
+      "file": "bad-alg-rsa-pss.exe",
+      "sha256": "25480145cfa715f0e450f53117fe4f976d03c931c7249ee1f081d2cc400cb3c8",
+      "bytes": 2264,
+      "description": "ALG-005: the RSA publisher signs with RSASSA-PSS, SHA-256 and a salt of 32 octets; the signature is right. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-005-rsa-pss-signer"
+      ]
+    },
+    {
+      "file": "bad-alg-sha224.exe",
+      "sha256": "2185f09fb27f1de8e9daf2cb363bbe40d6f81df20de964d1d513c3dac46ef4f9",
+      "bytes": 2208,
+      "description": "ALG-004: the RSA publisher digests and signs with SHA-224; digest and signature are right. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-004-sha224-digest"
+      ]
+    },
+    {
+      "file": "crl-root-critical-aki.crl",
+      "sha256": "427232f0add714430573dba7dc95e4e0e989fcad8dd2722dde9e8588554c3b2d",
+      "bytes": 220,
+      "description": "CRL-052: a current CRL of root.der that lists nothing, with a critical authorityKeyIdentifier of the root's key. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-052-critical-authority-key-identifier-decides"
+      ]
+    },
+    {
+      "file": "crl-root-v1.crl",
+      "sha256": "dab47d204bca984038ff8b3023ea969ac82b9afbd4e8968e8b9022f20a00b600",
+      "bytes": 165,
+      "description": "CRL-056: a current CRL of root.der that lists nothing, version 1. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-056-v1-crl-refused"
+      ]
+    },
+    {
+      "file": "crl-root-no-extensions.crl",
+      "sha256": "7a0a72580dfee906713d33197a1c7b5c8b88b8e65e79038e104659b2b5bcd0c7",
+      "bytes": 167,
+      "description": "CRL-056: a current CRL of root.der that lists nothing, version 2 without crlExtensions. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-056-crl-without-extensions-refused"
+      ]
+    },
+    {
+      "file": "tsa-good-policy-past-4096-octets.exe",
+      "sha256": "3f170188d2198943e34472a3a040e1701f11b587579c9a8ce3a1a7821dabc349",
+      "bytes": 7928,
+      "description": "TSA-T011: good-policy-past-4096-octets. The TSTInfo policy is a DER OID of 4,097 content octets, one over what Bouncy Castle reads. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-005-policy-past-4096-octets-verifies"
+      ]
+    },
+    {
+      "file": "bad-difference-leaf-san-universal-string.exe",
+      "sha256": "0e30eeee3237031721e150f3a7cca07a5a460f3b7847502e23a014f7d2cf96f1",
+      "bytes": 1792,
+      "description": "PATH-013: a signer that root.der issued, whose subjectAltName is one directoryName with a UniversalString. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-013-bad-leaf-san-universal-string-directory-name"
+      ]
+    },
+    {
+      "file": "bad-difference-leaf-extension-oid-short.exe",
+      "sha256": "2bc01fe8dd33dc42c6556d9501b940231527204de4ebaad100ed32c8e5975537",
+      "bytes": 1760,
+      "description": "PATH-033: a signer that root.der issued, with a noncritical extension 1.2.3, an OID of two octets. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-033-bad-leaf-extension-oid-of-two-octets"
+      ]
+    },
+    {
+      "file": "bad-difference-leaf-universal-string-pair.exe",
+      "sha256": "edef1984605c87bde7ad6448dfd0b047bd52e9efab42779d55a3147b5faadc06",
+      "bytes": 1768,
+      "description": "PATH-034: a signer that root.der issued, whose subject is one RDN of two attributes, each a UniversalString. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-bad-leaf-universal-strings-in-one-rdn"
+      ]
+    },
+    {
+      "file": "cms-signer-stray-field.exe",
+      "sha256": "6bc51b7de6da726db4959b819b85c5c06394e400934f9f899dffcfa91d68c403",
+      "bytes": 1752,
+      "description": "CMS-T018: a signer that root.der issued, with a [0] after its subjectPublicKeyInfo. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-003-signer-with-a-stray-field-integrity-only",
+        "path-016-signer-with-a-stray-field"
+      ]
+    },
+    {
+      "file": "root-without-a-name.der",
+      "sha256": "2dfb196d833c8cb178fb56f68ce5b32a14fe0088254b5202b8dd1f57091edcf3",
+      "bytes": 282,
+      "description": "PATH-T084: a root whose subject and issuer have no RDN. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-037-issuer-without-a-name"
+      ]
+    },
+    {
+      "file": "difference-leaf-without-an-issuer-name.exe",
+      "sha256": "13d3005a667ec5c303899a354701a252e00f1c6a4c35efce11e811c78d6f1e16",
+      "bytes": 1688,
+      "description": "PATH-T084: a signer that root-without-a-name.der issued, so its issuer name is empty. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-037-issuer-without-a-name"
+      ]
+    },
+    {
+      "file": "crl-root-critical-reason-code.crl",
+      "sha256": "0c9b12545f5d330fdcf0052bc4efeed58a3585bf9a44b7c1d74823d2e4a36a5f",
+      "bytes": 225,
+      "description": "CRL-052: a current CRL of root.der that lists serial 99 alone, its reasonCode critical. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-052-critical-reason-code-of-another-certificate"
+      ]
+    },
+    {
+      "file": "crl-root-delta-removing-signer.crl",
+      "sha256": "41307c6c36beb058301a69a47c828481a4566c2a3e315995a20d93de5bb4eda0",
+      "bytes": 239,
+      "description": "CRL-016, CRL-T076: a current delta CRL of root.der whose one entry is removeFromCRL for the signer of good-crl-discovery.exe. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-delta-crl-removing-the-signer-beside-a-full-crl"
+      ]
+    },
+    {
+      "file": "crl-root-indirect-entry-of-another-ca.crl",
+      "sha256": "6a3e80003d211a92303ce25806ef748ab5ea5c69ec3725ecb44d886fa6cd520c",
+      "bytes": 274,
+      "description": "CRL-016, CRL-T076: a current indirect CRL of root.der whose one entry has the serial of good-crl-discovery.exe's signer and, in certificateIssuer, another CA. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-indirect-entry-of-another-ca-beside-a-full-crl"
+      ]
+    },
+    {
+      "file": "crl-root-unsupported-algorithm-of-another-key.crl",
+      "sha256": "536b8262f37fdd66b545e4ee965f4a13831aa4867b199ecbcf2cb98716c77836",
+      "bytes": 218,
+      "description": "CRL-003, CRL-T077: a CRL naming root.der, with ecdsa-with-SHA224 as its algorithm and the authorityKeyIdentifier of another key. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-003-fetch-unsupported-algorithm-of-another-key-asks-nothing"
+      ]
+    },
+    {
+      "file": "good-crl-two-points.exe",
+      "sha256": "311d748c27571aa086787539cfed245a7da5f50fcf4065a137194873ee76cbaa",
+      "bytes": 1848,
+      "description": "CRL-061: a signer that root.der issued, with two distribution points, http://crl.example.invalid/revoking.crl and http://crl.example.invalid/clean.crl. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-061-revoking-crl-whose-issuer-is-in-segments-is-skipped"
+      ]
+    },
+    {
+      "file": "crl-root-revoking-in-segments.crl",
+      "sha256": "1f187478c60257724b4af94296d6a9f25bca4eb0f041331908bbf52deb35d90e",
+      "bytes": 209,
+      "description": "CRL-061, CRL-T122: a current CRL of root.der that lists the signer of good-crl-two-points.exe and writes the issuer's UTF8String as a constructed string of one segment. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-061-revoking-crl-whose-issuer-is-in-segments-is-skipped"
       ]
     }
   ]

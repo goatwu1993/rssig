@@ -65,7 +65,12 @@ fn every_place_of_the_version_is_one_release_please_writes() {
             .and_then(|entry| entry["jsonpath"].as_str())
             .unwrap_or_else(|| panic!("release-please-config.json names no path into {file}"))
     };
-    for file in ["fuzz/Cargo.lock", "limbo/Cargo.lock", "pkits/Cargo.lock"] {
+    for file in [
+        "fuzz/Cargo.lock",
+        "limbo/Cargo.lock",
+        "pkits/Cargo.lock",
+        "references/Cargo.lock",
+    ] {
         let lock = read(file);
         for name in ["rssig", "rssig-engine"] {
             let told = path_into(file).contains(&format!("@.name.value=='{name}'"));

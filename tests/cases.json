@@ -3002,6 +3002,99 @@
       }
     },
     {
+      "id": "alg-006-rsa-4112-integrity-only",
+      "input": "bad-alg-rsa-4112.exe",
+      "decision": "ALG-006",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "CMS signature verification: SPKI cryptographic key data malformed"
+        }
+      }
+    },
+    {
+      "id": "alg-006-rsa-exponent-past-33-bits",
+      "input": "bad-alg-rsa-exponent.exe",
+      "decision": "ALG-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "CMS signature verification: SPKI cryptographic key data malformed"
+        }
+      }
+    },
+    {
+      "id": "alg-006-rsa-4112",
+      "input": "bad-alg-rsa-4112.exe",
+      "decision": "ALG-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "CMS signature verification: SPKI cryptographic key data malformed"
+        }
+      }
+    },
+    {
       "id": "alg-007-rsa-signature-leading-zero",
       "input": "alg-rsa-2052-signature-leading-zero.exe",
       "decision": "ALG-007",
@@ -4522,6 +4615,38 @@
       }
     },
     {
+      "id": "alg-004-sha224-digest",
+      "input": "bad-alg-sha224.exe",
+      "decision": "ALG-004",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsupported_algorithm",
+                "stage": "cms",
+                "details": {
+                  "oid": "2.16.840.1.101.3.4.2.4"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cli-002-msi-time-not-a-number",
       "decision": "CLI-002",
       "input": "msi-good-pe64.msi",
@@ -4752,6 +4877,38 @@
         "contains": {
           "/detail": "unsupported signature algorithm",
           "/results/0/error/detail": "unsupported signature algorithm"
+        }
+      }
+    },
+    {
+      "id": "alg-005-rsa-pss-signer",
+      "input": "bad-alg-rsa-pss.exe",
+      "decision": "ALG-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "CMS signature verification: unsupported signature parameters"
         }
       }
     },
@@ -41879,6 +42036,69 @@
       }
     },
     {
+      "id": "cms-003-bad-signer-issuer-in-another-string-type",
+      "input": "bad-cms-signer-issuer-printable.exe",
+      "decision": "CMS-003",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "CMS signature verification: signer certificate missing"
+        }
+      }
+    },
+    {
+      "id": "cms-003-signer-with-a-stray-field-integrity-only",
+      "input": "cms-signer-stray-field.exe",
+      "decision": "CMS-003",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cms-004-bad-signer-policy-first",
       "input": "bad-cms-signer-policy-first.exe",
       "decision": "CMS-004",
@@ -46538,6 +46758,74 @@
       }
     },
     {
+      "id": "path-006-good-ca-critical-eku",
+      "input": "good-difference-ca-critical-eku.exe",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-006-good-ca-critical-crldp",
+      "input": "good-difference-ca-critical-crldp.exe",
+      "decision": "PATH-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "path-008-good-ca-no-ku",
       "input": "good-path-ca-no-ku.exe",
       "decision": "PATH-008",
@@ -51026,6 +51314,57 @@
       }
     },
     {
+      "id": "crl-061-revoking-crl-whose-issuer-is-in-segments-is-skipped",
+      "decision": "CRL-061",
+      "input": "good-crl-two-points.exe",
+      "crl_responses": {
+        "http://crl.example.invalid/revoking.crl": "crl-root-revoking-in-segments.crl",
+        "http://crl.example.invalid/clean.crl": "good.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--fetch-crls",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "crl_retrieval": {
+                "failures": [
+                  {
+                    "url": "http://crl.example.invalid/revoking.crl",
+                    "code": "invalid_crl",
+                    "stage": "revocation"
+                  }
+                ]
+              },
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        },
+        "crl_requests": [
+          "http://crl.example.invalid/revoking.crl",
+          "http://crl.example.invalid/clean.crl"
+        ]
+      }
+    },
+    {
       "id": "path-033-crl-with-a-wide-arc-extension-id-revokes-beside-a-good-crl",
       "decision": "PATH-033",
       "input": "crl-leaf-crl-dp.exe",
@@ -51053,6 +51392,35 @@
               "error": {
                 "code": "certificate_revoked",
                 "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-033-bad-leaf-extension-oid-of-two-octets",
+      "input": "bad-difference-leaf-extension-oid-short.exe",
+      "decision": "PATH-033",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
               }
             }
           ]
@@ -55679,6 +56047,70 @@
       }
     },
     {
+      "id": "path-022-bad-uri-ipv4-host",
+      "input": "bad-difference-uri-ipv4-host.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "name_constraint_violation"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-022-bad-uri-one-label-host",
+      "input": "bad-difference-uri-one-label-host.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "name_constraint_violation"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected",
       "input": "good-path-rollover-email-subject.exe",
       "decision": "CRL-008",
@@ -56068,6 +56500,38 @@
               "policy": {
                 "trust": "roots",
                 "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-023-bad-ca-constraint-minimum-zero-written-out",
+      "input": "bad-difference-ca-constraint-minimum-zero.exe",
+      "decision": "PATH-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "trailing_data"
+                }
               }
             }
           ]
@@ -60653,6 +61117,44 @@
             }
           ]
         }
+      }
+    },
+    {
+      "id": "crl-003-fetch-unsupported-algorithm-of-another-key-asks-nothing",
+      "decision": "CRL-003",
+      "input": "good-crl-discovery.exe",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "good.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-unsupported-algorithm-of-another-key.crl",
+        "--fetch-crls",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unsupported_signature_algorithm"
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": []
       }
     },
     {
@@ -65570,6 +66072,36 @@
       }
     },
     {
+      "id": "tsa-004-duplicate-counter-whose-second-does-not-verify",
+      "input": "tsa-duplicate-counter-second-bad.exe",
+      "decision": "TSA-004",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "tsa-004-duplicate-eku-rfc",
       "input": "tsa-duplicate-eku-rfc.exe",
       "decision": "TSA-004",
@@ -67282,6 +67814,40 @@
         },
         "contains": {
           "/results/0/error/detail": "countersignature signingTime must be a UTCTime before 2050 and have no fraction"
+        }
+      }
+    },
+    {
+      "id": "tsa-005-policy-past-4096-octets-verifies",
+      "input": "tsa-good-policy-past-4096-octets.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
+              }
+            }
+          ]
         }
       }
     },
@@ -85495,6 +86061,70 @@
       }
     },
     {
+      "id": "crl-016-delta-crl-removing-the-signer-beside-a-full-crl",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-root-delta-removing-signer.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-016-indirect-entry-of-another-ca-beside-a-full-crl",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-root-indirect-entry-of-another-ca.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-052-superseded-crl-revocation-beside-newer-critical-crl-number-crl-revokes",
       "input": "good-countersignature.exe",
       "decision": "CRL-052",
@@ -85520,6 +86150,76 @@
               "error": {
                 "code": "certificate_revoked",
                 "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-052-critical-authority-key-identifier-decides",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-052",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-critical-aki.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-052-critical-reason-code-of-another-certificate",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-052",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-critical-reason-code.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
               }
             }
           ]
@@ -85584,6 +86284,85 @@
                 "stage": "revocation",
                 "details": {
                   "reason": "issuing_distribution_point"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-056-v1-crl-refused",
+      "decision": "CRL-056",
+      "input": "good-crl-discovery.exe",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "crl-root-v1.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--fetch-crls",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "failures": [
+                      {
+                        "url": "http://crl.example.invalid/test.crl",
+                        "code": "invalid_crl",
+                        "stage": "revocation"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": [
+          "http://crl.example.invalid/test.crl"
+        ]
+      }
+    },
+    {
+      "id": "crl-056-crl-without-extensions-refused",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-056",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-no-extensions.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "malformed_extensions"
                 }
               }
             }
@@ -86519,6 +87298,35 @@
       }
     },
     {
+      "id": "path-034-bad-leaf-universal-strings-in-one-rdn",
+      "input": "bad-difference-leaf-universal-string-pair.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "path-037-chain-with-universal-string-names-chains-to-a-root-spelled-otherwise",
       "input": "good-universal-names.exe",
       "decision": "PATH-037",
@@ -86724,6 +87532,103 @@
               "error": {
                 "code": "untrusted_root",
                 "stage": "certificate_chain"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-037-issuer-name-rdns-in-another-order",
+      "input": "bad-issuer-name-rdn-order.exe",
+      "decision": "PATH-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-037-issuer-name-with-a-tab-for-a-space",
+      "input": "good-issuer-name-tab.exe",
+      "decision": "PATH-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-037-issuer-without-a-name",
+      "input": "difference-leaf-without-an-issuer-name.exe",
+      "decision": "PATH-037",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-without-a-name.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
               }
             }
           ]
@@ -87192,6 +88097,40 @@
               "policy": {
                 "trust": "roots",
                 "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-011-good-root-repeats-an-unfamiliar-extension",
+      "input": "good-difference-ca-critical-eku.exe",
+      "decision": "PATH-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-repeated-extension.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
               }
             }
           ]
@@ -92914,6 +93853,40 @@
               ],
               "policy": {
                 "trust": "roots"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-027-good-leaf-maps-any-policy",
+      "input": "good-difference-leaf-maps-any-policy.exe",
+      "decision": "PATH-027",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
               }
             }
           ]
@@ -98798,6 +99771,286 @@
       }
     },
     {
+      "id": "path-013-bad-leaf-san-x400-address",
+      "input": "bad-difference-leaf-san-x400-address.exe",
+      "decision": "PATH-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "extension": "2.5.29.17",
+                  "reason": "malformed_extension"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-leaf-san-universal-string-directory-name",
+      "input": "bad-difference-leaf-san-universal-string.exe",
+      "decision": "PATH-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "extension": "2.5.29.17",
+                  "reason": "malformed_extension"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-016-bad-leaf-past-65535-octets",
+      "input": "bad-difference-leaf-past-65535-octets.exe",
+      "decision": "PATH-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "trailing_data"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-016-bad-leaf-length-padded",
+      "input": "bad-difference-leaf-length-padded.exe",
+      "decision": "PATH-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-016-signer-with-a-stray-field",
+      "input": "cms-signer-stray-field.exe",
+      "decision": "PATH-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "trailing_data"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-048-bad-leaf-name-attribute-repeated-integrity-only",
+      "input": "bad-difference-leaf-name-attribute-repeated.exe",
+      "decision": "PATH-048",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-048-bad-leaf-name-attribute-repeated",
+      "input": "bad-difference-leaf-name-attribute-repeated.exe",
+      "decision": "PATH-048",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-024-good-six-intermediates",
+      "input": "good-difference-six-intermediates.exe",
+      "decision": "PATH-024",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-024-bad-seven-intermediates",
+      "input": "bad-difference-seven-intermediates.exe",
+      "decision": "PATH-024",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "path_depth_limit"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-013-partition-with-a-name-not-utf8-decides-nothing",
       "input": "crl-leaf-crl-dp.exe",
       "decision": "CRL-013",
@@ -98935,6 +100188,41 @@
                 "details": {
                   "reason": "distribution_point_scope"
                 }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-point-of-some-reasons-then-of-all-partition-decides",
+      "input": "good-crl-point-of-some-reasons-then-of-all.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-point-of-some-reasons-then-of-all.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
               }
             }
           ]

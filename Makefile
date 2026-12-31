@@ -24,7 +24,7 @@ endif
 help: ## List the targets, with what each does
 	@awk -F ':.*## ' '/^[a-z][a-z-]*:.*## / { printf "  %-16s %s\n", $$1, $$2 }' $(HELP_FILE)
 
-# The checks to run after each edit, cheapest first: formatting of all four
+# The checks to run after each edit, cheapest first: formatting of all five
 # crates, lockfile drift, the repository tests and Clippy. `make lint` does
 # every check here but the repository tests, which `cargo test --locked` runs
 # (tests/repository/cycle.rs, `quick_runs_only_what_lint_runs_besides_the_repository_tests`).
@@ -37,9 +37,11 @@ quick: ## Formatting, lockfile drift, repository tests, Clippy, old toolchain no
 	$(CARGO) fmt --check --manifest-path fuzz/Cargo.toml
 	$(CARGO) fmt --check --manifest-path limbo/Cargo.toml
 	$(CARGO) fmt --check --manifest-path pkits/Cargo.toml
+	$(CARGO) fmt --check --manifest-path references/Cargo.toml
 	./fuzz/check.sh
 	scripts/lockfile-drift.sh limbo
 	scripts/lockfile-drift.sh pkits
+	scripts/lockfile-drift.sh references
 	$(CARGO) test --locked --test repository
 	$(CARGO) clippy --all-targets --locked -- -D warnings
 	@CARGO="$(CARGO)" scripts/toolchain-check.sh
@@ -61,7 +63,7 @@ format: ## Format the root package (`cargo fmt`)
 	$(CARGO) fmt
 
 .PHONY: lint
-lint: fuzz-lint limbo-lint pkits-lint ## Formatting, Clippy (release profile, feature sets), lockfile drift, unit tests of the detached crates (most of CI's lint jobs)
+lint: fuzz-lint limbo-lint pkits-lint references-lint ## Formatting, Clippy (release profile, feature sets), lockfile drift, unit tests of the detached crates (most of CI's lint jobs)
 	$(MAKE) --no-print-directory lint-workspace
 	# The same features in the release profile, without debug assertions
 	# (BUILD-T018).
@@ -321,6 +323,26 @@ pkits-lint: ## Lockfile drift, rustfmt, Clippy and unit tests of pkits/ (part of
 	$(CARGO) fmt --check --manifest-path pkits/Cargo.toml
 	$(CARGO) clippy --manifest-path pkits/Cargo.toml --all-targets --locked -- -D warnings
 	$(CARGO) test --locked --manifest-path pkits/Cargo.toml
+
+# TEST-T084: OpenSSL and Bouncy Castle on what the cases hold, by hand only,
+# never in `make test` (it needs git, a C compiler, make, perl and a JDK, and
+# the network without the clones). It fails on a difference from
+# references/differences.txt. The builds and the report go to
+# target/references. See docs/testing.md.
+.PHONY: references
+references: ## OpenSSL and Bouncy Castle on the cases (builds both)
+	$(CARGO) test --locked --manifest-path references/Cargo.toml
+	CARGO="$(CARGO)" references/run.sh
+
+# The detached references/ crate: lockfile drift from the root, rustfmt,
+# Clippy, and its unit tests, which read the committed list and need neither
+# reference, no JDK and no network.
+.PHONY: references-lint
+references-lint: ## Lockfile drift, rustfmt, Clippy and unit tests of references/ (part of lint)
+	scripts/lockfile-drift.sh references
+	$(CARGO) fmt --check --manifest-path references/Cargo.toml
+	$(CARGO) clippy --manifest-path references/Cargo.toml --all-targets --locked -- -D warnings
+	$(CARGO) test --locked --manifest-path references/Cargo.toml
 
 .PHONY: build
 build: ## Build the binary

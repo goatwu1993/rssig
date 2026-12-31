@@ -46,6 +46,7 @@ pub(super) const FAULTS: &[&str] = &[
     "extensions",
     "duplicate-rfc",
     "duplicate-counter",
+    "duplicate-counter-second-bad",
     "duplicate-eku-rfc",
     "duplicate-eku-counter",
     "mixed",
@@ -149,6 +150,7 @@ const UNCHANGED_TSA_CERTIFICATE: &[&str] = &[
     "extensions",
     "duplicate-rfc",
     "duplicate-counter",
+    "duplicate-counter-second-bad",
     "mixed",
     "mixed-reverse",
     "aliases",
@@ -163,6 +165,7 @@ const UNCHANGED_TSA_CERTIFICATE: &[&str] = &[
     "good-name-universal",
     "good-policy-short",
     "good-policy-long",
+    "good-policy-past-4096-octets",
     "good-policy-wide-arc",
     "good-policy-root-2",
 ];
@@ -310,6 +313,8 @@ fn artifact(fault: &str) -> Vec<u8> {
         // 1.2 and then 40 arcs of 1: 41 content octets, where const-oid
         // refuses more than 39.
         "good-policy-long" => info[1] = tlv(6, &[&[42][..], &[1; 40]].concat()),
+        // 4,097 octets, one more than Bouncy Castle reads in an OID.
+        "good-policy-past-4096-octets" => info[1] = tlv(6, &[&[42][..], &[1; 4096]].concat()),
         // 1.2.4294967312.1: the arc `90 80 80 80 10` is 2^32 + 16, past
         // `u32::MAX`, which const-oid refuses.
         "good-policy-wide-arc" => info[1] = tlv(6, &[42, 0x90, 0x80, 0x80, 0x80, 0x10, 1]),
@@ -476,6 +481,12 @@ fn artifact(fault: &str) -> Vec<u8> {
     let unsigned = match fault {
         "duplicate-rfc" => vec![rfc.clone(), rfc],
         "duplicate-counter" => vec![counter.clone(), counter],
+        // Another signature value in the second alone (TEST-T084).
+        "duplicate-counter-second-bad" => {
+            let mut second = counter.clone();
+            *second.last_mut().unwrap() ^= 1;
+            vec![counter, second]
+        }
         "duplicate-eku-rfc" => vec![rfc.clone(), rfc],
         "duplicate-eku-counter" => vec![counter.clone(), counter],
         "mixed" => vec![rfc, counter],
@@ -509,7 +520,7 @@ fn artifact(fault: &str) -> Vec<u8> {
 const TSA_DNS_NAME: &[u8] = b"tsa.example.invalid";
 
 /// The good fixtures `write` adds to `FAULTS`.
-const GOOD: [&str; 11] = [
+const GOOD: [&str; 12] = [
     "good",
     "good-optional",
     "good-counter",
@@ -519,6 +530,7 @@ const GOOD: [&str; 11] = [
     "good-san",
     "good-policy-short",
     "good-policy-long",
+    "good-policy-past-4096-octets",
     "good-policy-wide-arc",
     "good-policy-root-2",
 ];
@@ -808,7 +820,7 @@ fn each_noncritical_tsa_eku_fixture_differs_only_by_the_flag_and_listed_usages()
 
 #[test]
 fn tsa_committed_faults_preserve_image_and_signature_math() {
-    fn math(si: der::Node<'_>, cert: &Certificate) {
+    fn math(si: der::Node<'_>, cert: &Certificate) -> bool {
         let f = si.children().unwrap();
         let mut signed = f[3].full.to_vec();
         signed[0] = 0x31;
@@ -823,7 +835,7 @@ fn tsa_committed_faults_preserve_image_and_signature_math() {
             &signed,
             f[5].body,
         )
-        .unwrap();
+        .is_ok()
     }
     for fault in FAULTS {
         let bytes =
@@ -833,13 +845,14 @@ fn tsa_committed_faults_preserve_image_and_signature_math() {
         let sd = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
         let (hash, expected) = sd.image_digest().unwrap();
         assert_eq!(pe.digest(hash).unwrap(), expected, "{fault}");
-        math(sd.signers[0], &sd.certs[0]);
+        assert!(math(sd.signers[0], &sd.certs[0]), "{fault}");
         let fields = sd.signers[0].children().unwrap();
-        for attr in fields[6].children().unwrap() {
+        for (place, attr) in fields[6].children().unwrap().iter().enumerate() {
             let attr = attr.children().unwrap();
             for value in attr[1].children().unwrap() {
                 if attr[0].body == cms::COUNTERSIGN {
-                    math(value, &sd.certs[2]);
+                    let bad = *fault == "duplicate-counter-second-bad" && place == 1;
+                    assert_eq!(math(value, &sd.certs[2]), !bad, "{fault}");
                 } else {
                     let token = cms::SignedData::parse_timestamp_token(value.full).unwrap();
                     // Includes the TSTInfo messageDigest binding; malformed fields

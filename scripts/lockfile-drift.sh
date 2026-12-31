@@ -3,8 +3,8 @@
 # <crate-dir> is absolute or relative to the repository root.
 # Fails when a package that <crate-dir>/Cargo.lock shares with the root
 # Cargo.lock has no version in common with it: the detached crate (fuzz/,
-# limbo/, pkits/) would then exercise dependencies that do not ship. A shared package
-# may add a version of its own (a crate-only dependency can need another
+# limbo/, pkits/, references/) would then exercise dependencies that do not
+# ship. A shared package may add a version of its own (a crate-only dependency can need another
 # major). Resynchronize as docs/fuzzing.md describes.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd -P)

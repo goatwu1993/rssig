@@ -68,7 +68,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T163` | CRL-T162 docs: Say in CRL-033's rule which full CRL ends a round of requests (owner decision) |
+| `CRL` | `CRL-T164` | CRL-T163 fix: Decide whether a CRL whose issuer name holds a VisibleString matches (owner decision) |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T089` | PATH-T088 test: Pin a file whose first path, inside an email constraint, fails later |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
@@ -196,7 +196,7 @@ that.
   (`TBSCertificate.java`), and OpenSSL refuses it only in its strict check. Mind the budget effect of a refusal.
 - [ ] **PATH-T085** fix: Decide whether a configured root that repeats an extension fails its paths (owner decision).
   OpenSSL and Bouncy Castle refuse one (PATH-014); rssig accepts it but for the six extensions its builder keeps.
-  It changes PATH-011, and a refused root can let another path verify: ask first. No case pins it (PATH-T055's review).
+  It changes PATH-011, and a refused root can let another path verify: ask first (PATH-T055's review).
 - [ ] **PATH-T037** fix: Decide whether a configured root's extendedKeyUsage restricts the usages its chain accepts (owner decision).
   PATH-011 reads only whether a configured root carries an EKU (for
   PATH-007's rule for a signer without one, PATH-T054), not what it lists, so
@@ -229,9 +229,6 @@ that.
   PATH-033, PATH-034 and PATH-037 sit after Observed entries in tier 3. A reindex PR renumbers them,
   their cases, fixtures and tests; a reindex is the agent's call, decided and reported (AGENTS.md,
   "Ask the owner first"). Found in PR #319's review (round 4).
-- [ ] **PATH-T086** test: Pin that an embedded certificate whose RDN repeats an attribute is refused without a path too.
-  PATH-048 has no case. Add an integrity-only one, list the entry in `PATH_FREE_ENTRIES` (`tests/spec.rs`) and
-  POLICY-009's Note, and repeat an attribute in the subject alone in its unit test. Found in PATH-T072.
 - [ ] **PATH-T087** fix: Decide whether a name whose RDN repeats an attribute is read (owner decision: it accepts more).
   rssig refuses such a certificate or CRL as it is decoded (PATH-048); OpenSSL and Bouncy Castle keep every member and
   read it. TSA-006 refuses the same in a TSTInfo's `tsa` name. Recommended: read all three as both references do.
@@ -510,7 +507,7 @@ that.
   pins are in [docs/tasks/alg-t001.md](docs/tasks/alg-t001.md).
 - [ ] **ALG-T012** fix: Decide the RSA modulus and public exponent limits rssig applies, and pin them (owner decision).
   The `rsa` crate rejects a modulus over 4096 bits and an exponent outside 3 to 2^33 - 1,
-  where OpenSSL and Bouncy Castle read more; no entry decides these and no case pins them.
+  where OpenSSL and Bouncy Castle read more; no entry decides these.
   Detail in [alg-t012.md](docs/tasks/alg-t012.md).
 - [ ] **ALG-T015** docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007.
   The index's Order puts Decided entries before Observed ones within a tier,
@@ -540,8 +537,8 @@ that.
 - [ ] **CMS-T018** fix: Refuse an embedded certificate with a stray field after its subjectPublicKeyInfo.
   x509-cert skips a `[0]` there, or a second `[1]` (PATH-T071), and OpenSSL's
   template does not read such a certificate. rssig's path builder refuses it
-  on a path; integrity-only verification accepts one that no signature uses
-  (run in LIMIT-T056); whether it accepts a signer's is to be measured.
+  on a path; integrity-only verification accepts one, a signer's too
+  (`cms-003-signer-with-a-stray-field-integrity-only`).
 - [ ] **CMS-T019** test: Pin what a nested-signature or timestamp attribute among a timestamp signer's unsigned attributes does.
   rssig reads neither among the unsigned attributes of an RFC 3161 token's signer or a legacy countersignature, and no
   case or entry pins that (CMS-020 covers the signed set). Honouring one there is ask-first. Found in CMS-T014.
@@ -558,9 +555,6 @@ that.
 
 ### TEST
 
-- [ ] **TEST-T084** test: Run OpenSSL and Bouncy Castle on what the cases hold, and list each difference.
-  The differences are known from reading their code and from two corpora, not from a run over `tests/cases.json`.
-  Detail in [test-t084.md](docs/tasks/test-t084.md).
 - [ ] **TEST-T002** test: Extend invariant and mutation testing. Verify that excluded
   checksum/signature fields and authenticated payload/metadata mutate as
   documented, and that digest, CMS, timestamp, and trust faults stay isolated.
@@ -919,6 +913,9 @@ that.
 - [ ] **CRL-T162** docs: Say in CRL-033's rule which full CRL ends a round of requests (owner decision).
   Only its Note says that the CRL must name the issuer byte for byte; the entry is Decided and pins acceptance. No
   behavior changes. Found in the review of PR #523.
+- [ ] **CRL-T163** fix: Decide whether a CRL whose issuer name holds a VisibleString matches (owner decision).
+  CRL-041 reads one as text. OpenSSL refuses any name with one, and Bouncy Castle finds no such CRL for a certificate
+  whose issuer is a UTF8String: there both refuse what rssig accepts. Found by `make references` (TEST-T084).
 - [ ] **CRL-T157** test: Pin that a spent CRL source puts an address whose body is over its room first.
   In `HttpCrlSource::crls` (`src/crl.rs`) no test fails when the `||` between the two size conditions of `known`
   becomes `&&`: it orders addresses and accepts nothing. Found by the mutants of LIMIT-T027.

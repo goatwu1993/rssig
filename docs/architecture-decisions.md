@@ -65,7 +65,8 @@ product build or in a test. The operating system may supply root certificates
   `the_engine_reaches_nothing_outside_its_input` in
   `engine/src/trust/tests/boundary_tests.rs`.
 - **Note:** The tests do not see everything the rule forbids: the harnesses
-  outside the workspace (`fuzz/`, `limbo/`, `pkits/`), a program that a test
+  outside the workspace (`fuzz/`, `limbo/`, `pkits/`, and `references/`, which
+  runs OpenSSL and Bouncy Castle), a program that a test
   starts, a crypto crate missing from the test's list, and native validation
   that a dependency of a dependency uses.
 

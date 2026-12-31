@@ -20,6 +20,7 @@
         { "type": "toml", "path": "fuzz/Cargo.lock", "jsonpath": "$.package[?(@.name.value=='rssig'||@.name.value=='rssig-engine')].version" },
         { "type": "toml", "path": "limbo/Cargo.lock", "jsonpath": "$.package[?(@.name.value=='rssig-engine')].version" },
         { "type": "toml", "path": "pkits/Cargo.lock", "jsonpath": "$.package[?(@.name.value=='rssig-engine')].version" },
+        { "type": "toml", "path": "references/Cargo.lock", "jsonpath": "$.package[?(@.name.value=='rssig-engine')].version" },
         { "type": "json", "path": "tests/cases.json", "jsonpath": "$.cases[?(@.id=='cli-015-version')].expect.stdout_contains[0]" },
         "README.md",
         "docs/library.md"
