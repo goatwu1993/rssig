@@ -42,10 +42,12 @@ jobs:
     timeout-minutes: 345
     env:
       CARGO_TERM_COLOR: always
-      # Targets at a time, one a core of the runner. Four may take 2,048 MB each
-      # (FUZZ_FLAGS in the Makefile), half its memory. `make` and the check below
-      # read it.
+      # Targets at a time. Four may take 2,048 MB each (FUZZ_FLAGS in the
+      # Makefile), half the runner's memory. `make` and the check below read it.
       FUZZ_JOBS: 4
+      # Four at a time about double what an input takes on this runner, and the limit is
+      # of the clock: this is the ten seconds of a target that runs alone.
+      FUZZ_TIMEOUT: 20
       # 60 seconds per target every six hours; weekly 900, or less when the rounds
       # of targets would pass 270 minutes (the check below).
       FUZZ_SECONDS: ${{ inputs.seconds || (github.event.schedule == '17 3 * * 1' && '900') || '60' }}
@@ -132,8 +134,8 @@ jobs:
           key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: fuzz-corpus-
       # `make fuzz-cmin` below drops an input that crashes or hangs. But it keeps
-      # one that leaks, and can keep one that takes a few seconds more than the
-      # timeout, which libFuzzer reads off a timer. So each input that failed goes
+      # one that leaks, and can keep one over the timeout by little more than half
+      # of it, which libFuzzer reads off a timer. So each input that failed goes
       # here, after the step above, which can bring it back from an earlier save.
       # A `slow-unit-` input failed nothing.
       - name: Drop the inputs that failed
@@ -148,7 +150,7 @@ jobs:
             fi
           done
       # A target that does not build fails this step, and nothing is saved. Each
-      # input that hangs costs ten seconds or more here, so a bug many inputs reach
+      # input that hangs costs twenty seconds or more here, so a bug many inputs reach
       # could take the job to its timeout, at which GitHub cancels it. This step's
       # own is a failure, so the run is red, and it comes first while the steps
       # before it take under 285 minutes. The longest shrink of a weekly run so far
