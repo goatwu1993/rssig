@@ -647,8 +647,9 @@ impl<'a> Msi<'a> {
         self.update(true, digest)
     }
 
-    /// Stream canonical content and storage CLSIDs, excluding both signature streams.
-    /// For extended signing, the caller must first feed the computed metadata digest.
+    /// Stream canonical content and storage CLSIDs, excluding the signature. A stored
+    /// extended digest is fed as it is, where its stream's name sorts: the caller
+    /// compares it with the metadata's.
     pub fn update_content(&self, digest: &mut impl Update) -> core::result::Result<(), Error> {
         self.update(false, digest)
     }
@@ -687,9 +688,18 @@ impl<'a> Msi<'a> {
     fn feed_content(&self, digest: &mut impl Update) -> Result<()> {
         // The storages the node is in, whose CLSIDs follow what they hold.
         let mut open: Vec<&Node> = Vec::new();
+        let place = name_bytes(EXTENDED);
+        let mut extended = self.extended.as_deref();
         for node in &self.nodes {
             while open.len() > node.depth {
                 digest.update(&open.pop().context("MSI storage order")?.clsid);
+            }
+            if node.depth == 1
+                && extended.is_some()
+                && name_bytes(&node.name) > place
+                && let Some(value) = extended.take()
+            {
+                digest.update(value);
             }
             if node.storage {
                 open.push(node);
@@ -698,6 +708,11 @@ impl<'a> Msi<'a> {
             }
         }
         while let Some(storage) = open.pop() {
+            if open.is_empty()
+                && let Some(value) = extended.take()
+            {
+                digest.update(value);
+            }
             digest.update(&storage.clsid);
         }
         Ok(())
@@ -1003,6 +1018,43 @@ mod tests {
             kept.0
         };
         assert_eq!(fed(&bytes), fed(good));
+    }
+    /// MSI-003: among the root's names, after what a storage before it holds, and
+    /// before the root's class ID when no name follows. No name below the root counts.
+    #[test]
+    fn the_extended_digest_is_fed_where_its_name_sorts() {
+        use std::io::Write;
+        // The octets of U+0100 are below those of U+0005, and of `Z` above. A dot is a
+        // class ID, of zeros.
+        for (names, expected) in [
+            (&["\u{100}/Z"][..], "Z.E."),
+            (&["\u{100}/Z", "Z"], "Z.EZ."),
+            (&["Z/\u{100}"], "E\u{100}.."),
+            (&["\u{100}/Z", "\u{200}", "Z"], "Z.\u{200}EZ."),
+            (&[], "E."),
+        ] {
+            let bytes = written(|file| {
+                for name in names {
+                    if let Some((storage, _)) = name.split_once('/') {
+                        file.create_storage(storage).unwrap();
+                    }
+                    let last = name.rsplit('/').next().unwrap();
+                    let mut stream = file.create_stream(name).unwrap();
+                    stream.write_all(last.as_bytes()).unwrap();
+                }
+                for (name, value) in [(SIGNATURE, "S"), (EXTENDED, "E")] {
+                    let mut stream = file.create_stream(name).unwrap();
+                    stream.write_all(value.as_bytes()).unwrap();
+                }
+            });
+            let mut kept = Kept::default();
+            Msi::parse(&bytes)
+                .unwrap()
+                .update_content(&mut kept)
+                .unwrap();
+            let expected = expected.replace('.', &"\0".repeat(16));
+            assert_eq!(kept.0, expected.as_bytes(), "{names:?}");
+        }
     }
     /// In the root `..` opens nothing.
     #[test]

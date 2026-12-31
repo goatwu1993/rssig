@@ -60,7 +60,7 @@ Observed ones. A new entry takes the next free number.
 |---|---|---|---|
 | [MSI-001](#msi-001-the-package-hash-covers-every-streams-content-and-every-storages-class-id) | The package hash covers every stream's content and every storage's class ID | Decided | acceptance |
 | [MSI-002](#msi-002-a-name-opens-one-entry) | A name opens one entry | Decided | acceptance |
-| [MSI-003](#msi-003-an-extended-digest-must-match-the-metadata) | An extended digest must match the metadata | Observed | acceptance |
+| [MSI-003](#msi-003-an-extended-digest-must-match-the-metadata) | An extended digest must match the metadata | Decided | acceptance |
 | [MSI-004](#msi-004-the-signature-streams-lie-in-the-root-under-their-exact-names) | The signature streams lie in the root, under their exact names | Observed | acceptance |
 | [MSI-005](#msi-005-only-a-whole-and-strictly-formed-compound-file-of-version-3-or-4-is-read) | Only a whole and strictly formed compound file of version 3 or 4 is read | Observed | acceptance |
 | [MSI-006](#msi-006-the-signed-content-must-have-the-msi-sip-identity) | The signed content must have the MSI SIP identity | Observed | acceptance |
@@ -135,11 +135,11 @@ down in MSI-001's order, each entry's name, a storage's class ID or a stream's
 root, the class ID and state bits alone. Another value that MSI-008's bound
 lets through, an empty one included, is `extended_digest_mismatch` at
 `package_digest`, before the package hash is compared, and never makes the
-signature a legacy one. The value then goes into the package hash before all
-else.
+signature a legacy one. The package hash takes the value where the stream's name
+sorts in the root, as any other stream's content.
 
-- **Status:** Observed
-- **Decided by:** —
+- **Status:** Decided
+- **Decided by:** owner, PR #550
 - **Pins:** acceptance
 - **Sources:**
   - Microsoft documents no such stream.
@@ -148,13 +148,16 @@ else.
     and `msiverify.go:184-231` compare the same hash. jsign
     (`MSIFile.java:177-183`) hashes the value and does not compare it with the
     metadata.
-  - They disagree on its place in the package hash: relic
-    (`msiverify.go:127-141`) and jsign put it first, as rssig does; osslsigncode
-    since fd90f03 puts it where its name sorts (`msi.c:1554-1671`). The two
-    differ for a package whose root holds a name that sorts before it, such as
-    `\u0005DocumentSummaryInformation`: MSI-T003 asks which is right.
-- **Unit tests:** `metadata_filetime_preserves_zero_and_subsecond_ticks` in
-  `engine/src/parse/msi.rs`;
+  - Its place: osslsigncode since fd90f03 (`msi.c:1554-1671`) and jsign since
+    da34339, after 7.6, put it where its name sorts. **Departure from relic**
+    (`msiverify.go:127-141`), which puts it first. The two differ when a name
+    sorts before it. Microsoft signs such packages in the Windows SDK, ADK and
+    WDK, where a cabinet's name does: 15 of 15 hashed on 2026-12-31 match the
+    sorted place alone, among them `WinAppDeploy-x86_en-us.msi` (SHA-256
+    `3a6b3764051462235d3a51223691965b386033e8ef277379ea42ab7a14f55e17`) of
+    the SDK. They are proprietary, so no fixture is one.
+- **Unit tests:** `metadata_filetime_preserves_zero_and_subsecond_ticks` and
+  `the_extended_digest_is_fed_where_its_name_sorts` in `engine/src/parse/msi.rs`;
   `signtool_fixture_digest_and_sign_padded_serial_are_verified` in
   `engine/src/tests/msi_fixtures.rs`, on a package SignTool signed.
 

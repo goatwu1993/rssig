@@ -1080,7 +1080,7 @@
     },
     {
       "file": "msi-bad-ca-key-usage.msi",
-      "sha256": "2855462f38068664052dcd9a4fd9bd09d372763b623067a177456f4e96f532fd",
+      "sha256": "607ef276c0b793a9e6a4f3c374931ff747aa2041ac5893c7a25232adbb713f8e",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_key_usage. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1094,7 +1094,7 @@
     },
     {
       "file": "msi-bad-certificate-expired.msi",
-      "sha256": "3e52c3d8b49aa60680b30b69442a6e6db08046eb92e01ddddb85a2c30dafb1ce",
+      "sha256": "beb9263e565bb38926a698c8c5062765a141f55524ccfbab6fc67ed2d265e68b",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: certificate_expired. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1108,7 +1108,7 @@
     },
     {
       "file": "msi-bad-certificate-not-yet-valid.msi",
-      "sha256": "75dd47bb167795d83adb92fbb659ffb1c19c7654c28406ef17546ee39a765fef",
+      "sha256": "93216483150fc1deb400cc19ae2eb706e0c85cab3f319ec0bb3365b2ed8777c6",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: certificate_not_yet_valid. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1122,7 +1122,7 @@
     },
     {
       "file": "msi-bad-certificate-signature.msi",
-      "sha256": "ce0d8f4f3e2e9a0324d6476fb9fb331cf952150823aed6986d569859f492dca3",
+      "sha256": "2c2a493319ff2944df4fa0e46506c3421272b28f843da3c3a5d93f5aaa7b602a",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: certificate_chain_invalid. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1136,7 +1136,7 @@
     },
     {
       "file": "msi-bad-cms-content-digest.msi",
-      "sha256": "6da9ab183a59a23b43f35d18d43f2666ac18f11a95fa422da859644dcc00d73f",
+      "sha256": "d9b4f09cdc641e7d539aefb62ef12408198b1afe882a682467312a5a791f61e4",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: content_digest_mismatch. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1150,7 +1150,7 @@
     },
     {
       "file": "msi-bad-cms-content-type.msi",
-      "sha256": "249f47361a8dfa86f03e4e8367acc202c1a1af88f12f6ebf9d6773926c63eee3",
+      "sha256": "125afc4a812a75321737a0bf533329257d95b87d445421d099b644b685426f17",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_signature. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1164,7 +1164,7 @@
     },
     {
       "file": "msi-bad-cms-digest-set.msi",
-      "sha256": "961917fa05545780863536389e875a00e5a4f66333d831a77cb595d787666d14",
+      "sha256": "b68810e20d08f7f284d5e5cedbb0af989e211da3a98b42975f75d147b7e5ab9a",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_signature. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1178,7 +1178,7 @@
     },
     {
       "file": "msi-bad-cms-signature.msi",
-      "sha256": "bbb9f4bb4909c3f468f4eec55e7e5d474ed6d7064668e275c591e46aaa4dce2a",
+      "sha256": "7a9185dc748707bfa9b8239abacbbdffcb4bd27e81d8a2ccf139020dd6bde15d",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_signature. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1192,7 +1192,7 @@
     },
     {
       "file": "msi-bad-cms-trailer.msi",
-      "sha256": "846650781a658cbf97b992eae19af7d3344175c01c6f0e970e534b7a414a6061",
+      "sha256": "60b1cd657c4637feaa806dec5353cfdaaf71a1da7b9083864476caadef7478b8",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: malformed_cms. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1206,7 +1206,7 @@
     },
     {
       "file": "msi-bad-countersignature-digest.msi",
-      "sha256": "814336fca8da3ed1dff872488cfd4da5bc4e1a48e59d22910ed8d8e4ae1934a0",
+      "sha256": "4e448761801e17bdd7bd1d364fe39d0b212b8acdf92c539ed0e3926cd3a33a67",
       "bytes": 11776,
       "description": "Deterministic MSI fixture for 1: content_digest_mismatch. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1220,7 +1220,7 @@
     },
     {
       "file": "msi-bad-countersignature-signature.msi",
-      "sha256": "e06232ffa7157c95c716675817c4928e9dfd7ef063c500318709e921182f82d8",
+      "sha256": "4a97e5765eef5e02d51798f958a8e87463c2dab3715eae6f758f98c90e89adbb",
       "bytes": 11776,
       "description": "Deterministic MSI fixture for 1: invalid_timestamp. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1234,7 +1234,7 @@
     },
     {
       "file": "msi-bad-directory-cycle.msi",
-      "sha256": "fb9037ac6625bcda39ad8766744ec2f55216cfbdb6362f44804c2de10dd218e6",
+      "sha256": "42697326be7b4b471d36722dce8b2a2beb79ee645f06b53223f9fd8b97f84c1f",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_msi. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1248,7 +1248,7 @@
     },
     {
       "file": "msi-bad-empty-extended.msi",
-      "sha256": "a23593504a4fe72092fd1c589a4ada9fe4509230198bc8032f0c8d3b47cd5d83",
+      "sha256": "f812b7acb51796bd840c8f584271c6d295e014d4202380c5de39935bf989f6e1",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: extended_digest_mismatch. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1276,7 +1276,7 @@
     },
     {
       "file": "msi-bad-extended-digest.msi",
-      "sha256": "cfe487e649c45d0c461a0b799dc64f5e60d486b48e42ee8ef701bd24b5578aba",
+      "sha256": "5183d070800ae4f05b5b863eee8a70ab6b898dfa4cbe110b75cd5f0b4a1b281f",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: extended_digest_mismatch. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1289,8 +1289,22 @@
       ]
     },
     {
+      "file": "msi-bad-extended-digest-first.msi",
+      "sha256": "0633d203a38dcf951ac3dd91a0b6e69024420c3b59223efd5e6115d03a5d178b",
+      "bytes": 11264,
+      "description": "Deterministic MSI fixture for 1: package_digest_mismatch. Its package hash is signed with the extended digest before all else, and not after the stream whose name sorts before MsiDigitalSignatureEx.",
+      "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
+      "paired_good": "msi-good-pe64.msi",
+      "tests": [
+        "msi::bad_extended_digest_first"
+      ],
+      "cases": [
+        "msi-003-extended-digest-hashed-first"
+      ]
+    },
+    {
       "file": "msi-bad-extended-size.msi",
-      "sha256": "a25e98c4b3a830c293c5028ddede662883df3952663ebee0a9e0785396e11ced",
+      "sha256": "7c000c10236636a5ce0afa0b2f2f719f86af0db336e5c0164aaa6a4415b6d1bc",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: extended_digest_mismatch. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1304,7 +1318,7 @@
     },
     {
       "file": "msi-bad-extended-storage.msi",
-      "sha256": "fc44a64af78f5e66717f44bcea3a0fd0d1ef76e41b4278b9d32e31d352824e3f",
+      "sha256": "30b668affdfc6c318be1198192cbb0e404ed2df91afbcde8a0100709337ce2db",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_msi. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1318,7 +1332,7 @@
     },
     {
       "file": "msi-bad-future-timestamp.msi",
-      "sha256": "d1792062ba708c23d9b4ba66af05d2fd73a654f2a586f4f61b711897e60a9b5d",
+      "sha256": "3782cb37f80b2b7a22ca3c93c0f25376dc04dea55bf366222ec025df5290f078",
       "bytes": 12800,
       "description": "Deterministic MSI fixture for 1: timestamp_in_future. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1332,7 +1346,7 @@
     },
     {
       "file": "msi-bad-intermediate-signature.msi",
-      "sha256": "63d0ba97a693185aa1e3bca698ca99a41789f128fc967f4096d9fa5d24596624",
+      "sha256": "444029f397408bd7763296c33b406eb1ba4a7434a613255181b37e55b4d82df4",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: certificate_chain_invalid. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1388,7 +1402,7 @@
     },
     {
       "file": "msi-bad-metadata-flags.msi",
-      "sha256": "c31b043af699ea8a4df93e0708b0896919725db4c7b0c8ee656d0d03fa5f1ba8",
+      "sha256": "b9efe10da85b6443eee5c3775a2bd79bb50d5dfd1aec86f77bcced91570db0e9",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: extended_digest_mismatch. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1402,7 +1416,7 @@
     },
     {
       "file": "msi-bad-metadata-name.msi",
-      "sha256": "7074c2874d1f9d3acd081862e848f5a6588d29f30433622ad36349d318af95ef",
+      "sha256": "65d9404af714eb893b616d9400a98ec74f9c377057954207e9b0d0e19490f1ad",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: extended_digest_mismatch. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1416,7 +1430,7 @@
     },
     {
       "file": "msi-bad-metadata-time.msi",
-      "sha256": "f350df46c69a7752ffb43caaaeae5e84c1af90c8732eac41ef27afeb49a117ed",
+      "sha256": "5a0d5e8f845fcba22c30604de257f822808056b139b29c01effcd4049c4c1271",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: extended_digest_mismatch. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1430,7 +1444,7 @@
     },
     {
       "file": "msi-bad-name-length.msi",
-      "sha256": "d3533239c6481070699facbf732d39b116d4dd4d588a816fc853a334c7181306",
+      "sha256": "1337d86a30b6e7216932407c529ad7cc20e27d29c9d1c817b8027f667d101d5a",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_msi. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1444,7 +1458,7 @@
     },
     {
       "file": "msi-bad-nested-signature-stream.msi",
-      "sha256": "8ec6e8c2d06415750302b1b42941a1ffb507258f3af19143d407d4613eb5da96",
+      "sha256": "83799cad30fa1574ba951920837fc56682f3c8cba1a40d2d626b1fe31bdf74c3",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_msi. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1458,7 +1472,7 @@
     },
     {
       "file": "msi-bad-nested-signature.msi",
-      "sha256": "1da3f97832741e8090d752aad3167aa0d3e8e899366ea8e7ef89642fc9d9b6c3",
+      "sha256": "bb0301e3a2e88fae75f6da316671f4c000c3d902e8fc0e642be351179c264cdc",
       "bytes": 12288,
       "description": "Deterministic MSI fixture for 1: invalid_signature. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1472,7 +1486,7 @@
     },
     {
       "file": "msi-bad-sector-size.msi",
-      "sha256": "6e5e153fef977d62cc4bd3eeda49420a1b7618d899b4157ad9e92c6c7e62e2f2",
+      "sha256": "dcd0e7d299e31bcec2aaee64d4d8f1f7adb3f9788ab8980a76244e63d042b8ca",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_msi. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1486,7 +1500,7 @@
     },
     {
       "file": "msi-bad-signature-digest-algorithm.msi",
-      "sha256": "de4c889d1106436c5687a8badd86aab02bf3ce52c2a41b3f8ddadf0e2d5bde2a",
+      "sha256": "917777636c2ac7fc43490254c32cb1b5451ead43af760611be45c848ec83f64d",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: unsupported_algorithm. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1500,7 +1514,7 @@
     },
     {
       "file": "msi-bad-signature-key-algorithm.msi",
-      "sha256": "d1dc28caa674e05f56b1ff39f120682d7b700802605b4ddd7438e3c32bca7817",
+      "sha256": "791ec640b9fa5f9d0c68a42b64a7b576ae3f1eec1666f10ae094ed72da5014ec",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_signature. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1514,7 +1528,7 @@
     },
     {
       "file": "msi-bad-signature-name-case.msi",
-      "sha256": "32ea710942fc0fed0bf67c72c58cfa7559973106c1b3ec6dc47c69d8dd31d2e8",
+      "sha256": "603573aea9369f44e6d019097baca7fe6256f782814a2d856fe21abee7f85c3e",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_msi. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1542,7 +1556,7 @@
     },
     {
       "file": "msi-bad-signer-eku.msi",
-      "sha256": "2f01e19c056fddb3e647803a6fc48dd41a32af346f98d5e3a3b0e75a5dae6256",
+      "sha256": "1250dd769440ae4e8a9c28241eb00dbee0201a92679cf43174201ea35c0a3ab1",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_eku. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1556,7 +1570,7 @@
     },
     {
       "file": "msi-bad-signer-issuer.msi",
-      "sha256": "7df7db7fe2cce8343b8657ecb3bff017783df93a58040142e6441dbeb479bbe2",
+      "sha256": "e3f338c4bb001efa9b8e9834b8dd756e441b85da98fdac8ad09bf9859b0dae8a",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_signature. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1570,7 +1584,7 @@
     },
     {
       "file": "msi-bad-signer-key-usage.msi",
-      "sha256": "b7a901db3e51ecb9bcceccd09cf7d07659e08704edb3e25c8e89eccae22cd02e",
+      "sha256": "87c8b5cf9464859d871a2143c2d1dfbbffea8a3f027e95ba3c13c64462215dc5",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_key_usage. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1584,7 +1598,7 @@
     },
     {
       "file": "msi-bad-signer-public-key.msi",
-      "sha256": "8872fc57c04c4a03ad20a5f351d1c3b052078ba91464d54593425cfe2ff53601",
+      "sha256": "09f339fb46cdbe3e38d2b3e8f63ea37156b8a71a00eeabc133ea9e5880b874c2",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_signature. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1598,7 +1612,7 @@
     },
     {
       "file": "msi-bad-signer-serial.msi",
-      "sha256": "f087a5e8c676fea19e20c1de959b6a153f3408d2cde0c3102d81c34433cb3fc8",
+      "sha256": "79759a502637a6d5393898a4454ef5aeaeba79c20c6294448183e80381169c86",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_signature. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1612,7 +1626,7 @@
     },
     {
       "file": "msi-bad-sip-reserved.msi",
-      "sha256": "3bbe2873ff6af95525c06d229700a42232973521c4bbdc386fae4af2d6c552b4",
+      "sha256": "14fd9391f870c07bf5a077a6d106dca9d7d17bfc1656170ec41ef77b7d9ba82d",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: malformed_cms. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1640,7 +1654,7 @@
     },
     {
       "file": "msi-bad-sip-uuid.msi",
-      "sha256": "21ecfc1f657e9e1a54722a453c145238e95ac4d56732eedf79a50875b1319300",
+      "sha256": "afa84c8b8d43e7e142b6c1412b02a1e1c85964c00306d1f96e74ee7e0ff518a7",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: malformed_cms. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1654,7 +1668,7 @@
     },
     {
       "file": "msi-bad-sip-version.msi",
-      "sha256": "24272395d704ed09b6e8d2c0d148ac3aa279998c453e8d07d7db3c36de9893d0",
+      "sha256": "4ee88c225ea443e7fd5d0934c18b9631586b1db89db94ab2dd5da2e9977673f2",
       "bytes": 11264,
       "description": "Correctly signed MSI SIP version 3 is unsupported. Versions 1 (jsign/relic) and 2 (observed signtool fixture) are accepted.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1668,7 +1682,7 @@
     },
     {
       "file": "msi-bad-storage-clsid.msi",
-      "sha256": "70fbcf9edf658c59e5f17a36fc472a2a7e5bf648a0f56bced83cb8a33345939f",
+      "sha256": "6695a37141230e25ecd0f0773a831c236342cb4dadaef1bab0a44deac5ff6f89",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: extended_digest_mismatch. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1682,7 +1696,7 @@
     },
     {
       "file": "msi-bad-stream-chain.msi",
-      "sha256": "964a4542445190f5925420d9aa107d78355e78ad9fdf50ea625726697b597538",
+      "sha256": "ecd3e8332373fa14896b02bbcbc212a3d7d3a2d072fce4cb604bce99e4bedeed",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_msi. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1696,7 +1710,7 @@
     },
     {
       "file": "msi-bad-stream-content.msi",
-      "sha256": "edbd977f30575f04d630bc679b7e8c2315f62b805882d2e5570f428345141231",
+      "sha256": "101a22cc6fa21d4ca1a151fbc7798817f1e8b4e01cf314c8591ccd3c15ca6c6f",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: package_digest_mismatch. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1710,7 +1724,7 @@
     },
     {
       "file": "msi-bad-stream-overflow.msi",
-      "sha256": "6141064689ca6a59a44d73a7f8be3296f07a8803cb034e084ffd18a02a1aca50",
+      "sha256": "1492de677d07869c8bd5061b8a8b5d255854162ab9940b8c9693da0dfee97da3",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_msi. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1724,7 +1738,7 @@
     },
     {
       "file": "msi-bad-stream-size.msi",
-      "sha256": "e0774964417e26b3327c0c1152f6453180d978cea941d16fb72b0fba6b716e9a",
+      "sha256": "0728a2b04fb741cf4256ea1ce4d3b5c8fa63e3d133f861b1f7bf951f824d029f",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: extended_digest_mismatch. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1738,7 +1752,7 @@
     },
     {
       "file": "msi-bad-timestamp-eku.msi",
-      "sha256": "d75a0d2e419e65c6e4b9a054fe0ea41c8befeba3376fa561343e4438501bd277",
+      "sha256": "0371bb1c843daa84d3e243a959effa4ae6789fae3f606bdfd65d2df07d2428a9",
       "bytes": 12800,
       "description": "Deterministic MSI fixture for 1: invalid_eku. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1753,7 +1767,7 @@
     },
     {
       "file": "msi-bad-timestamp-imprint.msi",
-      "sha256": "928cd7734784e23503383564421ed9c90967575f44203984acd019d9e6d2b275",
+      "sha256": "3b0a4cf08188b7fb1939a5e4c5ade3c3a5a19042c826e7252d0dec3a387a4765",
       "bytes": 12800,
       "description": "Deterministic MSI fixture for 1: timestamp_imprint_mismatch. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1767,7 +1781,7 @@
     },
     {
       "file": "msi-bad-timestamp-signature.msi",
-      "sha256": "c95e3e55778af533536a69e1eea9fba632c688d7cb13de5d5dad3a37d74dc891",
+      "sha256": "3c83cde23437c6f030d5bf56bad8d58ca937e2f20a89dfc3c5430ab5e70d24af",
       "bytes": 12800,
       "description": "Deterministic MSI fixture for 1: invalid_timestamp. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1795,7 +1809,7 @@
     },
     {
       "file": "msi-good-countersignature.msi",
-      "sha256": "b4fe4da65d8356d88516ade2acda17d8911ced9bb37aa92ad45006fd6c8be8ef",
+      "sha256": "31dc304e65bafe662257f37e4562fcf280cd5bd4f5c0e8023a28b19a4db7be8b",
       "bytes": 11776,
       "description": "Deterministic MSI fixture for 0: success. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1810,7 +1824,7 @@
     },
     {
       "file": "msi-good-intermediate.msi",
-      "sha256": "e11355083394d21a95b8f47d3bde49581599f0c353ebd8491f1ff630d35fe4b8",
+      "sha256": "e418eb73e2fe19732a91c98d68e269bb1005aea92d75cd4133e8d1bb6d419867",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 0: configuration, 0: success. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1838,7 +1852,7 @@
     },
     {
       "file": "msi-good-nested.msi",
-      "sha256": "3976890fa6751f4e191cf5911a0aafd98aabb42dd815e3cdc7c00ab00abce674",
+      "sha256": "338ad764b7991d2e36e06bf1c2bf895aa4e2cf959551712aba978233e646d053",
       "bytes": 12288,
       "description": "Deterministic MSI fixture for 0: success. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1851,7 +1865,7 @@
     },
     {
       "file": "msi-good-pe64.msi",
-      "sha256": "0633d203a38dcf951ac3dd91a0b6e69024420c3b59223efd5e6115d03a5d178b",
+      "sha256": "32f72ead5d63c21649a6eaa1634798b42ad307a95eb827db62eda526fc76ab24",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 0: success, 1: certificate_expired, 1: certificate_revoked, 1: crl_expired, 1: crl_not_yet_valid, 1: invalid_crl_signature, 1: untrusted_root, 2: configuration, 2: usage error. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1884,7 +1898,7 @@
     },
     {
       "file": "msi-good-rfc3161.msi",
-      "sha256": "71557ff74bc724dc6d88ac3604fa30b436908a3f7b93ffb69ee73c627e10b08c",
+      "sha256": "17d513ba24b018855943d3f9cac73c164bfb23bfc9acb6f3946d81946e593058",
       "bytes": 12800,
       "description": "Deterministic MSI fixture for 0: success. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1899,7 +1913,7 @@
     },
     {
       "file": "msi-good-sha1.msi",
-      "sha256": "7a40789b28b3f62f680e7a40c5894eaa762c9a598f55d202665f5f689af88aab",
+      "sha256": "9bfb898529302c4c41aa8049812eb02ceb501b794702b95afa88463253621556",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 0: success, 1: weak_algorithm. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1914,7 +1928,7 @@
     },
     {
       "file": "msi-good-sha384.msi",
-      "sha256": "05e980d19e46674aa523cca64f8908c378d6381a7c013a058e3cbc798e1edcad",
+      "sha256": "8b74c7871c144cf0c5037204b6edf367a162050fcbdc167de7bd0a1ceb3f015b",
       "bytes": 11776,
       "description": "Deterministic MSI fixture for 0: success. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1927,7 +1941,7 @@
     },
     {
       "file": "msi-good-sha512.msi",
-      "sha256": "7ed271fb8f08709a4789414450698412b6c37d708756a58f10c5da0fa57380be",
+      "sha256": "20e264874218741f9a8a23144a5d507833cc33425b0173246b8c0aa24b93e8c4",
       "bytes": 11776,
       "description": "Deterministic MSI fixture for 0: success. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1953,7 +1967,7 @@
     },
     {
       "file": "msi-good-v4.msi",
-      "sha256": "45e7cebb6d64a3a41a3d9ec35b18a589f237060e87e67949268277018a90ff6a",
+      "sha256": "3130ed1a58ab1036810c41dcb182949f0b62e9b9e05b963489d49bc4aba10175",
       "bytes": 28672,
       "description": "Deterministic MSI fixture for 0: success. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1994,7 +2008,7 @@
     },
     {
       "file": "msi-unsupported-digest-algorithm.msi",
-      "sha256": "be10a2ace0a06c04832bafdf66ea9a45212b65d762ffda0b09de684577802398",
+      "sha256": "e7131eb936fc3bb88961760b15119a80a19624c759933e4e5a2f40d91e2802cf",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: unsupported_algorithm. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -2008,7 +2022,7 @@
     },
     {
       "file": "msi-unsupported-signature-algorithm.msi",
-      "sha256": "f58c73f78d819b1479b0bf95b72489b4118d7e26a84d80485d4f0961fb74a0b8",
+      "sha256": "e3e55c54e80b2507838b7c5658d36342310490ae8e6e1c8ce5c9f6ff8710279c",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: unsupported_algorithm. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -2023,7 +2037,7 @@
     {
       "file": "msi-bad-empty-signer-set.msi",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
-      "sha256": "f4e4a91acc995f0fe7abb35cdd0ece531be78ec845f1e2e2b2b7511d70861a4f",
+      "sha256": "1157f44b238b3dc6780892eef40b4640c1d65963020cb6f64a2f94eec8f0cf9a",
       "bytes": 10752,
       "description": "Deterministic MSI fixture for 1: malformed_cms. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "paired_good": "msi-good-pe64.msi",
@@ -2037,7 +2051,7 @@
     {
       "file": "msi-bad-encoded-signature.msi",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
-      "sha256": "a7f46b72f5548a08e6a5971ec749f7775b01b2ca537ecc3709912b83f296a218",
+      "sha256": "9ca42bd4258f82c669a11f55b6202700105aca195b70f6800cdba2d321e833e3",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_msi. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "paired_good": "msi-good-pe64.msi",
@@ -2051,7 +2065,7 @@
     {
       "file": "msi-bad-nested-depth.msi",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
-      "sha256": "1e7c4381e71cc8fdb3dc95aa72f85faafc6f27dfdf4754823bad8ca3dde5a38c",
+      "sha256": "57d88332285883602c703602658a063b66deb9efc2a4bb52e45862a04054f648",
       "bytes": 22016,
       "description": "Deterministic MSI fixture for 1: malformed_cms. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "paired_good": "msi-good-pe64.msi",
@@ -2065,7 +2079,7 @@
     {
       "file": "msi-bad-oversized-extended.msi",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
-      "sha256": "285a80e1500344567e8e8bffe5acf72ac85a2c866d4e9889d9ad7a27a7c1d954",
+      "sha256": "b93401d06dcb9e68a5292efeb43e9bb6e3727893fcfa6e771c7f1b0c58a54c89",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_msi. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "paired_good": "msi-good-pe64.msi",
@@ -2079,7 +2093,7 @@
     {
       "file": "msi-bad-signer-count.msi",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
-      "sha256": "b6671f605926a3e4285acf58714975c0f567586ccb91709bd55e36e48820b343",
+      "sha256": "100c5f8ffce71cd903c8d23c2f823c54ac5026de6a4677fc17d81dc7d727a333",
       "bytes": 25088,
       "description": "Deterministic MSI fixture for 1: malformed_cms. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "paired_good": "msi-good-pe64.msi",
@@ -2203,7 +2217,7 @@
     {
       "file": "msi-bad-total-stream-size.msi",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
-      "sha256": "1429fb8686030f775157da9baa4e08bb10090ae38177d1c3ff56854594b0b337",
+      "sha256": "80d9be9c4f12718b60ae8de7f8e6acd09ff4f0481622dd7128313b43a58c08b7",
       "bytes": 11264,
       "description": "Deterministic MSI fixture for 1: invalid_msi. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "paired_good": "msi-good-pe64.msi",
@@ -2217,7 +2231,7 @@
     {
       "file": "msi-bad-trailing-data.msi",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
-      "sha256": "1c6995091f4cecadbaab0e35e3ce661a79e308d7752141dcba3b81497432fe30",
+      "sha256": "39e47dd91b09a6ec1c8e60152c239a993d0306713d4eecf2ae4bff54b0457c60",
       "bytes": 11265,
       "description": "Deterministic MSI fixture for 1: invalid_msi. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "paired_good": "msi-good-pe64.msi",
@@ -9302,7 +9316,7 @@
     },
     {
       "file": "cms-010-signeddata-v3.msi",
-      "sha256": "0a9ef8774528fbfaca1cc24bb06e7886b4978894b51ee9f0ab7faeeed92e38fc",
+      "sha256": "4d222bf89b553c99a8c352ab804c6706a10e6c10b07658ddc972df22890d79b8",
       "bytes": 11264,
       "description": "CMS-010 fixture: the MSI package's DigitalSignature stream holds the test publisher's Authenticode SignedData with version 3, the version RFC 5652 derives for SpcIndirectDataContent, and is otherwise msi-good-pe64.msi: at version 1 it is that file, byte for byte (each_signed_data_version_fixture_verifies_at_version_1). An Authenticode SignedData has version 1. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
@@ -11879,7 +11893,7 @@
     },
     {
       "file": "msi-good-path-leaf-no-eku.msi",
-      "sha256": "dce12897e23f2e33fd9b6cb2859c11c47000e754e1e9d333e25bc8154057f9d8",
+      "sha256": "c4564842a0ab3591d1570a7d5a857a16db6e98f4df86e75ff5dd500ec850bdef",
       "bytes": 11264,
       "description": "PATH-T054 MSI twin of good-path-leaf-no-eku.exe: the MSI generator's package signed by the same signer (no extKeyUsage) with path-issuer.der embedded. Expected outcomes under the linked configurations: trusted chain with CRL validation.",
       "provenance": {
@@ -11895,7 +11909,7 @@
     },
     {
       "file": "msi-bad-path-leaf-no-eku-ca-eku.msi",
-      "sha256": "f20146b7e535f44184c0c73517c63ef19206a1682239565eca1f81a58a8d40b5",
+      "sha256": "a67791f3e13787c52971e39049856209e53a698a4d2e516acd3b4bfb75d5218b",
       "bytes": 11264,
       "description": "PATH-T054 MSI twin of bad-path-leaf-no-eku-ca-eku.exe: the MSI generator's package signed by the same signer (no extKeyUsage) with path-ca-good-eku.der, which carries an extKeyUsage, embedded. Expected outcomes under the linked configurations: invalid_eku at certificate (chain_carries_eku).",
       "provenance": {
@@ -22621,7 +22635,7 @@
     },
     {
       "file": "cms-017-two-signers.msi",
-      "sha256": "b5f83bd37b3815f61b6ea8dce3d518b4f0e1a60c0480ed5eb9530a58c4071078",
+      "sha256": "258a9cdcfccf0a0bccb99cd8cc2e1e31a960595c52a3284eea30a8f2f1787d5e",
       "bytes": 11776,
       "description": "CMS-017 fixture: the MSI DigitalSignature stream's signature is one SignedData with two SignerInfos over the same SpcIndirectDataContent, each of which verifies alone: by the test publisher (A), then by a second certificate with the test publisher's subject and another key, issued by the test root (B). An Authenticode SignedData holds one SignerInfo. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -23004,7 +23018,7 @@
     },
     {
       "file": "cms-018-signer-digest-differs.msi",
-      "sha256": "bcc302ceb506d1dd73e0055f1ea7b307729fbd0563b2186194f3dbe5661e034d",
+      "sha256": "34f3b45e1d77d133a4c50b6d82e4dc128065a198b06a0eb2a9414eb4b5224fcb",
       "bytes": 11776,
       "description": "CMS-018 fixture: the MSI DigitalSignature stream's signature's SpcIndirectDataContent digests the file with SHA-256, and its one SignerInfo, by the RSA test publisher (the test publisher's subject, issued by the test root), digests with SHA-384, the algorithm digestAlgorithms lists alone. An Authenticode signer digests with the algorithm its content names. Every other check passes: before CMS-018 it verified. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/digest_algorithms.rs::regenerate_digest_algorithm_fixtures",
@@ -23113,7 +23127,7 @@
     },
     {
       "file": "cms-018-two-digest-algorithms.msi",
-      "sha256": "f57ee763ef2a65f1a17bb82fcf7d31b5904b2166bd9c40d0c3141935ef7dc48a",
+      "sha256": "939262e83699e6c78adc4460fd8e477a82c131b3998347fea096f6159696e2d6",
       "bytes": 11264,
       "description": "CMS-018 fixture: the MSI DigitalSignature stream's signature is the test publisher's SHA-256 SignedData whose digestAlgorithms lists SHA-384 beside SHA-256. An Authenticode SignedData names the signer's digest algorithm alone. Every other check passes: before CMS-018 it verified. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/digest_algorithms.rs::regenerate_digest_algorithm_fixtures",

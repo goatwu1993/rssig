@@ -58,9 +58,28 @@ fn payloads() -> Vec<(&'static str, Vec<u8>)> {
         ("Nested/X", vec![0x78; 130]),
     ]
 }
+/// Where a recipe puts the extended digest in the package hash.
+#[derive(PartialEq)]
+enum Extended {
+    Sorted,
+    /// As relic does, and no package Microsoft signed.
+    First,
+    Absent,
+}
 pub(super) fn recipe(extended: bool, hash: crypto::Hash) -> (Vec<u8>, Vec<u8>) {
+    let place = if extended {
+        Extended::Sorted
+    } else {
+        Extended::Absent
+    };
+    placed(&place, hash)
+}
+fn placed(extended: &Extended, hash: crypto::Hash) -> (Vec<u8>, Vec<u8>) {
     let mut metadata = ROOT.to_vec();
     metadata.extend(0u32.to_le_bytes());
+    // What the hash takes before the place where EX sorts, and after it: only
+    // the first payload's name has octets below its 05 00.
+    let mut before = Vec::new();
     let mut content = Vec::new();
     let mut entered_nested = false;
     for (path, data) in payloads() {
@@ -77,12 +96,20 @@ pub(super) fn recipe(extended: bool, hash: crypto::Hash) -> (Vec<u8>, Vec<u8>) {
         metadata.extend((data.len() as u32).to_le_bytes());
         metadata.extend([0; 4]);
         metadata.extend([0; 16]);
-        content.extend(data);
+        if path == "Ā" {
+            before = data;
+        } else {
+            content.extend(data);
+        }
     }
     content.extend(CHILD);
     content.extend(ROOT);
     let prehash = hash.digest(&metadata);
-    let digest = hash.digest(&[if extended { prehash.as_slice() } else { &[] }, &content].concat());
+    let digest = hash.digest(&match extended {
+        Extended::Sorted => [&before[..], &prehash, &content].concat(),
+        Extended::First => [&prehash[..], &before, &content].concat(),
+        Extended::Absent => [before, content].concat(),
+    });
     (digest, prehash)
 }
 pub(super) fn content(digest: &[u8], hash: crypto::Hash) -> Vec<u8> {
@@ -835,8 +862,9 @@ pub(super) fn deep(
             let mut metadata = Vec::new();
             draft.update_metadata(&mut Hashed(&mut metadata)).unwrap();
             prehash = crypto::Hash::Sha256.digest(&metadata);
-            hashed.clone_from(&prehash);
         }
+        let draft = sign(open(), &[0x30, 0], &prehash);
+        let draft = crate::parse::Msi::parse(&draft).unwrap();
         draft.update_content(&mut Hashed(&mut hashed)).unwrap();
     }
     let digest = crypto::Hash::Sha256.digest(&hashed);
@@ -876,6 +904,16 @@ pub(super) fn write(out: &mut Generated) {
     out.put(
         "cms-017-two-signers.msi",
         signed_by(&signature_policy::two_signers),
+    );
+    // MSI-003: signed with the extended digest before a stream that sorts first.
+    let (first, _) = placed(&Extended::First, crypto::Hash::Sha256);
+    out.put(
+        "msi-bad-extended-digest-first.msi",
+        container(
+            Some(&legacy_signature(&first)),
+            Some(&prehash),
+            cfb::Version::V3,
+        ),
     );
     let good = out.read("msi-good-pe64.msi");
     out.put(

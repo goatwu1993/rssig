@@ -3765,7 +3765,7 @@
                   "digests": {
                     "package": {
                       "algorithm": "sha256",
-                      "value": "6613892dcd2f9bff6155defe44398120c1358c4fc45a6c2d799058a5654239f5"
+                      "value": "a75cb11b775afa914efea54324fb21ce116f80b87818fa800623157632b22314"
                     },
                     "extended": {
                       "algorithm": "sha256",
@@ -5478,6 +5478,40 @@
         "contains": {
           "/detail": "MSI extended digest mismatch",
           "/results/0/error/detail": "MSI extended digest mismatch"
+        }
+      }
+    },
+    {
+      "id": "msi-003-extended-digest-hashed-first",
+      "decision": "MSI-003",
+      "input": "msi-bad-extended-digest-first.msi",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#package_digest_mismatch",
+          "title": "MSI package digest mismatch",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "package_digest_mismatch",
+                "stage": "package_digest",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#package_digest_mismatch",
+                "title": "MSI package digest mismatch"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "MSI package digest mismatch",
+          "/results/0/error/detail": "MSI package digest mismatch"
         }
       }
     },

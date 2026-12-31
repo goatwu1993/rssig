@@ -26,7 +26,6 @@ pub(crate) fn digests(msi: &Msi<'_>, hash: Hash) -> Result<(Vec<u8>, Option<Dige
             .detail("extended_digest", &report)
             .into());
         }
-        digest.update(&computed);
         Some(report)
     } else {
         None
