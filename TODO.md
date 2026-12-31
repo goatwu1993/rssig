@@ -68,7 +68,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T160` | CRL-T159 fix: Read a CRL whose dates are before 1970 |
+| `CRL` | `CRL-T162` | CRL-T161 fix: Decide if an RDP usage with an irreplaceable CRL still hides one without (owner decision) |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T085` | PATH-T084 fix: Decide a certificate whose issuer name is empty |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
@@ -309,15 +309,6 @@ that.
 - [ ] **CRL-T017** fix: Record the points of a URL-less retrieval failure. A
   URL-less failure beside an answer by certificate is recorded without the
   points it concerned.
-- [ ] **CRL-T020** fix: Decide which certificates `unknown_status` names. The agent decides and tells (AGENTS.md, "Ask the owner first": diagnostics, requests or a reindex; PR #143). When no
-  completable path has a gap, it falls back to every path and names
-  certificates on stuck paths too (forged or no-cRLSign CRL), so
-  `--fetch-crls` asks about them in vain. Pinned on purpose by
-  `a_revocation_then_a_missing_crl_then_the_most_specific_failure_decides`;
-  covers the expired and replaceable lists too. Whatever
-  is decided, make the stuck-path exclusion part of `unknown_status` (today
-  its callers, `completable_first` and `revocation_failure`, must do it).
-  Since CRL-T071 (PR #135) any configured root without cRLSign reaches it.
 - [ ] **CRL-T024** feat: Log listings that a newer CRL cleared. Only an accepted
   path's ignored listings reach the logger.
 - [ ] **CRL-T032** fix: Re-ask retrieval about a certificate an earlier answer did not cover.
@@ -960,6 +951,12 @@ that.
 - [ ] **CRL-T159** fix: Read a CRL whose dates are before 1970.
   Owner decision (PR #375): "Read the date", whose text says "Revocation-list dates use the same reader". PATH-020
   reads a certificate's (`engine/src/early_time.rs`); a CRL's four kinds of date are still refused.
+- [ ] **CRL-T160** fix: Record the points an answer left unused for a certificate no error names.
+  CRL-034 records them where the status stays unsettled, but `report_unused_points` (`engine/src/retrieval.rs`) reads
+  only the certificates the error asks about, so not one whose CRL no source can replace, such as a forged answer's.
+- [ ] **CRL-T161** fix: Decide if an RDP usage with an irreplaceable CRL still hides one without (owner decision).
+  `completable_by_crl` (`engine/src/rdp.rs`) ranks a usage stuck on such a CRL, where another certificate has none, as
+  one that only lacks CRLs; the first wins. Ranking it lower asks about the other, and accepts files rejected today.
 - [ ] **CRL-T157** test: Pin that a spent CRL source puts an address whose body is over its room first.
   In `HttpCrlSource::crls` (`src/crl.rs`) no test fails when the `||` between the two size conditions of `known`
   becomes `&&`: it orders addresses and accepts nothing. Found by the mutants of LIMIT-T027.

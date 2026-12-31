@@ -1223,25 +1223,22 @@ pub(super) fn revocation_failure(
         // named, so that a CRL source can be asked about them, as Bouncy
         // Castle tries every path and fetches past an expired CRL. Only a
         // path a source could complete is named: one with a CRL that cannot
-        // be replaced (forged, no cRLSign) cannot verify whatever
-        // is fetched, so nothing on it is asked about.
-        let stuck = stuck_paths(&viable);
+        // be replaced (forged, no cRLSign) is not completed by the CRLs that
+        // would be asked for, so nothing on it is asked about.
         let open: Vec<&CertificateEvidence> = viable
             .iter()
             .copied()
-            .filter(|o| !revoked_paths.contains(&o.path) && !stuck.contains(&o.path))
+            .filter(|o| !revoked_paths.contains(&o.path))
             .collect();
-        revoked.ask_about(gaps(&open));
+        revoked.ask_about(gaps(&completable(&open)));
         return Some(revoked);
     }
-    // A path a source could complete is reported over a stuck path's more
-    // specific failure, so that its certificates are named.
-    unknown_status(&completable_first(&viable), Asking::Gaps, crls)
+    unknown_status(&viable, Asking::Gaps, crls)
 }
 
 /// The paths with a CRL that no source can replace (forged, no cRLSign,
-/// unreadable certificate points): no source could complete
-/// them.
+/// unreadable certificate points): the CRLs a source is asked for do not
+/// complete them.
 fn stuck_paths(outcomes: &[&CertificateEvidence]) -> Vec<usize> {
     outcomes
         .iter()
@@ -1250,23 +1247,21 @@ fn stuck_paths(outcomes: &[&CertificateEvidence]) -> Vec<usize> {
         .collect()
 }
 
-/// The outcomes of the paths a source could complete, if any has a gap;
-/// otherwise all of them, so the most specific failure still decides.
-fn completable_first<'a>(outcomes: &[&'a CertificateEvidence]) -> Vec<&'a CertificateEvidence> {
+/// The outcomes of the paths a source could complete: those not stuck.
+fn completable<'a>(outcomes: &[&'a CertificateEvidence]) -> Vec<&'a CertificateEvidence> {
     let stuck = stuck_paths(outcomes);
-    let completable: Vec<&CertificateEvidence> = outcomes
+    outcomes
         .iter()
         .copied()
         .filter(|o| !stuck.contains(&o.path))
-        .collect();
-    if completable
+        .collect()
+}
+
+/// Whether a certificate on these paths has no usable CRL.
+fn has_gap(outcomes: &[&CertificateEvidence]) -> bool {
+    outcomes
         .iter()
         .any(|o| matches!(o.outcome, Outcome::Missing(_)))
-    {
-        completable
-    } else {
-        outcomes.to_vec()
-    }
 }
 
 fn first_revocation(
@@ -1296,23 +1291,15 @@ pub(super) fn completable_path(
         .iter()
         .filter(|o| o.path_viable && !revoked_paths.contains(&o.path))
         .collect();
-    let stuck = stuck_paths(&open);
-    let open: Vec<&CertificateEvidence> = open
-        .into_iter()
-        .filter(|o| !stuck.contains(&o.path))
-        .collect();
+    let open = completable(&open);
     // What a CRL source could still supply: a CRL for a certificate that
     // has none, or one replacing CRLs that are expired or otherwise
     // replaceable. Any other
     // failure is not completable, and the other path's error stands.
-    if !open
-        .iter()
-        .any(|o| matches!(o.outcome, Outcome::Missing(_)))
-    {
+    if !has_gap(&open) {
         return None;
     }
     unknown_status(&open, Asking::Gaps, crls)
-        .filter(|error| error.code == ErrorCode::RevocationUnknown || error.asks())
 }
 
 /// The certificates on these paths a CRL source could be asked about, by why.
@@ -1482,11 +1469,25 @@ enum Asking {
 
 /// The failure for paths without a revocation: unknown status naming every
 /// certificate without any CRL, else the most specific unusable CRL.
+///
+/// With [`Asking::Gaps`], where a path that is not stuck has a gap, only such
+/// paths decide, over a stuck path's more specific failure, so that their
+/// certificates are named. Where none has, every path decides, and the gaps of
+/// stuck ones are named beside a certificate without any CRL: an answer about
+/// one may still bring a CRL in place of the bad one, or decide another
+/// signature or usage (CRL-032). With [`Asking::Nothing`] every path decides
+/// and none is named.
 fn unknown_status(
     outcomes: &[&CertificateEvidence],
     asking: Asking,
     crls: &[LoadedCrl],
 ) -> Option<VerificationError> {
+    let completable = completable(outcomes);
+    let outcomes = if asking == Asking::Gaps && has_gap(&completable) {
+        &completable
+    } else {
+        outcomes
+    };
     // Each certificate in full, so that a CRL source can be asked about it
     // whichever candidate path it was on.
     let gaps = gaps(outcomes);

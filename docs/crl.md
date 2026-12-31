@@ -551,14 +551,15 @@ A revocation on one candidate path names, in `details.certificates_with_expired_
 
 ### CRL-032: A path a source could complete is reported over a stuck path
 
-When no path is revoked, a viable path that only lacks, or has expired or replaceable, CRLs is reported ahead of a path whose CRL no refresh can fix; when every path is stuck, the most specific failure decides. Acceptance with `--fetch-crls` follows from CRL-022.
+When no path is revoked, a viable path that only lacks, or has expired or replaceable, CRLs is reported ahead of a path whose CRL no refresh can fix; when every path is stuck, the status is `revocation_unknown` if a certificate on one has no CRL at all, with the most specific failure as `unusable_crl`, and otherwise that failure decides. That unknown status names the certificates of the stuck paths that have no CRL, or only expired or replaceable ones, so with `--fetch-crls` the source is asked about them, not about the one whose CRL no refresh can fix (CRL-018). Acceptance with `--fetch-crls` follows from CRL-022.
 
 - **Status:** Decided
-- **Decided by:** written argument (`docs/crl-retrieval.md`)
+- **Decided by:** written argument; that an unknown status names the certificates of stuck paths, without asking in CRL-T020 (PR #529): it was so before
 - **Pins:** diagnostics
 - **Sources:**
-  - Written argument in `docs/crl-retrieval.md`.
-- **Unit tests:** `a_path_a_source_could_complete_is_reported_over_a_stuck_paths_failure` (`engine/src/trust/revocation/tests.rs`).
+  - Written argument: a path that only lacks CRLs, or has replaceable ones, is completed by the very CRLs a source is asked for, so its certificates are named first.
+  - Written argument, where every path is stuck: an answer is read for the whole file. It can revoke the signer of another signature that `--signatures any` would accept, so asking nothing would accept a file refused now. It can bring a usable CRL in place of the bad one too, so asking nothing would refuse a file accepted now. For an RDP signer it can complete another usage.
+- **Unit tests:** `a_path_a_source_could_complete_is_reported_over_a_stuck_paths_failure` and `a_revocation_then_a_missing_crl_then_the_most_specific_failure_decides` (`engine/src/trust/revocation/tests.rs`); `an_answer_about_a_stuck_paths_certificate_revokes_another_signature`, `an_answer_about_a_stuck_paths_certificate_can_replace_the_bad_crl` and `an_answer_about_a_stuck_usages_certificate_completes_another_usage` (`engine/src/tests/crl_signer_retrieval.rs`).
 
 ## Tier 4: retrieval diagnostics
 

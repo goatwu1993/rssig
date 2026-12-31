@@ -30,7 +30,7 @@ auditors' readings, with file and line at the pinned commits.
 Correct each entry's Sources, "Decided by" and Notes as the findings below
 say, and record each departure in the entry that makes it. It changes no
 verdict and no rule. Two auditors split the index; the second's findings are
-numbered on from the first's (F10 to F18). Two findings are behaviour
+numbered on from the first's (F10 to F18; F17 was fixed in PR #529). Two findings are behaviour
 changes tracked on their own and only cross-referenced here: F1 is CRL-T126
 (with F5, whose issuer-named partition it covers) and F10 is CRL-T127. F12
 overlaps CRL-T096; finish both here if CRL-T096 is still open, and name it in
@@ -288,14 +288,6 @@ Pinned sources: OpenSSL 3a3f1356, bc-java e03fee0b. Where an entry cites OpenSSL
 - **Severity:** low
 - **What is wrong:** The entry has no **Sources** item, so its claim that "the libraries have no equivalent for two same-key anchors" has no citation. OpenSSL checks one chain's root (x509_vfy.c:2266-2283 at 3a3f1356). Bouncy Castle processCRLF collects every candidate (RFC3280CertPathUtilities.java:417-490 at e03fee0b), which is an equivalent of sorts.
 - **Fix:** Add Sources: OpenSSL as above, and Bouncy Castle's candidate set with its key-identifier narrowing (:370-391).
-- **Ask-first?** No.
-
-#### F17. CRL-032: "written argument" points at a description
-- **Status / Pins:** Decided / diagnostics
-- **Check:** 2
-- **Severity:** low
-- **What is wrong:** "Decided by" and Sources cite a "Written argument in `docs/crl-retrieval.md`". That file lists CRL-032 in a table (line 25) and describes the ordering (lines 116-120: "A path that passes every check but lacks CRLs is reported ahead of another path's error that the path builder ranks higher (PATH-025)"), but it gives no reason. It also says nothing about "when every path is stuck, the most specific failure decides".
-- **Fix:** Write the argument in the entry.
 - **Ask-first?** No.
 
 #### F18. Citation drift to commits other than the pinned ones (CRL-043, CRL-044, CRL-045)
