@@ -56,6 +56,7 @@
                 "maximum": 255
               },
               "json": {
+                "$ref": "#/$defs/expectedObject",
                 "description": "Partial expected serialized domain document. Aggregate verification failures use resource_limit_exceeded at cms with resource, limit, used and requested details; legacy nesting exhaustion retains malformed_cms. Host input/report exhaustion uses the same code at input stage; see docs/host-limits.md. See docs/verification-budgets.md."
               },
               "json_absent": {
@@ -70,9 +71,14 @@
               },
               "contains": {
                 "type": "object",
+                "minProperties": 1,
+                "propertyNames": {
+                  "pattern": "^(/([^/~]|~[01])*)*$"
+                },
                 "additionalProperties": {
                   "type": "string"
-                }
+                },
+                "description": "Fragments of strings of the output document, each at a JSON Pointer (RFC 6901). Requires json."
               },
               "stdout": {
                 "type": "string"
@@ -116,6 +122,9 @@
               ],
               "json_absent": [
                 "json"
+              ],
+              "contains": [
+                "json"
               ]
             },
             "oneOf": [
@@ -152,6 +161,7 @@
           },
           "crl_response_pad_to": {
             "type": "object",
+            "minProperties": 1,
             "additionalProperties": {
               "type": "integer",
               "minimum": 1,
@@ -204,6 +214,20 @@
             "inputs"
           ]
         },
+        "if": {
+          "properties": {
+            "expect": {
+              "required": [
+                "crl_requests"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "crl_responses"
+          ]
+        },
         "dependentRequired": {
           "crl_errors": [
             "crl_responses"
@@ -231,6 +255,28 @@
     }
   },
   "$defs": {
+    "expectedObject": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/expectedValue"
+      }
+    },
+    "expectedValue": {
+      "description": "Any JSON but null, at any depth: the output leaves an absent value out.",
+      "type": [
+        "object",
+        "array",
+        "string",
+        "number",
+        "boolean"
+      ],
+      "items": {
+        "$ref": "#/$defs/expectedValue"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/expectedValue"
+      }
+    },
     "scriptedAnswer": {
       "type": "object",
       "additionalProperties": false,

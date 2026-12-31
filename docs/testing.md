@@ -1395,6 +1395,19 @@ files even if every Rust source file is deleted: a clean-room implementation in
 any language can use the same argv, artifacts, exit codes, and JSON assertions.
 The Rust runner is an adapter for this implementation, not the specification.
 
+The schema and the runner are held together in `tests/common/case_schema.rs`,
+since an implementation that reads the one must refuse what the other does:
+
+| Held | Test |
+| --- | --- |
+| `cases.json` meets its schema, and the schema its draft | `the_committed_cases_conform_to_their_schema` |
+| both refuse the same broken suites, but for the rules `RUNNER_ONLY` lists, which no schema can state | `the_schema_and_the_runner_refuse_the_same_suites` |
+| a new property of the schema is among those tried | `the_seeds_hold_every_property_of_the_schema` |
+| no object of a JSON file of the specification gives a key twice, which the schema never sees, and the runner not in a map, `json` or a scripted answer | `no_object_of_a_specification_file_repeats_a_key` |
+
+What a case refers to is held elsewhere: its decision by `Suite::validate`, its
+files by [the manifest check](#manifest-consistency).
+
 Suite version 1 uses:
 
 - `id`: unique case identity, independent of Rust test names.
@@ -1410,7 +1423,8 @@ Suite version 1 uses:
   absent value is left out ([absent versus
   null](compatibility.md#absent-versus-null)), so a `json` expectation never
   holds one.
-- `expect.contains`: string fragments at RFC 6901 JSON Pointers in the output.
+- `expect.contains`: string fragments at RFC 6901 JSON Pointers in the output;
+  nonempty, and only with `json`.
 - `expect.stdout` / `expect.stderr`: exact stream contents, including an empty
   string to assert that nothing was emitted.
 - `expect.stdout_contains` / `expect.stderr_contains`: nonempty arrays of plain

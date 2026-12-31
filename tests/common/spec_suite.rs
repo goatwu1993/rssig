@@ -7,12 +7,16 @@
 //! a different subset of these items.
 #![allow(dead_code)]
 
-use serde::Deserialize;
+use rssig_engine::domain::CrlSourceErrorKind;
+use serde::{
+    Deserialize, Deserializer,
+    de::{Error as _, IntoDeserializer, Visitor},
+};
 use serde_json::Value;
 use std::{collections::BTreeMap, path::Path};
 
 #[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct Suite {
     pub schema_version: u32,
     pub fixtures: String,
@@ -32,7 +36,7 @@ pub enum CertificateAnswer {
 /// fails the whole request with. None of the certificate's listed URLs is
 /// requested.
 #[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct ScriptedAnswer {
     /// Bodies in the response, in order, each from a response file.
     pub crls: Option<Vec<ScriptedCrl>>,
@@ -44,7 +48,7 @@ pub struct ScriptedAnswer {
 }
 
 #[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct ScriptedCrl {
     pub file: String,
     /// Zero-pad the body to this many bytes, to give a source a body over a
@@ -57,14 +61,83 @@ pub struct ScriptedCrl {
 }
 
 #[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct ScriptedFailure {
-    pub kind: rssig_engine::domain::CrlSourceErrorKind,
+    #[serde(deserialize_with = "kind")]
+    pub kind: CrlSourceErrorKind,
     /// The URL the failure names; none for one about the whole request.
     pub url: Option<String>,
 }
 
-fn has_null(value: &Value) -> bool {
+/// A deserializer of an object alone, for a struct: serde also reads one from
+/// the list of its fields' values, which the schema refuses.
+struct ObjectOnly<D>(D);
+
+impl<'de, D: Deserializer<'de>> Deserializer<'de> for ObjectOnly<D> {
+    type Error = D::Error;
+
+    fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, D::Error> {
+        self.0.deserialize_map(visitor)
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+        bytes byte_buf option unit unit_struct newtype_struct seq tuple
+        tuple_struct map struct enum identifier ignored_any
+    }
+}
+
+/// `remote = "Self"` makes the derived code an inherent function, which this
+/// gives an object and nothing else.
+macro_rules! read_from_an_object {
+    ($($name:ident)*) => {$(
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                $name::deserialize(ObjectOnly(d))
+            }
+        }
+    )*};
+}
+read_from_an_object!(Suite ScriptedAnswer ScriptedCrl ScriptedFailure Case Expectation);
+
+/// A kind is its name: serde also reads one from an object that names it.
+fn kind<'de, D: Deserializer<'de>>(d: D) -> Result<CrlSourceErrorKind, D::Error> {
+    CrlSourceErrorKind::deserialize(String::deserialize(d)?.into_deserializer())
+}
+
+/// Each value as [`kind`] reads it.
+fn kinds<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<BTreeMap<String, CrlSourceErrorKind>>, D::Error> {
+    #[derive(Deserialize)]
+    struct Named(#[serde(deserialize_with = "kind")] CrlSourceErrorKind);
+    let named = BTreeMap::<String, Named>::deserialize(d)?;
+    Ok(Some(
+        named.into_iter().map(|(url, kind)| (url, kind.0)).collect(),
+    ))
+}
+
+/// A field that is there has a value: serde alone reads `null` as an absent
+/// field, which the schema refuses.
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
+/// A list or map that is there holds something, as the schema has it: an
+/// empty one would read as an expectation and check nothing.
+fn filled<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default + PartialEq,
+{
+    let value = T::deserialize(d)?;
+    if value == T::default() {
+        return Err(D::Error::custom("empty; leave the field out"));
+    }
+    Ok(value)
+}
+
+pub fn has_null(value: &Value) -> bool {
     match value {
         Value::Null => true,
         Value::Array(items) => items.iter().any(has_null),
@@ -108,23 +181,28 @@ impl CertificateAnswer {
 }
 
 #[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct Case {
     pub id: String,
+    #[serde(default, deserialize_with = "present")]
     pub input: Option<String>,
+    #[serde(default, deserialize_with = "present")]
     pub crl_responses: Option<BTreeMap<String, String>>,
     /// URLs of `crl_responses` whose body the injected source zero-pads to
     /// this many bytes (at least the file's own size), to return a body over a
     /// size cap by URL, as a source built on `fetch_each` does, without a large
     /// fixture. Requires `crl_responses`.
+    #[serde(default, deserialize_with = "present")]
     pub crl_response_pad_to: Option<BTreeMap<String, usize>>,
     /// URLs the injected source answers with a fetch error of this kind
     /// instead of a response. Reads no file.
-    pub crl_errors: Option<BTreeMap<String, rssig_engine::domain::CrlSourceErrorKind>>,
+    #[serde(default, deserialize_with = "kinds")]
+    pub crl_errors: Option<BTreeMap<String, CrlSourceErrorKind>>,
     /// The injected source also answers a request for the certificate with
     /// this SHA-256 (lowercase hex of its DER): with one response file as a
     /// CRL without a URL, the way a source keyed by certificate or issuer
     /// does, or with a scripted answer. Requires `crl_responses`.
+    #[serde(default, deserialize_with = "present")]
     pub crl_certificate_responses: Option<BTreeMap<String, CertificateAnswer>>,
     /// When `true`, the injected source screens each URL it would request with
     /// the built-in source's URL policy (CRL-037, `check_public_http_url`)
@@ -132,34 +210,41 @@ pub struct Case {
     /// requesting it, so a case can show that a name passes the policy
     /// without resolving it. Requires `crl_responses`; answers by certificate
     /// request no URL and are not screened.
+    #[serde(default, deserialize_with = "present")]
     pub crl_public_http_only: Option<bool>,
     /// The decision entry this case pins, such as `CRL-001`, defined in a
     /// decision index under `docs/` (docs/decisions.md, "Pinned expectations"). Not
     /// used to run the case.
+    #[serde(default, deserialize_with = "present")]
     pub decision: Option<String>,
+    #[serde(default, deserialize_with = "present")]
     pub inputs: Option<Vec<String>>,
     pub command: Vec<String>,
     pub expect: Expectation,
 }
 
 #[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct Expectation {
+    #[serde(default, deserialize_with = "present")]
     pub crl_requests: Option<Vec<String>>,
     pub exit_code: u8,
+    #[serde(default, deserialize_with = "present")]
     pub json: Option<Value>,
     /// JSON Pointers (RFC 6901) that must not be a member of the output.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "filled")]
     pub json_absent: Vec<String>,
+    #[serde(default, deserialize_with = "present")]
     pub stdout: Option<String>,
+    #[serde(default, deserialize_with = "present")]
     pub stderr: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "filled")]
     pub stdout_contains: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "filled")]
     pub stderr_contains: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "filled")]
     pub stderr_once: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "filled")]
     pub contains: BTreeMap<String, String>,
 }
 

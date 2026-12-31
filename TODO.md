@@ -89,7 +89,7 @@ that.
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T079` | TEST-T078 test: Check that each list of the path differential's entries names every one |
+| `TEST` | `TEST-T080` | TEST-T079 test: State the output of `verify` and `parse` as a JSON schema that every case meets |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T071` | DOC-T070 docs: Write and review every change on Opus at low effort |
 | `BUILD` | `BUILD-T075` | BUILD-T074 build: Name the lint passes that `make quick` leaves out for a change of the engine |
@@ -594,11 +594,6 @@ that.
   documented, and that digest, CMS, timestamp, and trust faults stay isolated.
   Use generated inputs for structural properties, never to regenerate expected
   fixture results during ordinary tests or hide target failures behind setup errors.
-- [ ] **TEST-T003** test: Validate the specification and schemas together. Check
-  `cases.json` against `cases.schema.json` in the Rust workflow, reconcile schema
-  rules with the Serde loader, and detect invalid references or duplicate IDs.
-  Audit whether public verification/inspection report schemas suffice for another
-  implementation; add missing schema detail before extending output.
 - [ ] **TEST-T005** test: Automate complete-output compatibility comparisons. Preserve
   PR #18's in-process comparison approach for refactors: exit codes, complete
   JSON, stdout, and stderr. Normalize only unavoidable checkout paths, never
@@ -780,6 +775,8 @@ that.
 - [ ] **TEST-T078** test: Check that each list of the path differential's entries names every one.
   PRs #503 and #516 each missed some, listed by hand. Still without PATH-020: docs/testing.md ("found none unreadable by
   design") and the comment over `unreadable_paths` in `tests/spec.rs`. Fix them, and hold the lists to one source.
+- [ ] **TEST-T079** test: State the output of `verify` and `parse` as a JSON schema that every case meets.
+  Another implementation has only prose for it, which leaves members out ([detail](docs/tasks/test-t079.md)).
 
 ### BUILD
 
