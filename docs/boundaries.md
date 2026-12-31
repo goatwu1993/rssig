@@ -283,7 +283,9 @@ algorithms, names or extension ids is no DER OID (a padded arc:
 [PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets)),
 nor, until ALG-T009, when it holds a valid OID its decoder refuses (fewer than three or
 more than 39 content octets, a first sub-identifier of 120 or more, an arc of five
-octets whose last is 0x10 or more or of six or more). An email name is rejected under any
+octets whose last is 0x10 or more or of six or more), nor when an RDN of its
+issuer or subject repeats an attribute
+([PATH-048](path.md#path-048-a-certificate-or-crl-with-an-rdn-that-repeats-an-attribute-is-refused)). An email name is rejected under any
 rfc822Name name constraint, and a URI under any URI one, when either does not read,
 such as an address with a quoted local part, a URI whose host is an IP address or has
 one label, or a U-label host
