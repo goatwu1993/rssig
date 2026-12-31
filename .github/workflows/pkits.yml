@@ -1,0 +1,88 @@
+name: NIST PKITS
+
+# BUILD-T019: run NIST's path validation suite through rssig's own path
+# builder, webpki and rssig's trust step (`make pkits`, docs/testing.md "NIST
+# PKITS harness"). Fails on a difference between the two builders, a panic, a
+# test the harness cannot read, or a disagreement between the run and
+# pkits/triaged.txt. Never part of `cargo test --locked`.
+on:
+  pull_request:
+    paths:
+      - "engine/**"
+      - "pkits/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "Makefile"
+      - ".github/workflows/pkits.yml"
+  push:
+    branches: [main]
+    paths:
+      - "engine/**"
+      - "pkits/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "Makefile"
+      - ".github/workflows/pkits.yml"
+  schedule:
+    # Weekly, Mondays 05:11 UTC, after the weekly x509-limbo run starts.
+    - cron: "11 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pkits-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pkits:
+    name: NIST PKITS
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      # pkits/run.sh pins the commit the corpus is downloaded from, and
+      # pkits/corpus.sha256 each file's digest. The script checks a restored
+      # copy as it does a download, and names a download only once every digest
+      # matches.
+      - name: Read the pinned corpus commit
+        id: pin
+        run: |
+          commit=$(sed -n 's/^PKITS_COMMIT=\${PKITS_COMMIT:-\([0-9a-f]*\)}$/\1/p' pkits/run.sh)
+          [ "${#commit}" -eq 40 ] || { echo "no pinned commit in pkits/run.sh"; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - name: Restore the corpus
+        id: corpus
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: target/pkits/corpus-${{ steps.pin.outputs.commit }}
+          key: pkits-corpus-${{ steps.pin.outputs.commit }}
+      - name: Run the harness
+        run: make pkits
+      # A run that skipped the comparison (PKITS_TRIAGED empty) passes with
+      # no triage section; here that is a failure.
+      - name: Check that the triage was compared
+        run: grep -q '^## Against the triage (`pkits/triaged.txt`)$' target/pkits/summary.md
+      - name: Save the corpus
+        if: always() && steps.corpus.outputs.cache-hit != 'true' && hashFiles(format('target/pkits/corpus-{0}/**', steps.pin.outputs.commit)) != ''
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: target/pkits/corpus-${{ steps.pin.outputs.commit }}
+          key: pkits-corpus-${{ steps.pin.outputs.commit }}
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pkits-report
+          path: |
+            target/pkits/summary.md
+            target/pkits/results.jsonl
+          if-no-files-found: ignore
+          retention-days: 14

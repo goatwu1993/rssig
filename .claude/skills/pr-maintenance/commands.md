@@ -93,6 +93,6 @@ branch="$(gh api "repos/$slug/pulls/<n>" --jq '.head.ref')"
 git fetch origin "$branch" && git checkout -B "$branch" FETCH_HEAD
 ```
 
-- "Fuzz all targets" is the fuzz job. "x509-limbo" runs only for the paths
-  `.github/workflows/limbo.yml` lists.
+- "Fuzz all targets" is the fuzz job. "x509-limbo" and "NIST PKITS" run
+  only for the paths `limbo.yml` and `pkits.yml` in `.github/workflows/` list.
 - A check that has not started is not green.

@@ -536,17 +536,34 @@ const LIMBO: &str = r#"
     key: limbo-corpus-${{ steps.pin.outputs.commit }}
 "#;
 
+/// Those of `pkits.yml`, as [`LIMBO`].
+const PKITS: &str = r#"
+- name: Restore the corpus
+  id: corpus
+  uses: actions/cache/restore@PIN
+  with:
+    path: target/pkits/corpus-${{ steps.pin.outputs.commit }}
+    key: pkits-corpus-${{ steps.pin.outputs.commit }}
+- name: Save the corpus
+  if: always() && steps.corpus.outputs.cache-hit != 'true' && hashFiles(format('target/pkits/corpus-{0}/**', steps.pin.outputs.commit)) != ''
+  uses: actions/cache/save@PIN
+  with:
+    path: target/pkits/corpus-${{ steps.pin.outputs.commit }}
+    key: pkits-corpus-${{ steps.pin.outputs.commit }}
+"#;
+
 /// What is wrong with the use of caches in the workflow `file`, given as
 /// `text`: `ci.yml` alone saves a build cache, and each use of the two actions
 /// is one of the steps above, whole. Every other action is one of [`NO_CACHE`]
-/// at its commit or, whole and in order, a step that keeps the fuzz or the
-/// limbo corpus.
+/// at its commit or, whole and in order, a step that keeps the fuzz, the
+/// limbo or the PKITS corpus.
 fn use_problems(file: &str, text: &str) -> Vec<String> {
     let mut problems = Vec::new();
     let mut saves = 0;
     let corpora = match file {
         "fuzz.yml" => crate::fuzz_workflow::cache_steps(PIN),
         "limbo.yml" => yaml(&LIMBO.replace("PIN", PIN)).into_vec().unwrap(),
+        "pkits.yml" => yaml(&PKITS.replace("PIN", PIN)).into_vec().unwrap(),
         _ => Vec::new(),
     };
     let mut corpora = corpora.iter();
@@ -593,6 +610,66 @@ fn use_problems(file: &str, text: &str) -> Vec<String> {
     problems
 }
 
+/// A workflow that keeps the pinned corpus of a harness, broken in each way:
+/// `corpus` is what it may keep, `target` the harness's build folder.
+fn a_broken_corpus_workflow_is_refused(file: &str, corpus: &str, target: &str) {
+    let text = read(&format!(".github/workflows/{file}"));
+    let run = "      - name: Run the harness\n";
+    assert_eq!(text.matches(run).count(), 1);
+    let saves = &*format!("`{file}` saves a build cache");
+    let whole = "{name: Save the build cache, continue-on-error: true, \
+         uses: ./.github/actions/save-build, with: {key: \"${{ steps.build.outputs.key }}\"}, \
+         if: \"SAVES\"}"
+        .replace("SAVES", SAVES);
+    for (step, expected) in [
+        (
+            "{uses: ./.github/actions/save-build, with: {key: mine}}",
+            &[
+                &format!("`{file}` uses `./.github/actions/save-build` otherwise"),
+                saves,
+            ][..],
+        ),
+        (&whole, &[saves]),
+        ("{run: ./.github/actions/save-build}", &[saves]),
+        (
+            "{uses: ./.github/actions/restore-build, with: {job: lint}}",
+            &[&format!(
+                "`{file}` uses `./.github/actions/restore-build` otherwise"
+            )],
+        ),
+    ] {
+        let broken = text.replacen(run, &format!("      - {step}\n{run}"), 1);
+        assert_eq!(use_problems(file, &broken), expected);
+    }
+    let path = &format!("          path: {corpus}\n");
+    let more = &format!(
+        "          path: |\n            {corpus}\n            {target}\n            target\n"
+    );
+    let caches =
+        |part: &str| format!("`{file}` may cache more than a corpus: `actions/cache/{part}@{PIN}`");
+    assert_eq!(text.matches(path).count(), 2);
+    assert_eq!(
+        use_problems(file, &text.replace(path, more)),
+        [caches("restore"), caches("save")]
+    );
+    let always = "if: always() && steps.corpus";
+    assert_eq!(text.matches(always).count(), 1);
+    assert_eq!(
+        use_problems(file, &text.replace(always, "if: steps.corpus")),
+        [caches("save")]
+    );
+    let end = text.find("      - name: Save the corpus\n").unwrap();
+    assert_eq!(
+        use_problems(file, &text[..end]),
+        [format!("`{file}` does not keep its corpus")]
+    );
+    let called = format!("{text}  more:\n    uses: ./.github/workflows/other.yml\n");
+    assert_eq!(
+        use_problems(file, &called),
+        [format!("`{file}` calls another workflow")]
+    );
+}
+
 #[test]
 fn no_workflow_but_ci_saves_a_build_cache() {
     let listed = |dir: &str| -> BTreeSet<String> {
@@ -606,45 +683,37 @@ fn no_workflow_but_ci_saves_a_build_cache() {
         BTreeSet::from(["restore-build".to_owned(), "save-build".to_owned()])
     );
     let files = listed(".github/workflows");
-    assert!(files.contains("ci.yml") && files.contains("limbo.yml"));
+    for file in ["ci.yml", "limbo.yml", "pkits.yml"] {
+        assert!(files.contains(file), "{file}");
+    }
     for file in &files {
         let text = read(&format!(".github/workflows/{file}"));
         assert_eq!(use_problems(file, &text), Vec::<String>::new());
     }
 
-    let limbo = read(".github/workflows/limbo.yml");
-    let run = "      - name: Run the harness\n";
-    assert_eq!(limbo.matches(run).count(), 1);
-    let saves = "`limbo.yml` saves a build cache";
-    let whole = "{name: Save the build cache, continue-on-error: true, \
-         uses: ./.github/actions/save-build, with: {key: \"${{ steps.build.outputs.key }}\"}, \
-         if: \"SAVES\"}"
-        .replace("SAVES", SAVES);
-    for (step, expected) in [
-        (
-            "{uses: ./.github/actions/save-build, with: {key: mine}}",
-            &[
-                "`limbo.yml` uses `./.github/actions/save-build` otherwise",
-                saves,
-            ][..],
-        ),
-        (&whole, &[saves]),
-        ("{run: ./.github/actions/save-build}", &[saves]),
-        (
-            "{uses: ./.github/actions/restore-build, with: {job: lint}}",
-            &["`limbo.yml` uses `./.github/actions/restore-build` otherwise"],
-        ),
-    ] {
-        let broken = limbo.replacen(run, &format!("      - {step}\n{run}"), 1);
-        assert_eq!(use_problems("limbo.yml", &broken), expected);
-    }
+    a_broken_corpus_workflow_is_refused(
+        "limbo.yml",
+        "target/limbo/limbo-${{ steps.pin.outputs.commit }}.json",
+        "limbo/target",
+    );
+    a_broken_corpus_workflow_is_refused(
+        "pkits.yml",
+        "target/pkits/corpus-${{ steps.pin.outputs.commit }}",
+        "pkits/target",
+    );
     // Any other action, whether or not its name says that it caches.
     for uses in [
         "Swatinem/rust-cache@v2",
         "actions-rust-lang/setup-rust-toolchain@v1",
     ] {
         let checkout = "      - uses: actions/checkout@";
-        for file in ["ci.yml", "fuzz.yml", "limbo.yml", "verdict.yml"] {
+        for file in [
+            "ci.yml",
+            "fuzz.yml",
+            "limbo.yml",
+            "pkits.yml",
+            "verdict.yml",
+        ] {
             let text = read(&format!(".github/workflows/{file}"));
             let last = text.rfind(checkout).unwrap();
             let (before, after) = text.split_at(last);
@@ -653,34 +722,6 @@ fn no_workflow_but_ci_saves_a_build_cache() {
             assert_eq!(use_problems(file, &broken)[0], problem);
         }
     }
-    let path = "          path: target/limbo/limbo-${{ steps.pin.outputs.commit }}.json\n";
-    let more = "          path: |\n            \
-                target/limbo/limbo-${{ steps.pin.outputs.commit }}.json\n            \
-                limbo/target\n            target\n";
-    let caches = |part: &str| {
-        format!("`limbo.yml` may cache more than a corpus: `actions/cache/{part}@{PIN}`")
-    };
-    assert_eq!(limbo.matches(path).count(), 2);
-    assert_eq!(
-        use_problems("limbo.yml", &limbo.replace(path, more)),
-        [caches("restore"), caches("save")]
-    );
-    let always = "if: always() && steps.corpus";
-    assert_eq!(limbo.matches(always).count(), 1);
-    assert_eq!(
-        use_problems("limbo.yml", &limbo.replace(always, "if: steps.corpus")),
-        [caches("save")]
-    );
-    let end = limbo.find("      - name: Save the corpus\n").unwrap();
-    assert_eq!(
-        use_problems("limbo.yml", &limbo[..end]),
-        ["`limbo.yml` does not keep its corpus"]
-    );
-    let called = format!("{limbo}  more:\n    uses: ./.github/workflows/other.yml\n");
-    assert_eq!(
-        use_problems("limbo.yml", &called),
-        ["`limbo.yml` calls another workflow"]
-    );
 }
 
 /// Each use of an outside action in each workflow, moved alone: in the parsed

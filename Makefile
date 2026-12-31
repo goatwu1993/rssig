@@ -299,8 +299,8 @@ limbo-lint: ## Lockfile drift, rustfmt, Clippy and unit tests of limbo/ (part of
 	$(CARGO) clippy --manifest-path limbo/Cargo.toml --all-targets --locked -- -D warnings
 	$(CARGO) test --locked --manifest-path limbo/Cargo.toml
 
-# PATH-T038: the NIST PKITS harness, on demand only, never in `make test` (it
-# needs the network or a downloaded corpus). It fails on a difference between
+# PATH-T038: the NIST PKITS harness, here and in the NIST PKITS CI workflow,
+# never in `make test` (it needs the network or a downloaded corpus). It fails on a difference between
 # rssig's two path builders, a panic, an unread test, a search the path
 # differential did not compare, or a disagreement with pkits/triaged.txt.
 # PKITS_CORPUS takes a directory holding certs/ and crls/, or PKITS_data.zip;

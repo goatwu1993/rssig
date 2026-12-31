@@ -30,6 +30,7 @@ repos/o/r/actions/workflows/ci.yml/runs?branch=main*event=push*) kind=main ;;
 repos/o/r/actions/workflows/limbo.yml/runs?branch=main*) kind=limbo ;;
 repos/o/r/actions/workflows/fuzz.yml/runs?branch=main*) kind=fuzz ;;
 repos/o/r/actions/workflows/release-please.yml/runs?branch=main*) kind=please ;;
+repos/o/r/actions/workflows/pkits.yml/runs?branch=main*) kind=pkits ;;
 repos/o/r/commits/{COMMIT}/check-runs*) kind=checks ;;
 repos/o/r/pulls/7) kind=pull ;;
 repos/o/r/actions/jobs/*/logs) kind=log ;;
@@ -92,41 +93,39 @@ struct Commit<'a> {
     fuzz: &'a [&'a str],
 }
 
-/// GitHub keeps one waiting run of a group: a second push to main cancels the
-/// run of `release-please.yml` that waits, and the newer one does its work.
+/// A newer run on main cancels an older one of its workflow, or takes its
+/// place while it waits, and does its work. The check has the name the workflow
+/// gives its job.
 #[test]
-fn a_release_please_run_that_a_newer_one_replaced_is_no_failure() {
-    let workflow = crate::tasks::read(".github/workflows/release-please.yml");
-    assert!(workflow.contains("    name: Release please\n"));
+fn a_run_that_a_newer_one_of_its_workflow_replaced_is_no_failure() {
     let own = format!("push completed cancelled {COMMIT} url\n");
     let newer = format!("push queued - fedcba url\n{own}");
-    for (runs, expected, says) in [
-        (
-            &newer,
-            2,
-            format!(
-                "a newer run of release-please.yml on main replaced that of {COMMIT}: read fedcba"
-            ),
-        ),
-        (
-            &own,
-            1,
-            "not green: 9 completed cancelled Release please".to_owned(),
-        ),
+    for (kind, file, check) in [
+        ("please", "release-please.yml", "Release please"),
+        ("pkits", "pkits.yml", "NIST PKITS"),
     ] {
-        let (code, printed) = answered(
-            "please",
-            &["wait", COMMIT],
-            &[
-                ("runs", &["push completed success\n"]),
-                (
-                    "checks",
-                    &[&format!("{GREEN}9 completed cancelled Release please\n")],
-                ),
-                ("please", &[runs]),
-            ],
-        );
-        assert_eq!((code, printed.trim_end()), (Some(expected), says.as_str()));
+        let workflow = read(&format!(".github/workflows/{file}"));
+        assert!(workflow.contains(&format!("    name: {check}\n")));
+        for (runs, expected, says) in [
+            (
+                &newer,
+                2,
+                format!("a newer run of {file} on main replaced that of {COMMIT}: read fedcba"),
+            ),
+            (&own, 1, format!("not green: 9 completed cancelled {check}")),
+        ] {
+            let checks = format!("{GREEN}9 completed cancelled {check}\n");
+            let (code, printed) = answered(
+                kind,
+                &["wait", COMMIT],
+                &[
+                    ("runs", &["push completed success\n"]),
+                    ("checks", &[&checks]),
+                    (kind, &[runs]),
+                ],
+            );
+            assert_eq!((code, printed.trim_end()), (Some(expected), says.as_str()));
+        }
     }
 }
 

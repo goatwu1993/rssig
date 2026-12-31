@@ -155,9 +155,8 @@ its packaged copy) and, for a pull request, `make verdict-report` (what a
 change moves in what rssig accepts or rejects). A review starts at the push,
 beside CI. Running one of these in a session is for finding why it failed.
 `make limbo` and `make pkits` (the path validation against two corpora) are
-not among them: CI runs the first only for the paths its workflow lists
-and never the second ([CI](#ci); BUILD-T019 holds running it there). CI
-also runs what has no local command: the
+not among them: CI runs each only for the paths its workflow lists
+([CI](#ci)). CI also runs what has no local command: the
 build on the MSRV (`msrv`), the
 reduced-feature test runs of the `library-features` and
 `verification-features` jobs, the first one's Clippy runs for
@@ -780,8 +779,8 @@ when the report has no triage section (the comparison did not run).
 Interoperability Test Suite through rssig's own path builder and webpki,
 with the [path differential](#path-differential) on, and through rssig's
 trust step with the test's CRLs, and reports agreement with PKITS's expected
-results. It is not part of `cargo test --locked` or `make test`, and no CI
-job runs it. What each layer is asked, how a test is judged and the triage
+results. It is not part of `cargo test --locked` or `make test`; the
+`NIST PKITS` workflow runs it in CI (below). What each layer is asked, how a test is judged and the triage
 are in [NIST PKITS harness](pkits.md).
 
 ```sh
@@ -838,6 +837,12 @@ that explain it. The list is exact, as limbo's is: a test that differs and is
 not listed fails the run, and so does a line whose test no longer differs, or
 differs in another class or with another verdict. A difference between the
 two builders is never listed: it fails the run until the builder is fixed.
+
+The `NIST PKITS` workflow (`.github/workflows/pkits.yml`, BUILD-T019) runs
+`make pkits` when the paths it lists change, weekly and by manual dispatch, as
+the `x509-limbo` one runs `make limbo`: the corpus is kept in the Actions
+cache by the commit `pkits/run.sh` pins, the report is the `pkits-report`
+artifact, and a report with no triage section fails it.
 
 ## Path differential
 
@@ -1240,11 +1245,11 @@ cache](#the-build-cache), when there is one for its inputs.
 
 The ordinary test jobs require no coverage tool. No job regenerates fixtures or
 needs Java, Go, external signing tools, system trust contents, or network CRLs.
-The separate `x509-limbo` workflow runs the [x509-limbo harness](#x509-limbo-harness)
-on the pull requests that touch the engine or the harness, weekly and by
-manual dispatch; it is the only job that downloads test data. The
-[NIST PKITS harness](#nist-pkits-harness) runs on demand only; `make lint`
-runs its unit tests.
+Two separate workflows, `x509-limbo` and `NIST PKITS`, run the
+[x509-limbo harness](#x509-limbo-harness) and the
+[NIST PKITS harness](#nist-pkits-harness) on the pull requests that touch the
+engine or the harness, weekly and by manual dispatch; they are the only jobs
+that download test data. `make lint` runs the unit tests of both.
 
 ### The build cache
 
@@ -1299,8 +1304,8 @@ below ([build cache](#repository-checks)).
   not say that `lookup-only` counts as an access. A step that fails stops the save,
   but the cache action only warns of a failed download, and then the save goes on.
   That the corpus survives is reasoned, not observed
-  ([BUILD-T057](tasks/build-t057.md)). A `limbo.yml` run that does not find its own
-  corpus downloads it again.
+  ([BUILD-T057](tasks/build-t057.md)). A `limbo.yml` or `pkits.yml` run that does not
+  find its own corpus downloads it again.
 
 The log of a job's step "Restore the build cache" gives the cache's name, each
 input, and on a hit its size and time; the step "Save the build cache" of a run
@@ -1636,7 +1641,7 @@ with a pattern.
 | Library jobs | `tests/repository/ci.rs` (`the_library_jobs_run_every_command_once_between_them`, BUILD-T051) reads the jobs `library-features` and `verification-features` of `.github/workflows/ci.yml` and requires both to exist, their `run` lines together to be the commands the check lists, each once and nothing beside them, and no key on either job or its steps that could skip a command or hide its failure. A feature set the jobs gain or lose is changed in that list too. |
 | MSRV job | `tests/repository/ci.rs` (`the_msrv_job_builds_on_the_declared_rust_version`, BUILD-T008): only the job `msrv` sees a newer language feature, so it must not come to build on another toolchain, or to skip or forgive a build. |
 | Lint jobs | `tests/repository/ci.rs` (`the_lint_jobs_run_every_pass_of_make_lint_once_between_them`, BUILD-T052, Unix) reads the jobs `lint` and `lint-sets` of `.github/workflows/ci.yml` and requires both to exist, each of their `run` steps to be `make` with one target, or Clippy for macOS once, the commands those targets print in a dry run to be those `make lint` prints, each as often, and no key on either job or its steps, nor a variable, that could skip a command or hide its failure. A pass `make lint` gains is a step of one of the two. |
-| Build cache | `tests/repository/build_cache.rs` (BUILD-T052, BUILD-T058; see [The build cache](#the-build-cache)). `every_job_restores_its_cache_and_a_push_to_main_alone_saves_it`: each job of `ci.yml` restores its own cache right after the toolchain is installed and ends with the save, whose condition is compared as text, and has no other cache step. `the_verdict_report_restores_what_verify_saved_and_saves_nothing` reads `verdict.yml`. `no_workflow_but_ci_saves_a_build_cache` reads every workflow: each use of the two actions is compared whole, and so is each step that keeps the fuzz or the limbo corpus; any other action must be on the test's list of those that save no cache, at the commit the list gives, and no job may call another workflow. `every_outside_action_is_used_at_its_pinned_commit` moves each use of an outside action in each workflow, the cache action's included, to another commit, a tag, a short commit and none, and requires each to be reported; a pin that moves is changed in the test too (`NO_CACHE`, or `PIN` for the cache action), and asked first (AGENTS.md, "Ask the owner first"). `a_cache_is_whole_stripped_and_restored_by_its_exact_name_alone` compares each of the two actions whole, but for its name, description and comments, with a text in the test, so a change to an action is made there too; it requires the build folders to be those `scripts/build-cache.sh` strips, and the cache action's commit and the restore of the corpus to be those of `fuzz.yml`. On Unix the script is run: `a_changed_input_names_another_cache` changes each input in turn, `nothing_built_from_our_own_code_is_kept` strips a copy of each folder the jobs build in, `cargo_compiles_our_own_code_after_a_strip_and_no_dependency` strips what the Cargo running the tests built and requires that it then finds an error in a changed source older than the build, and that it compiles no dependency again (an older Cargo than 1.100 builds in other folders, so there it compiles them again; a later one that does fails the test), `a_miss_or_half_a_restore_starts_from_nothing` and `both_sides_of_the_verdict_report_get_the_dependencies` cover the rest. That GitHub evaluates the condition, that a cache is found and saves time, and that the corpus is not evicted, no test here can show (BUILD-T057). |
+| Build cache | `tests/repository/build_cache.rs` (BUILD-T052, BUILD-T058; see [The build cache](#the-build-cache)). `every_job_restores_its_cache_and_a_push_to_main_alone_saves_it`: each job of `ci.yml` restores its own cache right after the toolchain is installed and ends with the save, whose condition is compared as text, and has no other cache step. `the_verdict_report_restores_what_verify_saved_and_saves_nothing` reads `verdict.yml`. `no_workflow_but_ci_saves_a_build_cache` reads every workflow: each use of the two actions is compared whole, and so is each step that keeps the fuzz, the limbo or the PKITS corpus; any other action must be on the test's list of those that save no cache, at the commit the list gives, and no job may call another workflow. `every_outside_action_is_used_at_its_pinned_commit` moves each use of an outside action in each workflow, the cache action's included, to another commit, a tag, a short commit and none, and requires each to be reported; a pin that moves is changed in the test too (`NO_CACHE`, or `PIN` for the cache action), and asked first (AGENTS.md, "Ask the owner first"). `a_cache_is_whole_stripped_and_restored_by_its_exact_name_alone` compares each of the two actions whole, but for its name, description and comments, with a text in the test, so a change to an action is made there too; it requires the build folders to be those `scripts/build-cache.sh` strips, and the cache action's commit and the restore of the corpus to be those of `fuzz.yml`. On Unix the script is run: `a_changed_input_names_another_cache` changes each input in turn, `nothing_built_from_our_own_code_is_kept` strips a copy of each folder the jobs build in, `cargo_compiles_our_own_code_after_a_strip_and_no_dependency` strips what the Cargo running the tests built and requires that it then finds an error in a changed source older than the build, and that it compiles no dependency again (an older Cargo than 1.100 builds in other folders, so there it compiles them again; a later one that does fails the test), `a_miss_or_half_a_restore_starts_from_nothing` and `both_sides_of_the_verdict_report_get_the_dependencies` cover the rest. That GitHub evaluates the condition, that a cache is found and saves time, and that the corpus is not evicted, no test here can show (BUILD-T057). |
 | Release program | `tests/repository/ci.rs` (`the_verify_job_runs_the_release_program_with_stdout_closed`, BUILD-T029): only the job `verify` builds the release `rssig` program, so its closed stdout check must not come to be dropped, skipped or forgiven. |
 | Optimised test dependencies | `tests/repository/ci.rs` (`only_cargo_test_compiles_the_dependencies_optimised`, BUILD-T051) requires the workspace `Cargo.toml` to hold `[profile.test.package."*"]` with `opt-level = 2` and nothing else, and no other profile but `[profile.release]`, whose settings it does not read: on `dev` the table slows `make lint` and `make package-check`, and a `[profile.test]` could optimise the two packages' own code. That `make lint-decoders` takes the setting back is checked in `tests/repository/cycle.rs`. |
 | macOS runs | `tests/repository/ci.rs` (`macos_is_tested_daily_and_by_hand_and_on_no_push`, BUILD-T040) reads `.github/workflows/ci.yml` and requires a run on every push to main, on every pull request, on one daily schedule off the hour and when started by hand, and on nothing else, no job with an `if`, a `needs`, a `continue-on-error`, a `concurrency` or `permissions` of its own, a `verify` job that runs on its matrix, whose only key `os` has `macos-latest` for those two events alone, `ubuntu-latest` for every other job, the concurrency group and the condition under which a newer run cancels an older, each whole, and read permission alone. The expressions are compared as text, not evaluated; steps and timeouts are not read. |
