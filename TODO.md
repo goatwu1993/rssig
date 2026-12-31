@@ -89,10 +89,10 @@ that.
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T084` | TEST-T083 test: Compare the logged run of a case with the plain one when the clock ticks between them |
+| `TEST` | `TEST-T085` | TEST-T084 test: Run OpenSSL and Bouncy Castle on what the cases hold, and list each difference |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T074` | DOC-T073 docs: Say how a session shows a macOS-only effect before a merge |
-| `BUILD` | `BUILD-T077` | BUILD-T076 build: Let release-please write the version, the changelog and the tag |
+| `DOC` | `DOC-T075` | DOC-T074 docs: Close the gaps the cold-start audit before 0.5.0 found (owner decision) |
+| `BUILD` | `BUILD-T079` | BUILD-T078 build: Release 0.5.0, where each difference from OpenSSL and Bouncy Castle is settled |
 
 ## P0 — Verification correctness and bounded work
 
@@ -478,9 +478,8 @@ that.
   They use CRL-041 alone, so a name only OpenSSL finds equal misses a body that did not load (CRL-061), two issuers of
   one name (CRL-008) and a root of the same key without cRLSign (CRL-053). OpenSSL lacks all three; it rejects more.
 - [ ] **CRL-T076** fix: Let neither a delta CRL's removeFromCRL entry nor an indirect entry naming another CA revoke beside a full CRL.
-  Owner decision (2026-12-01, delegated: OpenSSL 3a3f1356 `x509_vfy.c:1511`, `:1817`, `:1821`, `x_crl.c:495-517`, `:553`
-  and bc-java e03fee0b `PKIXCRLStoreSelector.java:214`, `RFC3280CertPathUtilities.java:1706-1708`,
-  `CertPathValidatorUtilities.java:803-810` agree). Accepts more: a certificate the full CRL leaves good verifies. From CRL-T006.
+  Owner decision (2026-12-01, delegated: OpenSSL and Bouncy Castle agree). Accepts more: a certificate the full CRL
+  leaves good verifies. From CRL-T006. Detail in [crl-t076.md](docs/tasks/crl-t076.md).
 - [ ] **CRL-T077** fix: Set aside a CRL with an unsupported signature algorithm whose authorityKeyIdentifier names another key.
   Owner decision (2026-12-01, delegated: OpenSSL 3a3f1356 `x509_vfy.c:1847`, `:2319-2320` and bc-java e03fee0b
   `RFC3280CertPathUtilities.java:577-583`, `:1716-1718` agree): treat it like a failing CRL naming another key, so another
@@ -559,6 +558,9 @@ that.
 
 ### TEST
 
+- [ ] **TEST-T084** test: Run OpenSSL and Bouncy Castle on what the cases hold, and list each difference.
+  The differences are known from reading their code and from two corpora, not from a run over `tests/cases.json`.
+  Detail in [test-t084.md](docs/tasks/test-t084.md).
 - [ ] **TEST-T002** test: Extend invariant and mutation testing. Verify that excluded
   checksum/signature fields and authenticated payload/metadata mutate as
   documented, and that digest, CMS, timestamp, and trust faults stay isolated.
@@ -754,6 +756,12 @@ that.
 
 ### BUILD
 
+- [ ] **BUILD-T078** build: Release 0.5.0, where each difference from OpenSSL and Bouncy Castle is settled.
+  Four goals of the owner: a faster fuzz job, PKITS in CI, the audit of the differences, and catalog signatures.
+  The exit criteria and the order are in [build-t078.md](docs/tasks/build-t078.md).
+- [ ] **BUILD-T077** build: Fuzz and shrink four targets at a time in the fuzz job.
+  `make fuzz` and `make fuzz-cmin` run the targets one after another, so a 300-second run takes over two and a half
+  hours. Detail in [build-t077.md](docs/tasks/build-t077.md).
 - [ ] **BUILD-T002** build: Exercise 32-bit behavior and independent consumers. Current
   bare-metal checks compile the parser but do not execute it there. Add a
   practical 32-bit execution path for bounds regressions and tiny external
@@ -801,8 +809,9 @@ that.
   with CRLF and the manifest SHA-256 check fails, as it already did before
   PR #110 added the generator byte check. Mark them `-text`, with a check that
   fails without it. Found in the review of PR #110.
-- [ ] **BUILD-T019** build: Run `make pkits` in CI. Detail in [build-t019.md](docs/tasks/build-t019.md).
-  The PKITS harness runs only by hand (docs/pkits.md says "not in CI"); x509-limbo has its own workflow. A job would download the corpus, check `pkits/corpus.sha256` and fail on any problem (found in the audit of task reports, 2026-12-09; from PATH-T038, PR #166).
+- [ ] **BUILD-T019** build: Run `make pkits` in CI.
+  x509-limbo has a workflow of its own; the PKITS harness runs only by hand.
+  Detail in [build-t019.md](docs/tasks/build-t019.md).
 - [ ] **BUILD-T021** build: Make `make lint-release` refuse to run when the environment turns debug assertions on.
   `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` with `-Cdebug-assertions`, or a user-level Cargo config, still turns them on despite `--config` (only a Makefile comment says so, BUILD-T018, PR #203); check and fail instead (found in the audit of task reports, 2026-12-09).
 - [ ] **BUILD-T022** build: Give every agent one development cycle (the later steps remain).
@@ -1148,6 +1157,9 @@ that.
   "Task IDs" above. Detail in [doc-t033.md](docs/tasks/doc-t033.md).
 - [ ] **DOC-T035** docs: Say how a pull request stacked on another lands, and who notices one that conflicts with main.
   The cold-start audit of DOC-T027 found neither stated.
+- [ ] **DOC-T074** docs: Close the gaps the cold-start audit before 0.5.0 found (owner decision: what merges).
+  Old milestone lines, the freeze and the last steps of a release, how a merge reaches the coordinator, and more; the
+  list is in [doc-t074.md](docs/tasks/doc-t074.md).
 - [ ] **DOC-T036** docs: Close the coordinator's gaps that the cold-start audit of PR #349 found.
   In-flight and stopped sessions, the release gate, merge reports and what may run together; the list is in
   [doc-t036.md](docs/tasks/doc-t036.md).
@@ -1266,11 +1278,9 @@ that.
   chain/CRL combinations, including Relic where useful. Record producer/version,
   license, provenance, digest, and narrow bad counterparts. Separate integrity-only
   evidence from trusted verification and keep normal tests offline.
-- [ ] **TEST-T012** test: Record reproducible cross-tool differences. Pin tools,
-  roots, time, algorithms, revocation/network settings, and each verifier's actual
-  checks. Resolve disagreements against format evidence and explicit rssig decisions,
-  then commit portable expectations. A competitor's success exit is not necessarily
-  a trusted verdict; competitors remain maintenance tools.
+- [ ] **TEST-T012** test: Run osslsigncode, jsign and relic on the cases, and record each difference in a format.
+  Pin each tool, its roots, time and revocation settings, and what it checks: a success exit is no trusted verdict.
+  Settle each difference by Microsoft's documents and rssig's entries. OpenSSL and Bouncy Castle are TEST-T084's.
 
 ### PE
 
@@ -1449,13 +1459,9 @@ that.
 
 ### CAT
 
-- [ ] **CAT-T001** feat: Add catalog signature and membership verification (owner decision). Verify
-  trusted catalog signatures and target membership separately. Design standalone
-  catalogs first, then explicitly wire AppX CodeIntegrity catalogs into reports
-  if supported. Until then retain `signature_verified: false` for package-hashed
-  embedded catalogs. `verify` already names a standalone catalog
-  (`unsupported_format`, `details.recognized_format: security_catalog`,
-  CLI-005); this task replaces that rejection.
+- [ ] **CAT-T001** docs: Design catalog signature and membership verification (owner decision).
+  A catalog's own signature first, then a file's membership, then the catalog inside an AppX package.
+  Detail in [cat-t001.md](docs/tasks/cat-t001.md).
 
 ### P7S
 
