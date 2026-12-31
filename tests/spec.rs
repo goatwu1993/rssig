@@ -1,4 +1,6 @@
 //! Load the portable CLI specification with Serde and exercise the CLI library.
+#[path = "common/case_schema.rs"]
+mod case_schema;
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
 #[path = "common/spec_suite.rs"]
@@ -199,6 +201,19 @@ impl Suite {
         let mut ids = HashSet::new();
         for case in &self.cases {
             if let Some(id) = &case.decision
+                && !id.split_once('-').is_some_and(|(prefix, number)| {
+                    !prefix.is_empty()
+                        && prefix.bytes().all(|b| b.is_ascii_uppercase())
+                        && number.len() == 3
+                        && number.bytes().all(|b| b.is_ascii_digit())
+                })
+            {
+                return Err(format!(
+                    "case {}: {id} is not the ID of a decision",
+                    case.id
+                ));
+            }
+            if let Some(id) = &case.decision
                 && !committed_decisions()?.contains_key(id)
             {
                 return Err(format!(
@@ -225,10 +240,13 @@ impl Suite {
                         case.id
                     ));
                 };
-                if pads.is_empty()
-                    || pads.keys().any(|url| !responses.contains_key(url))
-                    || pads.values().any(|size| !(1..=MAX_PAD_TO).contains(size))
-                {
+                if pads.keys().any(|url| !responses.contains_key(url)) {
+                    return Err(format!(
+                        "crl_response_pad_to names a URL that crl_responses does not: {}",
+                        case.id
+                    ));
+                }
+                if pads.is_empty() || pads.values().any(|size| !(1..=MAX_PAD_TO).contains(size)) {
                     return Err(format!(
                         "crl_response_pad_to maps a URL of crl_responses to a size from 1 to {MAX_PAD_TO}: {}",
                         case.id
@@ -354,8 +372,21 @@ impl Suite {
                 return Err(format!("stderr_once requires stderr_contains: {}", case.id));
             }
             validate_json_absent(&case.id, expect)?;
-            if case.id.is_empty() || !ids.insert(&case.id) || case.command.is_empty() {
-                return Err(format!("empty/duplicate case id or command: {}", case.id));
+            if expect
+                .json
+                .as_ref()
+                .is_some_and(|json| !json.is_object() || spec_suite::has_null(json))
+            {
+                return Err(format!(
+                    "json must be an object without a null: {}",
+                    case.id
+                ));
+            }
+            if case.id.is_empty() || case.command.is_empty() {
+                return Err(format!("empty case id or command: {}", case.id));
+            }
+            if !ids.insert(&case.id) {
+                return Err(format!("duplicate case id: {}", case.id));
             }
             if case.input.is_some() && case.inputs.is_some() {
                 return Err(format!(
@@ -385,12 +416,15 @@ impl Suite {
                     case.id
                 ));
             }
-            if case
-                .expect
-                .contains
-                .keys()
-                .any(|p| !p.is_empty() && !p.starts_with('/'))
-            {
+            // Empty for the whole document; each token has only the escapes
+            // ~0 and ~1.
+            if case.expect.contains.keys().any(|pointer| {
+                !(pointer.is_empty() || pointer.starts_with('/'))
+                    || pointer
+                        .split('~')
+                        .skip(1)
+                        .any(|after| !after.starts_with(['0', '1']))
+            }) {
                 return Err(format!("invalid JSON Pointer: {}", case.id));
             }
         }
@@ -4689,51 +4723,6 @@ fn specification_the_schema_and_the_runner_agree_on_the_pad_to_limit() {
     assert!(include_str!("../docs/testing.md").contains(&format!("add up to at most {total}")));
 }
 
-/// A reviewer once said the schema cannot state the rules of a scripted answer;
-/// it does, and this keeps it so. The runner and the schema each enforce them,
-/// and nothing else ties the two until the schema is validated mechanically
-/// (TEST-T003).
-#[test]
-fn specification_the_schema_states_the_rules_of_a_scripted_answer() {
-    use rssig_engine::domain::CrlSourceErrorKind::{self, Abort, Denied, Failed, Unknown};
-    let schema: Value = serde_json::from_str(include_str!("cases.schema.json")).unwrap();
-    let defs = &schema["$defs"];
-    let answer = &defs["scriptedAnswer"];
-    // An answer says something, nothing else is a field, and an error is the
-    // whole answer.
-    assert_eq!(answer["minProperties"], 1);
-    assert_eq!(answer["additionalProperties"], false);
-    assert_eq!(
-        answer["dependentSchemas"]["error"]["not"]["anyOf"],
-        serde_json::json!([{"required": ["crls"]}, {"required": ["failures"]}])
-    );
-    // A list that is present is not empty, a url is not empty, a pad_to is at
-    // least 1.
-    assert_eq!(answer["properties"]["crls"]["minItems"], 1);
-    assert_eq!(answer["properties"]["failures"]["minItems"], 1);
-    let body = &answer["properties"]["crls"]["items"];
-    assert_eq!(body["additionalProperties"], false);
-    assert_eq!(body["properties"]["url"]["minLength"], 1);
-    assert_eq!(body["properties"]["pad_to"]["minimum"], 1);
-    let failure = &defs["scriptedFailure"];
-    assert_eq!(failure["additionalProperties"], false);
-    assert_eq!(failure["properties"]["url"]["minLength"], 1);
-    assert_eq!(failure["required"], serde_json::json!(["kind"]));
-    // The kinds are the source's four. Every kind the schema lists is one the
-    // type reads, and the four are listed; a fifth added to the type is not
-    // caught here, since the type is non-exhaustive.
-    let listed = failure["properties"]["kind"]["enum"].as_array().unwrap();
-    for kind in listed {
-        serde_json::from_value::<CrlSourceErrorKind>(kind.clone())
-            .unwrap_or_else(|e| panic!("{kind}: {e}"));
-    }
-    let named: Vec<Value> = [Denied, Failed, Abort, Unknown]
-        .iter()
-        .map(|kind| serde_json::to_value(kind).unwrap())
-        .collect();
-    assert_eq!(listed, &named);
-}
-
 /// An answer keyed by URL may go unrequested: two cases map one to show that
 /// nothing is asked. `expect.crl_requests` is what defends them, so a case that
 /// expects the request fails when the engine does not make it.
@@ -5118,9 +5107,16 @@ fn specification_a_padded_url_response_is_held_to_the_rules_of_the_schema() {
     let outside = format!(
         "crl_response_pad_to maps a URL of crl_responses to a size from 1 to {MAX_PAD_TO}: one"
     );
+    assert_eq!(
+        suite(serde_json::json!({
+            "crl_responses": {url: "a.crl"},
+            "crl_response_pad_to": {"http://crl.invalid/b.crl": 10}
+        }))
+        .unwrap_err(),
+        "crl_response_pad_to names a URL that crl_responses does not: one"
+    );
     for pads in [
         serde_json::json!({}),
-        serde_json::json!({"http://crl.invalid/b.crl": 10}),
         serde_json::json!({url: 0}),
         serde_json::json!({url: MAX_PAD_TO + 1}),
     ] {
