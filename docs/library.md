@@ -1166,6 +1166,16 @@ signer whose CRL decided a status on `path`
 of which there was no warning. The certificate of such a warning need not be
 among those of `path`. No verdict changes (CRL-T152).
 
+#### `VerificationError.causes` gives a source's text once
+
+An error that displays its source, such as `signature::Error` with its `std`
+feature, no longer has that text in its own entry of `causes` as well as in the
+next, nor twice in the `message` and `detail` of an error with no typed cause:
+`["signature error", "verification error"]` where it was
+`["signature error: verification error", "verification error"]`. An entry that
+is only its source's text is left out, so `causes` can hold fewer entries. No
+verdict, code or stage changes (CLI-T006); match `code`, never `causes`.
+
 #### A CA that lacks keyCertSign is named
 
 `ErrorCode::InvalidKeyUsage` at `Stage::CertificateChain` now has

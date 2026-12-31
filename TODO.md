@@ -1220,7 +1220,6 @@ that.
   root/CRL loading, timestamps, and exhausted limits. Preserve stable code/stage,
   structured context, and causes. Test conversion from every parser error kind
   and avoid requiring consumers to match prose.
-- [ ] **CLI-T006** fix: Do not repeat a source's text in `causes` or `message`. Detail in [cli-t006.md](docs/tasks/cli-t006.md).
 - [ ] **CLI-T008** test: Guard that no code hands anyhow a boxed typed error.
   Detail in [cli-t008.md](docs/tasks/cli-t008.md).
 - [ ] **CLI-T011** fix: Print a nested parser error's summary once in `{:#}`.
