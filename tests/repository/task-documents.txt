@@ -14,7 +14,6 @@ build-t055.md 215
 build-t056.md 163
 build-t057.md 634
 cli-t008.md 140
-cli-t011.md 177
 cli-t012.md 172
 cms-t012.md 3935
 cms-t015.md 219

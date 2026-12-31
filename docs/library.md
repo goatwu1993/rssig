@@ -1115,18 +1115,19 @@ error strings. Existing classifications retain their meanings:
 Diagnostic prose and causal depth are not stable machine interfaces. `{}` on a
 parser error is a summary of its kind (`unsigned PE`, `malformed CMS`); `{:#}`
 adds the causes once, and `source()` walks them. A parser error raised under
-contexts inside another parser keeps those contexts in the chain and its own
-summary after them, and the outer error takes its kind
-(`unsigned MSI/MSP: MSI container: unsigned MSI/MSP: no embedded MSI signature`;
-CLI-T011 tracks the repeated summary). The same holds for a parser error that
-is another error's `source()`: `kind()` is the kind of the first parser error
-in the chain, the one whose code and stage a `verify_*` error reports unless a
-typed layer in its own chain decides: a `VerificationError`, which no rssig parser
-builds, or a certificate over a limit, whose kind is `MalformedCms` and whose code
-is `resource_limit_exceeded` (PATH-041). Parser
-errors are not JSON verification errors; the verifier maps them at its existing
-stage boundaries into `domain::VerificationError` with stable code, stage,
-details and causes. No JSON schema fields or verification claims change in LIB-T008.
+contexts inside another parser keeps those contexts in the chain, and the outer
+error takes its kind and prints its summary, once (`unsigned MSI/MSP: MSI
+container: no embedded MSI signature`). The nested error stays in the chain and
+shows its first cause in place of its summary, so that cause is no entry of its
+own. A parser error that is another error's `source()` gives its kind too, and
+keeps its summary: `kind()` is the kind of the first parser error in the chain,
+the one whose code and stage a `verify_*` error reports unless a typed layer in
+its own chain decides: a `VerificationError`, which no rssig parser builds, or a
+certificate over a limit, whose kind is `MalformedCms` and whose code is
+`resource_limit_exceeded` (PATH-041). Parser errors are not JSON verification
+errors; the verifier maps them at its existing stage boundaries into
+`domain::VerificationError` with stable code, stage, details and causes. No JSON
+schema fields or verification claims change in LIB-T008.
 
 A verify function's `Err` is a `Rejection`, which holds that
 `VerificationError` with the signatures checked until verification stopped
@@ -3106,14 +3107,14 @@ signatures, so `signatures[0]` may be a nested one: read `nested_depth`, or
 
 #### A parser error keeps the contexts above a nested parser error
 
-A parser error whose cause was another parser error under contexts used to
-drop those contexts from `{:#}`, `source()` and `VerificationError.causes`:
-an unsigned MSI or MSP lost `MSI container`. Now only a nested parser error with nothing above it is
-returned as it is; one under contexts stays in the outer error's chain, so its
-`causes` are `["MSI container", "no embedded MSI signature"]` where they were
-`["no embedded MSI signature"]`, and its `{:#}` shows the context and then the
-nested error's summary. `kind()`, codes, stages, messages, details and
-verdicts are unchanged (CLI-T007); match `kind()` and `code`, never `causes`.
+A parser error whose cause was another parser error under contexts used to drop
+those contexts from `{:#}`, `source()` and `VerificationError.causes`: an
+unsigned MSI or MSP lost `MSI container`. Now only a nested parser error with
+nothing above it is returned as it is; one under contexts stays in the outer
+error's chain, so its `causes` are `["MSI container", "no embedded MSI
+signature"]` where they were `["no embedded MSI signature"]`, and its `{:#}`
+shows the context. `kind()`, codes, stages, messages, details and verdicts are
+unchanged (CLI-T007); match `kind()` and `code`, never `causes`.
 
 #### rssig judges an unknown critical extension itself
 
