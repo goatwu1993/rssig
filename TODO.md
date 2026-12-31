@@ -1109,13 +1109,6 @@ that.
   on ZIP, XML, MSI, RDP and script input that OpenSSL and Bouncy Castle
   cannot have; only the AppX publisher's 8,192 characters is known to be
   Microsoft's ([appx.md](docs/appx.md)). For the XML limit of APPX-015 and WSH-010 nobody counted real manifests, block maps and `.wsf` files, read ECMA-376 Part 2 and [MS-OE376] on content types, or found what `signtool` and Windows refuse.
-- [ ] **LIMIT-T026** test: Pin that `parse` of a PE inspects within LIMIT-008's budget.
-  `inspect::pe` (`engine/src/inspect.rs`) builds its own `InspectionBudget`
-  beside `inspect::cms`'s, and every LIMIT-008 case runs `parse --format cms`:
-  a PE path with other limits passes every test. Add a PE case at and one past
-  a limit a small file reaches, or one budget constructor both paths use.
-  Found in PR #315's review (round 6).
-  LIMIT-T032 changes what `parse` is bounded by.
 - [ ] **LIMIT-T011** test: Pin the RDP usage-search stop in a case.
   LIMIT-T007 makes one path search for a usage failure no other usage can change. Only engine tests pin it
   (`rdp_stops_after_a_path_failure_no_other_eku_can_change`), and no result shows how many searches ran.
