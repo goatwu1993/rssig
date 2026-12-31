@@ -51,11 +51,13 @@ fn help_lines(makefile: &str) -> BTreeMap<String, String> {
 
 /// Phony targets that are no command a session types: helpers of another
 /// target, each with the reason.
-const NO_HELP: [(&str, &str); 5] = [
+const NO_HELP: [(&str, &str); 7] = [
     ("check-coverage-tools", "a part of coverage"),
     ("check-fuzz-tools", "a part of fuzz"),
     ("check-mutants-tools", "a part of mutants"),
+    ("fuzz-build", "a part of fuzz and fuzz-cmin"),
     ("fuzz-check", "a part of fuzz-lint"),
+    ("fuzz-purge", "a part of fuzz-cmin"),
     ("fuzz-seed", "a part of fuzz"),
 ];
 

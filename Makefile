@@ -330,6 +330,8 @@ build: ## Build the binary
 # toolchain and cargo-fuzz. See docs/fuzzing.md. fuzz/targets.txt is the single
 # target list; CI runs these same targets.
 FUZZ_SECONDS ?= 30
+# Targets at a time. Each may take a core and the memory FUZZ_FLAGS allows.
+FUZZ_JOBS ?= 1
 FUZZ_FLAGS ?= -max_len=131072 -timeout=10 -rss_limit_mb=2048
 # `rustup run` works whichever cargo is first on PATH, including Homebrew's.
 FUZZ_CARGO ?= rustup run nightly cargo
@@ -353,20 +355,27 @@ fuzz-seed:
 
 # Run every target even after a failure, then report all that failed.
 .PHONY: fuzz
-fuzz: check-fuzz-tools fuzz-seed ## Fuzz every target for FUZZ_SECONDS (needs nightly; CI)
-	@failed=; for target in $(FUZZ_TARGETS); do \
-		echo "== $$target ($(FUZZ_SECONDS)s)"; \
-		$(FUZZ_CARGO) fuzz run --target $(FUZZ_HOST) $$target -- \
-			-max_total_time=$(FUZZ_SECONDS) $(FUZZ_FLAGS) || failed="$$failed $$target"; \
-	done; \
-	if [ -n "$$failed" ]; then echo "fuzz targets failed:$$failed"; exit 1; fi
+fuzz: check-fuzz-tools fuzz-seed fuzz-build ## Fuzz every target for FUZZ_SECONDS, FUZZ_JOBS at a time (needs nightly; CI)
+	@printf '%s\n' $(FUZZ_TARGETS) | ./fuzz/each-target.sh $(FUZZ_JOBS) \
+		$(FUZZ_CARGO) fuzz run --target $(FUZZ_HOST) {} -- \
+		-max_total_time=$(FUZZ_SECONDS) $(FUZZ_FLAGS)
 
 # Shrink each local corpus to the inputs that still add coverage.
 .PHONY: fuzz-cmin
-fuzz-cmin: check-fuzz-tools ## Shrink each local fuzz corpus to the inputs that still add coverage
+fuzz-cmin: check-fuzz-tools fuzz-purge fuzz-build ## Shrink each local fuzz corpus to the inputs that still add coverage
+	@printf '%s\n' $(FUZZ_TARGETS) | ./fuzz/each-target.sh $(FUZZ_JOBS) \
+		$(FUZZ_CARGO) fuzz cmin --target $(FUZZ_HOST) {} -- $(FUZZ_FLAGS)
+
+.PHONY: fuzz-purge
+fuzz-purge:
 	./fuzz/seed-corpus.sh purge
-	@set -e; for target in $(FUZZ_TARGETS); do \
-		$(FUZZ_CARGO) fuzz cmin --target $(FUZZ_HOST) $$target -- $(FUZZ_FLAGS); \
+
+# Built first, so that no target is fuzzed beside a compiler. One that does not
+# build fails again, by name, when its turn comes.
+.PHONY: fuzz-build
+fuzz-build: check-fuzz-tools
+	@for target in $(FUZZ_TARGETS); do \
+		$(FUZZ_CARGO) fuzz build --target $(FUZZ_HOST) $$target || true; \
 	done
 
 .PHONY: check-fuzz-tools

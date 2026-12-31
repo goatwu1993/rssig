@@ -23,7 +23,8 @@ const GROUP: &str = "fuzz-${{ github.workflow }}-${{ github.ref }}-${{ github.ev
 /// nothing to leave out.
 const JOB: &str = "Fuzz all targets";
 
-/// A step whose script is not compared.
+/// A step whose script is not compared:
+/// `the_rounds_of_targets_share_270_minutes` runs it.
 const DURATION_CHECK: &str = "Check the requested duration";
 
 /// The other, whose script
@@ -218,7 +219,7 @@ fn problems(workflow: &str, document: &str) -> Vec<String> {
     hold(
         "the job's `env`",
         &job["env"],
-        &["CARGO_TERM_COLOR", "FUZZ_SECONDS"],
+        &["CARGO_TERM_COLOR", "FUZZ_JOBS", "FUZZ_SECONDS"],
     );
     if parsed["name"].as_str() != Some("Fuzz") {
         found.push("the workflow is not named \"Fuzz\"".to_owned());
@@ -586,6 +587,27 @@ fn a_broken_fuzz_workflow_is_reported() {
             "the steps are",
         ),
         (
+            "\"13 2,8,14,20 * * *\"",
+            "\"13 2,8,14,20 * * 1\"",
+            "neither every six hours",
+        ),
+        (
+            "\"17 3 * * 1\"",
+            "\"17 3,9 * * 1\"",
+            "neither every six hours",
+        ),
+        // 41 digits, then 40 characters that are none.
+        (
+            "actions/checkout@",
+            "actions/checkout@a",
+            "not pinned to a commit",
+        ),
+        (
+            "actions/checkout@",
+            "actions/checkout@zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz # ",
+            "not pinned to a commit",
+        ),
+        (
             // What follows, the pinned commit, becomes a comment.
             "actions/checkout@",
             "actions/checkout@v4 # ",
@@ -668,6 +690,175 @@ fn the_inputs_that_failed_leave_the_corpus_of_their_target() {
     };
     assert_eq!(left("a"), ["5", "6"]);
     assert_eq!(left("b"), ["1"]);
+}
+
+/// The script of the step [`DURATION_CHECK`], run with the job's `FUZZ_JOBS`: what
+/// may take 270 minutes is the rounds of targets, not the targets.
+#[cfg(unix)]
+#[test]
+fn the_rounds_of_targets_share_270_minutes() {
+    use std::{fs, process::Command};
+
+    let (workflow, _) = committed();
+    let workflow = &YamlLoader::load_from_str(&workflow).unwrap()[0];
+    let job = &workflow["jobs"]["fuzz"];
+    let jobs = job["env"]["FUZZ_JOBS"].as_i64().expect("FUZZ_JOBS");
+    assert_eq!(jobs, 4);
+    let mut steps = job["steps"].as_vec().unwrap().iter();
+    let step = steps.find(|step| step["name"].as_str() == Some(DURATION_CHECK));
+    let script = step.expect(DURATION_CHECK)["run"].as_str().unwrap();
+
+    let tree = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("repository-fuzz-duration-{}", std::process::id()));
+    let _remove = crate::Scratch::new(&tree);
+    fs::create_dir_all(tree.join("fuzz")).unwrap();
+    let env = tree.join("env");
+    // Whether the script passes, and the seconds it sets instead of those given.
+    let check = |targets: usize, seconds: &str, event: &str| {
+        fs::write(
+            tree.join("fuzz/targets.txt"),
+            "target der\n".repeat(targets),
+        )
+        .unwrap();
+        fs::write(&env, "").unwrap();
+        let status = Command::new("bash")
+            .args(["-e", "-c"])
+            .arg(script.replace("${{ github.event_name }}", event))
+            .current_dir(&tree)
+            .env("FUZZ_JOBS", jobs.to_string())
+            .env("FUZZ_SECONDS", seconds)
+            .env("GITHUB_ENV", &env)
+            .output()
+            .expect("bash runs")
+            .status;
+        (status.success(), fs::read_to_string(&env).unwrap())
+    };
+    let shortened = |seconds: u32| (true, format!("FUZZ_SECONDS={seconds}\n"));
+    let (kept, refused) = ((true, String::new()), (false, String::new()));
+    let (manual, schedule) = ("workflow_dispatch", "schedule");
+    // 27 and 28 targets are seven rounds, 29 are eight.
+    for targets in [27, 28] {
+        assert_eq!(check(targets, "2314", manual), kept);
+        assert_eq!(check(targets, "2315", manual), refused);
+        assert_eq!(check(targets, "2315", schedule), shortened(2314));
+    }
+    assert_eq!(check(29, "2026", schedule), shortened(2025));
+    // The weekly 900 seconds are cut from the 73rd target on.
+    assert_eq!(check(72, "900", schedule), kept);
+    assert_eq!(check(73, "900", schedule), shortened(852));
+    assert_eq!(check(0, "60", schedule), refused);
+    assert_eq!(check(27, "0", manual), refused);
+}
+
+/// `make fuzz` and `make fuzz-cmin`, two targets at a time, with a stand-in for
+/// Cargo that fails for `one`, which does not build, and `three`: every target runs with its own
+/// arguments, `one` and `two` at once and no three together, the run fails and
+/// names both that failed, and each line has its target's name, one longer than
+/// a pipe takes at once too.
+#[cfg(unix)]
+#[test]
+fn every_target_runs_and_each_that_failed_is_named() {
+    use std::{collections::BTreeMap, fs, process::Command};
+
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("repository-fuzz-targets-{}", std::process::id()));
+    let _remove = crate::Scratch::new(&dir);
+    let cargo = dir.join("cargo");
+    // `one` and `two` each wait for the other to start, ten seconds at most.
+    let script = r#"#!/bin/sh
+case "$2 $5" in "build one") exit 1 ;; run* | cmin*) ;; *) exit 0 ;; esac
+cd "$(dirname "$0")/state" || exit 1
+target="$5" other=
+case "$target" in one) other=two ;; two) other=one ;; esac
+: >"running-$target"
+: >"started-$target"
+turns=0
+while [ -n "$other" ] && [ ! -e "started-$other" ] && [ "$turns" -lt 1000 ]; do
+  sleep 0.01
+  turns=$((turns + 1))
+done
+[ "$turns" -lt 1000 ] || echo "alone"
+[ "$(ls | grep -c '^running-')" -le 2 ] || echo "too many"
+echo "$*"
+cat ../lines
+printf 'no newline' >&2
+rm "running-$target"
+case "$target" in one | three) exit 1 ;; esac
+"#;
+    crate::stand_in(&cargo, script);
+    // Enough for two targets to be writing at once.
+    let long = vec!["x".repeat(200_000); 100];
+    fs::write(dir.join("lines"), long.join("\n") + "\n").unwrap();
+    let state = dir.join("state");
+    let run = |rule: &str, targets: &str, jobs: &str| {
+        let _ = fs::remove_dir_all(&state);
+        fs::create_dir_all(&state).unwrap();
+        let output = Command::new("make")
+            .args(["-s", "--no-print-directory", "-o", "fuzz-seed"])
+            .args(["-o", "fuzz-purge", rule, "FUZZ_HOST=host"])
+            .args(["FUZZ_SECONDS=7", "FUZZ_FLAGS=-flag"])
+            .arg(format!("FUZZ_CARGO={}", cargo.display()))
+            .arg(format!("FUZZ_TARGETS={targets}"))
+            .arg(format!("FUZZ_JOBS={jobs}"))
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .expect("make runs");
+        let printed = String::from_utf8(output.stdout).unwrap();
+        (output.status.success(), printed)
+    };
+
+    for (rule, command, flags) in [
+        ("fuzz", "run", "-max_total_time=7 -flag"),
+        ("fuzz-cmin", "cmin", "-flag"),
+    ] {
+        let (passed, printed) = run(rule, "one two three four", "2");
+        assert!(!passed, "{rule}");
+        let mut lines: Vec<&str> = printed.lines().collect();
+        assert_eq!(
+            lines.pop(),
+            Some("fuzz targets failed: one three"),
+            "{rule}"
+        );
+        let mut by_target: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for line in lines {
+            let (target, line) = line.split_once(": ").expect("a target's name");
+            by_target.entry(target).or_default().push(line);
+        }
+        let targets: Vec<&str> = by_target.keys().copied().collect();
+        assert_eq!(targets, ["four", "one", "three", "two"], "{rule}");
+        for (target, lines) in by_target {
+            let mut expected = vec![format!("fuzz {command} --target host {target} -- {flags}")];
+            expected.extend(long.clone());
+            expected.push("no newline".to_owned());
+            assert!(lines == expected, "{rule}: {target}");
+        }
+        assert!(run(rule, "two one four", "2").1.contains("failed: one\n"));
+        assert!(run(rule, "four", "1").0, "{rule}");
+        // `xargs -P 0` would run all at once.
+        assert!(!run(rule, "four", "0").0, "{rule}");
+    }
+}
+
+/// The corpus is seeded, or an excluded fixture taken out of it, and the targets are
+/// built before the first one runs: else a target is fuzzed beside a compiler, and
+/// the shrink keeps an input the seeding leaves out.
+#[cfg(unix)]
+#[test]
+fn the_corpus_and_the_targets_are_ready_before_a_target_runs() {
+    for (rule, corpus) in [
+        ("fuzz", "./fuzz/seed-corpus.sh"),
+        ("fuzz-cmin", "./fuzz/seed-corpus.sh purge"),
+    ] {
+        let commands = crate::cycle::dry_run(rule);
+        let at = |what: &str, found: &dyn Fn(&str) -> bool| {
+            let place = commands.iter().position(|command| found(command));
+            place.unwrap_or_else(|| panic!("{rule}: no {what}: {commands:?}"))
+        };
+        let seeded = at("corpus", &|command| command == corpus);
+        let built = at("build", &|command| command.contains(" fuzz build "));
+        let run = at("run", &|command| command.contains("each-target.sh"));
+        assert!(seeded < run && built < run, "{rule}: {commands:?}");
+    }
 }
 
 /// Cargo's arguments for the Clippy run that type-checks every fuzz target.
