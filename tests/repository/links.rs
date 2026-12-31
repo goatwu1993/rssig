@@ -806,11 +806,15 @@ fn every_markdown_link_and_fragment_reaches_its_target() {
         "AGENTS.md",
         "TODO.md",
         "docs/testing.md",
-        "docs/tasks/build-t027.md",
         ".claude/skills/review-loop/SKILL.md",
     ] {
         assert!(documents.contains_key(read), "the scan reads {read}");
     }
+    // A task document goes with its task, so none is named.
+    assert!(
+        documents.keys().any(|read| read.starts_with("docs/tasks/")),
+        "the scan reads docs/tasks/"
+    );
     let links: usize = documents
         .values()
         .map(|text| parse_document(text).links.len())

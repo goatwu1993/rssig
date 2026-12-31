@@ -855,8 +855,8 @@ that.
   `make break-conditions CHECK=tests/repository/ci.rs` lists them; the library and lint checks also pass a
   workflow-level `defaults` whose shell runs nothing. Found in BUILD-T008.
 - [ ] **BUILD-T068** build: Move CI's pinned actions off Node.js 20 (owner decision: a new action commit is asked
-  first). GitHub runs `actions/checkout`, `actions/cache` and `actions/upload-artifact` on Node.js 24 instead and warns.
-  The pins are also in `tests/repository/build_cache.rs`. Found in BUILD-T008.
+  first). GitHub runs `actions/checkout`, `actions/cache`, `actions/upload-artifact` and release-please's on Node.js 24
+  and warns. The pins are also in `tests/repository/build_cache.rs`. Found in BUILD-T008.
 - [ ] **BUILD-T069** build: Have `make pr-check` report a milestone-file conflict that GitHub sees.
   It merges with the clone's git, which applies `merge=union` of `.gitattributes`; GitHub does not, so it says no rebase
   is needed while there is a conflict and CI does not run (PR #444). `scripts/merge-check.sh` merges the same way.
@@ -1204,11 +1204,6 @@ that.
 
 ### BUILD
 
-- [ ] **BUILD-T027** build: Release 0.4.0, the release where every verdict names its reason (owner decision).
-  The milestone: every case names a decision, every index is numbered, the
-  limbo class-4 and PKITS fail-closed rows are decided, and the known contract
-  changes are made before the 1.0 freeze. Its exit criteria, workstreams and
-  order of work are in [build-t027.md](docs/tasks/build-t027.md).
 - [ ] **BUILD-T009** build: Build reproducible release artifacts in CI (owner
   decision). After the tag, build the runtime-tested Linux and macOS targets
   twice from different paths, fail on differing digests, and upload archives
