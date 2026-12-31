@@ -65,7 +65,7 @@ Use the parser without the standard library or verification dependencies:
 
 <!-- x-release-please-start-version -->
 ```toml
-rssig-engine = { version = "0.3.0", default-features = false }
+rssig-engine = { version = "0.4.0", default-features = false }
 ```
 <!-- x-release-please-end -->
 
