@@ -39,12 +39,12 @@ errors of signatures that `--signatures any` sets aside
 [LIMIT-007](limit.md#limit-007-a-result-is-kept-only-within-the-report-limits)).
 
 What `--include` adds, `certificates` and `crls`, each entry a `sha256` and
-a `pem` (CLI rule `include`, [cli.md](cli.md#candidate-rules)), are
+a `pem` ([CLI-014](cli.md#cli-014---include-adds-certificates-and-crls-as-pem-to-the-result-of-a-file-that-verifies)), are
 members of the result and count toward both report limits. PEM is four
 thirds of the DER and a line feed for each 64 characters, so beside CRLs of
 more than about 6 MiB in all, `--include crls` takes every result past the
 8 MiB of one file, and the file is refused as `report_bytes` (arithmetic;
-the case `cli-include-certificates-can-take-a-result-past-a-report-limit`
+the case `cli-014-certificates-can-take-a-result-past-a-report-limit`
 pins the refusal at a lowered limit, and CRL-T142 tracks what a caller with
 such CRLs is given). With `--include crls` each file's result holds the PEM
 of every CRL the store held, and each counts it toward the 32 MiB of the
@@ -95,8 +95,7 @@ adapter's internal transient allocations. No CRL/AIA downloading is introduced.
 Before retaining a successful result, a bounded counting writer serializes it
 without allocating an encoded JSON buffer. Only admitted results are converted
 to JSON values. Each failure has a separate 64 KiB reserve, grown by the bytes that
-name an input whose path is not UTF-8 ([CLI candidate rule
-`input-names`](cli.md#candidate-rules)), so a small or exhausted
+name an input whose path is not UTF-8 ([CLI-009](cli.md#cli-009-a-result-names-its-input-as-text-and-also-by-its-bytes-when-they-are-not-utf-8)), so a small or exhausted
 success budget cannot prevent reporting a failure. The reserve bounds a
 rejected file's whole result: its `error`, and the `policy`, `signatures`
 and `warnings` its verification answered, a failed signature's own `error`
@@ -127,8 +126,7 @@ Per-file exhaustion uses `resource_limit_exceeded` at stage `input`, with
 `failure_report_bytes`. For report counting, `used` is the successfully counted
 prefix (including prior reports for the batch limit), and `requested` is the
 next rejected serialization chunk. A result for an input path that is not
-UTF-8 carries a `file_hex` member ([CLI candidate rule
-`input-names`](cli.md#candidate-rules)), which is counted like any other
+UTF-8 carries a `file_hex` member ([CLI-009](cli.md#cli-009-a-result-names-its-input-as-text-and-also-by-its-bytes-when-they-are-not-utf-8)), which is counted like any other
 member: a refusal before it is written leaves it out of `used`. The failure
 is not a partial success verdict.
 

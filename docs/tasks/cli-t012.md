@@ -11,7 +11,7 @@ so that `VerificationError::from_internal` reports their own code and stage:
 
 Before CLI-T007, `inner` never held a parser error on the context path,
 because `parse::Error::new` unwrapped a nested one. Now a nested parser error
-under contexts stays in `inner`, and the CLI candidate rule `typed-layer`
+under contexts stays in `inner`, and CLI-006
 would let its kind decide instead of the caller's default. No parser behind
 these call sites adds a context above a nested parser error today; only
 `Msi::parse` does (`MSI container`). So no result moves, and no test fails if

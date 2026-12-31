@@ -406,8 +406,7 @@ it.
   decides whether to enforce it. The committed cases pin a truncated optional
   header and an out-of-range `e_lfanew`. A missing `MZ` is reached only when
   the PE parser is selected, explicitly or as the default of `parse`, since
-  `verify`'s detection reports such input as `unsupported_format` ([CLI
-  `format-detection`](cli.md#candidate-rules)). No case names PE-005 for it:
+  `verify`'s detection reports such input as `unsupported_format` ([CLI-005](cli.md#cli-005-input-of-no-supported-format-is-unsupported_format-and-a-security-catalog-is-named)). No case names PE-005 for it:
   `unsupported_input_is_reported_by_detection_not_by_an_explicit_parser` in
   `engine/tests/format_selection.rs` pins it through `verify_pe`, and the case
   that parses `unsupported-format-catalog.cat` with `parse`'s default

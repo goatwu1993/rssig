@@ -15,7 +15,7 @@ what each format key covers is in [Format indexes](decisions.md#format-indexes).
   CMS-010, nested signatures CMS-013, a SHA-1 digest ALG-001, timestamp controls
   TSA-007, and integrity-only and revocation-disabled runs POLICY-009 and
   POLICY-008.
-- Which files are read as MSI is `CLI-` ([format detection](cli.md)), and what
+- Which files are read as MSI is `CLI-` ([CLI-004](cli.md#cli-004-a-files-format-is-chosen-by-its-magic-then-its-name-then-the-signature-in-its-text)), and what
   `parse` reports about one is `INSPECT-`.
 - A verified signature does not say that a package can be installed or a patch
   applied, and the cabinets inside are hashed as streams and not opened

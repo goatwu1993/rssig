@@ -413,7 +413,7 @@ bytes do not match a signature fails in this mode as in any other.
   `tests/spec.rs`.
 - **Note:** that each entry's check still runs in this mode is pinned, for
   every acceptance entry of a format index (`PE-`, `MSI-`, `CAB-`, `NAVX-`, `PS-`, `WSH-`, `RDP-`, `APPX-`), `CMS-`, `ALG-`,
-  `TSA-`, `LIMIT-` and `CLI-` (which has none numbered yet), and for
+  `TSA-`, `LIMIT-` and `CLI-`, and for
   TIME-004, PATH-033, PATH-034, PATH-040, PATH-041, POLICY-001, POLICY-002,
   POLICY-010, POLICY-012 and POLICY-013, by
   at least one integrity-only `verify` case. That is a case that names the
@@ -432,7 +432,8 @@ bytes do not match a signature fails in this mode as in any other.
   path search, LIMIT-002 the CRL store, LIMIT-008 `parse`, LIMIT-011 the
   signers of CRLs and LIMIT-012 the CRL signatures of a search, none of which this mode runs; LIMIT-006 refuses a 129th file as a command error
   (exit 2), before any file is verified, and bounds a store of roots and
-  CRLs this mode takes none of. No diagnostics entry is held,
+  CRLs this mode takes none of. Nor do two `CLI-` entries, in any mode: CLI-002
+  refuses a command and CLI-003 states what a lost output exits with. No diagnostics entry is held,
   since those pin how a failure reads, not that the check runs, and no other
   entry of `PATH-`, `CRL-`, `TIME-`, `TRUST-`, `POLICY-` or `INSPECT-`,
   which judge a path, revocation and CRL retrieval, a certificate's time,

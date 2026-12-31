@@ -1,7 +1,7 @@
-//! `rssig verify --include certificates` and `--include crls` (CLI rule
-//! `include`), and the `path` a verified signature and timestamp name
-//! their certificates in (CLI rule `path-list`): what the cases
-//! `cli-include-*` and `cli-path-list-*` pin for one file each, checked
+//! `rssig verify --include certificates` and `--include crls` (CLI-014),
+//! and the `path` a verified signature and timestamp name
+//! their certificates in (CLI-013): what the cases
+//! `cli-014-*` and `cli-013-*` pin for one file each, checked
 //! here against the octets and against the objects the library's result
 //! gives for the same file and arguments. A PEM is read with the
 //! `pem-rfc7468` decoder `x509-cert` carries, not with rssig's, and the DER

@@ -21,7 +21,7 @@ enum Signatures {
 }
 
 /// `--include`: what an accepted file's result holds whole when asked
-/// (CLI rule `include`, CLI-T021).
+/// (CLI-014, CLI-T021).
 #[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 enum Include {
     /// Each certificate of the verified signatures, and of the errors of

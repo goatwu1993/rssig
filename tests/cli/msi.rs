@@ -460,7 +460,7 @@ fn unsupported_digest() {
 }
 
 #[test]
-fn rfc9457_invalid_arguments() {
+fn a_time_that_is_no_number_is_a_usage_error() {
     expect_command_error("msi-good-pe64.msi", INVALID_TIME, "invalid");
 }
 

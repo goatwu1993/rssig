@@ -117,7 +117,7 @@ fn an_rdp_signer_marks_the_extended_key_usage_it_cannot_decode() {
     }
 }
 
-/// `cli-report-vocabulary-asn1-tags-of-a-signer-subject`.
+/// `cli-012-asn1-tags-of-a-signer-subject`.
 #[test]
 fn an_msix_signer_subject_keeps_the_string_type_of_each_attribute() {
     let signer = certificate("good-appx-publisher-keywords.msix", TRUSTED, Signer);

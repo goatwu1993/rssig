@@ -337,7 +337,7 @@ Windows-specific trust lists, and Windows policy parity are not implemented.
 A security catalog is rejected as `unsupported_format` with
 `details.recognized_format: security_catalog`, and any other input of no supported format
 (a MOF file, plain text) as `unsupported_format` without a name
-([CLI candidate rule `format-detection`](cli.md#candidate-rules)).
+([CLI-005](cli.md#cli-005-input-of-no-supported-format-is-unsupported_format-and-a-security-catalog-is-named)).
 A PE certificate table may hold one WIN_CERTIFICATE, a revision 2.0 PKCS#7
 entry: a second that repeats its revision and type is
 `duplicate_certificate_entry`
@@ -393,7 +393,8 @@ error names; `certificates` leaves out a certificate of
 another form (CMS-012), and what the options add
 counts toward the report limits ([host limits](host-limits.md)). See the
 [output contract](cli.md#output-contract) and the
-rules `include` and `path-list` in [cli.md](cli.md#candidate-rules).
+rules [CLI-013](cli.md#cli-013-a-signature-and-a-timestamp-name-their-signer-and-each-certificate-of-their-path) and
+[CLI-014](cli.md#cli-014---include-adds-certificates-and-crls-as-pem-to-the-result-of-a-file-that-verifies).
 
 NAVX embedded signatures use the shared verification engine; see `docs/navx.md` for envelope, SIP, hashing, and interoperability limits.
 

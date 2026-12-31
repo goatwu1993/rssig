@@ -687,7 +687,7 @@ impl VerificationError {
     /// The outermost typed layer of the chain is the result: a
     /// `VerificationError` as it is, a certificate's limit as
     /// `resource_limit_exceeded` at `cms` (PATH-041), a `parse::Error` with the
-    /// code and stage of its kind (CLI candidate rule `typed-layer`). A typed layer is a
+    /// code and stage of its kind (CLI-006). A typed layer is a
     /// chain entry, the error itself or another error's `source()`. A parser
     /// error's kind is only the default for its own chain: a typed layer in it
     /// decides instead. A parser layer is found by `parse::Error::nested`,
@@ -2271,7 +2271,7 @@ pub struct FileSuccess {
     pub file: std::path::PathBuf,
     /// The input path's exact bytes in lowercase hex, present only when the
     /// path is not UTF-8 (`file` then has each invalid sequence replaced by
-    /// U+FFFD); reopen the input from it (CLI rule `input-names`, LIB-T024).
+    /// U+FFFD); reopen the input from it (CLI-009, LIB-T024).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_hex: Option<String>,
     pub ok: bool,
@@ -2412,7 +2412,7 @@ pub struct ParseFileSuccess {
     pub file: std::path::PathBuf,
     /// The input path's exact bytes in lowercase hex, present only when the
     /// path is not UTF-8 (`file` then has each invalid sequence replaced by
-    /// U+FFFD); reopen the input from it (CLI rule `input-names`, LIB-T024).
+    /// U+FFFD); reopen the input from it (CLI-009, LIB-T024).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_hex: Option<String>,
     pub ok: bool,
@@ -2447,7 +2447,7 @@ pub struct FileFailure {
     pub file: std::path::PathBuf,
     /// The input path's exact bytes in lowercase hex, present only when the
     /// path is not UTF-8 (`file` then has each invalid sequence replaced by
-    /// U+FFFD); reopen the input from it (CLI rule `input-names`, LIB-T024).
+    /// U+FFFD); reopen the input from it (CLI-009, LIB-T024).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_hex: Option<String>,
     pub ok: bool,
@@ -2982,7 +2982,7 @@ mod tests {
 
     /// A source's text that the entry above it ends with is given once in
     /// `causes` and in an untyped `message`, and text that only looks like a
-    /// repeat is kept (CLI candidate rule `causes`, CLI-T006). The errors are
+    /// repeat is kept (CLI-007, CLI-T006). The errors are
     /// the test's own, so no dependency's feature decides what it sees.
     #[test]
     fn a_sources_text_is_given_once_in_causes_and_message() {
@@ -3095,7 +3095,7 @@ mod tests {
     /// A parser error under contexts reports those contexts in front of its own
     /// causes, whether the contexts were added to an `anyhow::Error` holding it or
     /// to a `Result` carrying it; its code, stage and message are unchanged
-    /// (CLI candidate rule `causes`, CLI-T005).
+    /// (CLI-007, CLI-T005).
     #[test]
     fn the_contexts_above_a_parser_error_come_first_in_its_causes() {
         use anyhow::Context;
@@ -3130,8 +3130,8 @@ mod tests {
 
     /// The contexts above a parser error nested in another come first in its
     /// causes, outermost first, above any added to the outer error; code,
-    /// stage, message and details stay the nested error's (CLI candidate rule
-    /// `causes`, CLI-T007).
+    /// stage, message and details stay the nested error's (CLI-007,
+    /// CLI-T007).
     #[test]
     fn the_contexts_above_a_nested_parser_error_come_first_in_its_causes() {
         let nested = || {
@@ -3176,7 +3176,7 @@ mod tests {
     /// A parser error that is another error's `source()` keeps the code and
     /// stage of its kind and its `scope` detail, instead of taking the caller's
     /// defaults; the outer error's message comes first in `causes`, then the
-    /// parser error's own causes (CLI candidate rule `typed-layer`, CLI-T005).
+    /// parser error's own causes (CLI-006, CLI-T005).
     #[test]
     fn a_parser_error_that_is_another_errors_source_keeps_its_code_and_scope() {
         let scope = || {
@@ -3310,8 +3310,7 @@ mod tests {
     /// A duplicate WIN_CERTIFICATE (PE-008) below contexts or as another
     /// error's `source()` still gives the error its `entry` detail, through
     /// both conversions, as one at the root does; under a caller's default
-    /// the parser error's code and stage decide (CLI candidate rule
-    /// `typed-layer`).
+    /// the parser error's code and stage decide (CLI-006).
     #[test]
     fn a_duplicate_entry_that_is_another_errors_source_keeps_its_entry() {
         let entry = || crate::parse::pe::DuplicateEntry { index: 1 };
@@ -3472,7 +3471,7 @@ mod tests {
     /// A parser error's kind is the default for its own chain: a typed layer in
     /// it, a `VerificationError` or a parser error that is a source there,
     /// decides instead, as `parse::Error::new` lets a nested parser error's
-    /// kind stand (CLI candidate rule `typed-layer`).
+    /// kind stand (CLI-006).
     #[test]
     fn a_typed_layer_inside_a_parser_errors_chain_decides() {
         let nested = Error::new(ErrorKind::InvalidCab, anyhow::anyhow!("cab leaf"));

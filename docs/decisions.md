@@ -18,7 +18,7 @@ section; a skeleton index has only the latter.
 | `TRUST-` | [trust.md](trust.md) | Loading roots and CRLs |
 | `LIMIT-` | [limit.md](limit.md) | The count of reports, limits of a path search, nesting depth, host input limits |
 | `POLICY-` | [policy.md](policy.md) | Verification modes: trusted, integrity-only, no revocation; the signature policy; the binding of a bundle's package to the bundle's signer; repeated verification; how a result reports the critical-TSA-EKU policy and the countersignature contentType allowance |
-| `CLI-` | [cli.md](cli.md) (skeleton) | Command-line arguments, help, exit codes, read errors |
+| `CLI-` | [cli.md](cli.md) | Command-line arguments, help, exit codes, the choice of a format, read errors, how the output names and leaves out values |
 | `INSPECT-` | [inspect.md](inspect.md) | What `parse` reports |
 | `PE-` | [pe-decisions.md](pe-decisions.md) | PE parsing and hashing |
 | `MSI-` | [msi-decisions.md](msi-decisions.md) | MSI and MSP parsing and hashing |

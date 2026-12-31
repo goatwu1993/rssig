@@ -1,5 +1,5 @@
 //! What the binary finds on its standard output before Rust's runtime starts
-//! (CLI-T019; docs/cli.md, CLI candidate rule `output-stream`).
+//! (CLI-T019; docs/cli.md, CLI-003).
 //!
 //! Rust's runtime opens `/dev/null` in place of a closed standard descriptor
 //! before `main`, and its `Stdout` counts a write that fails with `EBADF` as

@@ -683,7 +683,7 @@ fn missing_input() {
         None,
         Some("reading"),
     );
-    // Built directly, never converted: no causes (docs/cli.md, candidate `causes`).
+    // Built directly, never converted: no causes (docs/cli.md, CLI-007).
     assert_eq!(output.json["results"][0]["error"]["causes"], json!([]));
 }
 
@@ -820,7 +820,7 @@ fn a_second_certificate_table_entry_is_a_duplicate() {
 }
 
 #[test]
-fn rfc9457_invalid_arguments() {
+fn a_time_that_is_no_number_is_a_usage_error() {
     expect_command_error("good-pe64.exe", INVALID_TIME, "invalid");
 }
 

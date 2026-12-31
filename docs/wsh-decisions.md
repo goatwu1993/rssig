@@ -17,7 +17,7 @@ script counts as unsigned. The entry format is defined in
   controls TSA-007, and integrity-only and revocation-disabled runs POLICY-009
   and POLICY-008.
 - Which files are read as a script, and in which style, is `CLI-`
-  ([format detection](cli.md)). PowerShell scripts are `PS-`.
+  ([CLI-004](cli.md#cli-004-a-files-format-is-chosen-by-its-magic-then-its-name-then-the-signature-in-its-text)). PowerShell scripts are `PS-`.
 - A verified signature says that the stored text was signed. It does not say
   what the script does, that a host would run it, or that a file it includes is
   signed: [wsh.md](wsh.md).
@@ -241,8 +241,7 @@ each. In a VBScript or JScript nothing follows the block. Anything else is
 
 ### WSH-004: A script holds the signature marks of its own style alone
 
-A script is read in one style, which its name or its marks choose ([format
-detection](cli.md)). It is `invalid_wsh` at `wsh` when its text holds, anywhere,
+A script is read in one style, which its name or its marks choose ([CLI-004](cli.md#cli-004-a-files-format-is-chosen-by-its-magic-then-its-name-then-the-signature-in-its-text)). It is `invalid_wsh` at `wsh` when its text holds, anywhere,
 the payload prefix of another WSH style, its last space left out, `# SIG #` or
 `<!-- SIG #`: in a comment, in a string, or as a whole block. So a VBScript that
 is signed soundly and named `.js` is refused, not read as unsigned.

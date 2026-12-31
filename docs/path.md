@@ -2650,8 +2650,7 @@ and is reported only when no candidate failed for a reason ranked higher
 ### PATH-012: The reported anchor is the one whose constraints accepted the path
 
 When configured roots share a subject and key, the one reported is the one
-whose name constraints accepted the path: `path` names it last (CLI rule
-`path-list`, [cli.md](cli.md#candidate-rules); CLI-T021), and in the library
+whose name constraints accepted the path: `path` names it last ([CLI-013](cli.md#cli-013-a-signature-and-a-timestamp-name-their-signer-and-each-certificate-of-their-path); CLI-T021), and in the library
 `CertificatePath::anchor` gives it, the last of
 `CertificatePath::certificates`.
 
@@ -3400,11 +3399,10 @@ detail of its own (`not_before`, `not_after`, TIME-013).
   (`engine/src/tests/failure_certificates.rs`).
 - **Note:** a result names a certificate by this rule too, the cut
   included: a verified signature's `signer`, its timestamp's `signer`, and
-  each element of a `path`, whose cases pin the cut on each side (CLI rule
-  `path-list`, [cli.md](cli.md#candidate-rules)). It holds none whole unless
+  each element of a `path`, whose cases pin the cut on each side ([CLI-013](cli.md#cli-013-a-signature-and-a-timestamp-name-their-signer-and-each-certificate-of-their-path)). It holds none whole unless
   asked: `--include certificates` writes them as `pem`, the certificates
   named by the error of a signature that `--signatures any` set aside among
-  them (CLI rule `include`), and in the library
+  them (CLI-014), and in the library
   the result's objects give them (`VerifiedSignature::signer`,
   `CertificatePath::certificates`).
 

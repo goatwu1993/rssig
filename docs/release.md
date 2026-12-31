@@ -208,7 +208,7 @@ check green, every required task of its milestone but the release task done
 1. **Version.** Set `version` in `Cargo.toml` and `engine/Cargo.toml`, the
    root's engine dependency (`rssig-engine = { path = "engine", version =
    "<version>" }` in `Cargo.toml`; `grep -n 'version = "0\.3\.0"' Cargo.toml
-   engine/Cargo.toml` finds all three for 0.3.0), the version the `cli-version` case
+   engine/Cargo.toml` finds all three for 0.3.0), the version the `cli-015-version` case
    in `tests/cases.json` expects, and the `version = "0.3"` examples (`grep -rn --exclude=release.md 'version = "0\.3"' README.md docs` for 0.3); run
    `cargo test --locked` after `cargo update -w` refreshes the two workspace
    entries of `Cargo.lock`, and resynchronize `fuzz/Cargo.lock`

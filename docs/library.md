@@ -339,7 +339,7 @@ Parsing emits one JSON document on stdout, with `schema_version: 2` (the
 constant `verify` shares, `domain::SCHEMA_VERSION`),
 `command: "parse"`, `ok`, and ordered per-file `results`. Each successful file
 has `file` (and `file_hex` for a path that is not UTF-8, as for `verify`:
-[CLI candidate rule `input-names`](cli.md#candidate-rules)), `ok: true`,
+[CLI-009](cli.md#cli-009-a-result-names-its-input-as-text-and-also-by-its-bytes-when-they-are-not-utf-8)), `ok: true`,
 `format` (`pe`, `cms`, `cab` or `navx`: the `--format` the file was read as),
 `verification_performed: false`, and a `signatures` array. A standalone CMS
 input contributes one envelope to this array, even if its signer set is empty.
@@ -401,8 +401,8 @@ as `--roots`, `--crl`, `--time`, and `--integrity-only` are rejected by `parse`.
 
 Exit codes are 0 when every file parses, 1 for any per-file read/parse/report
 failure, and 2 for invalid arguments, for output that cannot be written, or,
-on Linux and macOS, when stdout is closed or not open for writing at start (the
-[CLI candidate rule `output-stream`](cli.md#candidate-rules)). Per-file failures use the existing typed
+on Linux and macOS, when stdout is closed or not open for writing at start
+([CLI-003](cli.md#cli-003-a-run-whose-output-cannot-be-written-exits-2)). Per-file failures use the existing typed
 Problem Details contract; all inputs are retained, and the first failure also
 supplies the root problem. Usage errors are plain text on stderr; help/version
 are plain text on stdout. The public report types are `ParseReport`,
@@ -662,7 +662,7 @@ recognized text/package extensions win over signature markers. WSH mixed-style
 errors remain typed. Bytes that match no format are `ErrorCode::UnsupportedFormat`
 at `Stage::Input`; a security catalog (SignedData whose eContentType is
 szOID_CTL and whose trust list's subjectUsage lists szOID_CATALOG_LIST) is named in `details.recognized_format` as `security_catalog`, and anything else
-carries no name ([CLI candidate rule `format-detection`](cli.md#candidate-rules)).
+carries no name ([CLI-005](cli.md#cli-005-input-of-no-supported-format-is-unsupported_format-and-a-security-catalog-is-named)).
 Bytes that start with `MZ` are a PE however broken. Before CAT-T002 unknown
 bytes fell back to the PE parser and reported `invalid_pe`.
 Detection only selects a parser; it does not validate or authenticate input.
@@ -946,7 +946,8 @@ when asked; `rssig verify` writes each beside `file` and `ok`
 [cli.md](cli.md#output-contract) describes every member. `Include::none()`
 asks for nothing; `.certificates(true)` adds `certificates` and `.crls(true)`
 adds `crls`, each object once, by SHA-256 and as PEM, in the order
-`Verification::answer` documents and the CLI rule `include` repeats. A
+`Verification::answer` documents and
+[cli.md](cli.md#what---include-adds) repeats. A
 rejected file's answer holds no certificate or CRL, whatever is asked: it
 names them. An answer read back from JSON is an `Answer`, not a
 `Verification`, and gives what it prints and no object.
@@ -1577,7 +1578,7 @@ of the whole verification (LIMIT-T039).
 `VerificationBundle::include_crls` gives each entry of `crls` that has none
 its `pem`; the
 command line calls them for `--include certificates` and `--include crls`,
-and the rule `include` in [cli.md](cli.md#candidate-rules) says which
+and [cli.md](cli.md#what---include-adds) says which
 certificates are listed and in what order. Neither runs unless called, and a
 result that was not asked has no `certificates` and no `pem`, in memory or in
 its JSON. A PEM is text made from the DER the verification held; nothing
@@ -2843,7 +2844,7 @@ where it was `resource_limit_exceeded`; no domain report does. A file
 whose path is not UTF-8 now gets its verdict: one that verifies, which ended
 with exit 2 before its result could be written, is `ok: true` with exit 0.
 No verdict of a file whose path is UTF-8 changes
-([CLI candidate rule `input-names`](cli.md#candidate-rules)).
+([CLI-009](cli.md#cli-009-a-result-names-its-input-as-text-and-also-by-its-bytes-when-they-are-not-utf-8)).
 
 #### Absent certificate and CRL values are left out, not `null`
 
@@ -3019,8 +3020,7 @@ A caller that wants the PE parser's diagnosis of any bytes selects it:
 `verify_with_hint` and `verify_with_crl_source` now run the `Verifier` methods,
 so every error has the same `causes` either way; this changes only the free
 `verify_with_crl_source`, whose retrieval configuration errors and
-`crl_fetch_aborted` had none ([CLI candidate rule
-`format-detection`](cli.md#candidate-rules), CAT-T002).
+`crl_fetch_aborted` had none ([CLI-005](cli.md#cli-005-input-of-no-supported-format-is-unsupported_format-and-a-security-catalog-is-named), CAT-T002).
 
 #### A malformed CAB with no per-cabinet reserve, or a continued-folder file index, is `invalid_cab`
 
