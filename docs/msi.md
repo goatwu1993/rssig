@@ -5,7 +5,8 @@ and MSP Authenticode signatures. `verify` is also the library entry point for de
 `verify_msi` and the existing `verify_pe` explicitly select a format. MSI
 verification parses the compound file, not the Windows Installer database schema.
 It does not execute an installer or verify external CABs or embedded applications
-as separate signed objects.
+as separate signed objects. The rules and their sources are the
+[MSI decisions](msi-decisions.md).
 
 ## MSP patches
 

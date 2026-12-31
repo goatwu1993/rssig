@@ -146,9 +146,6 @@ Gates exit criteria 1 and 2.
 - When another PR has merged first, a numbering PR also renames each case of
   its own index that the merged one added, and each of its own old IDs that the
   merged one wrote into a file.
-- Numbering a format index can add cases: the Note of POLICY-009 asks an
-  integrity-only case of each acceptance entry, and every format index numbered
-  here but `MSI-` has candidate rules with no `--integrity-only` case today.
 
 ### B. rssig's builder and CRL reader decide for themselves
 

@@ -1075,6 +1075,23 @@ mod tests {
             assert!(error.contains("root storage has a sibling"), "{error}");
         }
     }
+    /// MSI-005: neither hash covers the class ID of a stream.
+    #[test]
+    fn a_version_or_a_stream_class_id_of_no_strict_file_is_refused() {
+        let good = include_bytes!("../../../tests/fixtures/msi-good-pe64.msi");
+        Msi::parse(good).unwrap();
+        for (at, value, expected) in [
+            (26, 5, "invalid MSI container version"),
+            (entry(good, "Data") + 80, 1, "non-null stream CLSID"),
+        ] {
+            let mut bytes = good.to_vec();
+            bytes[at] = value;
+            let error = Msi::parse(&bytes).err().unwrap();
+            assert_eq!(error.kind(), ErrorKind::InvalidMsi);
+            let error = format!("{:#}", anyhow::Error::from(error));
+            assert!(error.contains(expected), "{error}");
+        }
+    }
     #[test]
     fn metadata_filetime_preserves_zero_and_subsecond_ticks() {
         assert_eq!(

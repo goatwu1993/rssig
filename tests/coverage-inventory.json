@@ -15,18 +15,18 @@
       "id": "msi-sip",
       "claim": "MSI package and extended metadata",
       "cases": [
-        "msi-pe64",
-        "msi-good-v4",
-        "msi-good-legacy"
+        "msi-007-trusted-without-revocation",
+        "msi-007-cfb-version-4",
+        "msi-007-legacy"
       ]
     },
     {
       "id": "msp-sip",
       "claim": "MSP package integrity",
       "cases": [
-        "msp-trusted",
-        "msp-transform-tampered",
-        "msp-cab-tampered"
+        "msi-007-msp-trusted",
+        "msi-001-msp-transform-stream",
+        "msi-001-msp-cabinet-stream"
       ]
     },
     {
@@ -771,9 +771,9 @@
     },
     "invalid_msi": {
       "cases": [
-        "msi-bad-truncated",
-        "msi-bad-sector-size",
-        "msi-bad-directory-cycle"
+        "msi-005-truncated-header",
+        "msi-005-sector-size",
+        "msi-005-directory-cycle"
       ],
       "gap": ""
     },
@@ -884,24 +884,24 @@
     },
     "package_digest_mismatch": {
       "cases": [
-        "msi-bad-stream-content",
-        "msi-bad-legacy-stream",
-        "msi-bad-legacy-clsid"
+        "msi-001-stream-content",
+        "msi-001-legacy-stream-content",
+        "msi-001-legacy-root-clsid"
       ],
       "gap": ""
     },
     "extended_digest_mismatch": {
       "cases": [
-        "msi-bad-extended-digest",
-        "msi-bad-extended-size",
-        "msi-bad-empty-extended"
+        "msi-003-wrong-extended-digest",
+        "msi-003-short-extended-digest",
+        "msi-003-empty-extended-digest"
       ],
       "gap": ""
     },
     "unsigned": {
       "cases": [
         "pe-007-unsigned",
-        "msi-unsigned",
+        "msi-009-no-signature-stream",
         "cab-007-empty-signature-reserve"
       ],
       "gap": ""
@@ -922,7 +922,7 @@
     },
     "malformed_cms": {
       "cases": [
-        "msi-bad-empty-signature",
+        "msi-009-empty-signature-stream",
         "cms-010-msi-bad-malformed-cms",
         "cms-010-msi-bad-cms-trailer"
       ],
@@ -1228,7 +1228,7 @@
   },
   "independent_cases": [
     "alg-002-msi-independent-signtool",
-    "msi-independent-jsign",
+    "msi-007-independent-jsign",
     "cab-006-independent-jsign",
     "cab-001-independent-tampered-payload",
     "ps-007-independent-jsign",
@@ -1270,7 +1270,7 @@
     "wsh-007-independent-jsign-wsf",
     "navx-004-independent-jsign",
     "navx-001-independent-tampered-payload",
-    "msp-independent-jsign",
-    "msp-independent-jsign-tampered"
+    "msi-007-msp-independent-jsign",
+    "msi-001-msp-independent-jsign-transform-stream"
   ]
 }

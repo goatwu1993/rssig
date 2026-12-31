@@ -3715,7 +3715,8 @@
       }
     },
     {
-      "id": "msi-pe64",
+      "id": "msi-007-trusted-without-revocation",
+      "decision": "MSI-007",
       "input": "msi-good-pe64.msi",
       "command": [
         "verify",
@@ -5332,7 +5333,8 @@
       }
     },
     {
-      "id": "msi-bad-stream-content",
+      "id": "msi-001-stream-content",
+      "decision": "MSI-001",
       "input": "msi-bad-stream-content.msi",
       "command": [
         "verify",
@@ -5365,7 +5367,8 @@
       }
     },
     {
-      "id": "msi-bad-legacy-stream",
+      "id": "msi-001-legacy-stream-content",
+      "decision": "MSI-001",
       "input": "msi-bad-legacy-stream.msi",
       "command": [
         "verify",
@@ -5398,7 +5401,8 @@
       }
     },
     {
-      "id": "msi-bad-legacy-clsid",
+      "id": "msi-001-legacy-root-clsid",
+      "decision": "MSI-001",
       "input": "msi-bad-legacy-clsid.msi",
       "command": [
         "verify",
@@ -5431,7 +5435,8 @@
       }
     },
     {
-      "id": "msi-bad-extended-digest",
+      "id": "msi-003-wrong-extended-digest",
+      "decision": "MSI-003",
       "input": "msi-bad-extended-digest.msi",
       "command": [
         "verify",
@@ -5464,7 +5469,8 @@
       }
     },
     {
-      "id": "msi-bad-extended-size",
+      "id": "msi-003-short-extended-digest",
+      "decision": "MSI-003",
       "input": "msi-bad-extended-size.msi",
       "command": [
         "verify",
@@ -5497,7 +5503,8 @@
       }
     },
     {
-      "id": "msi-bad-empty-extended",
+      "id": "msi-003-empty-extended-digest",
+      "decision": "MSI-003",
       "input": "msi-bad-empty-extended.msi",
       "command": [
         "verify",
@@ -5530,7 +5537,8 @@
       }
     },
     {
-      "id": "msi-bad-metadata-flags",
+      "id": "msi-003-stream-state-bits",
+      "decision": "MSI-003",
       "input": "msi-bad-metadata-flags.msi",
       "command": [
         "verify",
@@ -5563,7 +5571,8 @@
       }
     },
     {
-      "id": "msi-bad-metadata-time",
+      "id": "msi-003-storage-modified-time",
+      "decision": "MSI-003",
       "input": "msi-bad-metadata-time.msi",
       "command": [
         "verify",
@@ -5596,7 +5605,8 @@
       }
     },
     {
-      "id": "msi-bad-metadata-name",
+      "id": "msi-003-stream-name",
+      "decision": "MSI-003",
       "input": "msi-bad-metadata-name.msi",
       "command": [
         "verify",
@@ -5629,7 +5639,8 @@
       }
     },
     {
-      "id": "msi-bad-stream-size",
+      "id": "msi-003-stream-length",
+      "decision": "MSI-003",
       "input": "msi-bad-stream-size.msi",
       "command": [
         "verify",
@@ -5662,7 +5673,8 @@
       }
     },
     {
-      "id": "msi-bad-storage-clsid",
+      "id": "msi-003-storage-clsid",
+      "decision": "MSI-003",
       "input": "msi-bad-storage-clsid.msi",
       "command": [
         "verify",
@@ -5695,7 +5707,8 @@
       }
     },
     {
-      "id": "msi-bad-truncated",
+      "id": "msi-005-truncated-header",
+      "decision": "MSI-005",
       "input": "msi-bad-truncated.msi",
       "command": [
         "verify",
@@ -5728,7 +5741,8 @@
       }
     },
     {
-      "id": "msi-bad-sector-size",
+      "id": "msi-005-sector-size",
+      "decision": "MSI-005",
       "input": "msi-bad-sector-size.msi",
       "command": [
         "verify",
@@ -5761,7 +5775,8 @@
       }
     },
     {
-      "id": "msi-bad-directory-cycle",
+      "id": "msi-005-directory-cycle",
+      "decision": "MSI-005",
       "input": "msi-bad-directory-cycle.msi",
       "command": [
         "verify",
@@ -5794,7 +5809,8 @@
       }
     },
     {
-      "id": "msi-bad-stream-chain",
+      "id": "msi-005-stream-chain",
+      "decision": "MSI-005",
       "input": "msi-bad-stream-chain.msi",
       "command": [
         "verify",
@@ -5827,7 +5843,8 @@
       }
     },
     {
-      "id": "msi-bad-stream-overflow",
+      "id": "msi-005-stream-length",
+      "decision": "MSI-005",
       "input": "msi-bad-stream-overflow.msi",
       "command": [
         "verify",
@@ -5860,7 +5877,8 @@
       }
     },
     {
-      "id": "msi-bad-name-length",
+      "id": "msi-005-name-length",
+      "decision": "MSI-005",
       "input": "msi-bad-name-length.msi",
       "command": [
         "verify",
@@ -5893,7 +5911,8 @@
       }
     },
     {
-      "id": "msi-bad-signature-storage",
+      "id": "msi-004-signature-storage",
+      "decision": "MSI-004",
       "input": "msi-bad-signature-storage.msi",
       "command": [
         "verify",
@@ -5926,7 +5945,8 @@
       }
     },
     {
-      "id": "msi-bad-extended-storage",
+      "id": "msi-004-extended-digest-storage",
+      "decision": "MSI-004",
       "input": "msi-bad-extended-storage.msi",
       "command": [
         "verify",
@@ -5959,7 +5979,8 @@
       }
     },
     {
-      "id": "msi-bad-nested-signature-stream",
+      "id": "msi-004-nested-signature-stream",
+      "decision": "MSI-004",
       "input": "msi-bad-nested-signature-stream.msi",
       "command": [
         "verify",
@@ -5992,7 +6013,8 @@
       }
     },
     {
-      "id": "msi-bad-signature-name-case",
+      "id": "msi-004-signature-name-in-another-case",
+      "decision": "MSI-004",
       "input": "msi-bad-signature-name-case.msi",
       "command": [
         "verify",
@@ -6025,7 +6047,8 @@
       }
     },
     {
-      "id": "msi-bad-empty-signature",
+      "id": "msi-009-empty-signature-stream",
+      "decision": "MSI-009",
       "input": "msi-bad-empty-signature.msi",
       "command": [
         "verify",
@@ -9395,7 +9418,8 @@
       }
     },
     {
-      "id": "msi-bad-sip-type",
+      "id": "msi-006-pe-data-type",
+      "decision": "MSI-006",
       "input": "msi-bad-sip-type.msi",
       "command": [
         "verify",
@@ -9428,7 +9452,8 @@
       }
     },
     {
-      "id": "msi-bad-sip-uuid",
+      "id": "msi-006-sip-uuid",
+      "decision": "MSI-006",
       "input": "msi-bad-sip-uuid.msi",
       "command": [
         "verify",
@@ -9461,7 +9486,8 @@
       }
     },
     {
-      "id": "msi-bad-sip-version",
+      "id": "msi-006-sip-version",
+      "decision": "MSI-006",
       "input": "msi-bad-sip-version.msi",
       "command": [
         "verify",
@@ -9494,7 +9520,8 @@
       }
     },
     {
-      "id": "msi-bad-sip-reserved",
+      "id": "msi-006-sip-reserved",
+      "decision": "MSI-006",
       "input": "msi-bad-sip-reserved.msi",
       "command": [
         "verify",
@@ -9527,7 +9554,8 @@
       }
     },
     {
-      "id": "msi-unsigned",
+      "id": "msi-009-no-signature-stream",
+      "decision": "MSI-009",
       "input": "msi-unsigned.msi",
       "command": [
         "verify",
@@ -9594,7 +9622,8 @@
       }
     },
     {
-      "id": "msi-good-legacy",
+      "id": "msi-007-legacy",
+      "decision": "MSI-007",
       "input": "msi-good-legacy.msi",
       "command": [
         "verify",
@@ -9634,7 +9663,8 @@
       }
     },
     {
-      "id": "msi-good-storage-depth",
+      "id": "msi-008-storage-depth-at-the-limit",
+      "decision": "MSI-008",
       "input": "msi-good-storage-depth.msi",
       "command": [
         "verify",
@@ -9656,7 +9686,8 @@
       }
     },
     {
-      "id": "msi-good-v4",
+      "id": "msi-007-cfb-version-4",
+      "decision": "MSI-007",
       "input": "msi-good-v4.msi",
       "command": [
         "verify",
@@ -9696,7 +9727,8 @@
       }
     },
     {
-      "id": "msi-good-sha384",
+      "id": "msi-007-sha384",
+      "decision": "MSI-007",
       "input": "msi-good-sha384.msi",
       "command": [
         "verify",
@@ -9736,7 +9768,8 @@
       }
     },
     {
-      "id": "msi-good-sha512",
+      "id": "msi-007-sha512",
+      "decision": "MSI-007",
       "input": "msi-good-sha512.msi",
       "command": [
         "verify",
@@ -9851,7 +9884,8 @@
       }
     },
     {
-      "id": "msi-independent-jsign",
+      "id": "msi-007-independent-jsign",
+      "decision": "MSI-007",
       "input": "msi-independent-jsign.msi",
       "command": [
         "verify",
@@ -9887,7 +9921,8 @@
       }
     },
     {
-      "id": "msi-bad-trailing-data",
+      "id": "msi-005-trailing-data",
+      "decision": "MSI-005",
       "input": "msi-bad-trailing-data.msi",
       "command": [
         "verify",
@@ -9919,7 +9954,8 @@
       }
     },
     {
-      "id": "msi-bad-oversized-extended",
+      "id": "msi-008-extended-digest-over-the-limit",
+      "decision": "MSI-008",
       "input": "msi-bad-oversized-extended.msi",
       "command": [
         "verify",
@@ -9951,7 +9987,8 @@
       }
     },
     {
-      "id": "msi-bad-repeated-name",
+      "id": "msi-002-repeated-name",
+      "decision": "MSI-002",
       "input": "msi-bad-repeated-name.msi",
       "command": [
         "verify",
@@ -9983,7 +10020,8 @@
       }
     },
     {
-      "id": "msi-bad-repeated-name-case",
+      "id": "msi-002-repeated-name-in-another-case",
+      "decision": "MSI-002",
       "input": "msi-bad-repeated-name-case.msi",
       "command": [
         "verify",
@@ -10015,7 +10053,8 @@
       }
     },
     {
-      "id": "msi-bad-storage-depth",
+      "id": "msi-008-storage-depth-over-the-limit",
+      "decision": "MSI-008",
       "input": "msi-bad-storage-depth.msi",
       "command": [
         "verify",
@@ -10047,7 +10086,8 @@
       }
     },
     {
-      "id": "msi-good-shared-chain",
+      "id": "msi-008-shared-chain-at-the-limit",
+      "decision": "MSI-008",
       "input": "msi-good-shared-chain.msi",
       "command": [
         "verify",
@@ -10069,7 +10109,8 @@
       }
     },
     {
-      "id": "msi-bad-shared-chain",
+      "id": "msi-008-shared-chain-over-the-limit",
+      "decision": "MSI-008",
       "input": "msi-bad-shared-chain.msi",
       "command": [
         "verify",
@@ -10101,7 +10142,8 @@
       }
     },
     {
-      "id": "msi-good-colliding-names",
+      "id": "msi-008-colliding-names-at-the-limit",
+      "decision": "MSI-008",
       "input": "msi-good-colliding-names.msi",
       "command": [
         "verify",
@@ -10123,7 +10165,8 @@
       }
     },
     {
-      "id": "msi-bad-colliding-names",
+      "id": "msi-008-colliding-names-over-the-limit",
+      "decision": "MSI-008",
       "input": "msi-bad-colliding-names.msi",
       "command": [
         "verify",
@@ -10155,7 +10198,8 @@
       }
     },
     {
-      "id": "msi-bad-root-sibling",
+      "id": "msi-002-root-sibling",
+      "decision": "MSI-002",
       "input": "msi-bad-root-sibling.msi",
       "command": [
         "verify",
@@ -10187,7 +10231,8 @@
       }
     },
     {
-      "id": "msi-bad-total-stream-size",
+      "id": "msi-005-total-stream-length",
+      "decision": "MSI-005",
       "input": "msi-bad-total-stream-size.msi",
       "command": [
         "verify",
@@ -10219,7 +10264,8 @@
       }
     },
     {
-      "id": "msi-bad-encoded-signature",
+      "id": "msi-004-encoded-signature-name",
+      "decision": "MSI-004",
       "input": "msi-bad-encoded-signature.msi",
       "command": [
         "verify",
@@ -34023,7 +34069,8 @@
       }
     },
     {
-      "id": "msp-trusted",
+      "id": "msi-007-msp-trusted",
+      "decision": "MSI-007",
       "input": "msp-good.msp",
       "command": [
         "verify",
@@ -34121,7 +34168,8 @@
       }
     },
     {
-      "id": "msp-legacy",
+      "id": "msi-007-msp-legacy",
+      "decision": "MSI-007",
       "input": "msp-good-legacy.msp",
       "command": [
         "verify",
@@ -34175,7 +34223,8 @@
       }
     },
     {
-      "id": "msp-v4",
+      "id": "msi-007-msp-cfb-version-4",
+      "decision": "MSI-007",
       "input": "msp-good-v4.msp",
       "command": [
         "verify",
@@ -34301,7 +34350,8 @@
       }
     },
     {
-      "id": "msp-independent-jsign",
+      "id": "msi-007-msp-independent-jsign",
+      "decision": "MSI-007",
       "input": "msp-independent-jsign.msp",
       "command": [
         "verify",
@@ -34340,7 +34390,8 @@
       }
     },
     {
-      "id": "msp-transform-tampered",
+      "id": "msi-001-msp-transform-stream",
+      "decision": "MSI-001",
       "input": "msp-bad-transform.msp",
       "command": [
         "verify",
@@ -34367,7 +34418,8 @@
       }
     },
     {
-      "id": "msp-cab-tampered",
+      "id": "msi-001-msp-cabinet-stream",
+      "decision": "MSI-001",
       "input": "msp-bad-cab.msp",
       "command": [
         "verify",
@@ -34394,7 +34446,8 @@
       }
     },
     {
-      "id": "msp-clsid-tampered",
+      "id": "msi-001-msp-legacy-root-clsid",
+      "decision": "MSI-001",
       "input": "msp-bad-clsid.msp",
       "command": [
         "verify",
@@ -34421,7 +34474,8 @@
       }
     },
     {
-      "id": "msp-metadata-tampered",
+      "id": "msi-003-msp-transform-state-bits",
+      "decision": "MSI-003",
       "input": "msp-bad-metadata.msp",
       "command": [
         "verify",
@@ -34476,7 +34530,8 @@
       }
     },
     {
-      "id": "msp-unsigned",
+      "id": "msi-009-msp-no-signature-stream",
+      "decision": "MSI-009",
       "input": "msp-unsigned.msp",
       "command": [
         "verify",
@@ -34503,7 +34558,8 @@
       }
     },
     {
-      "id": "msp-independent-jsign-tampered",
+      "id": "msi-001-msp-independent-jsign-transform-stream",
+      "decision": "MSI-001",
       "input": "msp-independent-jsign-tampered.msp",
       "command": [
         "verify",
