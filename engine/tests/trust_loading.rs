@@ -590,10 +590,10 @@ fn every_entry_point_lists_the_stores_crls_once() {
     }
 }
 
-/// PATH-045, TRUST-003: which reader refuses a malformed unique identifier.
-/// x509-cert reads first and refuses a constructed field, one that is no BIT
-/// STRING and one after the extensions; the path builder refuses a set unused
-/// bit, a repeated field and one out of order.
+/// PATH-045, PATH-049, TRUST-003: which reader refuses a malformed unique
+/// identifier. The decoder reads first and refuses a constructed field, one
+/// that is no BIT STRING, one after the extensions, a repeated field and one
+/// out of order; the path builder refuses a set unused bit.
 #[test]
 fn a_unique_identifier_is_refused_where_it_is_first_read() {
     /// The file once for each place that holds `written`, with that one
@@ -667,11 +667,11 @@ fn a_unique_identifier_is_refused_where_it_is_first_read() {
     let good = "good-path-unique-ids.exe";
     for (what, files, (_, code, stage)) in [
         ("after the extensions", moved(good, 2), first),
-        ("out of order", moved(good, 1), builder),
+        ("out of order", moved(good, 1), first),
         (
             "repeated",
             changed(good, [0x81, 2, 0, 1], [0x82, 2, 0, 1]),
-            builder,
+            first,
         ),
     ] {
         assert_eq!(files.len(), 2);

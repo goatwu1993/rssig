@@ -73,6 +73,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-046](#path-046-a-signer-that-asserts-keycertsign-and-is-not-a-ca-verifies) | A signer that asserts keyCertSign and is not a CA verifies | Decided | acceptance |
 | [PATH-047](#path-047-a-subjectaltnames-criticality-is-not-judged-nor-its-dnsname-text-without-a-constraint) | A subjectAltName's criticality is not judged, nor its dNSName text without a constraint | Decided | acceptance |
 | [PATH-048](#path-048-a-certificate-or-crl-with-an-rdn-that-repeats-an-attribute-is-refused) | A certificate or CRL with an RDN that repeats an attribute is refused | Observed | acceptance |
+| [PATH-049](#path-049-a-certificate-with-a-stray-field-after-its-key-is-refused) | A certificate with a stray field after its key is refused | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -1286,9 +1287,10 @@ nothing after it. The tbsCertificate must carry `[0]` version 3
 its signature algorithm must equal the outer one octet for octet
 (`SignatureAlgorithmMismatch`); issuer, validity, subject and
 subjectPublicKeyInfo are each a SEQUENCE; and nothing but unique identifiers
-(PATH-045) and then `[3]` extensions may follow the key. Each failure of a
-certificate that x509-cert decodes is `certificate_chain_invalid` at
-`certificate_chain`. A configured root with no version field (version 1) is read
+(PATH-045) and then `[3]` extensions may follow the key. A certificate with any
+other field there, or one of these out of order or twice, does not decode
+(PATH-049). Each failure of a certificate that decodes is
+`certificate_chain_invalid` at `certificate_chain`. A configured root with no version field (version 1) is read
 for its name and key alone (PATH-011); one with any other version field is
 refused when it is loaded (TRUST-003).
 
@@ -1425,6 +1427,41 @@ of one type are no repeat.
     decide. TSA-006 has the same refusal for a TSTInfo `tsa` name.
 - **Unit tests:** `what_is_put_in_order_decodes_as_what_was_written` in
   `engine/src/tests/set_order.rs`.
+
+### PATH-049: A certificate with a stray field after its key is refused
+
+After subjectPublicKeyInfo a tbsCertificate may hold only issuerUniqueID `[1]`,
+subjectUniqueID `[2]` and extensions `[3]`, each at most once and in this order.
+A certificate with any other field there, or with one of these repeated or out of
+order, is refused as it is decoded, whether a path uses it or not, in every
+mode and in `parse`: `malformed_cms` at `cms`, `invalid_timestamp` at `timestamp` in a token's
+own set, `InvalidEncoding` in a configured or system root. One over a limit of
+PATH-041 is refused as that. Under `any` a nested signature whose own set holds
+one is set aside with what is nested in it unread (POLICY-001), so a file verifies
+through another signature though a limit is passed in it, after that certificate,
+or below it. Where its token holds one, the rest of the token is unread alike, and
+what is nested in the signature is read.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #572 (2027-01-01, CMS-T018, in the Claude
+  conversation, "Refuse at decoding (Recommended)": "ACCEPTS MORE than today, only
+  under `any` and only with another fully valid signature: file-wide failures in
+  or below the refused signature go unseen.")
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 4.1: the TBSCertificate's fields, a SEQUENCE.
+  - OpenSSL 3a3f1356 (`crypto/x509/x_x509.c`, `X509_CINF`) and Bouncy Castle
+    e03fee0b (`TBSCertificate.java:179-203`) refuse such a certificate.
+  - `der` 0.7.10, which x509-cert decodes with, skips each context-specific
+    field of a lower number than the one it looks for
+    (`src/asn1/context_specific.rs`, `decode_with`), so rssig looks for one itself.
+- **Unit tests:** `a_certificates_fields_after_its_key_are_each_once_and_in_order`
+  in `engine/src/universal_string.rs`;
+  `an_unused_certificate_with_a_stray_field_is_refused_wherever_it_is` and
+  `any_sets_aside_a_nested_signature_with_a_stray_field_unread` in
+  `engine/src/tests/certificate_limits.rs`;
+  `a_unique_identifier_is_refused_where_it_is_first_read` in
+  `engine/tests/trust_loading.rs`.
 
 ### PATH-018: An extension is read with an explicit FALSE as not critical
 
@@ -2444,7 +2481,7 @@ name, two files that such a CRL revokes verified (2026-12-23, LIMIT-T056).
 
 A configured or system root over either limit was refused before this entry too:
 the path builder reads none over 65,534 octets (PATH-011, PATH-016) and none with
-other fields after its key (PATH-017). It now does not decode
+other fields after its key (PATH-017), which PATH-049 now refuses at the decode. It now does not decode
 (`TrustLoadErrorCode::LimitExceeded`).
 
 The entry is here and not in the `LIMIT-` index, though its code is
@@ -2476,7 +2513,7 @@ PATH-024 and PATH-029 do, not the work of a verification
     (`parse`) refuse the first. `x509-cert` skips such a field, so before this
     entry a certificate of more than 16,384 was decoded without its names being looked
     at, and those PATH-040 refuses, and PATH-034's placeholder, passed. This
-    entry refuses the count; CMS-T018 is to refuse any such field.
+    entry refuses the count, PATH-049 any such field of a certificate within it.
   - Written argument for the code: above; a second place that makes a
     `malformed_cms` fatal under `any` would be outside POLICY-013's one match over
     `ErrorCode`.

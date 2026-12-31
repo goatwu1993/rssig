@@ -313,6 +313,42 @@ fn fields_within_limits(der: &[u8]) -> Result<usize, CertificateLimit> {
     }
 }
 
+/// The first field after the subjectPublicKeyInfo of `der`, a certificate that
+/// `x509-cert` decodes, that is not `[1]`, `[2]` or `[3]`, each at most once and
+/// in this order (PATH-049). `x509-cert` skips each context-specific field of a
+/// lower number than the one it looks for.
+fn stray_field(der: &[u8]) -> Option<Error> {
+    let tbs = one(der, 0x30).and_then(|top| take(&mut { top.body }));
+    let mut rest = tbs.map_or(&[][..], |tbs| tbs.body);
+    // serialNumber, signature, issuer, validity, subject, subjectPublicKeyInfo,
+    // after the version where there is one.
+    let mut before = 6 + usize::from(rest.first() == Some(&0xa0));
+    let mut last = 0;
+    while !rest.is_empty() {
+        let at = Length::try_from(offset(der, rest)).unwrap_or(Length::ZERO);
+        let Ok(field) = take(&mut rest) else {
+            return Some(Error::new(ErrorKind::Failed, at));
+        };
+        if before > 0 {
+            before -= 1;
+            continue;
+        }
+        let number = field.tag & 0x1f;
+        if field.tag & 0xc0 != 0x80 || number <= last || number > 3 {
+            let kind = match ::der::Tag::try_from(field.tag) {
+                Ok(actual) => ErrorKind::TagUnexpected {
+                    expected: None,
+                    actual,
+                },
+                Err(error) => error.kind(),
+            };
+            return Some(Error::new(kind, at));
+        }
+        last = number;
+    }
+    None
+}
+
 /// `der`, the encoding of a certificate, a CRL or a Name that `x509-cert`
 /// wrote back, with the original tag of each name value put back.
 #[cfg(feature = "verify-core")]
@@ -344,6 +380,7 @@ fn trim_name(name: &mut x509_cert::name::Name) {
 /// A certificate decoded as `x509-cert` decodes it, but for the
 /// UniversalString names described in the module documentation and a date
 /// before 1970 (`crate::early_time`), its lists with the room they need. One over a limit is not decoded (PATH-041), nor is
+/// one with a stray field after its key (PATH-049), nor
 /// one `x509-cert` decodes whose names the walk does not read whole: what it
 /// would refuse there was not looked at. None is known
 /// (`every_certificate_x509_cert_decodes_has_its_names_located`).
@@ -355,6 +392,9 @@ pub(crate) fn decode_certificate(der: &[u8]) -> Result<Certificate, CertificateE
     let mut certificate = Certificate::from_der(&readable)?;
     if !walked {
         return Err(CertificateLimit::Fields(fields).into());
+    }
+    if let Some(error) = stray_field(der) {
+        return Err(error.into());
     }
     let tbs = &mut certificate.tbs_certificate;
     trim_name(&mut tbs.issuer);
@@ -716,6 +756,73 @@ mod tests {
         assert!(decode_crl(&crl).is_ok());
         assert!(name_from_der(&over).is_ok());
         assert!(judge_general_name(&tlv(0xa4, &over)).is_ok());
+    }
+
+    /// PATH-049: what follows a certificate's key is `[1]`, `[2]` and `[3]`, each
+    /// at most once and in this order. Every row of up to four of `[0]` to
+    /// `[4]`, with and without a version field; `x509-cert` alone decodes more.
+    #[test]
+    fn a_certificates_fields_after_its_key_are_each_once_and_in_order() {
+        use ::der::Decode;
+        let name = seq(&rdn(&[(3, 0x0c, b"a")]));
+        let algorithm = seq(&[6, 3, 42, 3, 4]);
+        let validity = seq(&tlv(0x17, b"270101000000Z").repeat(2));
+        let key = seq(&[&algorithm[..], &[3, 1, 0]].concat());
+        let written: [&[u8]; 5] = [
+            &[0xa0, 0],
+            &[0x81, 2, 0, 1],
+            &[0x82, 2, 0, 1],
+            &[0xa3, 2, 0x30, 0],
+            &[0x84, 0],
+        ];
+        let mut skipped = 0;
+        for version in [&[][..], &[0xa0, 3, 2, 1, 2]] {
+            let head = [
+                version,
+                &[2, 1, 1],
+                &algorithm,
+                &name,
+                &validity,
+                &name,
+                &key,
+            ]
+            .concat();
+            let mut rows: Vec<Vec<usize>> = vec![vec![]];
+            for at in 0.. {
+                let Some(row) = rows.get(at).cloned() else {
+                    break;
+                };
+                let after: Vec<u8> = row.iter().flat_map(|n| written[*n]).copied().collect();
+                let tbs = seq(&[&head[..], &after].concat());
+                let der = seq(&[&tbs[..], &algorithm, &[3, 1, 0]].concat());
+                let in_order = row.iter().all(|n| (1..=3).contains(n))
+                    && row.is_sorted_by(|before, after| before < after);
+                let decoded = decode_certificate(&der);
+                assert_eq!(decoded.is_ok(), in_order, "{row:?}");
+                if !in_order && Certificate::from_der(&der).is_ok() {
+                    skipped += 1;
+                    // The octet of the first field that is out of place.
+                    let good = (0..row.len())
+                        .take_while(|end| {
+                            row[..=*end].iter().all(|n| (1..=3).contains(n))
+                                && row[..=*end].is_sorted_by(|before, after| before < after)
+                        })
+                        .map(|at| written[row[at]].len())
+                        .sum::<usize>();
+                    let octet =
+                        offset(&der, &der[der.len() - 3 - algorithm.len()..]) - after.len() + good;
+                    let error = alloc::format!("{}", decoded.unwrap_err());
+                    assert!(
+                        error.ends_with(&alloc::format!("at DER byte {octet}")),
+                        "{row:?}: {error}"
+                    );
+                }
+                if row.len() < 4 {
+                    rows.extend((0..written.len()).map(|n| [&row[..], &[n]].concat()));
+                }
+            }
+        }
+        assert!(skipped > 0);
     }
 
     /// PATH-041: only the count of its fields keeps a certificate that

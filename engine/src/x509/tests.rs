@@ -357,8 +357,8 @@ fn a_certificate_object_has_names_of_at_most_a_mebibyte() {
 }
 
 /// PATH-041: `from_der` refuses a certificate of more than 16,384 fields, with
-/// the limit as the cause. One of as many is an object still, though all but
-/// eight are fields no certificate has (CMS-T018).
+/// the limit as the cause. One of as many is refused for the first field no
+/// certificate has (PATH-049).
 #[test]
 fn a_certificate_object_has_at_most_16384_fields() {
     use crate::trust::path_forge::tlv;
@@ -379,7 +379,9 @@ fn a_certificate_object_has_at_most_16384_fields() {
             &[&tlv(0x30, &tbs)[..], outer[1].full, outer[2].full].concat(),
         )
     };
-    assert!(Certificate::from_der(&of(CertificateLimit::FIELDS)).is_ok());
+    assert!(Certificate::from_der(&of(fields.len())).is_ok());
+    let error = Certificate::from_der(&of(CertificateLimit::FIELDS)).unwrap_err();
+    assert!(!alloc::format!("{error:#}").contains("fields"), "{error:#}");
     let limit = CertificateLimit::Fields(CertificateLimit::FIELDS);
     assert_limit(&of(CertificateLimit::FIELDS + 1), limit);
 }

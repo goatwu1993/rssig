@@ -477,7 +477,7 @@ makes an object of exactly the DER they decode
 ([PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets),
 PATH-034, PATH-040), and returns `x509::DecodeError` for anything else, a
 certificate whose issuer or subject is over 1 MiB or that has more than 16,384
-fields included ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)); a CRL's issuer has no such
+fields included ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)), and one with a stray field after its key ([PATH-049](path.md#path-049-a-certificate-with-a-stray-field-after-its-key-is-refused)); a CRL's issuer has no such
 limit. That error has one meaning and nothing to match: `{}` says which object did not
 decode, `{:#}` adds the decoder's cause once, and `source()` walks it. The
 cause's wording is a diagnostic, not an interface.
@@ -1167,6 +1167,21 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### A certificate with a stray field after its key is refused
+
+A certificate whose fields after its subjectPublicKeyInfo are not `[1]`, `[2]` and
+`[3]`, each at most once and in this order, no longer decodes
+([PATH-049](path.md#path-049-a-certificate-with-a-stray-field-after-its-key-is-refused)).
+A file that carries one, used or not, is `malformed_cms` at `cms`, or
+`invalid_timestamp` at `timestamp` where a token carries it: it verified where no
+path used the certificate, and was `certificate_chain_invalid` where one did.
+Under `any`, a nested signature whose own certificates hold one is set aside with
+the rest of it, and what is nested in it, unread; where its timestamp token holds
+one, the rest of the token is. A root is `TrustLoadErrorCode::InvalidEncoding`,
+not `UnsupportedAnchor`, and
+`x509::Certificate::from_der`, `parse::SignedData::parse` and the `parse` command
+refuse it.
 
 #### A signer's issuer is matched as a name
 

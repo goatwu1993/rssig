@@ -285,7 +285,8 @@ nor, until ALG-T009, when it holds a valid OID its decoder refuses (fewer than t
 more than 39 content octets, a first sub-identifier of 120 or more, an arc of five
 octets whose last is 0x10 or more or of six or more), nor when an RDN of its
 issuer or subject repeats an attribute
-([PATH-048](path.md#path-048-a-certificate-or-crl-with-an-rdn-that-repeats-an-attribute-is-refused)). An email name is rejected under any
+([PATH-048](path.md#path-048-a-certificate-or-crl-with-an-rdn-that-repeats-an-attribute-is-refused)), nor a certificate with a stray field after its key
+([PATH-049](path.md#path-049-a-certificate-with-a-stray-field-after-its-key-is-refused)). An email name is rejected under any
 rfc822Name name constraint, and a URI under any URI one, when either does not read,
 such as an address with a quoted local part, a URI whose host is an IP address or has
 one label, or a U-label host

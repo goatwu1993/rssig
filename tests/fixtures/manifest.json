@@ -753,7 +753,7 @@
         "path-013-bad-leaf-san-universal-string-directory-name",
         "path-033-bad-leaf-extension-oid-of-two-octets",
         "path-034-bad-leaf-universal-strings-in-one-rdn",
-        "path-016-signer-with-a-stray-field",
+        "path-049-bad-signer-with-a-stray-field",
         "crl-052-critical-reason-code-of-another-certificate",
         "crl-016-delta-crl-removing-the-signer-beside-a-full-crl",
         "crl-016-indirect-entry-of-another-ca-beside-a-full-crl",
@@ -26212,12 +26212,12 @@
       "file": "cms-signer-stray-field.exe",
       "sha256": "6bc51b7de6da726db4959b819b85c5c06394e400934f9f899dffcfa91d68c403",
       "bytes": 1752,
-      "description": "CMS-T018: a signer that root.der issued, with a [0] after its subjectPublicKeyInfo. Deterministic public test keys.",
+      "description": "PATH-049: a signer that root.der issued, with a [0] after its subjectPublicKeyInfo. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "cms-003-signer-with-a-stray-field-integrity-only",
-        "path-016-signer-with-a-stray-field"
+        "path-049-bad-signer-with-a-stray-field-integrity-only",
+        "path-049-bad-signer-with-a-stray-field"
       ]
     },
     {

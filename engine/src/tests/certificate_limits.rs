@@ -349,9 +349,11 @@ fn a_certificate_of_many_fields_hides_no_name() {
                 .map(|_| "it decodes".to_owned())
                 .map_err(|error| error.to_string())
         };
-        // CMS-T018 is to refuse any such field, however few.
-        for count in [0, 1, ONE_OVER - 1] {
-            assert_eq!(decodes(count).is_ok(), alone, "{what}, {count}");
+        assert_eq!(decodes(0).is_ok(), alone, "{what}");
+        // PATH-049 refuses any such field, however few, and not as a limit.
+        for count in [1, ONE_OVER - 1] {
+            let error = decodes(count).unwrap_err();
+            assert!(!error.contains("fields"), "{what}, {count}: {error}");
         }
         for count in [ONE_OVER, 40_000] {
             let error = decodes(count).unwrap_err();
@@ -371,10 +373,62 @@ fn a_certificate_of_many_fields_hides_no_name() {
     }
 }
 
+/// PATH-049: a certificate no path uses, with one field that RFC 5280 does not
+/// have after its key, is refused wherever a signature holds it.
+#[test]
+fn an_unused_certificate_with_a_stray_field_is_refused_wherever_it_is() {
+    use crate::domain::ErrorCode;
+    let content = pe_content(crypto::Hash::Sha256);
+    let clean = issued_by(forge::name("another"));
+    for (place, code) in [
+        (Place::Set, ErrorCode::MalformedCms),
+        (Place::Token, ErrorCode::InvalidTimestamp),
+        (Place::Countersigned, ErrorCode::MalformedCms),
+    ] {
+        let verify = |certificate: &[u8]| {
+            let signature = holding(&content, place, certificate, vec![]);
+            let file = attach(base_pe(true), &signature, true);
+            verified(&file, Format::Pe, SignaturePolicy::All)
+        };
+        assert!(verify(&clean).is_ok(), "{place:?}");
+        let error = verify(&with_fields(&clean, 1)).unwrap_err();
+        assert_eq!(error.code, code, "{place:?}");
+    }
+}
+
+/// PATH-049 (owner, PR #572): `any` sets aside a nested signature whose own set
+/// holds such a certificate, and does not read what is nested in it, too deep or
+/// not. What is nested in one whose token holds it is read.
+#[test]
+fn any_sets_aside_a_nested_signature_with_a_stray_field_unread() {
+    let content = pe_content(crypto::Hash::Sha256);
+    let clean = issued_by(forge::name("another"));
+    let mut below = plain(&content, vec![]);
+    for _ in 0..7 {
+        below = plain(&content, below);
+    }
+    let verify_in = |place, certificate: &[u8], policy| {
+        let nested = holding(&content, place, certificate, below.clone());
+        let file = attach(base_pe(true), &plain(&content, nested), true);
+        verified(&file, Format::Pe, policy)
+    };
+    let verify = |certificate: &[u8], policy| verify_in(Place::Set, certificate, policy);
+    let error = verify(&clean, SignaturePolicy::Any).unwrap_err();
+    assert_eq!(error.details()["resource"], "nesting");
+    let stray = with_fields(&clean, 1);
+    let error = verify_in(Place::Token, &stray, SignaturePolicy::Any).unwrap_err();
+    assert_eq!(error.details()["resource"], "nesting");
+    let accepted = verify(&stray, SignaturePolicy::Any).unwrap();
+    assert_eq!(accepted.verified().count(), 1);
+    let error = verify(&stray, SignaturePolicy::All).unwrap_err();
+    assert_eq!(error.code, crate::domain::ErrorCode::MalformedCms);
+}
+
 /// A root over a limit does not decode: `LimitExceeded`, configured or the
 /// system's, not `UnsupportedAnchor`, as a root is that decodes and that the path
-/// builder cannot read, such as one over 65,534 octets (PATH-016) or with other
-/// fields after its key (PATH-017).
+/// builder cannot read, such as one over 65,534 octets (PATH-016). One with
+/// other fields after its key does not decode either, and passes no limit
+/// (PATH-049).
 #[test]
 fn a_root_over_a_limit_does_not_decode() {
     use crate::TrustLoadErrorCode::{InvalidEncoding, LimitExceeded, UnsupportedAnchor};
@@ -390,7 +444,7 @@ fn a_root_over_a_limit_does_not_decode() {
         (
             "16,384 fields",
             with_fields(&root, ONE_OVER - 1),
-            UnsupportedAnchor,
+            InvalidEncoding,
         ),
         ("16,385 fields", with_fields(&root, ONE_OVER), LimitExceeded),
         ("no certificate", vec![0x30, 0], InvalidEncoding),

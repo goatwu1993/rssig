@@ -9,7 +9,6 @@
 
 [rssig accepts, both refuse]
 cli-012-asn1-tag-of-a-visible-string-crl-issuer accept revocation revocation CRL-041 CRL-T163
-cms-003-signer-with-a-stray-field-integrity-only accept signature signature CMS-T018
 cms-004-signer-held-twice-reports-the-smaller-encoding-reversed accept path path CMS-004
 crl-041-visible-string-issuer-matches-a-utf8-subject accept revocation revocation CRL-041 CRL-T163
 limit-011-eight-crl-signers accept revocation revocation CRL-007
