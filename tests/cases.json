@@ -931,7 +931,8 @@
       }
     },
     {
-      "id": "cli-unsupported-format-plain-text",
+      "id": "cli-005-plain-text",
+      "decision": "CLI-005",
       "input": "not-pe.bin",
       "command": [
         "verify",
@@ -970,7 +971,8 @@
       }
     },
     {
-      "id": "cli-unsupported-format-mof",
+      "id": "cli-005-mof",
+      "decision": "CLI-005",
       "input": "unsupported-format.mof",
       "command": [
         "verify",
@@ -1008,7 +1010,8 @@
       }
     },
     {
-      "id": "cli-unsupported-format-catalog",
+      "id": "cli-005-catalog",
+      "decision": "CLI-005",
       "input": "unsupported-format-catalog.cat",
       "command": [
         "verify",
@@ -1045,7 +1048,8 @@
       }
     },
     {
-      "id": "cli-unsupported-format-root-list-ctl",
+      "id": "cli-005-root-list-ctl",
+      "decision": "CLI-005",
       "input": "unsupported-format-root-list.stl",
       "command": [
         "verify",
@@ -1567,7 +1571,8 @@
       }
     },
     {
-      "id": "missing-crl-policy",
+      "id": "cli-002-missing-crl-policy",
+      "decision": "CLI-002",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -1586,7 +1591,8 @@
       }
     },
     {
-      "id": "missing-input",
+      "id": "cli-008-missing-input",
+      "decision": "CLI-008",
       "input": "missing.exe",
       "command": [
         "verify",
@@ -1620,7 +1626,8 @@
       }
     },
     {
-      "id": "cli-report-vocabulary-io-kind-of-a-missing-input",
+      "id": "cli-008-io-kind-of-a-missing-input",
+      "decision": "CLI-008",
       "input": "missing.exe",
       "command": [
         "verify",
@@ -1648,7 +1655,8 @@
       }
     },
     {
-      "id": "cli-input-names-a-utf8-name-carries-no-file-hex",
+      "id": "cli-009-a-utf8-name-carries-no-file-hex",
+      "decision": "CLI-009",
       "inputs": [
         "good-pe64.exe",
         "missing.exe"
@@ -1691,7 +1699,8 @@
       }
     },
     {
-      "id": "cli-batch-inputs-a-repeated-input-is-reported-each-time",
+      "id": "cli-001-a-repeated-input-is-reported-each-time",
+      "decision": "CLI-001",
       "inputs": [
         "good-pe64.exe",
         "good-pe64.exe"
@@ -1718,7 +1727,8 @@
       }
     },
     {
-      "id": "cli-batch-inputs-a-mixed-batch-is-reported-in-argument-order",
+      "id": "cli-001-a-mixed-batch-is-reported-in-argument-order",
+      "decision": "CLI-001",
       "inputs": [
         "good-pe64.exe",
         "missing.exe",
@@ -2684,7 +2694,8 @@
       }
     },
     {
-      "id": "rfc9457-invalid-arguments",
+      "id": "cli-002-time-not-a-number",
+      "decision": "CLI-002",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -4376,7 +4387,8 @@
       }
     },
     {
-      "id": "msi-missing-crl-policy",
+      "id": "cli-002-msi-missing-crl-policy",
+      "decision": "CLI-002",
       "input": "msi-good-pe64.msi",
       "command": [
         "verify",
@@ -4510,7 +4522,8 @@
       }
     },
     {
-      "id": "msi-rfc9457-invalid-arguments",
+      "id": "cli-002-msi-time-not-a-number",
+      "decision": "CLI-002",
       "input": "msi-good-pe64.msi",
       "command": [
         "verify",
@@ -10396,7 +10409,8 @@
       }
     },
     {
-      "id": "cli-help",
+      "id": "cli-015-help",
+      "decision": "CLI-015",
       "command": [
         "--help"
       ],
@@ -10409,7 +10423,8 @@
       }
     },
     {
-      "id": "cli-version",
+      "id": "cli-015-version",
+      "decision": "CLI-015",
       "command": [
         "--version"
       ],
@@ -10422,7 +10437,8 @@
       }
     },
     {
-      "id": "cli-unknown-subcommand",
+      "id": "cli-002-unknown-subcommand",
+      "decision": "CLI-002",
       "command": [
         "does-not-exist"
       ],
@@ -10436,7 +10452,8 @@
       }
     },
     {
-      "id": "cli-retired-test-subcommand",
+      "id": "cli-002-retired-test-subcommand",
+      "decision": "CLI-002",
       "command": [
         "test"
       ],
@@ -10450,7 +10467,8 @@
       }
     },
     {
-      "id": "cli-conflicting-policies",
+      "id": "cli-002-conflicting-policies",
+      "decision": "CLI-002",
       "command": [
         "verify",
         "--integrity-only",
@@ -10468,7 +10486,8 @@
       }
     },
     {
-      "id": "cli-mixed-results",
+      "id": "cli-001-mixed-results",
+      "decision": "CLI-001",
       "inputs": [
         "good-pe64.exe",
         "bad-image-digest.exe",
@@ -10516,7 +10535,8 @@
       }
     },
     {
-      "id": "cli-causes-keep-an-inner-conversions-context",
+      "id": "cli-007-keep-an-inner-conversions-context",
+      "decision": "CLI-007",
       "input": "bad-cms-content-type.exe",
       "command": [
         "verify",
@@ -10544,7 +10564,8 @@
       }
     },
     {
-      "id": "cli-report-vocabulary-asn1-tags-of-a-signer-subject",
+      "id": "cli-012-asn1-tags-of-a-signer-subject",
+      "decision": "CLI-012",
       "input": "good-appx-publisher-keywords.msix",
       "command": [
         "verify",
@@ -10574,7 +10595,8 @@
       }
     },
     {
-      "id": "cli-report-vocabulary-asn1-tag-of-a-bmp-string-crl-issuer",
+      "id": "cli-012-asn1-tag-of-a-bmp-string-crl-issuer",
+      "decision": "CLI-012",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -10604,7 +10626,8 @@
       }
     },
     {
-      "id": "cli-report-vocabulary-asn1-tag-of-a-teletex-string-crl-issuer",
+      "id": "cli-012-asn1-tag-of-a-teletex-string-crl-issuer",
+      "decision": "CLI-012",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -10634,7 +10657,8 @@
       }
     },
     {
-      "id": "cli-report-vocabulary-asn1-tag-of-a-visible-string-crl-issuer",
+      "id": "cli-012-asn1-tag-of-a-visible-string-crl-issuer",
+      "decision": "CLI-012",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -10664,7 +10688,8 @@
       }
     },
     {
-      "id": "cli-report-vocabulary-digest-algorithm-and-asn1-tag-names",
+      "id": "cli-012-digest-algorithm-and-asn1-tag-names",
+      "decision": "CLI-012",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -10699,7 +10724,8 @@
       }
     },
     {
-      "id": "cli-absent-values-name-attribute-without-a-short-name",
+      "id": "cli-011-name-attribute-without-a-short-name",
+      "decision": "CLI-011",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -10732,7 +10758,8 @@
       }
     },
     {
-      "id": "cli-absent-values-parse-certificate-without-eku-or-path-length",
+      "id": "cli-011-parse-certificate-without-eku-or-path-length",
+      "decision": "CLI-011",
       "input": "good-countersignature.exe",
       "command": [
         "parse"
@@ -10789,7 +10816,8 @@
       }
     },
     {
-      "id": "cli-absent-values-parse-detached-cms-without-content-or-algorithm-parameters",
+      "id": "cli-011-parse-detached-cms-without-content-or-algorithm-parameters",
+      "decision": "CLI-011",
       "input": "parse-nested-depth8.der",
       "command": [
         "parse",
@@ -10828,7 +10856,8 @@
       }
     },
     {
-      "id": "cli-absent-values-parse-nested-child-without-countersigner-or-time",
+      "id": "cli-011-parse-nested-child-without-countersigner-or-time",
+      "decision": "CLI-011",
       "input": "parse-nested.der",
       "command": [
         "parse",
@@ -10869,7 +10898,8 @@
       }
     },
     {
-      "id": "cli-absent-values-required-eku-without-a-name",
+      "id": "cli-011-required-eku-without-a-name",
+      "decision": "CLI-011",
       "input": "good-rdp-signing-usage.rdp",
       "command": [
         "verify",
@@ -10899,7 +10929,8 @@
       }
     },
     {
-      "id": "cli-absent-values-crl-without-next-update",
+      "id": "cli-011-crl-without-next-update",
+      "decision": "CLI-011",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -10932,7 +10963,8 @@
       }
     },
     {
-      "id": "cli-absent-values-certificate-without-eku-or-path-length",
+      "id": "cli-011-certificate-without-eku-or-path-length",
+      "decision": "CLI-011",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -10970,7 +11002,8 @@
       }
     },
     {
-      "id": "cli-absent-values-extended-key-usage-without-a-name",
+      "id": "cli-011-extended-key-usage-without-a-name",
+      "decision": "CLI-011",
       "input": "time-lifetime-valid.exe",
       "command": [
         "verify",
@@ -11000,7 +11033,8 @@
       }
     },
     {
-      "id": "cli-absent-values-integrity-only-signature-without-trust-or-timestamp-trust",
+      "id": "cli-011-integrity-only-signature-without-trust-or-timestamp-trust",
+      "decision": "CLI-011",
       "input": "tsa-good.exe",
       "command": [
         "verify",
@@ -11039,7 +11073,8 @@
       }
     },
     {
-      "id": "cli-absent-values-untimestamped-signature-without-revocation-method",
+      "id": "cli-011-untimestamped-signature-without-revocation-method",
+      "decision": "CLI-011",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -11080,7 +11115,8 @@
       }
     },
     {
-      "id": "cli-absent-values-timestamp-in-future-without-a-fraction",
+      "id": "cli-011-timestamp-in-future-without-a-fraction",
+      "decision": "CLI-011",
       "input": "bad-future-timestamp.exe",
       "command": [
         "verify",
@@ -11112,7 +11148,8 @@
       }
     },
     {
-      "id": "cli-absent-values-appx-identity-without-a-processor-architecture",
+      "id": "cli-011-appx-identity-without-a-processor-architecture",
+      "decision": "CLI-011",
       "input": "good-appx-no-architecture.msix",
       "command": [
         "verify",
@@ -11148,7 +11185,8 @@
       }
     },
     {
-      "id": "cli-absent-values-unsupported-algorithm-without-a-decoded-oid",
+      "id": "cli-011-unsupported-algorithm-without-a-decoded-oid",
+      "decision": "CLI-011",
       "input": "bad-signer-digest-algorithm-oid.exe",
       "command": [
         "verify",
@@ -11179,7 +11217,8 @@
       }
     },
     {
-      "id": "cli-absent-values-unsupported-algorithm-with-a-non-minimal-oid-arc",
+      "id": "cli-011-unsupported-algorithm-with-a-non-minimal-oid-arc",
+      "decision": "CLI-011",
       "input": "bad-signer-digest-algorithm-oid-non-minimal.exe",
       "command": [
         "verify",
@@ -11210,7 +11249,8 @@
       }
     },
     {
-      "id": "cli-absent-values-unsupported-algorithm-with-an-oid-arc-past-u32",
+      "id": "cli-011-unsupported-algorithm-with-an-oid-arc-past-u32",
+      "decision": "CLI-011",
       "input": "bad-signer-digest-algorithm-oid-wide-arc.exe",
       "command": [
         "verify",
@@ -11239,7 +11279,8 @@
       }
     },
     {
-      "id": "cli-absent-values-unsupported-algorithm-with-a-two-octet-oid",
+      "id": "cli-011-unsupported-algorithm-with-a-two-octet-oid",
+      "decision": "CLI-011",
       "input": "bad-signer-digest-algorithm-oid-short.exe",
       "command": [
         "verify",
@@ -11867,7 +11908,8 @@
       }
     },
     {
-      "id": "cli-absent-values-crl-retrieval-failure-without-url",
+      "id": "cli-011-crl-retrieval-failure-without-url",
+      "decision": "CLI-011",
       "input": "good-crl-discovery.exe",
       "crl_responses": {},
       "crl_certificate_responses": {
@@ -11916,7 +11958,8 @@
       }
     },
     {
-      "id": "cli-absent-values-crl-retrieval-failure-with-url",
+      "id": "cli-011-crl-retrieval-failure-with-url",
+      "decision": "CLI-011",
       "input": "good-crl-discovery.exe",
       "crl_responses": {},
       "crl_certificate_responses": {
@@ -11968,7 +12011,8 @@
       }
     },
     {
-      "id": "cli-causes-keep-the-context-above-an-unsigned-msi",
+      "id": "cli-007-keep-the-context-above-an-unsigned-msi",
+      "decision": "CLI-007",
       "input": "msi-unsigned.msi",
       "command": [
         "verify",
@@ -11998,7 +12042,8 @@
       }
     },
     {
-      "id": "cli-causes-keep-the-context-above-an-unsigned-msp",
+      "id": "cli-007-keep-the-context-above-an-unsigned-msp",
+      "decision": "CLI-007",
       "input": "msp-unsigned.msp",
       "command": [
         "verify",
@@ -12028,7 +12073,8 @@
       }
     },
     {
-      "id": "cli-problem-detail-a-body-past-the-retained-crl-cap",
+      "id": "cli-010-a-body-past-the-retained-crl-cap",
+      "decision": "CLI-010",
       "input": "good-crl-discovery.exe",
       "crl_responses": {
         "http://crl.example.invalid/test.crl": "limit-fetch-65-crls.pem"
@@ -12080,7 +12126,8 @@
       }
     },
     {
-      "id": "cli-problem-detail-a-certificate-reached-with-the-retained-crls-full",
+      "id": "cli-010-a-certificate-reached-with-the-retained-crls-full",
+      "decision": "CLI-010",
       "input": "crl-chain-crl-dp.exe",
       "crl_responses": {
         "http://crl.invalid/sec10-a.crl": "crl-issuer-idp-match.crl",
@@ -14031,7 +14078,8 @@
       }
     },
     {
-      "id": "powershell-module",
+      "id": "cli-004-powershell-module",
+      "decision": "CLI-004",
       "input": "good-powershell.psm1",
       "command": [
         "verify",
@@ -14072,7 +14120,8 @@
       }
     },
     {
-      "id": "powershell-data",
+      "id": "cli-004-powershell-data",
+      "decision": "CLI-004",
       "input": "good-powershell.psd1",
       "command": [
         "verify",
@@ -14113,7 +14162,8 @@
       }
     },
     {
-      "id": "powershell-misnamed",
+      "id": "cli-004-powershell-misnamed",
+      "decision": "CLI-004",
       "input": "powershell-misnamed.bin",
       "command": [
         "verify",
@@ -14147,6 +14197,38 @@
               "policy": {
                 "trust": "roots",
                 "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-004-powershell-misnamed-integrity-only",
+      "decision": "CLI-004",
+      "input": "powershell-misnamed.bin",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "powershell_authenticode",
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
               }
             }
           ]
@@ -16015,7 +16097,8 @@
       }
     },
     {
-      "id": "powershell-binary-precedence",
+      "id": "cli-004-powershell-binary-precedence",
+      "decision": "CLI-004",
       "input": "powershell-binary-precedence.ps1",
       "command": [
         "verify",
@@ -16611,7 +16694,8 @@
       }
     },
     {
-      "id": "rdp-misnamed",
+      "id": "cli-004-rdp-misnamed",
+      "decision": "CLI-004",
       "input": "rdp-misnamed.bin",
       "command": [
         "verify",
@@ -19878,7 +19962,8 @@
       }
     },
     {
-      "id": "rdp-powershell-comment",
+      "id": "cli-004-rdp-powershell-comment",
+      "decision": "CLI-004",
       "input": "good-rdp-powershell-comment.bin",
       "command": [
         "verify",
@@ -20181,7 +20266,8 @@
       }
     },
     {
-      "id": "psxml-misnamed",
+      "id": "cli-004-psxml-misnamed",
+      "decision": "CLI-004",
       "input": "psxml-misnamed.bin",
       "command": [
         "verify",
@@ -21656,7 +21742,8 @@
       }
     },
     {
-      "id": "appx-misnamed",
+      "id": "cli-004-appx-misnamed",
+      "decision": "CLI-004",
       "input": "appx-misnamed.bin",
       "command": [
         "verify",
@@ -31771,7 +31858,8 @@
       }
     },
     {
-      "id": "wsh-wsh-binary-precedence-js",
+      "id": "cli-004-wsh-binary-precedence-js",
+      "decision": "CLI-004",
       "input": "wsh-binary-precedence.js",
       "command": [
         "verify",
@@ -32355,7 +32443,8 @@
       }
     },
     {
-      "id": "wsh-wsh-misnamed-js-bin",
+      "id": "cli-004-wsh-misnamed-js-bin",
+      "decision": "CLI-004",
       "input": "wsh-misnamed-js.bin",
       "command": [
         "verify",
@@ -32395,7 +32484,8 @@
       }
     },
     {
-      "id": "wsh-wsh-misnamed-vbs-bin",
+      "id": "cli-004-wsh-misnamed-vbs-bin",
+      "decision": "CLI-004",
       "input": "wsh-misnamed-vbs.bin",
       "command": [
         "verify",
@@ -32435,7 +32525,8 @@
       }
     },
     {
-      "id": "wsh-wsh-misnamed-wsf-bin",
+      "id": "cli-004-wsh-misnamed-wsf-bin",
+      "decision": "CLI-004",
       "input": "wsh-misnamed-wsf.bin",
       "command": [
         "verify",
@@ -33037,7 +33128,8 @@
       }
     },
     {
-      "id": "navx-navx-misnamed",
+      "id": "cli-004-navx-misnamed",
+      "decision": "CLI-004",
       "input": "navx-misnamed.ps1",
       "command": [
         "verify",
@@ -34650,7 +34742,8 @@
       }
     },
     {
-      "id": "msp-help",
+      "id": "cli-015-msp-help",
+      "decision": "CLI-015",
       "command": [
         "--help"
       ],
@@ -34663,7 +34756,8 @@
       }
     },
     {
-      "id": "cli-missing-files-plain-error",
+      "id": "cli-002-missing-files",
+      "decision": "CLI-002",
       "command": [
         "verify"
       ],
@@ -35737,7 +35831,8 @@
       "input": "bad-cab-unsigned-empty.cab"
     },
     {
-      "id": "parse-mixed-inputs",
+      "id": "cli-001-parse-mixed-inputs",
+      "decision": "CLI-001",
       "command": [
         "parse",
         "--include",
@@ -35815,7 +35910,8 @@
       ]
     },
     {
-      "id": "parse-missing-files",
+      "id": "cli-002-parse-missing-files",
+      "decision": "CLI-002",
       "command": [
         "parse"
       ],
@@ -35828,7 +35924,8 @@
       }
     },
     {
-      "id": "parse-unknown-format",
+      "id": "cli-002-parse-unknown-format",
+      "decision": "CLI-002",
       "command": [
         "parse",
         "--format",
@@ -35845,7 +35942,8 @@
       }
     },
     {
-      "id": "parse-rejects-verification-policy",
+      "id": "cli-002-parse-rejects-verification-policy",
+      "decision": "CLI-002",
       "command": [
         "parse",
         "--integrity-only",
@@ -35861,7 +35959,8 @@
       }
     },
     {
-      "id": "parse-help",
+      "id": "cli-015-parse-help",
+      "decision": "CLI-015",
       "command": [
         "parse",
         "--help"
@@ -36974,7 +37073,8 @@
       }
     },
     {
-      "id": "parse-rejects-recursive-flag",
+      "id": "cli-002-parse-rejects-recursive-flag",
+      "decision": "CLI-002",
       "command": [
         "parse",
         "--recursive",
@@ -47082,7 +47182,8 @@
       }
     },
     {
-      "id": "cli-report-vocabulary-parse-purpose-and-attribute-names",
+      "id": "cli-012-parse-purpose-and-attribute-names",
+      "decision": "CLI-012",
       "input": "good-pe64.exe",
       "command": [
         "parse",
@@ -47135,7 +47236,8 @@
       }
     },
     {
-      "id": "cli-absent-values-parse-extended-key-usage-without-a-name",
+      "id": "cli-011-parse-extended-key-usage-without-a-name",
+      "decision": "CLI-011",
       "input": "time-lifetime-valid.exe",
       "command": [
         "parse"
@@ -96738,7 +96840,8 @@
       }
     },
     {
-      "id": "cli-path-list-a-signer-and-its-timestamp-name-their-paths",
+      "id": "cli-013-a-signer-and-its-timestamp-name-their-paths",
+      "decision": "CLI-013",
       "input": "tsa-good.exe",
       "command": [
         "verify",
@@ -96790,7 +96893,8 @@
       }
     },
     {
-      "id": "cli-path-list-an-integrity-only-result-names-no-path",
+      "id": "cli-013-an-integrity-only-result-names-no-path",
+      "decision": "CLI-013",
       "input": "tsa-good.exe",
       "command": [
         "verify",
@@ -96826,7 +96930,8 @@
       }
     },
     {
-      "id": "cli-path-list-a-bundle-member-names-its-path",
+      "id": "cli-013-a-bundle-member-names-its-path",
+      "decision": "CLI-013",
       "input": "good-appxbundle-multi.msixbundle",
       "command": [
         "verify",
@@ -96908,7 +97013,8 @@
       }
     },
     {
-      "id": "cli-path-list-the-first-and-last-signer-of-an-rdp-file-name-their-paths",
+      "id": "cli-013-the-first-and-last-signer-of-an-rdp-file-name-their-paths",
+      "decision": "CLI-013",
       "input": "limit-rdp-signers-64.rdp",
       "command": [
         "verify",
@@ -97147,7 +97253,8 @@
       }
     },
     {
-      "id": "cli-path-list-a-subject-of-1024-octets-is-written",
+      "id": "cli-013-a-subject-of-1024-octets-is-written",
+      "decision": "CLI-013",
       "input": "good-signer-subject-1024.exe",
       "command": [
         "verify",
@@ -97190,7 +97297,8 @@
       }
     },
     {
-      "id": "cli-path-list-a-subject-over-1024-octets-is-left-out",
+      "id": "cli-013-a-subject-over-1024-octets-is-left-out",
+      "decision": "CLI-013",
       "input": "good-signer-subject-1025.exe",
       "command": [
         "verify",
@@ -97233,7 +97341,8 @@
       }
     },
     {
-      "id": "cli-include-certificates-lists-each-certificate-once-as-pem",
+      "id": "cli-014-certificates-lists-each-certificate-once-as-pem",
+      "decision": "CLI-014",
       "input": "tsa-good.exe",
       "command": [
         "verify",
@@ -97277,7 +97386,8 @@
       }
     },
     {
-      "id": "cli-include-crls-gives-each-crl-its-pem",
+      "id": "cli-014-crls-gives-each-crl-its-pem",
+      "decision": "CLI-014",
       "input": "tsa-good.exe",
       "command": [
         "verify",
@@ -97313,7 +97423,8 @@
       }
     },
     {
-      "id": "cli-include-both-values-add-certificates-and-crl-pem",
+      "id": "cli-014-both-values-add-certificates-and-crl-pem",
+      "decision": "CLI-014",
       "input": "tsa-good.exe",
       "command": [
         "verify",
@@ -97362,7 +97473,8 @@
       }
     },
     {
-      "id": "cli-include-without-the-option-a-result-holds-no-pem",
+      "id": "cli-014-without-the-option-a-result-holds-no-pem",
+      "decision": "CLI-014",
       "input": "tsa-good.exe",
       "command": [
         "verify",
@@ -97391,7 +97503,8 @@
       }
     },
     {
-      "id": "cli-include-a-value-given-twice-counts-once",
+      "id": "cli-014-a-value-given-twice-counts-once",
+      "decision": "CLI-014",
       "input": "tsa-good.exe",
       "command": [
         "verify",
@@ -97434,7 +97547,8 @@
       }
     },
     {
-      "id": "cli-include-an-unknown-value-is-a-usage-error",
+      "id": "cli-002-include-an-unknown-value",
+      "decision": "CLI-002",
       "input": "tsa-good.exe",
       "command": [
         "verify",
@@ -97458,7 +97572,8 @@
       }
     },
     {
-      "id": "cli-include-certificates-lists-a-carried-certificate-off-the-path-before-the-root",
+      "id": "cli-014-certificates-lists-a-carried-certificate-off-the-path-before-the-root",
+      "decision": "CLI-014",
       "input": "good-path-wrong-key-first.exe",
       "command": [
         "verify",
@@ -97521,7 +97636,8 @@
       }
     },
     {
-      "id": "cli-include-certificates-lists-a-token-certificate-on-no-path",
+      "id": "cli-014-certificates-lists-a-token-certificate-on-no-path",
+      "decision": "CLI-014",
       "input": "good-rfc3161-token-unused-certificate.msix",
       "command": [
         "verify",
@@ -97586,7 +97702,8 @@
       }
     },
     {
-      "id": "cli-include-certificates-lists-the-certificates-of-64-rdp-signers-once",
+      "id": "cli-014-certificates-lists-the-certificates-of-64-rdp-signers-once",
+      "decision": "CLI-014",
       "input": "limit-rdp-signers-64.rdp",
       "command": [
         "verify",
@@ -97621,7 +97738,8 @@
       }
     },
     {
-      "id": "cli-include-certificates-lists-a-bundle-members-in-the-bundles-result",
+      "id": "cli-014-certificates-lists-a-bundle-members-in-the-bundles-result",
+      "decision": "CLI-014",
       "input": "good-appxbundle-multi.msixbundle",
       "command": [
         "verify",
@@ -97670,7 +97788,8 @@
       }
     },
     {
-      "id": "cli-include-certificates-lists-what-a-failed-entry-names",
+      "id": "cli-014-certificates-lists-what-a-failed-entry-names",
+      "decision": "CLI-014",
       "input": "policy-good-primary-untrusted-then-bad-nested.exe",
       "command": [
         "verify",
@@ -97729,7 +97848,8 @@
       }
     },
     {
-      "id": "cli-include-a-file-that-verification-rejects-gains-nothing",
+      "id": "cli-014-a-file-that-verification-rejects-gains-nothing",
+      "decision": "CLI-014",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -97770,7 +97890,8 @@
       }
     },
     {
-      "id": "cli-include-certificates-of-an-integrity-only-result",
+      "id": "cli-014-certificates-of-an-integrity-only-result",
+      "decision": "CLI-014",
       "input": "tsa-good.exe",
       "command": [
         "verify",
@@ -97813,7 +97934,8 @@
       }
     },
     {
-      "id": "cli-include-crls-adds-nothing-when-revocation-is-not-checked",
+      "id": "cli-014-crls-adds-nothing-when-revocation-is-not-checked",
+      "decision": "CLI-014",
       "input": "tsa-good.exe",
       "command": [
         "verify",
@@ -97852,7 +97974,8 @@
       }
     },
     {
-      "id": "cli-include-crls-gives-a-retrieved-crl-its-pem",
+      "id": "cli-014-crls-gives-a-retrieved-crl-its-pem",
+      "decision": "CLI-014",
       "input": "good-crl-discovery.exe",
       "crl_responses": {
         "http://crl.example.invalid/test.crl": "good.crl"
@@ -97897,7 +98020,8 @@
       }
     },
     {
-      "id": "cli-include-certificates-can-take-a-result-past-a-report-limit",
+      "id": "cli-014-certificates-can-take-a-result-past-a-report-limit",
+      "decision": "CLI-014",
       "input": "limit-certificate-name-1048576.msix",
       "command": [
         "verify",
@@ -97934,7 +98058,8 @@
       }
     },
     {
-      "id": "cli-include-without-certificates-the-same-result-fits-the-report-limit",
+      "id": "cli-014-without-certificates-the-same-result-fits-the-report-limit",
+      "decision": "CLI-014",
       "input": "limit-certificate-name-1048576.msix",
       "command": [
         "verify",

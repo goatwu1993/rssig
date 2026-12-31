@@ -18,7 +18,7 @@ styles: hash comments (`.ps1`, `.psm1`, `.psd1`) and XML comments (`.ps1xml`),
   TSA-007, and integrity-only and revocation-disabled runs POLICY-009 and
   POLICY-008.
 - Which files are read as PowerShell, and in which style, is `CLI-`
-  ([format detection](cli.md)).
+  ([CLI-004](cli.md#cli-004-a-files-format-is-chosen-by-its-magic-then-its-name-then-the-signature-in-its-text)).
 - A verified signature says that the text was signed. It does not say that
   PowerShell would run the script or load the XML: [powershell.md](powershell.md)
   and [powershell-xml.md](powershell-xml.md) list what is not checked.

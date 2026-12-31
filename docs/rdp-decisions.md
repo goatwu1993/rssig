@@ -18,7 +18,7 @@ key covers is in [Format indexes](decisions.md#format-indexes).
   revocation-disabled runs POLICY-009 and POLICY-008.
 - An RDP file has no digest of its own: RDP-001 defines the bytes, and the CMS
   rules compare them.
-- Which files are read as RDP is `CLI-` ([format detection](cli.md)).
+- Which files are read as RDP is `CLI-` ([CLI-004](cli.md#cli-004-a-files-format-is-chosen-by-its-magic-then-its-name-then-the-signature-in-its-text)).
 - A verified signature says which settings were signed. It does not say that
   the connection is safe or that Windows would open it: [rdp.md](rdp.md) lists
   what is not checked.

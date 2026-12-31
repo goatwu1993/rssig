@@ -5,8 +5,8 @@
 //! another error's `source()`. anyhow keeps a value attached with
 //! `.context(..)`, `.with_context(..)` or `anyhow::Error::msg(..)` beside the
 //! chain, where a downcast of an entry does not find it, so a typed error
-//! attached that way would be reported with the caller's default code (CLI
-//! candidate rule `typed-layer` in `docs/cli.md`). Every such value in the
+//! attached that way would be reported with the caller's default code (CLI-006
+//! in `docs/cli.md`). Every such value in the
 //! engine and the CLI is text; this check keeps it so, reading the sources
 //! as tokens, so a comment or a string that names a call is not one, and
 //! following each file they compile in from elsewhere.
@@ -340,7 +340,7 @@ fn problems(files: &[(String, String)]) -> (Vec<String>, Vec<usize>) {
             problems.push(format!(
                 "{path}:{}: `{}` takes `{}`, which this check cannot see is text; \
                  from_internal does not see a typed error attached this way \
-                 (docs/cli.md, `typed-layer`): attach a string literal, `format!`, \
+                 (docs/cli.md, CLI-006): attach a string literal, `format!`, \
                  `String::clone(..)` or `String::from(..)`",
                 site.line, site.call, site.argument
             ));

@@ -77,7 +77,7 @@ that.
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
 | `LIMIT` | `LIMIT-T088` | LIMIT-T087 fix: Decide whether a file's path searches need a bound together (owner decision) |
 | `POLICY` | `POLICY-T017` | POLICY-T016 fix: Decide if a CRL source is asked where a bundle's binding lacks just a CRL (owner decision) |
-| `CLI` | `CLI-T024` | CLI-T023 fix: Print one prose member on an error, not `message` and `detail` both |
+| `CLI` | `CLI-T025` | CLI-T024 docs: Say in `--help` that `--include certificates` lists what a set-aside signature's error names |
 | `INSPECT` | `INSPECT-T009` | INSPECT-T008 feat: Name the certificate that signed in each signer `parse` prints |
 | `PE` | `PE-T009` | PE-T008 docs: Trim the PE entries over the word limit |
 | `MSI` | `MSI-T004` | MSI-T003 fix: Decide where the extended digest of an MSI is hashed (owner decision) |
@@ -681,7 +681,6 @@ that.
   file, its check in `tests/spec.rs` and every mention: docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
-  Waits for CLI-T001.
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
   report-compatibility scan (`tests/repository/compatibility.rs`), `tests/manifest.rs`'s
@@ -1117,28 +1116,23 @@ that.
 - [ ] **POLICY-T015** docs: Trim the POLICY entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
 
-### CLI
-
-- [ ] **CLI-T001** refactor: Number the `CLI-` index. Fill [docs/cli.md](docs/cli.md).
-  Its PR also finishes CLI-T018.
-
 ## P1 — CLI, reporting, and distribution
 
 ### CLI
 
-- [ ] **CLI-T018** test: Rename the `rfc9457-invalid-arguments` cases and tests, which pin plain stderr.
-  Cases `rfc9457-invalid-arguments` and `msi-rfc9457-invalid-arguments` (with `pe::rfc9457_invalid_arguments`, `msi::rfc9457_invalid_arguments` and the manifest's `msi::rfc9457_invalid_arguments`) assert a plain usage error, not an RFC 9457 `invalid_arguments` problem, which LIB-T017 removed. From the review of PR #219.
-  Waits for CLI-T001, whose PR finishes it.
 - [ ] **CLI-T020** fix: Find an unwritable stdout at start where the startup probe cannot.
   The binary's startup probe (`src/startup.rs`, CLI-T019) runs on Linux and
   macOS only; elsewhere a closed stdout, or one not open for writing, still
   exits 0 or 1 with the output lost. Windows needs another mechanism (a missing
   standard handle, which Rust's `Stdout` also counts as written); other Unix ELF
   targets could take the `.init_array` entry, untested. A set-user-ID or
-  file-capability run with musl or on macOS gets a writable `/dev/null` for a
-  closed stdout before any constructor (musl's start code, the macOS kernel),
-  which no in-process probe sees: decide whether that is a documented boundary
-  or needs a launcher check. From CLI-T019.
+  file-capability run gets a `/dev/null` for a closed stdout before any
+  constructor: writable with musl or on macOS, which no in-process probe sees;
+  read-only with glibc, so exit 2 says `it was not open for writing`. Decide:
+  a documented boundary, or a launcher check. From CLI-T019.
+- [ ] **CLI-T024** docs: Say in `--help` that `--include certificates` lists what a set-aside signature's error names.
+  The help names the certificates of verified signatures alone;
+  [cli.md](docs/cli.md#what---include-adds) has the whole list.
 - [ ] **CLI-T008** test: Guard that no code hands anyhow a boxed typed error.
   Detail in [cli-t008.md](docs/tasks/cli-t008.md).
 - [ ] **CLI-T012** fix: Say which code decides where a caller strips a parser error's layer.
@@ -1166,7 +1160,6 @@ that.
   pinning cases, and link it from the README and from docs/boundaries.md, which describe CRL handling only in general terms.
 - [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of docs/architecture.md or AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
-  Waits for CLI-T001.
 - [ ] **DOC-T031** docs: Say where the calls made without asking are listed for the 1.0 gate.
   docs/release.md, "Before 1.0.0", has the owner review each of them; they are in each PR's description under
   "Decided without asking", or `decided_without_asking` of its form. Say how DOC-T012 collects them.
@@ -1258,7 +1251,7 @@ that.
 - [ ] **INSPECT-T003** fix: Decide whether `parse` detects the input format when `--format` is not given (owner decision).
   Today it runs the PE parser, so a security catalog or text file is `invalid_pe`
   "missing MZ" where `verify` reports `unsupported_format` (`inspect-007-catalog-as-pe`,
-  CLI `format-detection`). Detecting could turn a rejection into a successful
+  CLI-005). Detecting could turn a rejection into a successful
   inspection (`inspect-007-catalog-as-pe` would exit 0), so it is asked first (AGENTS.md,
   "Ask the owner first"). From CAT-T002.
 
@@ -1491,8 +1484,8 @@ that.
   catalogs first, then explicitly wire AppX CodeIntegrity catalogs into reports
   if supported. Until then retain `signature_verified: false` for package-hashed
   embedded catalogs. `verify` already names a standalone catalog
-  (`unsupported_format`, `details.recognized_format: security_catalog`, CLI
-  `format-detection`); this task replaces that rejection.
+  (`unsupported_format`, `details.recognized_format: security_catalog`,
+  CLI-005); this task replaces that rejection.
 
 ### P7S
 

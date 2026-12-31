@@ -21,7 +21,7 @@ command](library.md#parse-command).
   certificate choice, are the DER/CMS row of [parser-bounds.md](parser-bounds.md).
   The command's limits on an input and a report are LIMIT-005 and LIMIT-007.
 - Arguments, exit codes, and that a value a report does not have is left out,
-  never `null`, are `CLI-` ([candidate rules](cli.md#candidate-rules)).
+  never `null`, are `CLI-` (CLI-001, CLI-002, [CLI-011](cli.md#cli-011-a-value-that-is-not-there-is-left-out-never-null)).
 
 ## Sources
 
@@ -263,8 +263,7 @@ code and stage verification has for it in that format: a file that is not a PE
 is `invalid_pe` at `pe` even when it is a security catalog, and a well-formed one
 with no signature is `unsigned` at its format's stage, never a report without
 signatures. `verify` detects the format first, so a file that is not of the named
-one can have another error there, as the catalog's `unsupported_format` (CLI
-`format-detection`).
+one can have another error there, as the catalog's `unsupported_format` (CLI-005).
 
 Within a format one fault has two names: a PE payload that does not start with a
 DER object is `invalid_certificate_table` here and `malformed_cms` in

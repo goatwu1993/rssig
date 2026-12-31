@@ -1,7 +1,7 @@
 //! How the CLI reads its input files and writes its one document: names that
 //! are not UTF-8, inputs that are not readable regular files, repeated and
-//! mixed batches, and writers that fail (CLI candidate rules `input-names`,
-//! `read-errors`, `exit-codes` and `output-stream`, docs/cli.md).
+//! mixed batches, and writers that fail (CLI-009, CLI-008,
+//! CLI-001 and CLI-003, docs/cli.md).
 use super::support::Scratch;
 use rssig::cli;
 use rssig_engine::domain::{CommandReport, FileResult, ParseFileResult};

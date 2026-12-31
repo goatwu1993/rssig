@@ -14,7 +14,7 @@ each format key covers is in [Format indexes](decisions.md#format-indexes).
   CMS-010, nested signatures CMS-013, a SHA-1 digest ALG-001, timestamp controls
   TSA-007, and integrity-only and revocation-disabled runs POLICY-009 and
   POLICY-008.
-- Which files are read as NAVX is `CLI-` ([format detection](cli.md)), and what
+- Which files are read as NAVX is `CLI-` ([CLI-004](cli.md#cli-004-a-files-format-is-chosen-by-its-magic-then-its-name-then-the-signature-in-its-text)), and what
   `parse` reports about one is `INSPECT-`.
 - The content is hashed and never unpacked: a verified signature does not say
   that the extension is valid or can be installed ([navx.md](navx.md)).

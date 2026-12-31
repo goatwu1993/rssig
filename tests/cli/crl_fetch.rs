@@ -364,7 +364,7 @@ fn crl_fetch_undecodable_response_reports_each_cause_once() {
         "{message}"
     );
     // A recorded failure is built directly, never converted: its message
-    // carries the chain and it has no causes (docs/cli.md, candidate `causes`).
+    // carries the chain and it has no causes (docs/cli.md, CLI-007).
     assert_eq!(failure["causes"], serde_json::json!([]));
 }
 

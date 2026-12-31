@@ -136,7 +136,7 @@ jobs:
       - name: Run Rust tests against committed fixtures
         run: cargo test --locked
       # No other job builds the release program, so a startup probe that the
-      # release build lost (src/startup.rs; docs/cli.md, `output-stream`) would
+      # release build lost (src/startup.rs; docs/cli.md, CLI-003) would
       # go unseen: the program would then exit 0 with its output lost
       # (BUILD-T029; owner, 2026-12-23: "Run the real binary").
       - name: Check that the release program notices a closed stdout

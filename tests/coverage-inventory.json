@@ -762,10 +762,10 @@
     },
     "unsupported_format": {
       "cases": [
-        "cli-unsupported-format-catalog",
-        "cli-unsupported-format-mof",
-        "cli-unsupported-format-plain-text",
-        "cli-unsupported-format-root-list-ctl"
+        "cli-005-catalog",
+        "cli-005-mof",
+        "cli-005-plain-text",
+        "cli-005-root-list-ctl"
       ],
       "gap": ""
     },
@@ -940,10 +940,10 @@
         "alg-005-unsupported-signature",
         "alg-004-unsupported-digest",
         "alg-005-bad-signature-digest-algorithm",
-        "cli-absent-values-unsupported-algorithm-without-a-decoded-oid",
-        "cli-absent-values-unsupported-algorithm-with-a-non-minimal-oid-arc",
-        "cli-absent-values-unsupported-algorithm-with-an-oid-arc-past-u32",
-        "cli-absent-values-unsupported-algorithm-with-a-two-octet-oid"
+        "cli-011-unsupported-algorithm-without-a-decoded-oid",
+        "cli-011-unsupported-algorithm-with-a-non-minimal-oid-arc",
+        "cli-011-unsupported-algorithm-with-an-oid-arc-past-u32",
+        "cli-011-unsupported-algorithm-with-a-two-octet-oid"
       ],
       "gap": ""
     },
@@ -958,7 +958,7 @@
     "image_digest_mismatch": {
       "cases": [
         "pe-001-tampered-image",
-        "cli-mixed-results",
+        "cli-001-mixed-results",
         "pe-001-gap-overlay-digest"
       ],
       "gap": ""
@@ -1211,9 +1211,9 @@
     },
     "read_failed": {
       "cases": [
-        "cli-report-vocabulary-io-kind-of-a-missing-input",
-        "missing-input",
-        "parse-mixed-inputs"
+        "cli-008-io-kind-of-a-missing-input",
+        "cli-008-missing-input",
+        "cli-001-parse-mixed-inputs"
       ],
       "gap": ""
     },

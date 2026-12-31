@@ -1,7 +1,7 @@
 //! Input classification shared by the CLI and byte-oriented verification API.
 //! Binary magic outranks filename hints; text hints outrank signature markers.
 //! Input that matches no supported format is `unsupported_format` at `input`,
-//! naming a format it recognises but does not verify (CLI `format-detection`).
+//! naming a format it recognises but does not verify (CLI-005).
 use crate::{
     der,
     domain::{ErrorCode, Stage, VerificationError, VerifiedFormat},
@@ -128,8 +128,8 @@ pub(crate) fn is_binary(bytes: &[u8]) -> bool {
 
 /// Classify bytes using binary magic, then an optional filename's extension,
 /// then text signature markers. Input that matches none is `unsupported_format`
-/// at `input`, with `details.recognized_format` naming a security catalog (CLI candidate
-/// rule `format-detection`); a file that starts with `MZ` is a PE, however
+/// at `input`, with `details.recognized_format` naming a security catalog (CLI-005);
+/// a file that starts with `MZ` is a PE, however
 /// broken. Supply a filename, not a filesystem path. Detection does not
 /// validate the input.
 pub fn detect(bytes: &[u8], filename: Option<&str>) -> Result<Format, VerificationError> {

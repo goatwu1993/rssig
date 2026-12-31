@@ -20,7 +20,7 @@ format key covers is in [Format indexes](decisions.md#format-indexes).
 - How many reports, containers and bytes a verification may take is `LIMIT-`;
   a limit on one part of a package is here.
 - Which files are read as MSIX/AppX, and which members a report leaves out, is
-  `CLI-` ([cli.md](cli.md)).
+  `CLI-` ([CLI-004](cli.md#cli-004-a-files-format-is-chosen-by-its-magic-then-its-name-then-the-signature-in-its-text), [CLI-011](cli.md#cli-011-a-value-that-is-not-there-is-left-out-never-null)).
 - A verified package is not thereby installable, nor its CodeIntegrity catalog
   verified: [appx.md](appx.md) lists what is not checked.
 

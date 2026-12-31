@@ -1,6 +1,6 @@
 //! Clap-based, in-process CLI entry point and stream/exit-code contract.
 // No `unwrap`, `expect`, `panic!`, `unreachable!` or indexing in the CLI's
-// own code (CLI candidate rule `output-stream`, docs/cli.md): clippy rejects
+// own code (CLI-003, docs/cli.md): clippy rejects
 // them in every build but tests', so a new one is a lint error, or an
 // `allow` that says why it cannot panic. The lints are module-local: they do
 // not cover arithmetic, nor code the CLI calls (`src/crl.rs` and the
@@ -347,7 +347,7 @@ enum Output {
 
 impl Output {
     /// Write the whole output, then flush it: a writer that fails either is
-    /// the caller's error (CLI candidate rule `output-stream`), never a
+    /// the caller's error (CLI-003), never a
     /// panic or an exit code that reads as written.
     fn write(self, mut writer: impl Write) -> io::Result<u8> {
         let exit = match self {

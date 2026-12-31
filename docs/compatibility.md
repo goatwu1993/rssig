@@ -109,8 +109,7 @@ change.
    documentation says: `results` in input order, `signatures` in file order,
    `path` from the signer to the anchor, `warnings` in the order
    [cli.md](cli.md#warnings) gives, `crls` in the trust store's order,
-   and `certificates` in the order each certificate is first met (CLI rule
-   `include`, [cli.md](cli.md#candidate-rules)).
+   and `certificates` in the order each certificate is first met ([cli.md](cli.md#what---include-adds)).
 
 ## How rssig changes
 
@@ -482,9 +481,9 @@ they are given, as the engine does to a source's public `details` (LIB-T031,
 `a_value_detail_holding_null_is_stripped_never_written`,
 `a_source_error_details_null_never_reaches_the_reported_error`,
 `a_source_failure_carrying_null_details_leaves_none_in_the_report`). A `details` member
-that no case reaches is not seen by either check; the [`absent-values`](cli.md) rule names the unit tests that keep the
-ones it lists (a `read_failed` error's
-`os_error`, a `crl`), and review keeps the rest. No such `null` is
+that no case reaches is not seen by either check; [CLI-011](cli.md#cli-011-a-value-that-is-not-there-is-left-out-never-null) names the unit test that keeps a `crl` and
+[CLI-008](cli.md#cli-008-an-input-that-cannot-be-read-is-that-files-read_failed) those that keep a `read_failed` error's
+`os_error`, and review keeps the rest. No such `null` is
 known.
 
 | Field | Task |
@@ -539,8 +538,7 @@ octets only, without tag or length; `asn1_tag` names the tag
 ([ASN.1 tags](#asn1-tags)).
 
 A `pem` member (in an entry of a result's `certificates` and of its `crls`,
-both only under `--include`: CLI rule `include`,
-[cli.md](cli.md#candidate-rules)) holds the same original bytes in base64,
+both only under `--include`: [CLI-014](cli.md#cli-014---include-adds-certificates-and-crls-as-pem-to-the-result-of-a-file-that-verifies)) holds the same original bytes in base64,
 64 characters a line between its `BEGIN` and `END` lines, never re-encoded.
 The `sha256` beside a `pem` is of those bytes.
 

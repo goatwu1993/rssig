@@ -566,7 +566,7 @@ fn inspects_cab_and_navx_without_authentication() {
 /// `parse` runs the parser `--format` selects (PE by default) and never
 /// detects a format: a security catalog is `invalid_pe` to the default and a
 /// SignedData naming szOID_CTL to `--format cms`, where `verify` reports
-/// `unsupported_format` (CLI candidate rule `format-detection`).
+/// `unsupported_format` (CLI-005).
 #[test]
 fn parse_runs_the_selected_parser_on_a_security_catalog() {
     let (exit, json) = invoke(&["unsupported-format-catalog.cat"], &[]);

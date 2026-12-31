@@ -1,5 +1,5 @@
 //! What `verify` reports for an input that matches no supported format
-//! (CLI candidate rule `format-detection`): `unsupported_format` at `input`,
+//! (CLI-005): `unsupported_format` at `input`,
 //! naming a security catalog, and never `invalid_pe` for bytes without `MZ`.
 use super::support::*;
 use rssig_engine::{

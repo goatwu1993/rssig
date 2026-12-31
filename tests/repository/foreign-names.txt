@@ -105,8 +105,6 @@ public_values_eq
 
 # osslsigncode
 DIRENT_MAX_DEPTH
-MS_CATALOG_LIST
-MS_CTL_OBJID
 appx_compare_hashes
 appx_extract_hashes
 appx_spc_sip_info_get
@@ -118,7 +116,6 @@ cab_digest_calc
 cab_obsolete_link_get
 cab_pkcs7_extract
 cab_verify_digests
-cat_add_content_type
 dirent_cmp_hash
 msi_check_file
 msi_dirent_new
@@ -151,8 +148,6 @@ DigestPowershell
 ListDir
 MakePatch
 NotSignedError
-OidCatalogList
-OidCertTrustList
 OidSpcCabImageData
 SigUnknown3
 VerifyCab

@@ -69,7 +69,7 @@ fn read_failure(name: &InputName, error: &std::io::Error) -> VerificationError {
     failure.detail_if_some("os_error", error.raw_os_error())
 }
 
-/// How a result names its input (CLI candidate rule `input-names`,
+/// How a result names its input (CLI-009,
 /// docs/cli.md): `file` is the path as text, each sequence that is not UTF-8
 /// replaced by U+FFFD, and, only when the path is not UTF-8, `file_hex`
 /// holds its exact bytes in lowercase hex. A path that is not UTF-8 never

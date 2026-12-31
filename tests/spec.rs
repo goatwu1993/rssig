@@ -755,8 +755,8 @@ fn check_answer_size(command: &[String], output: &Value, failures: &mut Vec<Stri
 
 /// Every error object in the output (one with a `code` or a `message`), a
 /// per-file error or a `crl_retrieval.failures` entry, has a `detail` equal
-/// to its `message`, as docs/problems.md states for emitted errors (CLI
-/// candidate rule `problem-detail`, CRL-T060). A command document's own
+/// to its `message`, as docs/problems.md states for emitted errors (CLI-010,
+/// CRL-T060). A command document's own
 /// `type`, `title` and `detail` carry no `code` and are not error objects,
 /// and neither is an entry of a `warnings` list, whose `code` says what
 /// qualifies an answer and which has no prose (LIMIT-T043).
@@ -2593,6 +2593,15 @@ const UNREACHED_ENTRIES: &[(&str, &str)] = &[
         "LIMIT-012",
         "it bounds the CRL signatures one path search checks, and this mode \
          checks no revocation",
+    ),
+    (
+        "CLI-002",
+        "it refuses the command before any file is verified (exit 2)",
+    ),
+    (
+        "CLI-003",
+        "it says what a run exits with whose output is lost, in every mode, \
+         and no case can fail the runner's own writers",
     ),
 ];
 
