@@ -27,7 +27,6 @@ crl-t045.md 137
 crl-t046.md 189
 crl-t087.md 272
 doc-t012.md 213
-doc-t023.md 542
 doc-t033.md 271
 doc-t036.md 481
 doc-t037.md 242

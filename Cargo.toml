@@ -166,6 +166,9 @@ yaml-rust2 = { version = "0.13", default-features = false }
 # comments and images are not read as links. Pure Rust, no default features
 # (no HTML renderer or CLI); a dev-dependency of this package only.
 pulldown-cmark = { version = "0.13", default-features = false }
+# `\w` is the characters GitHub keeps in a heading's id
+# (tests/repository/links.rs). Already in the lockfile through boon.
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
 
 # `cargo test` compiles the dependencies, the cryptography above all, optimised
 # (BUILD-T051). `"*"` is every package but the workspace's two, whose own code

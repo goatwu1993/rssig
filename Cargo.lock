@@ -1063,6 +1063,7 @@ dependencies = [
  "libc",
  "proc-macro2",
  "pulldown-cmark",
+ "regex",
  "rssig-engine",
  "rustls-native-certs",
  "rustls-pki-types",
