@@ -59,6 +59,10 @@ pub enum ErrorKind {
 pub struct Error {
     kind: ErrorKind,
     pub(crate) inner: anyhow::Error,
+    /// Another parser error, below whose contexts this one sits, prints this
+    /// one's summary: `{}` is then the first cause, and `source()` what
+    /// follows it (CLI-T011).
+    summarized_above: bool,
 }
 
 impl Error {
@@ -71,18 +75,28 @@ impl Error {
     /// the repository check
     /// `no_code_attaches_a_typed_error_as_an_anyhow_context` keeps every
     /// context text.
-    pub(crate) fn new(kind: ErrorKind, inner: anyhow::Error) -> Self {
+    pub(crate) fn new(kind: ErrorKind, mut inner: anyhow::Error) -> Self {
         let (above, kind) =
             Self::nested(&inner).map_or((None, kind), |(above, nested)| (Some(above), nested.kind));
         if above == Some(0) {
             // Nothing sits above it. The fallback keeps the chain whole as
             // below; `an_outermost_nested_parser_error_is_returned_as_it_is`
             // fails if it ever runs.
-            return inner
-                .downcast::<Self>()
-                .unwrap_or_else(|inner| Self { kind, inner });
+            return inner.downcast::<Self>().unwrap_or_else(|inner| Self {
+                kind,
+                inner,
+                summarized_above: false,
+            });
         }
-        Self { kind, inner }
+        // Found below contexts, not as another error's `source()`.
+        if let Some(nested) = inner.downcast_mut::<Self>() {
+            nested.summarized_above = true;
+        }
+        Self {
+            kind,
+            inner,
+            summarized_above: false,
+        }
     }
 
     /// The first parser error in `error`'s chain, with the number of entries
@@ -109,7 +123,8 @@ impl Error {
     /// value is not a chain entry, so it is not found, as a parser error there
     /// is not.
     pub fn rdp_scope_entry(&self) -> Option<&str> {
-        chain_entry::<super::rdp::UnsupportedScope>(&self.inner).map(|(_, e)| e.entry.as_str())
+        self.caused_by::<super::rdp::UnsupportedScope>()
+            .map(|e| e.entry.as_str())
     }
 
     /// The zero-based index of the WIN_CERTIFICATE whose revision and type
@@ -118,7 +133,18 @@ impl Error {
     /// `kind()` is `DuplicateCertificateEntry`; verification reports it as
     /// `details.entry`.
     pub fn duplicate_certificate_entry(&self) -> Option<usize> {
-        chain_entry::<super::pe::DuplicateEntry>(&self.inner).map(|(_, e)| e.index)
+        self.caused_by::<super::pe::DuplicateEntry>()
+            .map(|e| e.index)
+    }
+
+    /// The first `T` in this error's chain, a `T` that has no source. A nested
+    /// parser error is asked for its own, since its `source()` passes over the
+    /// first cause when it prints that cause itself.
+    fn caused_by<T: error::Error + 'static>(&self) -> Option<&T> {
+        match Self::nested(&self.inner) {
+            Some((_, nested)) => nested.caused_by(),
+            None => chain_entry(&self.inner).map(|(_, found)| found),
+        }
     }
 
     /// Stable classification; callers should not match diagnostic prose.
@@ -171,10 +197,14 @@ impl ErrorKind {
 
 /// `{}` names what failed from the typed kind; `{:#}` adds the whole causal
 /// chain. `source()` is that chain, so a reporter walking sources prints each
-/// cause once. A nested parser error below contexts or another error is a
-/// cause with its own summary, which repeats this one (CLI-T011).
+/// cause once. A nested parser error below contexts prints its first cause in
+/// place of its summary, which is this one's (CLI-T011); one that is another
+/// error's `source()` is a cause with its own summary.
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.summarized_above {
+            return fmt::Display::fmt(&self.inner, f);
+        }
         f.write_str(self.kind.summary())?;
         if f.alternate() {
             write!(f, ": {:#}", self.inner)?;
@@ -185,7 +215,12 @@ impl fmt::Display for Error {
 
 impl error::Error for Error {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        Some(self.inner.as_ref())
+        let first: &(dyn error::Error + 'static) = self.inner.as_ref();
+        if self.summarized_above {
+            first.source()
+        } else {
+            Some(first)
+        }
     }
 }
 
@@ -369,8 +404,8 @@ mod tests {
 
     /// A parser error under a context stays in the chain, so the context is
     /// kept in `{:#}` and in the sources, and the nested error's kind decides
-    /// (CLI-T007). Both parser layers print that kind's summary, so it
-    /// appears twice (CLI-T011).
+    /// (CLI-T007). The outer error prints that kind's summary, so the nested
+    /// one, at any depth, prints its cause instead (CLI-T011).
     #[test]
     fn a_context_above_a_nested_parser_error_is_kept() {
         let nested = Error::new(ErrorKind::UnsignedMsi, anyhow::anyhow!("leaf"));
@@ -381,7 +416,24 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::UnsignedMsi);
         assert_eq!(error.to_string(), "unsigned MSI/MSP");
         let chain = format!("{error:#}");
-        assert_eq!(chain, "unsigned MSI/MSP: container: unsigned MSI/MSP: leaf");
+        assert_eq!(chain, "unsigned MSI/MSP: container: leaf");
+        crate::assert_causes_once(&error, &chain);
+
+        let cause = anyhow::anyhow!("leaf").context("above the leaf");
+        let nested = Error::new(ErrorKind::UnsignedMsi, cause);
+        let middle = anyhow::Error::from(nested)
+            .context("inner")
+            .context("middle");
+        let middle = Error::new(ErrorKind::InvalidCab, middle);
+        let error = Error::new(
+            ErrorKind::InvalidMsi,
+            anyhow::Error::from(middle).context("container"),
+        );
+        let chain = format!("{error:#}");
+        assert_eq!(
+            chain,
+            "unsigned MSI/MSP: container: middle: inner: above the leaf: leaf"
+        );
         crate::assert_causes_once(&error, &chain);
     }
 
@@ -400,7 +452,9 @@ mod tests {
     /// A parser error that is another error's `source()` is a chain entry, so
     /// its kind stands, as it does below a context, and its entry is found;
     /// `VerificationError::from_internal` takes its code from the same entry
-    /// (CLI-T010). The chain keeps every layer.
+    /// (CLI-T010). The chain keeps every layer. The parser error is not
+    /// reached to be changed there, so its summary repeats; no parser builds
+    /// that chain (CLI-T010).
     #[test]
     fn a_parser_error_that_is_another_errors_source_decides_the_kind() {
         let nested = Error::new(ErrorKind::UnsignedCab, anyhow::anyhow!("leaf"));
@@ -481,6 +535,12 @@ mod tests {
             );
             assert_eq!(wrapped.kind(), ErrorKind::DuplicateCertificateEntry);
             assert_eq!(wrapped.duplicate_certificate_entry(), Some(1));
+            let nested = Error::new(ErrorKind::DuplicateCertificateEntry, shape());
+            let below = Error::new(
+                ErrorKind::InvalidCertificateTable,
+                anyhow::Error::from(nested).context("certificate table"),
+            );
+            assert_eq!(below.duplicate_certificate_entry(), Some(1));
         }
     }
 
@@ -500,6 +560,11 @@ mod tests {
             anyhow::Error::from(nested).context("signscope"),
         );
         assert_eq!(error.kind(), ErrorKind::UnsupportedRdpScope);
+        assert_eq!(error.rdp_scope_entry(), Some("Bogus Setting"));
+        let error = Error::new(
+            ErrorKind::InvalidRdp,
+            anyhow::Error::from(error).context("settings"),
+        );
         assert_eq!(error.rdp_scope_entry(), Some("Bogus Setting"));
     }
 }

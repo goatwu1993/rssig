@@ -43,8 +43,9 @@ mod msi {
     }
 
     /// An unsigned MSI or MSP keeps the `MSI container` context above the
-    /// nested unsigned error in `{:#}` and in the sources, with that error's
-    /// kind (CLI-T007), as docs/library.md shows.
+    /// nested unsigned error's cause in `{:#}` and in the sources, with that
+    /// error's kind (CLI-T007) and its summary once (CLI-T011), as
+    /// docs/library.md shows.
     #[test]
     fn an_unsigned_package_keeps_the_container_context() {
         for bytes in [
@@ -53,8 +54,7 @@ mod msi {
         ] {
             let error = Msi::parse(bytes).err().unwrap();
             assert_eq!(error.kind(), ErrorKind::UnsignedMsi);
-            let chain =
-                "unsigned MSI/MSP: MSI container: unsigned MSI/MSP: no embedded MSI signature";
+            let chain = "unsigned MSI/MSP: MSI container: no embedded MSI signature";
             assert_eq!(format!("{error:#}"), chain);
             let mut walked = error.to_string();
             let mut cause = std::error::Error::source(&error);

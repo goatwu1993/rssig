@@ -1197,8 +1197,6 @@ that.
   and avoid requiring consumers to match prose.
 - [ ] **CLI-T008** test: Guard that no code hands anyhow a boxed typed error.
   Detail in [cli-t008.md](docs/tasks/cli-t008.md).
-- [ ] **CLI-T011** fix: Print a nested parser error's summary once in `{:#}`.
-  Detail in [cli-t011.md](docs/tasks/cli-t011.md).
 - [ ] **CLI-T012** fix: Say which code decides where a caller strips a parser error's layer.
   Detail in [cli-t012.md](docs/tasks/cli-t012.md).
 - [ ] **CLI-T013** test: Guard that no code rewords a `VerificationError` without its `detail`.
