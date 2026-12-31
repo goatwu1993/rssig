@@ -495,9 +495,9 @@ fn a_cache_is_whole_stripped_and_restored_by_its_exact_name_alone() {
 }
 
 /// The outside actions that save no cache, each at the one commit the workflows
-/// use it at, and read there for that (2026-12-24). One that is added or moved
+/// use it at, and read there for that (2026-12-24; release-please 2026-12-31). One that is added or moved
 /// here is read first, and asked first (AGENTS.md, "Ask the owner first").
-const NO_CACHE: [(&str, &str); 4] = [
+const NO_CACHE: [(&str, &str); 5] = [
     (
         "actions/checkout",
         "11d5960a326750d5838078e36cf38b85af677262",
@@ -509,6 +509,10 @@ const NO_CACHE: [(&str, &str); 4] = [
     (
         "dtolnay/rust-toolchain",
         "b725eda525362e7cf34af9a7243cac1e3f01a7ec",
+    ),
+    (
+        "googleapis/release-please-action",
+        "5c625bfb5d1ff62eadeeb3772007f7f66fdcf071",
     ),
     (
         "taiki-e/install-action",

@@ -61,7 +61,8 @@ free. 0.4.0 adds no format, algorithm or network capability, and no option but
 4. Every task of [Workstream C](#c-contract-changes-before-the-10-freeze) is
    finished, and [compatibility.md](../compatibility.md#from-one-version-to-the-next)
    has a section "From 0.3 to 0.4".
-5. The [release checklist](../release.md#release-checklist) passes, with the
+5. The [release checklist](../release.md#release-checklist) passes to its
+   step 2 (steps 3 to 5 are of the bot's pull request, after BUILD-T027's), with the
    MSRV measured again and the WebView2 re-check of 0.3.0
    ([release](../release.md#runs-over-real-signed-files)) repeated on the same
    inputs (Microsoft.Web.WebView2 1.0.4370.26 against the Microsoft roots,

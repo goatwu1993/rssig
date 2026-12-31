@@ -25,9 +25,11 @@ description: >-
 
 The next release is what `make status` prints with no version: the lowest whose
 release task is open. None, and the last tag is on the remote
-(`git ls-remote --tags origin`): section 2. The tag is missing: the owner owes
-it. A later milestone may be planned beside it on the owner's word; none of its
-tasks starts.
+(`git ls-remote --tags origin`): section 2. The tag is missing:
+with the bot's pull request "build: release <version>" open, go on at the
+checklist's step 3; once it is merged, the `Release please` run on its commit
+says why. A later milestone may be
+planned beside it on the owner's word; none of its tasks starts.
 
 ## 2. Starting a milestone
 

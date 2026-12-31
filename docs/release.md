@@ -201,55 +201,66 @@ AGENTS.md's rule that contracts change directly ends (DOC-T012).
 
 ## Release checklist
 
-For each release (0.2.0 was the first, BUILD-T007), on the latest `main` with every
-check green, every required task of its milestone but the release task done
-(`make status`), its line on the scheduled fuzz runs ending in "none to handle", and each exit criterion of its release task's document met:
+[release-please](https://github.com/googleapis/release-please-action) cuts a
+release (owner, 2026-12-31, BUILD-T076). Each push to `main` starts
+`.github/workflows/release-please.yml`, which keeps one pull request open,
+"build: release <version>": it holds the version in every place
+`release-please-config.json` names, and the changelog's section, one line for
+each commit since the last release. Its merge is the release: the workflow then
+makes the tag `v<version>` and the GitHub release. The owner merges it.
 
-1. **Version.** Set `version` in `Cargo.toml` and `engine/Cargo.toml`, the
-   root's engine dependency (`rssig-engine = { path = "engine", version =
-   "<version>" }` in `Cargo.toml`; `grep -n 'version = "0\.3\.0"' Cargo.toml
-   engine/Cargo.toml` finds all three for 0.3.0), the version the `cli-015-version` case
-   in `tests/cases.json` expects, and the `version = "0.3"` examples (`grep -rn --exclude=release.md 'version = "0\.3"' README.md docs` for 0.3); run
-   `cargo test --locked` after `cargo update -w` refreshes the two workspace
-   entries of `Cargo.lock`, and resynchronize `fuzz/Cargo.lock`
-   ([fuzzing](fuzzing.md)), `limbo/Cargo.lock` and `pkits/Cargo.lock` (`cargo update -w` in each).
-2. **Changelog and migration.** Rename `CHANGELOG.md`'s "## Unreleased"
-   section to `## <version> — <date>`, take out a group with no line, and start
-   a new "## Unreleased" above it with its three groups empty. Write its lines
-   by hand (owner, 2026-12-24: "lets hand written when release"), one for each
-   commit of `git log --first-parent --format=%s <previous-tag>..HEAD` that has
-   none, and one for the release's own pull request: the title's description
-   without its task ID, in the form at the head of `CHANGELOG.md`. The remote
-   may lack the tag (BUILD-T037): use the previous release's commit. Then write
-   the release's section in
+It needs the repository's setting "Allow GitHub Actions to create and approve
+pull requests" (Settings, Actions, General). The pull request is the GitHub
+bot's, so GitHub holds its checks until someone who can write to the repository
+presses "Approve workflows to run"
+([GitHub](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs)).
+
+Never write the version or a changelog line by hand. For another version than
+the one it proposes, put `Release-As: <version>` at the end of a commit's message.
+
+Two pull requests make a release. The release task's own comes first: steps 1
+and 2 are done in it, and what they measure is written down in it. Before it
+merges every other required task of the milestone is done (`make status`), its
+line on the scheduled fuzz runs ends in "none to handle", and each exit criterion
+of the release task's document, which the merge deletes, is met. The bot's
+pull request then changes the version and the changelog alone; steps 3 to 5 are
+of it.
+
+1. **Migration.** Write the release's section in
    [From one version to the next](compatibility.md#from-one-version-to-the-next):
    every incompatible change (not additive by
    [compatibility](compatibility.md#how-rssig-changes)) and MSRV change, by
    surface (JSON result, verdicts, CLI, library, the cases and their schema).
-   Read them from the squash-merge messages since the previous tag
-   (the same command with `--format='%s%n%n%b'`), the
+   Read them from the squash-merge messages since the previous release's commit
+   (`git log --first-parent --format='%s%n%n%b' <commit>..HEAD`), the
    [library migration notes](library.md#migration-notes) and, for cases added,
-   renamed or removed, `git diff <previous-tag> -- tests/cases.json`, and check
+   renamed or removed, `git diff <commit> -- tests/cases.json`, and check
    that each library change has its migration note.
-3. **Checks.** `cargo test --locked`, `make lint`, `make package-check`,
+   release-please raises the minor version for a `feat` title alone. With an
+   incompatible change and a patch version proposed, the release task's commit
+   says `Release-As: 0.<next minor>.0`.
+2. **Checks.** `cargo test --locked`, `make lint`, `make package-check`,
    `cargo package --list` for both crates (as above), and the measurement of
    [Supported toolchain](#supported-toolchain) on the MSRV toolchain:
    `cargo +1.89.0 test --locked`, the engine's `thumbv7em-none-eabi` builds
    with no features, `xml` and `verify-core`, and
    `cargo +1.89.0 test --locked -p rssig-engine --no-default-features --features verify-core`.
-4. **macOS run.** Merge the release PR, then start the `Rust verification`
-   workflow by hand on main (`gh workflow run ci.yml --ref main`) and see
-   `Verify (macos-latest)` pass before the tag: no push runs it. The run's
-   commit must be the release's squash commit; when main has moved on, start it
-   on a branch that points at that commit. A macOS job cancelled with no steps
+   CI runs the tests and `make lint` again on the bot's pull request, once its
+   runs are approved.
+3. **macOS run.** Start the `Rust verification` workflow by hand on the head of
+   the bot's pull request
+   (`gh workflow run ci.yml --ref release-please--branches--main--components--rssig`)
+   and see `Verify (macos-latest)` pass before the merge: no pull request runs
+   it. A push to `main` moves that head: merge nothing else until the release is
+   merged, or run it again. A macOS job cancelled with no steps
    never got a runner and tested nothing: run it again. One cancelled after 20
    minutes timed out: read its log.
-5. **Fuzz run.** Start the `Fuzz` workflow by hand on the same commit, as in
-   step 4 (`gh workflow run fuzz.yml --ref main -f seconds=300`), and see it
-   pass before the tag: no pull request or push is fuzzed (BUILD-T048), so the
+4. **Fuzz run.** Start the `Fuzz` workflow by hand on the same head
+   (`gh workflow run fuzz.yml --ref release-please--branches--main--components--rssig -f seconds=300`), and see it
+   pass before the merge: no pull request or push is fuzzed (BUILD-T048), so the
    last merges may have met no fuzz run. 300 seconds a target is five times a
    six-hourly run's. A target that crashes, leaks, hangs or runs out of memory
-   is a finding, handled before the tag ([fuzzing](fuzzing.md#handling-a-finding)):
+   is a finding, handled before the merge ([fuzzing](fuzzing.md#handling-a-finding)):
    a second run that passes does not clear it, since it can start without the
    input that failed. A `crash-`, `timeout-` or `oom-` file in the `-shrink`
    artifact of a run that passes is a finding too.
@@ -262,22 +273,18 @@ check green, every required task of its milestone but the release task done
    A target that does not build was not fuzzed, nor was any target when the job
    fails before the step that fuzzes: read the log, fix the cause (the nightly toolchain, which is
    not pinned, can be one) and start the run again.
-6. **Tag.** Tag the release PR's squash commit with an annotated
-   tag `v<version>`, and push the tag. Its message is the changelog section and the
-   release's part of [compatibility.md](compatibility.md#from-one-version-to-the-next);
-   make it with `git tag -a --cleanup=verbatim -F <file>`, since by default Git takes
-   the lines that start with `#`, the headings, for comments and drops them.
-   The owner pushes the tag ("The tag is the owner's, after the merge.",
-   in the squash commit of 0.3.0, f2cab79, PR #259); the session prepares
-   the tag's message.
-7. **Artifacts** (only when binaries are distributed; BUILD-T009 decides). For
+5. **Merge.** With every check of the bot's pull request green, the owner merges it. See the `Release please` run on
+   its commit pass, and `git ls-remote --tags origin` list `v<version>`. Leave the
+   branch that ends in `--release-notes` until then: a changelog too long for a
+   pull request's description is read back from it.
+6. **Artifacts** (only when binaries are distributed; BUILD-T009 decides). For
    each runtime-tested target, build reproducibly (below), archive
    `rssig-<version>-<target>.tar.gz` holding the binary, `README.md`,
    `LICENSE` and `NOTICE`, and record `sha256sum rssig-*.tar.gz > SHA256SUMS`.
    These commands assume GNU tar and coreutils; on macOS use `gtar` (Homebrew
    `gnu-tar`) and `shasum -a 256`, which writes the same format.
    Attach the archives and `SHA256SUMS` to the GitHub release.
-8. **Crates.** Only once publishing is decided (not for 0.2.0 or 0.3.0):
+7. **Crates.** Only once publishing is decided (not for 0.2.0 or 0.3.0):
    `cargo publish -p rssig-engine`, then `-p rssig`. Before the first publish, add `repository` and `documentation`
    to both manifests (`cargo package` warns that they are missing).
 
@@ -342,11 +349,11 @@ Which change to `.github/workflows/` is asked first is in the
 [owner-question](../.claude/skills/owner-question/SKILL.md) skill, "What is
 asked first" (owner, 2026-12-23 and 2026-12-24, DOC-T030).
 
-The release job (BUILD-T009) would keep the claims above true. It is the
+The artifacts job (BUILD-T009) would keep the claims above true. It is the
 owner's to decide, since it needs `contents: write`. The exact YAML is in its
 task document, [build-t009.md](tasks/build-t009.md).
 
-- **Release artifacts** (BUILD-T009): on a `v*` tag push, build the
+- **Release artifacts** (BUILD-T009): after the tag, build the
   runtime-tested targets as in [Reproducible artifacts](#reproducible-artifacts),
   twice from different paths, fail if the digests differ, and upload the
   archives and `SHA256SUMS`.

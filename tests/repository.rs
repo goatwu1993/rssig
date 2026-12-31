@@ -65,6 +65,8 @@ mod output_schema;
 mod pr_check;
 #[path = "repository/release.rs"]
 mod release;
+#[path = "repository/release_please.rs"]
+mod release_please;
 #[path = "repository/tasks.rs"]
 mod tasks;
 #[path = "repository/toolchain.rs"]

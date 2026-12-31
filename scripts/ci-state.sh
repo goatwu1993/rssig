@@ -74,6 +74,7 @@ all_replaced() {
     "") ;;
     *" completed cancelled x509-limbo") files+="limbo.yml"$'\n' ;;
     *" completed cancelled Fuzz all targets") files+="fuzz.yml"$'\n' ;;
+    *" completed cancelled Release please") files+="release-please.yml"$'\n' ;;
     # A job of ci.yml: its run was cancelled, or it was by itself.
     *) [ "$2" = cancelled ] || return 1 ;;
     esac

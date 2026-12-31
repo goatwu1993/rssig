@@ -21,10 +21,10 @@ In the `coordinate-release` skill, unless another place is named:
 - **The release gate.** The release task is taken when the exit criteria
   hold, and one criterion needs steps that task itself adds.
 - **After the release's pull request.** Its merge removes the release task, so
-  section 1 finds no open milestone and says "the owner owes the tag", while
-  steps 4 and 5 of the [release checklist](../release.md#release-checklist),
-  the macOS and the fuzz run on that commit, may not have run. Have section 1
-  see both pass before the tag is asked for (cold-start audit of PR #404).
+  section 1 finds no open milestone, while
+  steps 3 and 4 of the [release checklist](../release.md#release-checklist),
+  the macOS and the fuzz run, may not have run. Have section 1
+  see both pass before the release's pull request merges (cold-start audit of PR #404).
 - **Starting a session.** Section 3 gives the line, the model and the effort,
   and not the tool that starts it, the environment, the permission mode or what
   to do where the model or the effort cannot be set (the same audit; the tool,

@@ -679,6 +679,22 @@ DOC-T071.
   CLI-T001 fill two indexes.
 - Not measured: how much longer the run and the review take on one machine.
 
+### 29: release-please cuts the release (2026-12-31)
+
+BUILD-T076.
+
+- What a session does differently: it writes no version, changelog line or tag.
+  A workflow keeps the release's pull request open, and the owner's merge of it is
+  the release. The release task's own pull request merges before it
+  ([Release checklist](release.md#release-checklist)).
+- `make pr-check` fails on any new changelog line, a release's too;
+  `ci-state.sh wait` takes a replaced `Release please` run for no failure.
+- Owner, 2026-12-31: typed "forget it. let not write changelog", then "create a
+  release workflow. use github bot itself to run release please action". This
+  replaces "lets hand written when release" (version 18).
+- Why: the hand-written section of 0.4.0 (PR #559) took six rounds of review.
+- Not measured: a release cut this way.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known

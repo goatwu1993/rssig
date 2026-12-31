@@ -171,7 +171,7 @@ reject items the scan cannot read.
 
 ## From one version to the next
 
-What a consumer changes when it moves to a release, by surface. The release's
+What a consumer changes when it moves to a release, by surface. The release task's
 pull request writes its section from the sources the
 [release checklist](release.md#release-checklist) names; the
 [migration notes](library.md#migration-notes) describe each library change in full.
