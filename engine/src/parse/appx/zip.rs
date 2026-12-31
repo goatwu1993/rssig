@@ -1,5 +1,6 @@
 //! Bounded ZIP reader for signed packages. Never extracts paths to disk.
 use crate::parse::{Error, ErrorKind};
+use crate::quoted::in_words;
 use anyhow::{Result, ensure};
 use flate2::{Decompress, FlushDecompress, Status};
 use std::collections::BTreeSet;
@@ -77,7 +78,7 @@ impl Entry<'_> {
         ensure!(
             self.size <= limit,
             "ZIP entry exceeds size limit: {}",
-            self.name
+            in_words(&self.name)
         );
         let data = if self.method == 0 {
             ensure!(
@@ -101,7 +102,7 @@ impl Entry<'_> {
         ensure!(
             crc32fast::hash(&data) == self.crc,
             "ZIP CRC mismatch: {}",
-            self.name
+            in_words(&self.name)
         );
         Ok(data)
     }

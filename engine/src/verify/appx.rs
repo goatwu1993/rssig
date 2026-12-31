@@ -11,6 +11,7 @@ use crate::{
         BundlePackageType,
         appx::{MAX_SIGNATURE_PART, zip::MAX_TOTAL},
     },
+    quoted,
     result::{Signature, Verification, VerifiedSignature},
 };
 use alloc::{boxed::Box, vec::Vec};
@@ -163,14 +164,15 @@ fn verify_bundle_within(
                 Stage::Appx,
                 "nested MSIX/AppX bundles are unsupported",
             )
-            .detail("file_name", package.file_name.as_str())
+            .detail("file_name", quoted::text(&package.file_name))
             .into());
         }
         // Each package is a ZIP with a total and a signature part of its own:
         // bound their sums before this one is verified. Parsing read only its
         // signature part.
-        let named =
-            |error: VerificationError| error.detail("bundle_package", package.file_name.as_str());
+        let named = |error: VerificationError| {
+            error.detail("bundle_package", quoted::text(&package.file_name))
+        };
         let declared = nested.declared_total();
         total = expanded(total, declared, caps.declared, DECLARED_LIMIT).map_err(named)?;
         // What a result holds of a signature grows with what it expands to,
@@ -189,7 +191,7 @@ fn verify_bundle_within(
         )
         .map_err(|error| {
             VerificationError::from_internal(error, ErrorCode::InvalidAppx, Stage::Appx)
-                .detail("bundle_package", package.file_name.as_str())
+                .detail("bundle_package", quoted::text(&package.file_name))
         })?;
         let package_report = package_verification
             .appx
@@ -218,7 +220,7 @@ fn verify_bundle_within(
                 Stage::Appx,
                 "bundle package identity differs from its manifest entry",
             )
-            .detail("bundle_package", package.file_name.as_str())
+            .detail("bundle_package", quoted::text(&package.file_name))
             .into());
         }
         let package_signers = binding_signers(&package_verification.signatures, options.signatures)
@@ -238,7 +240,7 @@ fn verify_bundle_within(
                     }
                 },
             )
-            .detail("file_name", package.file_name.as_str())
+            .detail("file_name", quoted::text(&package.file_name))
             .detail(
                 "bundle_certificate_sha256",
                 bundle_signers[0].signer.sha256(),

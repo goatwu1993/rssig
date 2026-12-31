@@ -11,6 +11,7 @@
 //! (LIB-T021).
 use crate::domain::{ErrorCode, Stage, VerificationError};
 use crate::oid::exact_oid;
+use crate::quoted;
 use alloc::{
     format,
     string::{String, ToString},
@@ -281,7 +282,7 @@ impl From<Vec<Vec<u8>>> for Purposes {
 pub(crate) const LISTED_PURPOSES: usize = 16;
 /// Octets of a purpose a report writes; a longer one is given by its length
 /// and SHA-256.
-const WRITTEN_PURPOSE: usize = 64;
+const WRITTEN_PURPOSE: usize = quoted::SHORT;
 
 /// A signature algorithm no supported algorithm has.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -670,11 +671,13 @@ fn algorithm_text(content: &[u8]) -> String {
 }
 
 /// An AlgorithmIdentifier in `details`: its `oid` when it has one, and always
-/// its content octets (the OID, then the parameters) as `hex`.
+/// its content octets (the OID, then the parameters) as `hex`, or their length
+/// and SHA-256 there (LIMIT-013).
 fn algorithm_value(content: &[u8]) -> serde_json::Value {
+    let hex = quoted::octets(content, quoted::WRITTEN);
     match algorithm_oid(content) {
-        Some(oid) => json!({"oid": oid, "hex": crate::domain::hex(content)}),
-        None => json!({"hex": crate::domain::hex(content)}),
+        Some(oid) => json!({"oid": oid, "hex": hex}),
+        None => json!({"hex": hex}),
     }
 }
 
@@ -683,8 +686,7 @@ fn algorithm_value(content: &[u8]) -> serde_json::Value {
 /// [`WRITTEN_PURPOSE`] octets by its `length` and `sha256` alone.
 pub(super) fn oid_value(content: &[u8]) -> serde_json::Value {
     if content.len() > WRITTEN_PURPOSE {
-        let sha256 = crate::domain::hex(&crate::crypto::Hash::Sha256.digest(content));
-        return json!({"length": content.len(), "sha256": sha256});
+        return quoted::measured(content);
     }
     match exact_oid(content) {
         Some(oid) => json!({"oid": oid, "hex": crate::domain::hex(content)}),

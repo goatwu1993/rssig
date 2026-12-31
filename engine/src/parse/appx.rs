@@ -2,6 +2,7 @@
 mod publisher;
 pub(crate) mod zip;
 use super::{Error, ErrorKind};
+use crate::quoted::in_words;
 use anyhow::{Context, Result, ensure};
 use base64ct::{Base64, Encoding};
 #[cfg(feature = "fuzzing")]
@@ -36,7 +37,7 @@ fn attrs(node: Node<'_, '_>, allowed: &[&str]) -> Result<()> {
         ensure!(
             a.namespace().is_none() && allowed.contains(&a.name()),
             "unsupported XML attribute: {}",
-            a.name()
+            in_words(a.name())
         );
     }
     ensure!(
@@ -707,7 +708,7 @@ impl<'a> Appx<'a> {
                 ensure!(
                     content == required,
                     "incorrect package footprint content type: {}",
-                    e.name
+                    in_words(&e.name)
                 );
             }
         }

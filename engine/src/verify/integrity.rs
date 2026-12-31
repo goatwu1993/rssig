@@ -1,6 +1,6 @@
 //! Bind Authenticode content to container bytes before authenticating signers.
 use super::{container::Container, tagged};
-use crate::{cms::SignedData, crypto::Hash, domain::*};
+use crate::{cms::SignedData, crypto::Hash, domain::*, quoted};
 use alloc::boxed::Box;
 #[cfg(feature = "appx")]
 use alloc::vec::Vec;
@@ -194,11 +194,6 @@ fn bind(
     } = kept(&mut digests.container[hash.index()], convert, || {
         digest_container(container, hash)
     })?;
-    let image_digest = DigestReport {
-        algorithm: hash.algorithm(),
-        expected: hex(expected),
-        computed: hex(&computed),
-    };
     if computed != expected {
         #[cfg(feature = "appx")]
         if is_appx {
@@ -229,9 +224,17 @@ fn bind(
                 "PE image digest mismatch (file was modified)"
             },
         )
-        .detail("digest", &image_digest)
+        .detail(
+            "digest",
+            quoted::digests(hash.algorithm(), expected, &computed, quoted::SHORT),
+        )
         .into());
     }
+    let image_digest = DigestReport {
+        algorithm: hash.algorithm(),
+        expected: hex(expected),
+        computed: hex(&computed),
+    };
     #[cfg(not(feature = "appx"))]
     let appx = None;
     #[cfg(feature = "appx")]
@@ -266,21 +269,23 @@ fn bind(
             counts::PAGES.with(|count| count.set(count.get() + 1));
             pe.page_hashes(hash)
         })?;
-        let report = DigestReport {
-            algorithm: hash.algorithm(),
-            expected: hex(expected),
-            computed: hex(&computed),
-        };
         if computed != expected {
             return Err(VerificationError::new(
                 ErrorCode::PageHashMismatch,
                 Stage::PageHashes,
                 "PE page hash mismatch",
             )
-            .detail("page_hashes", &report)
+            .detail(
+                "page_hashes",
+                quoted::digests(hash.algorithm(), expected, &computed, quoted::WRITTEN),
+            )
             .into());
         }
-        page_hashes = Some(report);
+        page_hashes = Some(DigestReport {
+            algorithm: hash.algorithm(),
+            expected: hex(expected),
+            computed: hex(&computed),
+        });
     }
     Ok(Integrity {
         hash,

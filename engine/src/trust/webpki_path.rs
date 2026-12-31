@@ -410,7 +410,7 @@ pub(super) fn true_oid(webpki_arcs: &[usize]) -> String {
 /// the octets open with, when they open with one, and the report's value.
 fn algorithm(octets: &[u8]) -> (Option<String>, Value) {
     let oid = super::rssig_path::algorithm_oid(octets);
-    let hex: String = octets.iter().map(|octet| format!("{octet:02x}")).collect();
+    let hex = crate::quoted::octets(octets, crate::quoted::WRITTEN);
     let value = match &oid {
         Some(oid) => json!({"oid": oid, "hex": hex}),
         None => json!({"hex": hex}),

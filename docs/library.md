@@ -1158,6 +1158,18 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### An error gives a long value of the file by its length and SHA-256
+
+A member of an error's `details` that quotes the file was text of any length. Past the length
+[LIMIT-013](limit.md#limit-013-an-error-gives-a-long-value-of-the-file-by-its-length-and-sha-256)
+gives, it is now an object, `{"length": 32793, "sha256": "41ca..."}`: `expected` of
+`ContentDigestMismatch` and `TimestampImprintMismatch`, `expected` of
+`digest`, `expected` and `computed` of `page_hashes`, `tsa_name`, `oid_value_hex` (`oid` is then left out), `hex` of
+`signature_algorithm` and `public_key_algorithm`, `scope`, `publisher`, `file`,
+`file_name` and `bundle_package`. A page hash list is long in a PE of about 29 pages or
+more under SHA-256. A caller that reads one of these as a string must
+take the object too. `parse::Error::rdp_scope_entry` still returns the entry whole.
+
 #### A warning names what a CRL signer's status relied on
 
 `Warning::DecidedWithoutNextUpdate` gains `crl_signer_sha256`, an `Option`. It

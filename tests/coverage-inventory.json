@@ -696,7 +696,8 @@
         "limit-006-64-root-and-crl-files-load",
         "limit-006-65-root-and-crl-files-are-refused",
         "limit-007-total-report-over-the-limit",
-        "limit-007-failure-over-the-reserve"
+        "limit-007-failure-over-the-reserve",
+        "limit-013-a-long-tsa-name-is-given-by-its-length-and-digest"
       ]
     },
     {

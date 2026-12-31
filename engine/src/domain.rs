@@ -728,7 +728,7 @@ impl VerificationError {
             let mut result = Self::new(code, stage, own.join(": "));
             result.causes = own;
             if let Some(scope) = scope {
-                result = result.detail("scope", scope);
+                result = result.detail("scope", crate::quoted::text(scope));
             }
             result.detail_if_some("entry", entry)
         };

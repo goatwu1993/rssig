@@ -26,6 +26,9 @@ pub(super) enum Sig {
     /// A publisher certificate issued by a root the cases do not trust:
     /// `untrusted_root` under trusted verification.
     Untrusted,
+    /// The test publisher, SHA-256, with a messageDigest of 1,024 octets, which
+    /// no digest has: `content_digest_mismatch` at `cms`.
+    LongDigest,
 }
 
 /// A leaf code-signing certificate for `subject` with `seed`'s key, issued by
@@ -62,7 +65,7 @@ fn leaf(
 }
 
 /// The second test-publisher certificate (`Sig::OtherSigner`).
-fn other_signer() -> &'static Identity {
+pub(super) fn other_signer() -> &'static Identity {
     static ID: OnceLock<Identity> = OnceLock::new();
     ID.get_or_init(|| {
         let id = identity();
@@ -120,7 +123,7 @@ pub(super) fn signature(
         }
         Sig::OtherSigner => other_signer(),
         Sig::Untrusted => untrusted(),
-        Sig::Good | Sig::BadSignature | Sig::Sha1Content => identity(),
+        Sig::Good | Sig::BadSignature | Sig::Sha1Content | Sig::LongDigest => identity(),
     };
     let hash = if matches!(sig, Sig::Sha1Content) {
         crypto::Hash::Sha1
@@ -133,7 +136,11 @@ pub(super) fn signature(
         return signed_with_unsigned(hash, content, unsigned);
     }
     let body = der::one(&content, 0x30).unwrap().body;
-    let mut si = signer_info(id, body, Some(cms::INDIRECT), vec![], unsigned);
+    let mut si = if matches!(sig, Sig::LongDigest) {
+        signer_info_of(id, &[7; 1024], Some(cms::INDIRECT), vec![], unsigned)
+    } else {
+        signer_info(id, body, Some(cms::INDIRECT), vec![], unsigned)
+    };
     if matches!(sig, Sig::BadSignature) {
         // RFC 6979 signing is deterministic, so the SignerInfo without
         // unsigned attributes ends with the same signature OCTET STRING.
@@ -378,6 +385,11 @@ fn files() -> &'static Files {
                 "policy-good-primary-malformed-nested.exe",
                 Sig::Good,
                 &[Sig::Malformed],
+            ),
+            (
+                "policy-good-primary-long-digest-nested.exe",
+                Sig::Good,
+                &[Sig::LongDigest],
             ),
             (
                 "policy-sha1-primary-sha256-nested.exe",
@@ -665,6 +677,10 @@ fn each_policy_signature_fails_only_by_its_own_fault() {
     assert_eq!(
         alone(Sig::BadSignature),
         Err((ErrorCode::InvalidSignature, Stage::Cms))
+    );
+    assert_eq!(
+        alone(Sig::LongDigest),
+        Err((ErrorCode::ContentDigestMismatch, Stage::Cms))
     );
     assert_eq!(
         alone(Sig::Sha1Content).unwrap_err().0,

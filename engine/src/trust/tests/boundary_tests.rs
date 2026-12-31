@@ -1965,8 +1965,9 @@ const UNITS: [Unit; 3] = [
             "domain::Stage",
             "domain::VerificationError",
             "domain::hex",
-            // A path error gives a long purpose by its SHA-256 (PATH-026).
-            "crypto::Hash::Sha256",
+            // A path error gives a long value of a certificate by its length and
+            // SHA-256 (LIMIT-013).
+            "quoted",
             // A path error names an OID from its octets.
             "oid::exact_oid",
             // A type that is no DER OID cannot be told from an email name's

@@ -349,7 +349,8 @@ error that grew with a certificate would hold it many times over. An error there
    With the at most 102 entries of one path search (PATH-042) a failure takes 850 KiB of JSON, and the 64 that LIMIT-003 allows with the file's error, which repeats one, 54.0 MiB,
    by arithmetic; an RDP file's one failure, which may merge the lists of three searches, 2.4 MiB, twice. These are sizes of `details` written as
    JSON, not of memory: what the values take in memory can be more, and the first sentence covers it.
-   `what_a_failure_writes_does_not_grow_with_its_certificates` checks the parts.
+   `what_a_failure_writes_does_not_grow_with_its_certificates` checks the parts. Any other value of the file takes at most 2 KiB of hex or
+   1 KiB of text in `details`, or its length and SHA-256 ([LIMIT-013](limit.md#limit-013-an-error-gives-a-long-value-of-the-file-by-its-length-and-sha-256)).
 
 The rows (e) and (k) of `held_memory_figures` (`engine/src/tests/held_memory/failures.rs`) assert the first,
 and how each file ends, so that one refused early does not pass:
@@ -389,8 +390,7 @@ aborted at `ulimit -v` 11,500,000 and at 13,000,000 KB, so it takes over 12 GB o
 
 The rows (l) (`engine/src/tests/held_memory/names.rs`) hold files whose signatures fail to it too, for certificates filled by the names, points, subtrees
 or mappings of an extension, up to 127 MiB.
-The bound leaves out: other text of the file an error quotes,
-such as a messageDigest, once the verification returns ([LIMIT-T062](tasks/limit-t062.md)); signatures set aside whole (LIMIT-T052); what `--fetch-crls` adds to an error;
+The bound leaves out: signatures set aside whole (LIMIT-T052); what `--fetch-crls` adds to an error;
 a file's own structure; the JSON text a caller writes; and time. No row varies a timestamp's imprint or expiry
 failure, a countersignature's, CAB, NAVX and script files, or two of the above at their most together.
 

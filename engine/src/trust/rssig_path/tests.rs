@@ -4603,6 +4603,67 @@ fn each_report_says_the_failure_in_words() {
     }
 }
 
+/// LIMIT-013: an algorithm identifier over 1,024 octets is given by its length and
+/// SHA-256, beside its OID, and webpki's report of it is the same.
+#[test]
+fn a_long_algorithm_is_reported_by_its_length_and_digest() {
+    // An OID that is no algorithm's, and an OCTET STRING for its parameters.
+    let algorithm = |octets: usize| {
+        let mut content = vec![0x06, 0x02, 0x2a, 0x03, 0x04, 0x82];
+        content.extend(u16::try_from(octets - 8).unwrap().to_be_bytes());
+        content.resize(octets, 7);
+        content
+    };
+    for octets in [1024, 1025] {
+        let content = algorithm(octets);
+        let hex = if octets == 1024 {
+            crate::domain::hex(&content).into()
+        } else {
+            let sha256 = crate::crypto::Hash::Sha256.digest(&content);
+            serde_json::json!({"length": 1025, "sha256": crate::domain::hex(&sha256)})
+        };
+        let value = serde_json::json!({"oid": "1.2.3", "hex": hex});
+        let pairs = [
+            (
+                PathError::UnsupportedSignatureAlgorithmContext(
+                    error::UnsupportedSignatureAlgorithmContext {
+                        signature_algorithm_id: content.clone(),
+                        supported_algorithms: Vec::new(),
+                    },
+                ),
+                webpki::Error::UnsupportedSignatureAlgorithmContext(
+                    webpki::UnsupportedSignatureAlgorithmContext {
+                        signature_algorithm_id: content.clone(),
+                        supported_algorithms: Vec::new(),
+                    },
+                ),
+            ),
+            (
+                PathError::UnsupportedSignatureAlgorithmForPublicKeyContext(
+                    error::UnsupportedSignatureAlgorithmForPublicKeyContext {
+                        signature_algorithm_id: content.clone(),
+                        public_key_algorithm_id: content.clone(),
+                    },
+                ),
+                webpki::Error::UnsupportedSignatureAlgorithmForPublicKeyContext(
+                    webpki::UnsupportedSignatureAlgorithmForPublicKeyContext {
+                        signature_algorithm_id: content.clone(),
+                        public_key_algorithm_id: content,
+                    },
+                ),
+            ),
+        ];
+        for (ours, theirs) in pairs {
+            let report = serde_json::to_value(ours.report()).unwrap();
+            assert_eq!(report["details"]["signature_algorithm"], value);
+            let key = report["details"].get("public_key_algorithm");
+            assert!(key.is_none_or(|key| *key == value));
+            let theirs = serde_json::to_value(crate::trust::webpki_error(theirs)).unwrap();
+            assert_eq!(report, theirs);
+        }
+    }
+}
+
 /// A failure that reads an algorithm identifier names its OID and keeps its
 /// octets (LIB-T021): dotted in `details.signature_algorithm.oid`, with the
 /// identifier's content (the OID, then the parameters) as `hex`.

@@ -5,6 +5,7 @@ use crate::{
     crypto::Hash,
     der::{self, Node},
     domain::*,
+    quoted,
     result::Timestamp,
     trust,
 };
@@ -113,7 +114,7 @@ pub(crate) fn verify_timestamp(
                     Stage::Timestamp,
                     "timestamp imprint mismatch",
                 )
-                .detail("expected", hex(expected))
+                .detail("expected", quoted::octets(expected, quoted::SHORT))
                 .detail("computed", hex(&computed))
                 .into());
             }
@@ -407,7 +408,7 @@ pub(crate) fn check_tsa_name(field: &[u8], cert: &crate::report::DecodedCertific
         "TSTInfo tsa does not name the TSA certificate",
     )
     .detail("reason", "tsa_name_mismatch")
-    .detail("tsa_name", hex(name.full))
+    .detail("tsa_name", quoted::octets(name.full, quoted::WRITTEN))
     .about(cert)
     .into())
 }

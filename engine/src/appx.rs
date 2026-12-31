@@ -4,6 +4,7 @@ use crate::{
     crypto::Hash,
     domain::*,
     parse::{AppxDigestTag, BlockMap, BundlePackage},
+    quoted,
 };
 use anyhow::{Result, ensure};
 #[cfg(test)]
@@ -127,7 +128,7 @@ pub(crate) fn publisher(
             Stage::Appx,
             "manifest Publisher does not match the signing certificate subject",
         )
-        .detail("publisher", publisher.as_str())
+        .detail("publisher", quoted::text(publisher))
         .about(cert)
         .into());
     }
@@ -182,7 +183,7 @@ fn block_map(
                     Stage::BlockMap,
                     "package payload block does not match the signed block map",
                 )
-                .detail("file", e.name.as_str())
+                .detail("file", quoted::text(&e.name))
                 .detail("block", index)
                 .detail(
                     "digest",
