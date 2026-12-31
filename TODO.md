@@ -944,17 +944,8 @@ that.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): request behavior only: the agent decides and tells (AGENTS.md, "Ask the owner first").
 - [ ] **CRL-T052** fix: Decide whether a request whose byte allowance cannot hold any CRL is made. The engine skips a certificate only when no retained byte is left; with a few left, `HttpCrlSource` still makes HTTP requests that must fail on `crl_response_bytes`, spending its 16-request and 64-URL caps now that every certificate is asked.
 
-- [ ] **CRL-T128** docs: Correct the CRL- entries' sources and departures the decision audit found.
-  Eighteen findings across CRL-001 to CRL-062, two of them tracked as
-  CRL-T126 and CRL-T127, and F7 done in CRL-056: references described wrongly (CRL-012, CRL-014,
-  CRL-015, CRL-024, CRL-053), unrecorded departures (CRL-009, CRL-021,
-  CRL-056), missing Sources, BoringSSL tiebreakers without a commit,
-  and drifted citations. No verdict changes. CRL-015's rejected option rested
-  on a wrong reading of Bouncy Castle; the PR tells the owner. Detail in
-  [crl-t128.md](docs/tasks/crl-t128.md).
 - [ ] **CRL-T148** docs: Trim the CRL entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
-  CRL-T128 corrects some of their sources; either may go first, and the second takes what is left.
 
 ### TIME
 

@@ -212,8 +212,7 @@ Three outcomes, and nothing in between:
   the URI has control characters, whitespace or credentials, or is not an
   absolute URL so that it cannot be screened (reported with its own message;
   OpenSSL's `get_dp_url` takes only `http://` URIs, `apps/lib/apps.c:2833`,
-  and Bouncy Castle's `toURL()` fails on a relative one,
-  `CrlCache.java:185`) (never passed to the source,
+  and Bouncy Castle fails on a relative one, `CrlCache.java:98`) (never passed to the source,
   logged or recorded; input hygiene, not transport policy; any valid scheme
   is passed; a source's own `url` detail is dropped, and a source must not
   put a URL in its message or other details), the response
@@ -361,8 +360,8 @@ source, `rssig::crl::HttpCrlSource`, and `cli` includes it. The parser and
 
 rssig follows OpenSSL's boundary. Its verifier only asks for CRLs by certificate
 (`get_crl`, `lookup_crls`, `x509_vfy.c:2228`) and judges what comes back; the
-application, which in OpenSSL is a callback (`apps/lib/apps.c:2866-2867`,
-`apps/verify.c:220-232`) and in Bouncy Castle the fetch helper (`CrlCache.java`),
+application, which in OpenSSL is a callback (`apps/lib/apps.c:2870-2908`,
+`apps/verify.c:220-221`) and in Bouncy Castle the fetch helper (`CrlCache.java`),
 decides what to fetch, from where and how much. Here the boundary is also a
 package boundary: the engine is `rssig-engine` (`engine/src/retrieval.rs` and
 the verifier), and the application is the `rssig` package and the `CrlSource`

@@ -150,9 +150,8 @@ of the rule, and these fields as list items:
   sides is two entries. An acceptance pin is never loosened without a Decided
   entry.
 - **Sources:** reference locations, RFC sections or the written argument.
-  Unless stated, line numbers are for OpenSSL 3a3f1356 (where a source says
-  3.3, read it at 7f736187), bc-java e03fee0b, BoringSSL `main` (commit not
-  captured) and webpki 0.103.16 ([where to get
+  Unless stated, line numbers are for OpenSSL 3a3f1356, bc-java e03fee0b,
+  BoringSSL 289645a4 and webpki 0.103.16 ([where to get
   them](#reference-sources)). A Windows-format entry cites Microsoft's documentation
   first and, where Microsoft documents nothing or conflicts with itself,
   osslsigncode 2.16 (04c9aa7e), jsign 7.6 (cf5d2ce) and relic 02c54d58; where
@@ -241,7 +240,7 @@ git clone --filter=blob:none --no-checkout https://github.com/openssl/openssl op
 git -C openssl sparse-checkout set --no-cone '/*' '!CLAUDE.md' '!AGENTS.md' '!.claude/'
 git -C openssl checkout -q 3a3f1356
 # A file at another commit an entry names, without moving the checkout:
-git -C openssl show 7f736187:crypto/x509/v3_purp.c
+git -C openssl show <commit>:crypto/x509/v3_purp.c
 ```
 
 The other rows go the same way, with their directory, repository and commit.
