@@ -707,7 +707,7 @@
         "path-003-good-basic",
         "path-003-bad-ca-false",
         "path-003-bad-ca-missing-bc",
-        "path-003-bad-leaf-ca",
+        "path-003-good-leaf-ca",
         "path-003-good-leaf-no-bc",
         "path-004-good-pathlen",
         "path-004-bad-pathlen",

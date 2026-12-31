@@ -502,9 +502,8 @@ fn a_crl_left_unused_for_a_name_neither_counts_nor_blocks() {
     }
 }
 
-/// What the file's signer must be does not matter: a CRL signer may be a CA or
-/// not, may list purposes none of which is the file's, and may carry
-/// nameConstraints.
+/// A CRL signer may be a CA or not and may carry nameConstraints, as a file's
+/// signer may, and may list purposes none of which is the file's.
 #[test]
 fn a_crl_signer_need_not_be_what_a_files_signer_is() {
     let extensions = signer().extensions.unwrap();
@@ -1123,16 +1122,17 @@ fn a_crl_signers_search_out_of_policy_steps_fails_the_verification() {
 /// path, here a revoked one, takes them and fails the signature.
 #[test]
 fn a_refused_path_leaves_the_policy_steps_to_the_next_path() {
-    let judged = |refuse: &dyn Fn(Cert) -> Cert, costly: bool| {
+    // `parent` issues the leaf's issuer; named as the root, it is self-issued.
+    let judged = |parent: &str, refuse: &dyn Fn(Cert) -> Cert, costly: bool| {
         let costly = |cert: Cert| match costly {
             true => cert.with(policies()),
             false => cert,
         };
-        let above = |number| costly(numbered(Cert::ca("P", 7, "R", ROOT), number));
-        let issuer = costly(Cert::ca("X", CA, "P", 7));
+        let above = |number| costly(numbered(Cert::ca(parent, 7, "R", ROOT), number));
+        let issuer = costly(Cert::ca("X", CA, parent, 7));
         let crls = [
             listing("X", CA, AT - 50, None),
-            listing("P", 7, AT - 50, None),
+            listing(parent, 7, AT - 50, None),
             listing("R", ROOT, AT - 20, Some(60)),
         ];
         let certificates = [&issuer, &refuse(above(60)), &above(61)];
@@ -1148,13 +1148,15 @@ fn a_refused_path_leaves_the_policy_steps_to_the_next_path() {
         cert
     };
     let constrained = |cert: Cert| cert.with(forge::name_constraints(None, None));
-    assert_eq!(
-        judged(&|cert| cert, true),
-        Err(ErrorCode::CertificateRevoked)
-    );
-    assert_eq!(judged(&|cert| cert, false), Ok(()));
-    assert_eq!(judged(&constrained, true), Ok(()));
-    assert_eq!(judged(&unnamed, true), Ok(()));
+    for (parent, refuse) in [
+        ("P", &constrained as &dyn Fn(Cert) -> Cert),
+        ("R", &unnamed),
+    ] {
+        let revoked = Err(ErrorCode::CertificateRevoked);
+        assert_eq!(judged(parent, &|cert| cert, true), revoked, "{parent}");
+        assert_eq!(judged(parent, &|cert| cert, false), Ok(()), "{parent}");
+        assert_eq!(judged(parent, refuse, true), Ok(()), "{parent}");
+    }
 }
 
 /// The policy steps of one search are the most a CRL signer's takes, however
@@ -1212,6 +1214,120 @@ fn a_crl_signers_role_decides_which_partition_clears_it() {
             assert_eq!(result.is_ok(), clears, "{role:#x}");
         }
     }
+}
+
+/// What the file's signer `leaf`, issued by the CA `X`, verifies to with `crls`
+/// and the root's.
+fn signed_by(leaf: &Cert, crls: &[Vec<u8>]) -> Result<(), ErrorCode> {
+    let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();
+    let root = crl("R", ROOT, |_| {});
+    let crls: Vec<&[u8]> = crls.iter().chain([&root]).map(Vec::as_slice).collect();
+    searched(
+        &store(&Cert::ca("R", ROOT, "R", ROOT).der(), &crls),
+        &decoded(leaf),
+        &[decoded(&Cert::ca("X", CA, "R", ROOT)), decoded(leaf)],
+        None,
+        &Budget::default(),
+    )
+    .map(|_| ())
+    .map_err(|error| error.code)
+}
+
+/// The CA `subject`, issued by the CA `X`, that may sign code.
+fn ca_signer(subject: &str) -> Cert {
+    Cert::ca(subject, LEAF, "X", CA).with(forge::eku(&[forge::CODE_SIGNING]))
+}
+
+/// So for a file's signer, which may be a CA (PATH-003): by its place on the
+/// path a CRL for users only would clear a CA that the CRL for CAs revokes.
+#[test]
+fn a_files_signers_role_decides_which_partition_speaks_of_it() {
+    let apart = Err(ErrorCode::InvalidCrl);
+    let revoked = Err(ErrorCode::CertificateRevoked);
+    let partition = |role: u8, listed: bool| {
+        let scope = [full_name(&[directory("X")]), tlv(role, &[0xff])];
+        let scope = point(&forge::seq(&scope));
+        crl_under(&forge::name("X"), CA, vec![naming(CA), scope], |tbs| {
+            tbs.revoked_certificates = listed.then(|| leaf_listed(AT - 60, 1));
+        })
+    };
+    const USERS: u8 = 0x81;
+    const CAS: u8 = 0x82;
+    let leaf = Cert::leaf("signer", LEAF, "X", CA);
+    for (signer, own, other) in [(leaf, USERS, CAS), (ca_signer("signer"), CAS, USERS)] {
+        assert_eq!(signed_by(&signer, &[partition(own, false)]), Ok(()));
+        assert_eq!(signed_by(&signer, &[partition(own, true)]), revoked);
+        assert_eq!(signed_by(&signer, &[partition(other, false)]), apart);
+        let both = [partition(other, false), partition(own, true)];
+        assert_eq!(signed_by(&signer, &both), revoked);
+    }
+}
+
+/// A file's signer that is a CA (PATH-003) needs its issuer's CRL: one its own
+/// key signed says nothing of it, also where it has its issuer's name. As the
+/// configured root it is its own issuer, as any signer that is one.
+#[test]
+fn a_file_signer_that_is_a_ca_is_not_cleared_by_its_own_crl() {
+    for name in ["signer", "X"] {
+        let signer = ca_signer(name);
+        let own = crl(name, LEAF, |_| {});
+        let issuers = crl("X", CA, |_| {});
+        let unknown = Err(ErrorCode::RevocationUnknown);
+        assert_eq!(
+            signed_by(&signer, core::slice::from_ref(&own)),
+            unknown,
+            "{name}"
+        );
+        assert_eq!(signed_by(&signer, &[own, issuers]), Ok(()), "{name}");
+    }
+    let root = Cert::ca("R", ROOT, "R", ROOT).with(forge::eku(&[forge::CODE_SIGNING]));
+    let decoded = DecodedCertificate::decode(&root.der()).unwrap();
+    let judged = |crls: &[&[u8]]| {
+        let result = searched(
+            &store(&root.der(), crls),
+            &decoded,
+            &[],
+            None,
+            &Budget::default(),
+        );
+        result.map(|_| ()).map_err(|error| error.code)
+    };
+    assert_eq!(judged(&[]), Err(ErrorCode::RevocationUnknown));
+    assert_eq!(judged(&[&crl("R", ROOT, |_| {})]), Ok(()));
+}
+
+/// PATH-039 on a CRL signer's own path: the rule is the one of any path, so a
+/// CRL counts whose signer has no authorityKeyIdentifier, and does not where
+/// the signer is self-issued.
+#[test]
+fn a_crl_signer_needs_an_authority_key_identifier_only_when_self_issued() {
+    let unnamed = |mut cert: Cert| {
+        let aki = tlv(0x06, &forge::id_ce(35));
+        let extensions = cert.extensions.as_mut().unwrap();
+        let before = extensions.len();
+        extensions.retain(|one| !one[2..].starts_with(&aki));
+        assert_eq!(extensions.len(), before - 1);
+        cert
+    };
+    assert!(used(&unnamed(signer()), None));
+    // `signer` revokes the leaf with a newer CRL than that of the CA `X` above
+    // it, which clears it.
+    let judged = |signer: &Cert| {
+        let certificates = [
+            &Cert::ca("X", CA, "R", ROOT),
+            signer,
+            &numbered(Cert::ca("X", 7, "R", ROOT), 90),
+        ];
+        let crls = [
+            listing("X", SIGNER, AT - 10, Some(LEAF)),
+            listing("X", 7, AT - 50, None),
+        ];
+        let result = verified_among(&certificates, &crls, &Budget::default());
+        result.map(|_| ()).map_err(|error| error.code)
+    };
+    let signer = Cert::ca("X", SIGNER, "X", 7);
+    assert_eq!(judged(&signer), Err(ErrorCode::CertificateRevoked));
+    assert_eq!(judged(&unnamed(signer)), Ok(()));
 }
 
 /// CRL-008 where one CRL decides for two issuers of one name, here under the

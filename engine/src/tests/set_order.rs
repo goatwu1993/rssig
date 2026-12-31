@@ -1209,10 +1209,6 @@ fn set_order_figures() {
         "a CRL's authority key's issuer" => {
             "good; unsupported or malformed CRL: the CRL's extensions are missing or malformed"
         }
-        "a signer's nameConstraints" => {
-            "certificate chain validation failed: the signer certificate, \
-             which is not a CA certificate, carries name constraints"
-        }
         _ => "good",
     };
     // Each in a process of its own, for its peak memory.

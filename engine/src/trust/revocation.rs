@@ -260,6 +260,17 @@ pub(crate) struct SignedAt {
     pub(crate) tsa: bool,
 }
 
+/// Whether `certificate`'s basicConstraints says it is a CA, which is what a
+/// partition by role goes by, a signer's too (CRL-010, PATH-003).
+fn is_ca(certificate: &DecodedCertificate) -> bool {
+    certificate
+        .tbs_certificate
+        .get::<x509_cert::ext::pkix::BasicConstraints>()
+        .ok()
+        .flatten()
+        .is_some_and(|(_, constraints)| constraints.ca)
+}
+
 /// Where a certificate sits on a candidate path, for its CRL check.
 #[derive(Clone, Copy)]
 pub(super) enum Position {
@@ -309,7 +320,7 @@ pub(super) fn evaluate_crls(
     // certificate that does not re-encode to itself as for one that does
     // (PATH-031, CRL-T109).
     let (end_entity, signed_at) = match position {
-        Position::Signer { signed_at } => (true, signed_at),
+        Position::Signer { signed_at } => (!is_ca(cert), signed_at),
         Position::Ca => (false, None),
     };
     let sha256 = String::from(cert.scope().sha256(cert));

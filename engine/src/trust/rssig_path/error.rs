@@ -77,7 +77,8 @@ pub(crate) enum PathError {
     BadDer,
     /// A UTCTime or GeneralizedTime that is not a valid time.
     BadDerTime,
-    /// A signer whose basicConstraints says cA.
+    /// A signer whose basicConstraints says cA: webpki's alone (PATH-003), given
+    /// only when the path differential reads as webpki does.
     CaUsedAsEndEntity,
     /// A key on the distrusted list (`distrusted.rs`).
     CertDistrusted,
@@ -100,9 +101,6 @@ pub(crate) enum PathError {
     /// no subtree (PATH-023). rssig's own: webpki 0.103.16 reads either as
     /// no constraint.
     EmptyNameConstraints,
-    /// A signer that carries nameConstraints (PATH-036). rssig's own:
-    /// webpki 0.103.16 ignores a signer's constraints.
-    EndEntityNameConstraints,
     /// An issuer whose basicConstraints is absent or does not say cA.
     EndEntityUsedAsCa,
     /// One of the extensions the builder reads occurs twice.
@@ -120,11 +118,11 @@ pub(crate) enum PathError {
     MaximumPathBuildCallsExceeded,
     MaximumPathDepthExceeded,
     MaximumSignatureChecksExceeded,
-    /// A signer or intermediate below the path's root with no
+    /// A self-issued certificate below the path's root with no
     /// authorityKeyIdentifier, or one that names nothing (PATH-039).
     /// rssig's own: webpki 0.103.16 does not read the extension.
     MissingAuthorityKeyIdentifier,
-    /// An intermediate with no subjectKeyIdentifier (PATH-039). rssig's own:
+    /// A self-issued intermediate or CA signer with no subjectKeyIdentifier (PATH-039). rssig's own:
     /// webpki 0.103.16 does not read the extension.
     MissingSubjectKeyIdentifier,
     NameConstraintViolation,
@@ -310,7 +308,7 @@ impl PathError {
     /// How specific a failure is: a search keeps the first failure of the
     /// highest rank across every candidate. webpki 0.103.16 `error.rs`,
     /// `rank`, value for value, but for rssig's own failures, which webpki
-    /// has no error for (`EmptyNameConstraints`, `EndEntityNameConstraints`,
+    /// has no error for (`EmptyNameConstraints`,
     /// `MissingAuthorityKeyIdentifier`, `MissingSubjectKeyIdentifier`):
     /// each takes the rank of the failure it is akin to.
     pub(crate) fn rank(&self) -> u32 {
@@ -326,7 +324,6 @@ impl PathError {
             // rssig's own, not webpki's: ranked as the role failures.
             Self::CaUsedAsEndEntity
             | Self::EndEntityUsedAsCa
-            | Self::EndEntityNameConstraints
             | Self::MissingAuthorityKeyIdentifier
             | Self::MissingSubjectKeyIdentifier => 210,
             Self::PolicyRejected => 200,
@@ -388,7 +385,6 @@ impl PathError {
             Self::CertRevoked => "cert_revoked",
             Self::EmptyEkuExtension => "empty_eku_extension",
             Self::EmptyNameConstraints => "empty_name_constraints",
-            Self::EndEntityNameConstraints => "end_entity_name_constraints",
             Self::EndEntityUsedAsCa => "end_entity_used_as_ca",
             Self::ExtensionValueInvalid => "repeated_extension",
             Self::InvalidCertValidity => "invalid_cert_validity",
@@ -437,10 +433,6 @@ impl PathError {
             Self::EmptyNameConstraints => {
                 "a nameConstraints extension has no subtree list, or an empty one".into()
             }
-            Self::EndEntityNameConstraints => {
-                "the signer certificate, which is not a CA certificate, carries name constraints"
-                    .into()
-            }
             Self::EndEntityUsedAsCa => "an issuing certificate is not a CA certificate".into(),
             Self::ExtensionValueInvalid => {
                 "a certificate carries one of its extensions twice".into()
@@ -465,12 +457,12 @@ impl PathError {
                 "the path search exceeded its limit of signature checks".into()
             }
             Self::MissingAuthorityKeyIdentifier => {
-                "a certificate in the path below its root has no \
+                "a self-issued certificate in the path below its root has no \
                  authorityKeyIdentifier, or an empty one"
                     .into()
             }
             Self::MissingSubjectKeyIdentifier => {
-                "an issuing certificate has no subjectKeyIdentifier".into()
+                "a self-issued CA certificate in the path below its root has no subjectKeyIdentifier".into()
             }
             Self::NameConstraintViolation => {
                 "a certificate's name violates a name constraint".into()

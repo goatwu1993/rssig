@@ -1,10 +1,11 @@
 # TEST-T028: every x509-limbo case rssig accepts where limbo expects FAILURE
 # and that needs triage, `<case id> <class>`, as docs/limbo.md classifies it:
 # its "Fail-open" table (2 deliberate, 3 not applicable to code signing,
-# 4 inherited from webpki) and its "Name-only outside bettertls" table
+# 4 inherited from webpki, 6 deliberate where webpki rejects the path) and its "Name-only outside bettertls" table
 # (also n: webpki rejects only the peer name). The list is exact: `make limbo`
 # fails on a case that needs triage and is not here, and on a line whose case
-# no longer needs it, is not in the corpus, or webpki no longer accepts.
+# no longer needs it, is not in the corpus, or webpki no longer accepts (for
+# class 6: no longer rejects).
 # Case IDs only: no corpus data. A line changes only with its row in
 # docs/limbo.md, which a test of the limbo crate checks.
 rfc5280::aki::critical-aki 2
@@ -68,3 +69,10 @@ webpki::san::wildcard-embedded-leftmost-san n
 webpki::san::wildcard-not-in-leftmost-san n
 webpki::san::wildcard-match-across-labels-san n
 webpki::san::wildcard-embedded-ulabel-san n
+rfc5280::aki::leaf-missing-aki 2
+rfc5280::aki::intermediate-missing-aki 2
+rfc5280::ski::intermediate-missing-ski 2
+rfc5280::nc::invalid-dnsname-leading-period 2
+rfc5280::nc::not-allowed-in-ee-noncritical 2
+rfc5280::nc::not-allowed-in-ee-critical 2
+webpki::ee-basicconstraints-ca 6

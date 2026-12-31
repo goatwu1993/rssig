@@ -89,7 +89,7 @@ that.
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T080` | TEST-T079 test: State the output of `verify` and `parse` as a JSON schema that every case meets |
+| `TEST` | `TEST-T081` | TEST-T080 test: Bring `set_order_figures` to TSA-T014's rule, and find each ignored test that fails |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T071` | DOC-T070 docs: Write and review every change on Opus at low effort |
 | `BUILD` | `BUILD-T075` | BUILD-T074 build: Name the lint passes that `make quick` leaves out for a change of the engine |
@@ -196,9 +196,6 @@ that.
   and the path SCT fixtures are described as a good signer plus one critical
   extension; add tests like `the_repeated_eku_rdp_signer_differs_only_by_the_appended_copy`
   that strip it and compare with the pair (found in PR #124).
-- [ ] **PATH-T083** fix: Follow the references' defaults in PATH-003, PATH-023, PATH-036 and PATH-039 (owner decision).
-  Each (PATH-003 a CA as signer) refuses what both mostly accept by default. On PATH-046 the owner said "do what
-  openssl and bc do( previous decision can be wrong" (PR #514): list each default per rule, and ask, as it accepts more.
 - [ ] **PATH-T084** fix: Decide a certificate whose issuer name is empty.
   Its path verifies, and no entry says so. RFC 5280 section 4.1.2.4 forbids it; Bouncy Castle does not parse it
   (`TBSCertificate.java`), and OpenSSL refuses it only in its strict check. Mind the budget effect of a refusal.
@@ -756,6 +753,9 @@ that.
 - [ ] **TEST-T078** test: Check that each list of the path differential's entries names every one.
   PRs #503 and #516 each missed some, listed by hand. Still without PATH-020: docs/testing.md ("found none unreadable by
   design") and the comment over `unreadable_paths` in `tests/spec.rs`. Fix them, and hold the lists to one source.
+- [ ] **TEST-T080** test: Bring `set_order_figures` to TSA-T014's rule, and find each ignored test that fails.
+  Since PR #502 the six rows of its timestamp tokens ("a token's tsa, in its signer's names" and the same, integrity
+  only) end as a signingCertificateV2 that does not name the TSA. No CI job runs it, so nothing showed it.
 
 ### BUILD
 

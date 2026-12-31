@@ -629,11 +629,7 @@ impl PathEvaluator<'_, '_> {
         if let Some(failure) = failure {
             return Err(self.other_rejection(certificates, failure));
         }
-        let position = if is_ca(&certificates[0]) {
-            Position::Ca
-        } else {
-            Position::Signer { signed_at: None }
-        };
+        let position = Position::Signer { signed_at: None };
         let judge = |reading: Reading| {
             let judged = self.judge_crls(certificates, anchor_roots, position, false, reading);
             let (evidence, chosen) = judged?;
@@ -674,17 +670,6 @@ fn path_keys(certificates: &[DecodedCertificate]) -> Result<Vec<Vec<u8>>, PathRe
         Err(_) => Err(PathRejection::Unreadable),
     };
     certificates.iter().map(key).collect()
-}
-
-/// Whether `certificate`'s basicConstraints says it is a CA, for a partition
-/// by role (CRL-010).
-fn is_ca(certificate: &DecodedCertificate) -> bool {
-    certificate
-        .tbs_certificate
-        .get::<x509_cert::ext::pkix::BasicConstraints>()
-        .ok()
-        .flatten()
-        .is_some_and(|(_, constraints)| constraints.ca)
 }
 
 #[cfg(test)]

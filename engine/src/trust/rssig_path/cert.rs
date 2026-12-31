@@ -47,7 +47,7 @@ pub(crate) struct Cert<'a> {
     /// The extensions the builder reads, by [`Remembered`] position.
     remembered: [Option<&'a [u8]>; 6],
     /// The extnValue octets of the first authorityKeyIdentifier and
-    /// subjectKeyIdentifier, whose presence PATH-039 requires. Neither is
+    /// subjectKeyIdentifier, whose presence PATH-039 requires in a self-issued one. Neither is
     /// read further, nor remembered as webpki 0.103.16 remembers extensions:
     /// a critical one is still `UnsupportedCriticalExtension`, and a repeated
     /// or malformed one is rssig's check's (PATH-014, PATH-013).
@@ -135,8 +135,9 @@ pub(crate) enum Reading {
     /// `UnsupportedCriticalExtension`, as webpki 0.103.16 rejects it
     /// (PATH-027), a unique identifier is no field of a certificate or root
     /// (PATH-045), the search takes none of rssig's name-constraint rules
-    /// webpki lacks (`names.rs`, PATH-022, PATH-023, PATH-036) nor its key-identifier
-    /// rule (`key_identifiers`, PATH-039), it fails a validity with a date before
+    /// webpki lacks (`names.rs`, PATH-022, PATH-023) nor its key-identifier
+    /// rule (`key_identifiers`, PATH-039), it refuses a signer that is a CA
+    /// (`check_basic_constraints`, PATH-003), it fails a validity with a date before
     /// 1970 (`first_year`, PATH-020), it exempts no self-issued issuer
     /// (PATH-004, PATH-005), it compares names by their
     /// bytes, as webpki does (PATH-037), it counts a candidate that does

@@ -782,9 +782,9 @@ struct Compared {
     rejected: usize,
     /// Searches with a predicted difference, compared with the prediction: a
     /// certificate with a critical policy extension or a unique identifier,
-    /// which webpki rejects by design (PATH-027, PATH-045), or a signer, candidate or root that meets a
+    /// which webpki rejects by design (PATH-027, PATH-045), or a candidate or root that meets a
     /// name-constraint rule of rssig's search webpki lacks (PATH-022,
-    /// PATH-023, PATH-036), or a self-issued issuer it exempts (PATH-004, PATH-005),
+    /// PATH-023), or a signer that is a CA (PATH-003), or a self-issued issuer it exempts (PATH-004, PATH-005),
     /// or a signer or candidate that meets its key-identifier rule (PATH-039)
     /// or has a date before 1970 (PATH-020), or names that are the same as rssig
     /// compares names and not the same bytes (PATH-037), or a candidate that
@@ -1597,7 +1597,7 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
          | | Count |\n| --- | ---: |\n\
          | Searches compared: accepted | {} |\n\
          | Searches compared: rejected | {} |\n\
-         | Searches compared with the prediction where a certificate, a root or the search's names have a predicted difference (PATH-004, PATH-005, PATH-020, PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045), or the search more path-build calls than webpki allows (LIMIT-001) | {} |\n\
+         | Searches compared with the prediction where a certificate, a root or the search's names have a predicted difference (PATH-003, PATH-004, PATH-005, PATH-020, PATH-022, PATH-023, PATH-027, PATH-037, PATH-039, PATH-044, PATH-045), or the search more path-build calls than webpki allows (LIMIT-001) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
          | Signers with a predicted difference, read as predicted (PATH-027, PATH-045) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
@@ -1923,7 +1923,7 @@ fn crosscheck_since(
     };
     println!(
         "Revocation cross-check (CRL-T100): {} paths, {} certificates confirmed, {} predicted \
-         (no nextUpdate), {} predicted (relative point), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} predicted (path length), {} predicted (scope name), {} predicted (another key, CRL-007), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a certificate webpki cannot \
+         (no nextUpdate), {} predicted (relative point), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} predicted (path length), {} predicted (CA signer), {} predicted (scope name), {} predicted (another key, CRL-007), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a certificate webpki cannot \
          read (PATH-020, PATH-027, PATH-045), {} ambiguous-key rejections webpki cannot show.",
         delta(|c| c.paths),
         delta(|c| c.confirmed),
@@ -1933,6 +1933,7 @@ fn crosscheck_since(
         delta(|c| c.remove_from_crl),
         delta(|c| c.issuer_name_spelling),
         delta(|c| c.path_length),
+        delta(|c| c.ca_signer),
         delta(|c| c.scope_name),
         delta(|c| c.another_key),
         delta(|c| c.revoked_after_signing),

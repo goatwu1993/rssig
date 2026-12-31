@@ -1381,14 +1381,16 @@ fn generate(out: &mut Files) {
             ),
             // PATH-039 (PATH-T032): an intermediate without the
             // authorityKeyIdentifier or the subjectKeyIdentifier RFC 5280
-            // sections 4.2.1.1 and 4.2.1.2 require of it.
+            // sections 4.2.1.1 and 4.2.1.2 require of it, and rssig only of a
+            // self-issued one.
             "ca-no-aki" => extension(&mut changed, AUTHORITY_KEY_IDENTIFIER, false, None),
             "ca-no-ski" => extension(&mut changed, SUBJECT_KEY_IDENTIFIER, false, None),
             _ => unreachable!(),
         }
         sign(&mut changed, &root_key);
-        let good = matches!(label, "ca-noncritical" | "ca-no-ku" | "ca-good-eku");
-        if good {
+        let witness = matches!(label, "ca-noncritical" | "ca-no-ku" | "ca-good-eku");
+        let good = witness || matches!(label, "ca-no-aki" | "ca-no-ski");
+        if witness {
             write_cert(out, label, &changed);
         }
         if label == "ca-ku" {
@@ -2281,11 +2283,9 @@ fn generate(out: &mut Files) {
             "leaf-san-ip-as-dns" => dns(&mut changed, "192.0.2.1"),
             // PATH-039 (PATH-T032): a signer without the authorityKeyIdentifier
             // RFC 5280 section 4.2.1.1 requires of a certificate that is not
-            // self-signed, or with one that names nothing (OpenSSL's
-            // X509_V_ERR_EMPTY_AUTHORITY_KEY_IDENTIFIER); and one without it
-            // whose subject is its issuer's name, which is not self-signed and
-            // gets no exemption (OpenSSL takes it as self-signed and refuses
-            // the path).
+            // self-signed, or with one that names nothing, both accepted; and
+            // one without it whose subject is its issuer's name, which is
+            // refused (OpenSSL takes it as self-signed).
             "leaf-no-aki" => extension(&mut changed, AUTHORITY_KEY_IDENTIFIER, false, None),
             "leaf-empty-aki" => extension(
                 &mut changed,
@@ -2329,7 +2329,10 @@ fn generate(out: &mut Files) {
             "leaf-no-bc" | "leaf-noncritical" | "leaf-no-ku" | "leaf-no-eku"
         );
         let good = witness
-            || label == "leaf-cert-sign"
+            || matches!(
+                label,
+                "leaf-ca" | "leaf-no-aki" | "leaf-empty-aki" | "leaf-cert-sign"
+            )
             || label == "leaf-serial-zero"
             || label == "leaf-code-signing-any-eku"
             || label.starts_with("leaf-san-");
@@ -3435,8 +3438,8 @@ fn generate(out: &mut Files) {
     // good-path-root-name.exe (app.allowed.invalid): an empty permitted list
     // beside an excluded one that does not match, an empty excluded list
     // beside a permitted one that matches, neither list, and a dNSName
-    // constraint with a leading period, which webpki, OpenSSL and Bouncy
-    // Castle read as the names below it.
+    // constraint with a leading period, which takes the names below it and is
+    // not refused.
     for (label, value) in [
         (
             "root-empty-permitted",
@@ -3465,13 +3468,13 @@ fn generate(out: &mut Files) {
     }
     // PATH-036 (PATH-T033): the signer of good-path-root-name.exe with the
     // root-constrained root's own constraints, which RFC 5280 allows in a CA
-    // certificate only.
+    // certificate only and rssig ignores.
     let mut constrained_signer = named.clone();
     constraints(&mut constrained_signer, "allowed.invalid", None);
     sign(&mut constrained_signer, &ca_key);
     write_pe(
         out,
-        "bad-path-signer-name-constraints",
+        "good-path-signer-name-constraints",
         &constrained_signer,
         &[ca.clone()],
     );
@@ -6036,7 +6039,7 @@ fn the_name_constraint_cases_rest_on_one_added_extension() {
     );
     // The signer: good-path-root-name.exe's with root-constrained's
     // constraints (permitted dNSName allowed.invalid).
-    let signer = embedded("bad-path-signer-name-constraints.exe", &issuer);
+    let signer = embedded("good-path-signer-name-constraints.exe", &issuer);
     assert_eq!(
         without(&signer),
         embedded("good-path-root-name.exe", &issuer).tbs_certificate
@@ -6333,18 +6336,18 @@ fn the_key_identifier_cases_rest_on_one_changed_extension() {
     let leaf = embedded("good-path-basic.exe", &issuer);
     assert_eq!(leaf, committed_certificate("path-leaf.der"));
     for (file, oid) in [
-        ("bad-path-ca-no-aki.exe", AUTHORITY_KEY_IDENTIFIER),
-        ("bad-path-ca-no-ski.exe", SUBJECT_KEY_IDENTIFIER),
+        ("good-path-ca-no-aki.exe", AUTHORITY_KEY_IDENTIFIER),
+        ("good-path-ca-no-ski.exe", SUBJECT_KEY_IDENTIFIER),
     ] {
         let ca = embedded(file, &root);
         assert_eq!(ca.tbs_certificate, without(&issuer, oid), "{file}");
     }
-    let no_aki = embedded("bad-path-leaf-no-aki.exe", &issuer);
+    let no_aki = embedded("good-path-leaf-no-aki.exe", &issuer);
     assert_eq!(
         no_aki.tbs_certificate,
         without(&leaf, AUTHORITY_KEY_IDENTIFIER)
     );
-    let empty = embedded("bad-path-leaf-empty-aki.exe", &issuer);
+    let empty = embedded("good-path-leaf-empty-aki.exe", &issuer);
     assert_eq!(
         without(&empty, AUTHORITY_KEY_IDENTIFIER),
         without(&leaf, AUTHORITY_KEY_IDENTIFIER)

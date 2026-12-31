@@ -11648,10 +11648,10 @@
       ]
     },
     {
-      "file": "bad-path-leaf-ca.exe",
+      "file": "good-path-leaf-ca.exe",
       "sha256": "1313d217544de0d878626a83b07da40ed49d6e7d5f4c5ca0ebae47ecf8e0fca6",
       "bytes": 2200,
-      "description": "PATH-T001 signed inert PE; leaf-ca. Image, CMS, and certificate signatures are valid; see linked cases for isolated path rule and exact selected chain or typed failure. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain.",
+      "description": "PATH-T001 signed inert PE; leaf-ca. Image, CMS, and certificate signatures are valid; see linked cases for isolated path rule and exact selected chain or typed failure. Expected outcomes under the linked configurations: accepted.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -11660,7 +11660,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-003-bad-leaf-ca"
+        "path-003-good-leaf-ca"
       ]
     },
     {
@@ -12899,7 +12899,7 @@
         "path-003-good-basic",
         "path-003-bad-ca-false",
         "path-003-bad-ca-missing-bc",
-        "path-003-bad-leaf-ca",
+        "path-003-good-leaf-ca",
         "path-006-bad-ca-critical",
         "path-006-bad-leaf-critical",
         "path-004-bad-pathlen",
@@ -13213,7 +13213,7 @@
         "path-003-good-basic",
         "path-003-bad-ca-false",
         "path-003-bad-ca-missing-bc",
-        "path-003-bad-leaf-ca",
+        "path-003-good-leaf-ca",
         "path-006-bad-ca-critical",
         "path-006-bad-leaf-critical",
         "path-004-bad-pathlen",
@@ -13909,7 +13909,7 @@
       "file": "path-root-leading-period.der",
       "sha256": "b00b5a62c3eb97c3bf0a99b011d0a763765c81bd777e724f5729c0a342aadcef",
       "bytes": 424,
-      "description": "PATH-T033 certificate witness/configured anchor: root-leading-period, path-root.der with one critical nameConstraints added: a permitted dNSName .allowed.invalid, a leading period, which RFC 5280 section 4.2.1.10 forbids. Variants are re-signed with public deterministic test keys. Expected outcome with good-path-root-name.exe: certificate_chain_invalid at certificate_chain, malformed_name_constraint.",
+      "description": "PATH-T033 certificate witness/configured anchor: root-leading-period, path-root.der with one critical nameConstraints added: a permitted dNSName .allowed.invalid, a leading period, which takes the names below the domain. Variants are re-signed with public deterministic test keys. Expected outcome with good-path-root-name.exe: accepted.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -13918,7 +13918,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-023-bad-root-leading-period"
+        "path-023-good-root-leading-period"
       ]
     },
     {
@@ -13938,10 +13938,10 @@
       ]
     },
     {
-      "file": "bad-path-signer-name-constraints.exe",
+      "file": "good-path-signer-name-constraints.exe",
       "sha256": "974ac0580aeae47be6c4405e1143c1f5426f8d621a24e9979a5bace64e2c5f93",
       "bytes": 2272,
-      "description": "PATH-T033 signed inert PE; signer-name-constraints, the narrow change of good-path-root-name.exe: the signer, not a CA, carries the critical nameConstraints of path-root-constrained.der (permitted dNSName allowed.invalid), which RFC 5280 section 4.2.1.10 allows in a CA certificate only. Image, CMS, and certificate signatures are valid. Expected outcome under path-root-constrained.der: certificate_chain_invalid at certificate_chain, end_entity_name_constraints.",
+      "description": "PATH-T033 signed inert PE; signer-name-constraints, the narrow change of good-path-root-name.exe: the signer, not a CA, carries the critical nameConstraints of path-root-constrained.der (permitted dNSName allowed.invalid), which RFC 5280 section 4.2.1.10 allows in a CA certificate only and rssig ignores. Image, CMS, and certificate signatures are valid. Expected outcome under path-root-constrained.der: accepted.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -13950,14 +13950,14 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-036-bad-signer-name-constraints"
+        "path-036-good-signer-name-constraints"
       ]
     },
     {
-      "file": "bad-path-leaf-no-aki.exe",
+      "file": "good-path-leaf-no-aki.exe",
       "sha256": "eb35a45e852b8e98081130eba3ad3049b5ee4ac6ba514f26cf5066fca51c376e",
       "bytes": 2168,
-      "description": "PATH-T032 signed inert PE; leaf-no-aki, the narrow change of good-path-basic.exe: the signer, which is not self-issued, has its authorityKeyIdentifier removed, which RFC 5280 section 4.2.1.1 requires. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: certificate_chain_invalid at certificate_chain, missing_authority_key_identifier.",
+      "description": "PATH-T032 signed inert PE; leaf-no-aki, the narrow change of good-path-basic.exe: the signer, which is not self-issued, has its authorityKeyIdentifier removed, which RFC 5280 section 4.2.1.1 requires. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: accepted.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -13966,14 +13966,14 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-039-bad-leaf-no-aki"
+        "path-039-good-leaf-no-aki"
       ]
     },
     {
-      "file": "bad-path-leaf-empty-aki.exe",
+      "file": "good-path-leaf-empty-aki.exe",
       "sha256": "d988a9f95007b31729e0f9cf41eec926c65fa468f177024fbb9bc78a0ff11681",
       "bytes": 2176,
-      "description": "PATH-T032 signed inert PE; leaf-empty-aki, the narrow change of good-path-basic.exe: the signer's authorityKeyIdentifier is an empty SEQUENCE, naming no key, issuer or serial. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: certificate_chain_invalid at certificate_chain, missing_authority_key_identifier.",
+      "description": "PATH-T032 signed inert PE; leaf-empty-aki, the narrow change of good-path-basic.exe: the signer's authorityKeyIdentifier is an empty SEQUENCE, naming no key, issuer or serial. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: accepted.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -13982,7 +13982,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-039-bad-leaf-empty-aki"
+        "path-039-good-leaf-empty-aki"
       ]
     },
     {
@@ -14068,10 +14068,10 @@
       ]
     },
     {
-      "file": "bad-path-ca-no-aki.exe",
+      "file": "good-path-ca-no-aki.exe",
       "sha256": "7cdcefa6cfadf6d5c017f73d554a091d850a3ad9710b45ac8a0b4a1c2c1caf97",
       "bytes": 2168,
-      "description": "PATH-T032 signed inert PE; ca-no-aki, the narrow change of good-path-basic.exe: the intermediate (path-issuer.der) has its authorityKeyIdentifier removed. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: certificate_chain_invalid at certificate_chain, missing_authority_key_identifier.",
+      "description": "PATH-T032 signed inert PE; ca-no-aki, the narrow change of good-path-basic.exe: the intermediate (path-issuer.der) has its authorityKeyIdentifier removed. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: accepted.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -14080,14 +14080,14 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-039-bad-ca-no-aki"
+        "path-039-good-ca-no-aki"
       ]
     },
     {
-      "file": "bad-path-ca-no-ski.exe",
+      "file": "good-path-ca-no-ski.exe",
       "sha256": "b2f88e4bd375b404ee8d7410a196b6cf066934e5734ea22e819218520cc28e4b",
       "bytes": 2168,
-      "description": "PATH-T032 signed inert PE; ca-no-ski, the narrow change of good-path-basic.exe: the intermediate (path-issuer.der) has its subjectKeyIdentifier removed, which RFC 5280 section 4.2.1.2 requires of a CA certificate. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: certificate_chain_invalid at certificate_chain, missing_subject_key_identifier.",
+      "description": "PATH-T032 signed inert PE; ca-no-ski, the narrow change of good-path-basic.exe: the intermediate (path-issuer.der) has its subjectKeyIdentifier removed, which RFC 5280 section 4.2.1.2 requires of a CA certificate. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: accepted.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -14096,7 +14096,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-039-bad-ca-no-ski"
+        "path-039-good-ca-no-ski"
       ]
     },
     {
@@ -14359,11 +14359,11 @@
       "file": "tsa-no-aki.exe",
       "sha256": "2b3c4aebcfaf188ed3b9f2c7a36f10a57f2b9f206130898a781543baeaf303a1",
       "bytes": 3752,
-      "description": "PATH-039 (PATH-T032): no-aki. The TSA certificate has its authorityKeyIdentifier removed; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (missing_authority_key_identifier).",
+      "description": "PATH-039 (PATH-T032): no-aki. The TSA certificate has its authorityKeyIdentifier removed; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected accepted.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "path-039-bad-tsa-no-aki"
+        "path-039-good-tsa-no-aki"
       ],
       "paired_good": "tsa-good.exe"
     },
@@ -14392,13 +14392,13 @@
       "paired_good": "tsa-good.exe"
     },
     {
-      "file": "bad-rdp-no-aki.rdp",
+      "file": "good-rdp-no-aki.rdp",
       "sha256": "0ae779a7efb34ec6b4258de4fa9ae27254499e74ef9df3f76632e5026b068ca4",
       "bytes": 1450,
-      "description": "Deterministic test-only RDP fixture generated by engine/src/tests/rdp_fixtures.rs: bad-rdp-no-aki.rdp, the signer of good-rdp-server-auth.rdp without its authorityKeyIdentifier, re-signed by the root (PATH-039, PATH-T032). Intended outcomes are pinned by the listed cases; no connections or client execution.",
+      "description": "Deterministic test-only RDP fixture generated by engine/src/tests/rdp_fixtures.rs: good-rdp-no-aki.rdp, the signer of good-rdp-server-auth.rdp without its authorityKeyIdentifier, re-signed by the root (PATH-039, PATH-T032). Intended outcomes are pinned by the listed cases; no connections or client execution.",
       "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
       "cases": [
-        "path-039-bad-rdp-no-aki"
+        "path-039-good-rdp-no-aki"
       ]
     },
     {
@@ -14460,7 +14460,7 @@
         "path-003-good-basic",
         "path-003-bad-ca-false",
         "path-003-bad-ca-missing-bc",
-        "path-003-bad-leaf-ca",
+        "path-003-good-leaf-ca",
         "path-006-bad-ca-critical",
         "path-006-bad-leaf-critical",
         "path-004-bad-pathlen",
@@ -14697,7 +14697,7 @@
         "path-003-good-basic",
         "path-003-bad-ca-false",
         "path-003-bad-ca-missing-bc",
-        "path-003-bad-leaf-ca",
+        "path-003-good-leaf-ca",
         "path-006-bad-ca-critical",
         "path-006-bad-leaf-critical",
         "path-004-bad-pathlen",
@@ -14959,7 +14959,7 @@
         "path-003-good-basic",
         "path-003-bad-ca-false",
         "path-003-bad-ca-missing-bc",
-        "path-003-bad-leaf-ca",
+        "path-003-good-leaf-ca",
         "path-006-bad-ca-critical",
         "path-006-bad-leaf-critical",
         "path-004-bad-pathlen",

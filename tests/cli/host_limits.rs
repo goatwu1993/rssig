@@ -622,8 +622,7 @@ fn a_file_refused_by_a_path_rule_leaves_its_room_to_a_later_file() {
     for refused in [
         "bad-path-leaf-san-name-not-utf8.exe",
         "bad-path-ca-empty-subtrees.exe",
-        "bad-path-ca-no-ski.exe",
-        "bad-path-leaf-no-aki.exe",
+        "bad-path-leaf-self-issued-no-aki.exe",
     ] {
         let results = after(&path(refused));
         let code = &results[0]["error"]["code"];

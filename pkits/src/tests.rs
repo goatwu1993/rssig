@@ -1603,8 +1603,9 @@ fn a_rejection_before_the_search_has_no_search_to_compare() {
     let outcome = evaluate(&corpus, &row("Root,CA"), 1_800_000_000);
     assert_eq!(outcome.path.key(), "invalid_key_usage:certificate");
     assert!(before(&outcome.path) && before(&outcome.rssig));
-    // Only the builders searched.
-    assert_eq!(outcome.compared.accepted + outcome.compared.rejected, 1);
+    // Only the builders searched, compared with the prediction (PATH-003).
+    assert_eq!(outcome.compared.accepted + outcome.compared.rejected, 0);
+    assert_eq!(outcome.compared.predicted, 1);
     assert_eq!(outcome.problem, None);
 }
 

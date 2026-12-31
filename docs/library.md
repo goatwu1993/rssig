@@ -1161,6 +1161,29 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### More certificate paths are accepted, as OpenSSL's default and Bouncy Castle accept them
+
+A code, RDP or timestamp signer now verifies (PATH-T083) where one of these
+held, and a CRL's separate signer for the second and the last:
+
+- the signer is a CA certificate
+  ([PATH-003](path.md#path-003-intermediates-must-be-cas-and-a-signer-may-be-one));
+- a CA's dNSName constraint starts with a period, which takes the names below the
+  domain ([PATH-023](path.md#path-023-an-empty-name-constraint-or-one-with-a-bound-fails-the-path));
+- the signer carries nameConstraints
+  ([PATH-036](path.md#path-036-a-signers-own-name-constraints-are-ignored));
+- a signer or intermediate lacks an authorityKeyIdentifier, or an intermediate or
+  a CA signer a subjectKeyIdentifier, unless it is self-issued
+  ([PATH-039](path.md#path-039-only-a-self-issued-certificate-must-carry-its-key-identifiers)).
+
+`details.failure` is no longer `ca_used_as_end_entity`, and the value for a signer's
+nameConstraints is gone. A path that was refused so, and passed over for a
+later one, is now chosen in its turn: what fails it for good, such as a revoked
+certificate, ambiguous issuer keys or a work limit, fails a file that the later
+path verified. A CRL whose signer's own path was refused so now counts, and can
+clear a certificate or revoke it. The test-only `RevocationCrosscheckCounts`
+gains `ca_signer`.
+
 #### An error gives a long value of the file by its length and SHA-256
 
 A member of an error's `details` that quotes the file was text of any length. Past the length
@@ -2076,10 +2099,8 @@ It now fails with `ErrorCode::CertificateChainInvalid` at
 `extension` `2.5.29.31` or `2.5.29.35` and `certificate_sha256` the
 certificate, as any such extension that does not decode
 ([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path);
-PATH-T071). A signer whose nameConstraints repeats its permittedSubtrees, or a
-subtree's minimum, fails as before, now with the `reason`
-`malformed_extension` and the `extension` `2.5.29.30` where it had the
-`failure` `end_entity_name_constraints`. A signature whose first path runs through such
+PATH-T071). So does a signer whose nameConstraints repeats its permittedSubtrees, or a
+subtree's minimum, with the `extension` `2.5.29.30`. A signature whose first path runs through such
 an intermediate can now verify by a later path that is valid on its own, where
 that first path failed as `ambiguous_issuer_keys`, at a root whose extension
 does not decode or at a work limit. `crl_distribution_points` returns
