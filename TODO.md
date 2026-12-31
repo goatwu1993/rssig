@@ -1033,12 +1033,6 @@ that.
   signer that lists serverAuth beside codeSigning, which OpenSSL rejects and
   Bouncy Castle accepts. No verdict changes. Detail in
   [path-t055.md](docs/tasks/path-t055.md).
-- [ ] **PATH-T056** test: Compare rssig's own result in a search the path differential predicts.
-  Where a search has a predicted difference (PATH-004, PATH-005, PATH-020, PATH-022, PATH-023, PATH-027, PATH-036,
-  PATH-037, PATH-039, PATH-044, PATH-045), `compare_predicted` compares webpki with the prediction only, so rssig's own
-  result there is compared with nothing, even when no predicted rule fired in
-  it (LIMIT-001's alone holds it to webpki's limit). Record which predicted rules rssig's search hit,
-  and require its result to equal the prediction's when none did. Found in PR #275's review.
 - [ ] **PATH-T063** fix: Decide whether an MSIX/AppX signer without an EKU is accepted on a chain free of EKUs (owner decision).
   MSIX/AppX keep rejecting one; accepting accepts more, so ask first. Detail
   in [path-t063.md](docs/tasks/path-t063.md).

@@ -387,7 +387,7 @@ impl Chain {
             usage: self.usage,
             algorithms: crate::crypto::ALGORITHMS,
             tally: &budget.tally,
-            build_calls: None,
+            did: None,
         };
         let recording = differential::Recording::default();
         let offered = Cell::new(0);
@@ -1752,7 +1752,8 @@ fn counted(
 /// signer's, the root's and the differential's own included, is a few for
 /// each certificate of the chain, wherever in the search it is made: nine
 /// each at most, two more each to tell what is predicted of them (PATH-004,
-/// PATH-022), and one more each with two of the signer for the prediction,
+/// PATH-022), one more each to tell which of them webpki refuses
+/// (`Candidates::refused`), and one more each with two of the signer for the prediction,
 /// which this search, past webpki's limit, is compared with (LIMIT-001).
 #[test]
 #[cfg(feature = "std")]
@@ -1765,7 +1766,7 @@ fn a_search_reads_each_candidate_once() {
         });
     });
     assert_eq!(read, 12);
-    assert!(parsed <= 12 * 14 + 2, "{parsed} certificates parsed");
+    assert!(parsed <= 12 * 15 + 2, "{parsed} certificates parsed");
 }
 
 /// LIMIT-T036: a search whose signer is issued by a root reads no candidate.
@@ -4975,7 +4976,7 @@ fn ends(sought: &Sought<'_>, candidates: &Candidates<'_>, budget: &Budget<'_>) -
                 usage: forge::CODE_SIGNING,
                 algorithms,
                 tally: &budget.tally,
-                build_calls: None,
+                did: None,
             };
             Rssig::search(&signer, &anchors, candidates, &request, &check)
         }

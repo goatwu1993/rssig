@@ -690,7 +690,7 @@ mod tests {
             time: 1_800_000_000,
             usage: crate::trust::CODE_SIGNING,
             tally: &tally,
-            build_calls: None,
+            did: None,
             algorithms: crate::crypto::ALGORITHMS,
         };
         Webpki::search(
