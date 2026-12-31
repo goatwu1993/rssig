@@ -18,7 +18,7 @@ wording chosen makes them more.
 ## Coordinating
 
 - **What `make status` hides.** `scripts/status.sh`. A task that waits for
-  another and for the owner (TEST-T046) is listed
+  another and for the owner is listed
   under the open task alone, so one coordinator asks early and another finds
   the question when the first task lands. Mark the owner's ones in that list.
 - **Drafts and working places.** The coordinate-release skill, section 3,

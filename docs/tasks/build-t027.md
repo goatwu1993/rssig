@@ -46,15 +46,12 @@ free. 0.4.0 adds no format, algorithm or network capability, and no option but
 
 0.4.0 is released when all of these hold, not on a date:
 
-1. No case is claimed in `tests/decision-claims.json`: every case in
-   `tests/cases.json` names a decision, and TEST-T044 checks that its ID
+1. Every case in `tests/cases.json` names a decision
+   (`a_case_without_a_decision_is_refused`), and TEST-T044 checks that its ID
    starts with that decision's prefix and number. TEST-T014, TEST-T047 and
-   CLI-T018 are finished. TEST-T046 is answered, and
-   when the answer is yes the empty file and its mentions are deleted, as its
-   own description says to do.
+   CLI-T018 are finished.
 2. Every index in [docs/decisions.md](../decisions.md#which-index) is
-   numbered: none is marked "(skeleton)" and none keeps an "Unnumbered"
-   section of candidate rules. DOC-T020 has given the `ARCH-` index its
+   numbered. DOC-T020 has given the `ARCH-` index its
    entries. The record corrections of
    [workstream A](#a-every-case-names-a-decision) step 5 are finished, so
    each entry's Sources say what the references do.
@@ -106,8 +103,8 @@ Gates exit criteria 1 and 2.
    the entries for the TIME-T002 rules no entry states yet, before the
    numbering, because PATH-T007 in workstream C changes the rule PATH-T009
    records.
-2. **Number the 13 indexes**: the 11 skeletons get their first entries, and
-   LIMIT and POLICY, which have some, take their remaining claimed cases. One
+2. **Number the 13 indexes**: 11 get their first entries, and
+   LIMIT and POLICY, which have some, take their remaining cases. One
    PR each: ALG-T002, TRUST-T002, LIMIT-T005, POLICY-T002, CLI-T001,
    INSPECT-T001, MSI-T001, CAB-T001, NAVX-T001, PS-T001, WSH-T001, RDP-T002,
    APPX-T001. CLI-T001's PR also finishes
@@ -115,7 +112,7 @@ Gates exit criteria 1 and 2.
    their `cli-` IDs, rather than twice. Each new entry is Observed unless
    Microsoft or the references settle it, and is audited against every index
    first ([decisions.md](../decisions.md#pinned-expectations)).
-3. **Attach the claimed cases** of the numbered indexes: CRL-T027, TIME-T004,
+3. **Attach the remaining cases** of the numbered indexes: CRL-T027, TIME-T004,
    PATH-T004, TSA-T003.
 4. **Settle the known reindexes**, each as its own PR: CRL-T080, CRL-T053,
    CMS-T007, CRL-T095 with CRL-T097, CRL-T099, POLICY-T009 and POLICY-T010.
@@ -135,9 +132,6 @@ Gates exit criteria 1 and 2.
    depends on BUILD-T022, which 0.4.0 does not name: the session that takes
    DOC-T020 moves that entry into a new task to follow BUILD-T022, and
    finishes DOC-T020 without it.
-7. **TEST-T046** last, after every task that numbers or attaches a claimed
-   case: delete `tests/decision-claims.json`, its check in
-   `tests/spec.rs` and every mention of it.
 
 #### Numbering and attaching
 
@@ -316,7 +310,6 @@ for one whose result it needs.
    record corrections. B, C and E run beside it; their verdict and diagnostics changes add and change cases in
    `tests/cases.json` too (the TDD workflow), and take
    the new case IDs of a renaming PR of A that merged first.
-   TEST-T046 waits for A.
 3. The WebView2 re-check, then BUILD-T027.
 
 ## Risks

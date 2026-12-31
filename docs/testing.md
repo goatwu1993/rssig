@@ -2144,11 +2144,11 @@ that never answers and a clock set to a chosen point of the 30 seconds, so
 they start no thread and wait for no time, and a test fails if the source stops
 being `Sync`.
 
-A case may carry a `decision` (not used to run it): the ID of the entry it
+A case carries a `decision` (not used to run it): the ID of the entry it
 pins in a decision index under `docs/`, such as `"decision": "CRL-001"` for
 [CRL decisions](crl.md). The entry states the rule once, with its Status
 (`Decided` or `Observed`), who decided it, whether it pins `acceptance` or
-`diagnostics`, and its sources; a case without `decision` counts as observed.
+`diagnostics`, and its sources.
 `tests/spec.rs` reads every `### PREFIX-NNN: title` entry in `docs/*.md`,
 checks its fields, and checks that each case's `decision` names an entry and
 that no entry names a case (`no_entry_names_a_case`), and that each entry

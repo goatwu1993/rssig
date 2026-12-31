@@ -677,11 +677,6 @@ that.
   `an_input_that_cannot_be_opened_for_lack_of_permission_is_read_failed` (tests/cli/input_files.rs) prints "skipped" and passes when the process can open a mode-000 file, resting on the comment that CI's runners are not root; a passing log cannot show it ran. Fail when it would skip under CI (found in the audit of task reports, 2026-12-09; from CLI-T003, PR #186).
 - [ ] **TEST-T045** test: Make the `check_url` fuzz target assert what its doc comment and the product check promise.
   `fuzz/fuzz_targets/check_url.rs` says an accepted URL has no credentials and asserts only the `http:` scheme and no NUL, while `checked_url` (src/crl.rs) refuses every control character, any user name or password, and any port but 80. Assert no control character and no credentials in an accepted URL (parse it with `url`). Found in the round 3 review of PR #251 (CRL-T114).
-- [ ] **TEST-T046** test: Delete `tests/decision-claims.json` once every case names a decision.
-  When the last numbering or attaching task leaves no case claimed, delete the
-  file, its check in `tests/spec.rs` and every mention: docs/glossary.md, docs/decisions.md,
-  docs/compatibility.md and the "Unnumbered" sections of the index documents.
-  Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
   report-compatibility scan (`tests/repository/compatibility.rs`), `tests/manifest.rs`'s

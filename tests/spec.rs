@@ -202,31 +202,27 @@ impl Suite {
         }
         let mut ids = HashSet::new();
         for case in &self.cases {
-            if let Some(id) = &case.decision
-                && !id.split_once('-').is_some_and(|(prefix, number)| {
-                    !prefix.is_empty()
-                        && prefix.bytes().all(|b| b.is_ascii_uppercase())
-                        && number.len() == 3
-                        && number.bytes().all(|b| b.is_ascii_digit())
-                })
-            {
+            let id = &case.decision;
+            if !id.split_once('-').is_some_and(|(prefix, number)| {
+                !prefix.is_empty()
+                    && prefix.bytes().all(|b| b.is_ascii_uppercase())
+                    && number.len() == 3
+                    && number.bytes().all(|b| b.is_ascii_digit())
+            }) {
                 return Err(format!(
                     "case {}: {id} is not the ID of a decision",
                     case.id
                 ));
             }
-            if let Some(id) = &case.decision
-                && !committed_decisions()?.contains_key(id)
-            {
+            if !committed_decisions()?.contains_key(id) {
                 return Err(format!(
                     "case {} names decision {id}, which no index under docs/ defines",
                     case.id
                 ));
             }
-            if let Some(id) = &case.decision
-                && !case
-                    .id
-                    .starts_with(&format!("{}-", id.to_ascii_lowercase()))
+            if !case
+                .id
+                .starts_with(&format!("{}-", id.to_ascii_lowercase()))
             {
                 return Err(format!(
                     "case {} names decision {id}, so its ID must start with {}- (docs/decisions.md, \"Cases\")",
@@ -1864,10 +1860,6 @@ fn case_decisions_name_committed_entries() {
         decisions.contains_key("CRL-001"),
         "docs/crl.md is not indexed"
     );
-    assert!(
-        suite.cases.iter().any(|case| case.decision.is_some()),
-        "no case names a decision"
-    );
 }
 
 /// The cases that `text` names. A word is a run of letters, digits, `.`,
@@ -2300,7 +2292,7 @@ fn every_entry_keeps_to_its_shape() {
     let pinned: BTreeSet<&str> = suite
         .cases
         .iter()
-        .filter_map(|case| case.decision.as_deref())
+        .map(|case| case.decision.as_str())
         .collect();
     let decisions = committed_decisions().unwrap();
     let mut shapes: BTreeMap<String, EntryShape> = BTreeMap::new();
@@ -2428,72 +2420,6 @@ fn a_list_of_exceptions_holds_exactly_the_entries_that_need_it() {
             "LIST lists PE-009, which is no entry"
         ]
     );
-}
-
-/// Every case without a `decision` is claimed by exactly one decision index
-/// and one of its candidate rules in `tests/decision-claims.json`, and each
-/// candidate key is listed in that index's "Candidate rules" section.
-#[test]
-fn undecided_cases_are_claimed_by_exactly_one_index() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let suite: Suite =
-        serde_json::from_slice(&std::fs::read(root.join("tests/cases.json")).unwrap()).unwrap();
-    let claims: Value =
-        serde_json::from_slice(&std::fs::read(root.join("tests/decision-claims.json")).unwrap())
-            .unwrap();
-    let index = std::fs::read_to_string(root.join("docs/decisions.md")).unwrap();
-    let files: BTreeMap<&str, &str> = index
-        .lines()
-        .filter_map(|line| {
-            let rest = line.strip_prefix("| `")?;
-            let (prefix, rest) = rest.split_once("-` | [")?;
-            let (_, rest) = rest.split_once("](")?;
-            Some((prefix, rest.split_once(')')?.0))
-        })
-        .collect();
-    let decided: HashSet<&str> = suite
-        .cases
-        .iter()
-        .filter(|case| case.decision.is_some())
-        .map(|case| case.id.as_str())
-        .collect();
-    let mut claimed = HashSet::new();
-    for (prefix, keys) in claims["claims"].as_object().expect("claims object") {
-        let file = files
-            .get(prefix.as_str())
-            .unwrap_or_else(|| panic!("{prefix} is not listed in docs/decisions.md"));
-        let text = std::fs::read_to_string(root.join("docs").join(file)).unwrap();
-        let section = text
-            .split_once("\n## Candidate rules\n")
-            .map(|(_, rest)| rest.split("\n## ").next().unwrap_or(rest))
-            .unwrap_or_else(|| panic!("docs/{file} has no Candidate rules section"));
-        for (key, ids) in keys.as_object().expect("candidate keys") {
-            assert!(
-                section.contains(&format!("- `{key}`:")),
-                "docs/{file} does not list candidate rule `{key}` under Candidate rules"
-            );
-            for id in ids.as_array().expect("case list") {
-                let id = id.as_str().expect("case id");
-                assert!(
-                    !decided.contains(id),
-                    "{id} names a decision but is still claimed"
-                );
-                assert!(claimed.insert(id.to_owned()), "{id} is claimed twice");
-            }
-        }
-    }
-    let unclaimed: Vec<_> = suite
-        .cases
-        .iter()
-        .filter(|case| case.decision.is_none() && !claimed.contains(&case.id))
-        .map(|case| case.id.as_str())
-        .collect();
-    assert!(unclaimed.is_empty(), "unclaimed cases: {unclaimed:?}");
-    let unknown: Vec<_> = claimed
-        .iter()
-        .filter(|id| !suite.cases.iter().any(|case| &case.id == *id))
-        .collect();
-    assert!(unknown.is_empty(), "claims name unknown cases: {unknown:?}");
 }
 
 /// The indexes whose acceptance entries integrity-only verification runs
@@ -2646,7 +2572,7 @@ fn unpinned_under_integrity_only<'a>(
         let path = PATH_ENTRIES.contains(&id);
         let own: Vec<&Case> = cases
             .iter()
-            .filter(|case| case.decision.as_deref() == Some(id) && verify(case))
+            .filter(|case| case.decision == id && verify(case))
             .collect();
         let rejects = own.iter().any(|case| rejected(case));
         // The codes the entry's cases outside this mode reject an input with.
@@ -2658,8 +2584,9 @@ fn unpinned_under_integrity_only<'a>(
                 .collect()
         };
         let pinned = cases.iter().filter(|run| integrity_only(run)).any(|run| {
-            match run.decision.as_deref() {
-                Some(d) if d == id && !path => {
+            let decision = run.decision.as_str();
+            match decision {
+                _ if decision == id && !path => {
                     if rejects {
                         let codes = codes(&run.input);
                         rejected(run)
@@ -2668,7 +2595,7 @@ fn unpinned_under_integrity_only<'a>(
                         run.expect.exit_code == 0
                     }
                 }
-                Some("POLICY-009") => own.iter().any(|case| {
+                "POLICY-009" => own.iter().any(|case| {
                     case.input.is_some()
                         && case.input == run.input
                         && if path {
@@ -2979,9 +2906,7 @@ fn no_excluded_entry_rejects_a_file_alike_under_integrity_only() {
     };
     let (mut rerun, mut alike, mut refused) = (0, Vec::new(), Vec::new());
     for case in &suite.cases {
-        let Some(id) = case.decision.as_deref() else {
-            continue;
-        };
+        let id = case.decision.as_str();
         let excluded = EXCLUDED_INDEXES
             .iter()
             .any(|(index, _)| id.split_once('-').is_some_and(|(p, _)| p == *index))
@@ -3204,6 +3129,7 @@ fn every_kind_trusted_verification_accepts_is_accepted_without_revocation() {
 fn mode_case(id: &str, command: &[&str], exit: u8, json: Value) -> Case {
     serde_json::from_value::<Case>(serde_json::json!({
         "id": id,
+        "decision": "CRL-001",
         "input": id,
         "command": command,
         "expect": { "exit_code": exit, "json": json },
@@ -3406,6 +3332,7 @@ fn only_trusted_verification_with_revocation_asks_for_a_kind_to_be_pinned() {
     let several = |id: &str, inputs: &[&str], mode: &str, json: Value| {
         serde_json::from_value::<Case>(serde_json::json!({
             "id": id,
+            "decision": "CRL-001",
             "inputs": inputs,
             "command": ["verify", mode],
             "expect": { "exit_code": 0, "json": json },
@@ -3710,8 +3637,10 @@ fn verdict_changes_list_a_newly_accepted_case_first() {
 #[test]
 fn verdict_extra_arguments_follow_verify_where_the_case_leaves_the_flag_unset() {
     let case = |command: serde_json::Value| -> Case {
-        serde_json::from_value(serde_json::json!({"id": "c", "input": "good-pe32.exe",
-            "command": command, "expect": {"exit_code": 0}}))
+        serde_json::from_value(
+            serde_json::json!({"id": "c", "decision": "CRL-001", "input": "good-pe32.exe",
+            "command": command, "expect": {"exit_code": 0}}),
+        )
         .unwrap()
     };
     let extra = Some("--signatures any");
@@ -3740,7 +3669,7 @@ fn verdict_extra_arguments_follow_verify_where_the_case_leaves_the_flag_unset() 
 /// keeping its message, and a case that runs is returned as it is.
 #[test]
 fn verdict_run_records_a_panicking_case_with_its_message() {
-    let case: Case = serde_json::from_value(serde_json::json!({"id": "c",
+    let case: Case = serde_json::from_value(serde_json::json!({"id": "c", "decision": "CRL-001",
         "input": "good-pe32.exe", "command": ["verify"], "expect": {"exit_code": 0}}))
     .unwrap();
     // The panic prints through the default hook; the process hook is left alone.
@@ -3767,7 +3696,7 @@ fn verdict_run_records_a_panicking_case_with_its_message() {
 /// `execute` takes them only through `case_extra`.
 #[test]
 fn extra_arguments_apply_only_in_a_verdict_run() {
-    let case: Case = serde_json::from_value(serde_json::json!({"id": "c",
+    let case: Case = serde_json::from_value(serde_json::json!({"id": "c", "decision": "CRL-001",
         "input": "good-pe32.exe", "command": ["verify"], "expect": {"exit_code": 0}}))
     .unwrap();
     let extra = || Some("--signatures any".to_owned());
@@ -4168,8 +4097,10 @@ fn specification_a_null_anywhere_in_the_output_fails() {
 #[test]
 fn specification_a_planted_null_fails_the_case() {
     let case = |expect: serde_json::Value| -> Case {
-        serde_json::from_value(serde_json::json!({"id": "c", "input": "good-pe32.exe",
-            "command": ["verify"], "expect": expect}))
+        serde_json::from_value(
+            serde_json::json!({"id": "c", "decision": "CRL-001", "input": "good-pe32.exe",
+            "command": ["verify"], "expect": expect}),
+        )
         .unwrap()
     };
     let judge = |case: &Case, document: &str| {
@@ -4289,7 +4220,7 @@ fn specification_absence_tells_a_forged_crl_from_a_set_aside_one() {
 #[test]
 fn specification_json_absent_needs_json_and_contradicts_none_of_it() {
     let validate = |expect: Value| {
-        let case = serde_json::json!({"id":"one","command":["--help"],"expect":expect});
+        let case = serde_json::json!({"id":"crl-001-one","decision":"CRL-001","command":["--help"],"expect":expect});
         serde_json::from_value::<Suite>(
             serde_json::json!({"schema_version":1,"fixtures":"fixtures","cases":[case]}),
         )
@@ -4302,51 +4233,51 @@ fn specification_json_absent_needs_json_and_contradicts_none_of_it() {
     for (expect, message) in [
         (
             serde_json::json!({"exit_code":0,"stderr_contains":["x"],"json_absent":["/a/b"]}),
-            "json_absent requires json: one",
+            "json_absent requires json: crl-001-one",
         ),
         (
             serde_json::json!({"exit_code":0,"json":{"a":{"b":1}},"json_absent":["/a/b"]}),
-            "json_absent contradicts json: one",
+            "json_absent contradicts json: crl-001-one",
         ),
         (
             serde_json::json!({"exit_code":0,"json":{"a":{}},"json_absent":["a/b"]}),
-            "json_absent holds a JSON Pointer to a member: one",
+            "json_absent holds a JSON Pointer to a member: crl-001-one",
         ),
         (
             serde_json::json!({"exit_code":0,"json":{"a":{}},"json_absent":[""]}),
-            "json_absent holds a JSON Pointer to a member: one",
+            "json_absent holds a JSON Pointer to a member: crl-001-one",
         ),
         (
             serde_json::json!({"exit_code":0,"json":{"a":{}},"json_absent":["/a/b","/a/b"]}),
-            "json_absent repeats a pointer: one",
+            "json_absent repeats a pointer: crl-001-one",
         ),
         (
             serde_json::json!({"exit_code":0,"json":{"a":1},"json_absent":["/a/b"]}),
-            "json_absent parent is not an object in json: one",
+            "json_absent parent is not an object in json: crl-001-one",
         ),
         (
             serde_json::json!({"exit_code":0,"json":{"a":[]},"json_absent":["/a/0"]}),
-            "json_absent parent is not an object in json: one",
+            "json_absent parent is not an object in json: crl-001-one",
         ),
         (
             serde_json::json!({"exit_code":0,"json":{"a":{}},"json_absent":["/a/"]}),
-            "json_absent holds a JSON Pointer to a member: one",
+            "json_absent holds a JSON Pointer to a member: crl-001-one",
         ),
         (
             serde_json::json!({"exit_code":0,"json":{"a":{}},"json_absent":["/a//b"]}),
-            "json_absent holds a JSON Pointer to a member: one",
+            "json_absent holds a JSON Pointer to a member: crl-001-one",
         ),
         (
             serde_json::json!({"exit_code":0,"json":{"a":{}},"json_absent":["//"]}),
-            "json_absent holds a JSON Pointer to a member: one",
+            "json_absent holds a JSON Pointer to a member: crl-001-one",
         ),
         (
             serde_json::json!({"exit_code":0,"json":{"a":{}},"json_absent":["/a/b~2"]}),
-            "json_absent holds a JSON Pointer to a member: one",
+            "json_absent holds a JSON Pointer to a member: crl-001-one",
         ),
         (
             serde_json::json!({"exit_code":0,"json":{"a":{}},"json_absent":["/a/b~"]}),
-            "json_absent holds a JSON Pointer to a member: one",
+            "json_absent holds a JSON Pointer to a member: crl-001-one",
         ),
     ] {
         assert_eq!(validate(expect).unwrap_err(), message);
@@ -4358,7 +4289,7 @@ fn specification_scripted_answers_hold_bodies_and_failures_or_one_error() {
     let key = "a".repeat(64);
     let suite = |answer: Value| {
         let case = serde_json::json!({
-            "id": "one", "command": ["--help"], "crl_responses": {},
+            "id": "crl-001-one", "decision": "CRL-001", "command": ["--help"], "crl_responses": {},
             "crl_certificate_responses": {key.clone(): answer},
             "expect": {"exit_code": 0, "json": {"ok": true}}
         });
@@ -4421,7 +4352,7 @@ fn specification_scripted_answers_hold_bodies_and_failures_or_one_error() {
     ] {
         assert_eq!(
             valid(answer.clone()).unwrap_err(),
-            format!("a scripted answer {reason}: one"),
+            format!("a scripted answer {reason}: crl-001-one"),
             "{answer}"
         );
     }
@@ -4431,7 +4362,7 @@ fn specification_scripted_answers_hold_bodies_and_failures_or_one_error() {
             .map(|i| serde_json::json!({"file": format!("{i}.crl"), "pad_to": 16777216}))
             .collect();
         let case = serde_json::json!({
-            "id": "one", "command": ["--help"], "crl_responses": {},
+            "id": "crl-001-one", "decision": "CRL-001", "command": ["--help"], "crl_responses": {},
             "crl_certificate_responses": {key.clone(): {"crls": crls}},
             "expect": {"exit_code": 0, "json": {"ok": true}}
         });
@@ -4444,7 +4375,7 @@ fn specification_scripted_answers_hold_bodies_and_failures_or_one_error() {
     assert!(bodies(4).is_ok());
     assert_eq!(
         bodies(5).unwrap_err(),
-        "the pad_to values of a case add up to at most 67108864: one"
+        "the pad_to values of a case add up to at most 67108864: crl-001-one"
     );
     // The largest pad_to is accepted.
     assert!(valid(serde_json::json!({"crls": [{"file": "a.crl", "pad_to": 16777216}]})).is_ok());
@@ -5032,7 +4963,8 @@ fn specification_the_crl_062_later_over_cap_cases_rest_on_the_engines_caps() {
 fn specification_a_padded_url_response_is_held_to_the_rules_of_the_schema() {
     let suite = |case: Value| {
         let mut case = case;
-        case["id"] = "one".into();
+        case["id"] = "crl-001-one".into();
+        case["decision"] = "CRL-001".into();
         case["command"] = serde_json::json!(["--help"]);
         case["expect"] = serde_json::json!({"exit_code": 0, "json": {"ok": true}});
         serde_json::from_value::<Suite>(
@@ -5050,10 +4982,10 @@ fn specification_a_padded_url_response_is_held_to_the_rules_of_the_schema() {
     );
     assert_eq!(
         suite(serde_json::json!({"crl_response_pad_to": {url: 10}})).unwrap_err(),
-        "crl_response_pad_to requires crl_responses: one"
+        "crl_response_pad_to requires crl_responses: crl-001-one"
     );
     let outside = format!(
-        "crl_response_pad_to maps a URL of crl_responses to a size from 1 to {MAX_PAD_TO}: one"
+        "crl_response_pad_to maps a URL of crl_responses to a size from 1 to {MAX_PAD_TO}: crl-001-one"
     );
     assert_eq!(
         suite(serde_json::json!({
@@ -5061,7 +4993,7 @@ fn specification_a_padded_url_response_is_held_to_the_rules_of_the_schema() {
             "crl_response_pad_to": {"http://crl.invalid/b.crl": 10}
         }))
         .unwrap_err(),
-        "crl_response_pad_to names a URL that crl_responses does not: one"
+        "crl_response_pad_to names a URL that crl_responses does not: crl-001-one"
     );
     for pads in [
         serde_json::json!({}),
@@ -5085,7 +5017,7 @@ fn specification_a_padded_url_response_is_held_to_the_rules_of_the_schema() {
     assert_eq!(
         suite(serde_json::json!({"crl_responses": responses, "crl_response_pad_to": many}))
             .unwrap_err(),
-        format!("the pad_to values of a case add up to at most {MAX_PAD_TOTAL}: one")
+        format!("the pad_to values of a case add up to at most {MAX_PAD_TOTAL}: crl-001-one")
     );
 }
 
@@ -5435,7 +5367,7 @@ fn specification_a_scripted_answer_nobody_asks_for_fails_the_case() {
 fn specification_reads_the_files_of_scripted_answers() {
     let key = "a".repeat(64);
     let case: Case = serde_json::from_value(serde_json::json!({
-        "id": "one", "command": ["--help"], "crl_responses": {"http://x/": "u.crl"},
+        "id": "crl-001-one", "decision": "CRL-001", "command": ["--help"], "crl_responses": {"http://x/": "u.crl"},
         "crl_certificate_responses": {
             key.clone(): {"crls": [{"file": "a.crl"}, {"file": "../b.crl"}], "failures": [{"kind": "denied"}]}
         },
@@ -5463,7 +5395,7 @@ fn specification_comparison_escapes_json_pointers() {
 
 #[test]
 fn specification_rejects_duplicate_case_ids() {
-    let case = serde_json::json!({"id":"duplicate","command":["--help"],"expect":{"exit_code":0,"json":{"ok":true}}});
+    let case = serde_json::json!({"id":"crl-001-duplicate","decision":"CRL-001","command":["--help"],"expect":{"exit_code":0,"json":{"ok":true}}});
     let suite: Suite = serde_json::from_value(
         serde_json::json!({"schema_version":1,"fixtures":"fixtures","cases":[case,case]}),
     )
@@ -5481,7 +5413,7 @@ fn specification_inputs_are_plain_fixture_names() {
         "/abs.exe",
         "",
     ] {
-        let case = serde_json::json!({"id":"one","input":input,"command":["verify"],"expect":{"exit_code":0,"json":{"ok":true}}});
+        let case = serde_json::json!({"id":"crl-001-one","decision":"CRL-001","input":input,"command":["verify"],"expect":{"exit_code":0,"json":{"ok":true}}});
         let suite: Suite = serde_json::from_value(
             serde_json::json!({"schema_version":1,"fixtures":"fixtures","cases":[case]}),
         )
@@ -5498,7 +5430,7 @@ fn specification_inputs_are_plain_fixture_names() {
 #[test]
 fn specification_crl_response_bodies_are_plain_fixture_names() {
     for body in ["good.crl", "sub/good.crl", "./good.crl", "/abs.crl", ""] {
-        let case = serde_json::json!({"id":"one","input":"good-pe32.exe","crl_responses":{"http://crl.example.invalid/x":body},"command":["verify"],"expect":{"exit_code":0,"json":{"ok":true}}});
+        let case = serde_json::json!({"id":"crl-001-one","decision":"CRL-001","input":"good-pe32.exe","crl_responses":{"http://crl.example.invalid/x":body},"command":["verify"],"expect":{"exit_code":0,"json":{"ok":true}}});
         let suite: Suite = serde_json::from_value(
             serde_json::json!({"schema_version":1,"fixtures":"fixtures","cases":[case]}),
         )
@@ -5541,14 +5473,14 @@ fn specification_detects_incorrect_provider_request_expectations() {
 
 #[test]
 fn specification_stderr_once_requires_text_stderr_and_counts_repeats() {
-    let case = serde_json::json!({"id":"one","command":["--help"],"expect":{"exit_code":0,"json":{"ok":true},"stderr_once":["x"]}});
+    let case = serde_json::json!({"id":"crl-001-one","decision":"CRL-001","command":["--help"],"expect":{"exit_code":0,"json":{"ok":true},"stderr_once":["x"]}});
     let suite: Suite = serde_json::from_value(
         serde_json::json!({"schema_version":1,"fixtures":"fixtures","cases":[case]}),
     )
     .unwrap();
     assert_eq!(
         suite.validate().unwrap_err(),
-        "stderr_once requires stderr_contains: one"
+        "stderr_once requires stderr_contains: crl-001-one"
     );
 
     let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
@@ -5720,11 +5652,7 @@ fn a_decided_by_out_of_form_is_reported() {
 fn specification_the_crl_037_cases_are_refused_before_resolving() {
     let suite: Suite = serde_json::from_str(include_str!("cases.json")).unwrap();
     let mut refused = 0;
-    for case in suite
-        .cases
-        .iter()
-        .filter(|c| c.decision.as_deref() == Some("CRL-037"))
-    {
+    for case in suite.cases.iter().filter(|c| c.decision == "CRL-037") {
         let id = &case.id;
         let json = case.expect.json.as_ref().unwrap();
         let retrieval = json.pointer("/results/0/error/details/crl_retrieval");

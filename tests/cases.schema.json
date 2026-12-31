@@ -24,6 +24,7 @@
         "additionalProperties": false,
         "required": [
           "id",
+          "decision",
           "command",
           "expect"
         ],
@@ -205,7 +206,7 @@
           "decision": {
             "type": "string",
             "pattern": "^[A-Z]+-[0-9]{3}$",
-            "description": "The decision entry this case pins, e.g. CRL-001, defined under a '### CRL-001: title' heading in a document under docs/ with its Status, Decided by and Pins. Not used to run the case; a case without it counts as observed."
+            "description": "The decision entry this case pins, e.g. CRL-001, defined under a '### CRL-001: title' heading in a document under docs/ with its Status, Decided by and Pins. Not used to run the case."
           }
         },
         "not": {
