@@ -89,7 +89,7 @@ that.
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T083` | TEST-T082 test: Tell in `make break-conditions` a test that breaks a copy of a file from one that reads it |
+| `TEST` | `TEST-T084` | TEST-T083 test: Compare the logged run of a case with the plain one when the clock ticks between them |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T074` | DOC-T073 docs: Say how a session shows a macOS-only effect before a merge |
 | `BUILD` | `BUILD-T076` | BUILD-T075 test: Refuse another ref in the checks of CI's lint, library, package and coverage jobs |
@@ -748,6 +748,9 @@ that.
 - [ ] **TEST-T082** test: Tell in `make break-conditions` a test that breaks a copy of a file from one that reads it.
   Of 99 changes to `tests/repository/ci.rs`, 91 were under "only a test that reads the checkout fails without" in
   PR #465, so the list BUILD-T067 works from does not show which of them a broken copy fails.
+- [ ] **TEST-T083** test: Compare the logged run of a case with the plain one when the clock ticks between them.
+  `tests/spec.rs` runs each case twice, and one with no fixed time writes the clock's second as `validation_time`.
+  `cms-024-content-type-integrity-only` failed so in PR #558's coverage job: "a logger changed the stdout".
 
 ### BUILD
 
@@ -1090,7 +1093,6 @@ that.
   by DOC-T013, in `tests/repository.rs`.
 - [ ] **DOC-T012** docs: Hold the 1.0 gate for decisions (owner decision). Detail in [doc-t012.md](docs/tasks/doc-t012.md).
 - [ ] **DOC-T016** test: Decide what counts as an XML tag in a project skill's `description`, which the Agent Skills field requirements forbid without defining, and check it in `tests/repository.rs`; Claude Code shows a description's angle brackets escaped ([Skill field limits](docs/testing.md#skill-field-limits)).
-- [ ] **DOC-T023** test: Confirm against GitHub's rendering the link check's assumptions that no offline source settles. Detail in [doc-t023.md](docs/tasks/doc-t023.md).
 
 ### ALG
 
