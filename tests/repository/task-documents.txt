@@ -6,7 +6,7 @@ alg-t001.md 387
 alg-t012.md 257
 appx-t008.md 212
 build-t009.md 482
-build-t022.md 2222
+build-t022.md 2213
 build-t053.md 250
 build-t055.md 215
 build-t056.md 163
@@ -31,7 +31,7 @@ doc-t037.md 242
 doc-t044.md 855
 doc-t046.md 314
 doc-t048.md 1395
-doc-t049.md 1204
+doc-t049.md 1127
 doc-t050.md 594
 doc-t054.md 76
 doc-t058.md 1173

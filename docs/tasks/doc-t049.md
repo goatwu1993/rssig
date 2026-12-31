@@ -27,11 +27,6 @@ wording chosen makes them more.
 
 ## Taking a task
 
-- **The triage lists.** The take-task skill, section 5. No workflow runs
-  `make pkits`, and `make limbo` runs for its own paths only, so a task that
-  `pkits/triaged.txt` or `limbo/triaged.txt` names can merge with a stale
-  triage. Say that such a task runs that harness. (Running PKITS in CI is
-  BUILD-T019's.)
 - **Decided or Observed.** AGENTS.md, "Ask the owner first", and the
   owner-question skill, section 4. After an answer, or when the references
   agree, one session marks an Observed entry Decided and another leaves it;

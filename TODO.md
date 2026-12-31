@@ -809,9 +809,6 @@ that.
   with CRLF and the manifest SHA-256 check fails, as it already did before
   PR #110 added the generator byte check. Mark them `-text`, with a check that
   fails without it. Found in the review of PR #110.
-- [ ] **BUILD-T019** build: Run `make pkits` in CI.
-  x509-limbo has a workflow of its own; the PKITS harness runs only by hand.
-  Detail in [build-t019.md](docs/tasks/build-t019.md).
 - [ ] **BUILD-T021** build: Make `make lint-release` refuse to run when the environment turns debug assertions on.
   `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` with `-Cdebug-assertions`, or a user-level Cargo config, still turns them on despite `--config` (only a Makefile comment says so, BUILD-T018, PR #203); check and fail instead (found in the audit of task reports, 2026-12-09).
 - [ ] **BUILD-T022** build: Give every agent one development cycle (the later steps remain).

@@ -13,8 +13,9 @@ differential shows the two builders agree; PKITS says whether they are right.
 It was a gate for the switch to rssig's builder (PATH-T029), and stays clean
 after it.
 
-It runs on demand (`make pkits`, [how](testing.md#nist-pkits-harness)), never
-in `cargo test --locked` and not in CI, and the test data is not committed.
+It runs by hand and in a CI workflow of its own (`make pkits`,
+[how](testing.md#nist-pkits-harness)), never in `cargo test --locked`, and the
+test data is not committed.
 Six things fail a run: a difference between the two builders, a panic (a
 difference the [CRL differential](testing.md#crl-differential) finds between
 rssig's CRL reader and webpki's is one), a test the harness cannot read, a
@@ -474,16 +475,3 @@ of the pkits crate fails when the list and these tables differ, and when a
 reference is not a decision entry under `docs/` or an open task in `TODO.md`.
 A fail-open row is added only with the entry that allows it or the task that
 decides it.
-
-## A CI job
-
-The harness is not in CI (BUILD-T019 would add it). A job would be the
-`x509-limbo` workflow with `pkits` for `limbo`: on a pull request or a push
-to `main` that touches `engine/`, `pkits/`, the root `Cargo.toml` or
-`Cargo.lock`, the `Makefile` or the workflow itself, weekly, and by manual
-dispatch; restore `target/pkits/corpus-<commit>` from a cache keyed by the
-commit `pkits/run.sh` pins, run `make pkits`, and upload
-`target/pkits/summary.md` and `results.jsonl`. It would be the second job
-that downloads test data (578 small files from raw.githubusercontent.com,
-about 8 seconds uncached). `make lint` already runs `make pkits-lint` in CI,
-which needs neither the corpus nor the network.
