@@ -561,9 +561,11 @@ pub(super) fn evaluate_crls(
                 unjudged_listing |= !loose && crl.lists(serial);
                 continue;
             }
-            // Nor is a loosely named CRL that cannot be verified this
-            // issuer's unsupported CRL; but nor is it known not to be.
-            Ok(None) if loose => {
+            // Nor is a CRL that cannot be verified, and is loosely named or
+            // names another key (CRL-003), this issuer's unsupported CRL; but
+            // nor is it known not to be.
+            Ok(None) if loose || names_another_key(named_key, issuer) => {
+                unjudged_listing |= !loose && crl.lists(serial);
                 own_unread |= crl.lists(serial);
                 continue;
             }
@@ -1176,9 +1178,11 @@ fn names_issuer_certificate(
     }))
 }
 
-/// A CRL that fails under this issuer's key is set aside as another key's
-/// only when both identifiers are present and differ: an issuer without a
-/// subjectKeyIdentifier cannot disprove a match, so the CRL counts as forged.
+/// A CRL that fails under this issuer's key, or that cannot be verified for its
+/// algorithm (CRL-003), is set aside as another key's only when both
+/// identifiers are present and differ: an issuer without a subjectKeyIdentifier
+/// cannot disprove a match, so the CRL counts as forged, or as the issuer's
+/// unsupported one.
 fn names_another_key(crl_key: Option<&Vec<u8>>, issuer: &IssuerKey) -> bool {
     matches!(
         crl_key,
@@ -1465,9 +1469,9 @@ const NOT_YET_VALID: u8 = 2;
 const REPLACEABLE: u8 = 3;
 
 /// Stuck, a source is not asked for it: a CRL signed with an algorithm the engine
-/// cannot verify, or a certificate whose own points cannot be matched with a
-/// CRL's, as they cannot be read or more of them are issuer-relative than
-/// [`listed_points::MAX_RELATIVE_POINTS`].
+/// cannot verify that does not name another key, or a certificate whose own
+/// points cannot be matched with a CRL's, as they cannot be read or more of them
+/// are issuer-relative than [`listed_points::MAX_RELATIVE_POINTS`].
 const UNUSABLE: u8 = 4;
 
 /// An issuer without cRLSign: stuck.

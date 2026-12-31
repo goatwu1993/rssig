@@ -1933,6 +1933,107 @@ fn a_loosely_named_crl_that_cannot_be_verified_is_set_aside() {
     assert_eq!(unusable(&exact).0, UNUSABLE);
 }
 
+/// CRL-003: a CRL whose signature algorithm cannot be verified is set aside
+/// where its authorityKeyIdentifier names a key identifier the issuer does not
+/// have. Any other is the issuer's, and stays unusable: one that names its key
+/// or none, one the issuer cannot disprove (CRL-042), and one that names
+/// another certificate by issuer and serial number alone (CRL-T164).
+#[test]
+fn a_crl_that_cannot_be_verified_is_set_aside_only_where_it_names_another_key() {
+    let good = include_bytes!("../../../../tests/fixtures/good.crl");
+    let cert = DecodedCertificate::from_certificate(signer(include_bytes!(
+        "../../../../tests/fixtures/good-pe64.exe"
+    )));
+    let certificates = vec![CertificateName {
+        issuer: CanonicalName::new(tbs(good).issuer.to_der().unwrap()).into(),
+        serial: vec![1],
+    }];
+    let judged_beside = |crls: &[LoadedCrl], issuer: IssuerKey| {
+        let refused = loading::RefusedCrls {
+            bodies: &[],
+            names: &Default::default(),
+        };
+        let position = Position::Signer { signed_at: None };
+        // The first cannot be verified; any other is the issuer's own.
+        let verify = &mut |index: usize, _: &LoadedCrl| Ok((index > 0).then_some(true));
+        let evidence = evaluate_crls(&cert, position, &issuer, crls, refused, AT, verify);
+        evidence.unwrap().outcome
+    };
+    let judged = |crl, issuer| judged_beside(&[crl], issuer);
+    let issuer = || IssuerKey {
+        certificates: certificates.clone(),
+        ..key_named(&[1])
+    };
+    for lists in [false, true] {
+        let another = judged(naming(Some(OTHER_KEY), AT - 10, lists), issuer());
+        assert!(matches!(another, Outcome::Missing(None)));
+        // The issuer's expired CRL beside it is what a source is asked for.
+        let expired = edited(good, |crl| {
+            crl.tbs_cert_list.next_update = Some(at(AT - 1));
+        });
+        let crls = [naming(Some(OTHER_KEY), AT - 10, lists), expired];
+        let beside = judged_beside(&crls, issuer());
+        assert!(matches!(beside, Outcome::Missing(Some((EXPIRED, _)))));
+    }
+    let bare = IssuerKey {
+        key_id: None,
+        ..issuer()
+    };
+    // authorityCertIssuer, the CRL's own issuer, and a serial number of 2.
+    let by_serial = edited(good, |crl| {
+        let name = crl.tbs_cert_list.issuer.to_der().unwrap();
+        let der = |tag: u8, body: &[u8]| [&[tag, body.len() as u8], body].concat();
+        let fields = [der(0xa1, &der(0xa4, &name)), der(0x82, &[2])].concat();
+        crl.tbs_cert_list.crl_extensions =
+            Some(vec![crl_extension("2.5.29.35", false, &der(0x30, &fields))]);
+    });
+    assert!(names_another_certificate(
+        None,
+        by_serial.authority_cert.as_ref(),
+        &issuer()
+    ));
+    for (crl, issuer) in [
+        (naming(Some(&[1]), AT - 10, false), issuer()),
+        (naming(None, AT - 10, false), issuer()),
+        (naming(Some(OTHER_KEY), AT - 10, false), bare),
+        (by_serial, issuer()),
+    ] {
+        let expected = (UNUSABLE, "unsupported_signature_algorithm".into());
+        assert_eq!(unusable(&judged(crl, issuer)), expected);
+    }
+}
+
+/// CRL-003 and TIME-015: a CRL set aside for the key it names, that cannot be
+/// verified, still keeps a listing after the signing time from being
+/// discounted where it lists the signer, and decides nothing else.
+#[test]
+fn a_listing_that_cannot_be_verified_keeps_time_015_from_discounting() {
+    let judged = |lists: bool| {
+        let discounted = edited(&naming(Some(&[1]), AT - 10, true).bytes, |crl| {
+            let entry = &mut crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0];
+            entry.revocation_date = at(AT - 50);
+            entry.crl_entry_extensions = Some(vec![reason(4)]);
+        });
+        let crls = [discounted, naming(Some(OTHER_KEY), AT - 10, lists)];
+        let cert = DecodedCertificate::from_certificate(signer(include_bytes!(
+            "../../../../tests/fixtures/good-pe64.exe"
+        )));
+        let refused = loading::RefusedCrls {
+            bodies: &[],
+            names: &Default::default(),
+        };
+        let position = Position::Signer {
+            signed_at: Some(signer_at(AT - 100)),
+        };
+        let verify = &mut |index: usize, _: &LoadedCrl| Ok((index == 0).then_some(true));
+        let issuer = key_named(&[1]);
+        let evidence = evaluate_crls(&cert, position, &issuer, &crls, refused, AT, verify);
+        evidence.unwrap().outcome
+    };
+    assert!(matches!(judged(false), Outcome::Good(0)));
+    assert!(matches!(judged(true), Outcome::Revoked(_)));
+}
+
 /// A CRL without nextUpdate is judged as one with nextUpdate still to
 /// come (CRL-002): one that lists the certificate revokes alone only when
 /// every condition holds; with another defect, that defect is reported

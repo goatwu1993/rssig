@@ -316,7 +316,6 @@ cms-021-pe-signer-without-signed-attributes invalid_signature accept accept CMS-
 cms-021-pe-signer-without-signed-attributes-integrity-only invalid_signature accept accept CMS-021
 cms-023-bad-countersignature-unsigned-signing-certificate invalid_timestamp accept accept CMS-023
 cms-023-bad-rdp-unsigned-signing-certificate invalid_signature accept accept CMS-023
-crl-003-fetch-unsupported-algorithm-of-another-key-asks-nothing invalid_crl accept accept CRL-003 CRL-T077
 crl-005-aki-fields-0-1-2-2-crl-alone-is-rejected invalid_crl accept accept CRL-005
 crl-005-aki-fields-1-2-0-crl-alone-is-rejected invalid_crl accept accept CRL-005
 crl-005-malformed-aki-crl-revocation-beside-good-crl-revokes certificate_revoked accept accept CRL-005
@@ -549,6 +548,7 @@ cms-026-a-content-type-that-is-no-oid-reports-not-id-data-under-the-option inval
 cms-026-a-content-type-without-the-option-reports-not-allowed invalid_timestamp accept signature CMS-006
 cms-026-an-rdp-countersignature-content-type-reports-not-allowed-under-the-option invalid_timestamp accept signature CMS-006
 crl-002-no-next-update-crl-before-this-update-is-not-yet-valid crl_not_yet_valid revocation accept CRL-002
+crl-003-fetch-unsupported-algorithm-of-its-own-key-asks-nothing invalid_crl revocation accept CRL-003
 crl-007-bad-crl-signed-by-the-certificates-own-key invalid_crl revocation accept CRL-007
 crl-007-bad-crl-signer-certified-by-the-certificates-own-key invalid_crl revocation accept CRL-007
 crl-007-bad-crl-signer-expired revocation_unknown accept revocation CRL-007

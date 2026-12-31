@@ -68,7 +68,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T164` | CRL-T163 fix: Decide whether a CRL whose issuer name holds a VisibleString matches (owner decision) |
+| `CRL` | `CRL-T166` | CRL-T165 test: Pin two conditions of `evaluate_crls` that no test fails without |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T089` | PATH-T088 test: Pin a file whose first path, inside an email constraint, fails later |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
@@ -279,11 +279,11 @@ that.
 - [ ] **CRL-T141** fix: Take CRL retrieval's limits from OpenSSL and Bouncy Castle (owner decision).
   Detail in [crl-t141.md](docs/tasks/crl-t141.md). LIMIT-T006 and LIMIT-T008 pin today's, and LIMIT-T010 documents it.
 - [ ] **CRL-T006** fix: Decide unsupported-but-applicable CRL handling. Partly decided in PR #60: the best CRL decides, as in OpenSSL and Bouncy Castle, so a stale, delta, indirect, unsupported or out-of-scope CRL is set aside when another CRL of the issuer is usable and authoritative (full-plus-delta and old-beside-current deployments verify). Detail in [crl-t006.md](docs/tasks/crl-t006.md).
-  Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143), carried out by CRL-T076 and CRL-T077:
+  Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143), carried out by CRL-T076 and CRL-003:
   a `removeFromCRL` entry in a delta CRL, and an indirect CRL entry whose certificateIssuer names another CA,
   do not revoke beside a full CRL (CRL-T076); a CRL whose signature algorithm is unsupported and whose
-  authorityKeyIdentifier names another key is set aside like a failing CRL naming another key (CRL-T077).
-  Both accept more than today. Still the owner's (the references disagree or have no equivalent): delta-CRL
+  authorityKeyIdentifier names another key is set aside like a failing CRL naming another key (CRL-003).
+  CRL-T076 accepts more than today. Still the owner's (the references disagree or have no equivalent): delta-CRL
   support itself, an indirect CRL as the only CRL, and reporting set-aside CRLs (CRL-T002).
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): add delta-CRL support (CRL-T079); an indirect CRL that is the only CRL stays unusable; reporting set-aside CRLs is CRL-T002.
 - [ ] **CRL-T007** test: Finish CRL rejection reason coverage. Deliberately skipped in PR #46. Detail in [crl-t007.md](docs/tasks/crl-t007.md).
@@ -477,10 +477,9 @@ that.
 - [ ] **CRL-T076** fix: Let neither a delta CRL's removeFromCRL entry nor an indirect entry naming another CA revoke beside a full CRL.
   Owner decision (2026-12-01, delegated: OpenSSL and Bouncy Castle agree). Accepts more: a certificate the full CRL
   leaves good verifies. From CRL-T006. Detail in [crl-t076.md](docs/tasks/crl-t076.md).
-- [ ] **CRL-T077** fix: Set aside a CRL with an unsupported signature algorithm whose authorityKeyIdentifier names another key.
-  Owner decision (2026-12-01, delegated: OpenSSL 3a3f1356 `x509_vfy.c:1847`, `:2319-2320` and bc-java e03fee0b
-  `RFC3280CertPathUtilities.java:577-583`, `:1716-1718` agree): treat it like a failing CRL naming another key, so another
-  CRL or a source can decide. Accepts more. From CRL-T006.
+- [ ] **CRL-T164** fix: Decide whether an unverifiable CRL naming another certificate is set aside (owner decision).
+  A CRL of an unsupported algorithm that names it by issuer and serial number alone is `invalid_crl`; one that names
+  another key identifier is set aside (CRL-003), as OpenSSL and Bouncy Castle do with both. It would accept more.
 - [ ] **CRL-T079** feat: Add delta-CRL support following RFC 5280 section 6.3.3.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation). Today a delta CRL is set aside beside a full CRL and unusable alone (CRL-T006, PR #60). Decide the
   preconditions (OpenSSL requires freshestCRL and a matching base CRL number; Bouncy Castle does not) in the entry,
@@ -906,6 +905,9 @@ that.
 - [ ] **CRL-T163** fix: Decide whether a CRL whose issuer name holds a VisibleString matches (owner decision).
   CRL-041 reads one as text, CMS-003 does not. OpenSSL refuses any name with one, and Bouncy Castle finds no such CRL
   for a UTF8String issuer: there both refuse what rssig accepts. Found by `make references` (TEST-T084).
+- [ ] **CRL-T165** test: Pin two conditions of `evaluate_crls` that no test fails without.
+  The guard on `points_unreadable` (that certificate is named as the cause, and no source is asked), and the
+  `released &&` of `ignored_listings` (a listing beside a releasing CRL is logged). Found by the mutants of CRL-T077.
 - [ ] **CRL-T157** test: Pin that a spent CRL source puts an address whose body is over its room first.
   In `HttpCrlSource::crls` (`src/crl.rs`) no test fails when the `||` between the two size conditions of `known`
   becomes `&&`: it orders addresses and accepts nothing. Found by the mutants of LIMIT-T027.
