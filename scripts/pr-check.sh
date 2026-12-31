@@ -11,7 +11,7 @@
 #   - the message: a `snake_case` name that only Markdown writes or nothing
 #     does; a count of tests, cases or fixtures with no command on its line; a
 #     field over five lines that is no list;
-#   - the changelog: a line more and no release;
+#   - the changelog: a line more, which release-please alone writes;
 #   - the lists that only shrink: a name more, or a higher number;
 #   - the pull request: a title that is not the subject; a description that is
 #     not the form (`tests/repository/forms.rs`) or has a count with no
@@ -114,11 +114,10 @@ else
   echo "main has moved, and git does not merge the commit with it (a conflict, or a git older than 2.38): rebase"
 fi
 
-# The changelog's lines are written by the release (docs/release.md).
-lines_of() { git show "$1:CHANGELOG.md" 2>/dev/null | grep -c "^$2 "; }
-if [ -n "$base" ] && [ "$(lines_of HEAD -)" -gt "$(lines_of "$base" -)" ] &&
-  [ "$(lines_of HEAD '##')" -le "$(lines_of "$base" '##')" ]; then
-  fail "CHANGELOG.md gains a line and no release: the release writes its lines (docs/release.md)"
+# The changelog's lines are written by release-please (docs/release.md).
+lines_of() { git show "$1:CHANGELOG.md" 2>/dev/null | grep -c '^[-*] '; }
+if [ -n "$base" ] && [ "$(lines_of HEAD)" -gt "$(lines_of "$base")" ]; then
+  fail "CHANGELOG.md gains a line: release-please writes its lines (docs/release.md)"
 fi
 
 # The lists of what was over a limit, or before a form, when its check came.

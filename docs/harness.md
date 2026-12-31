@@ -1,6 +1,6 @@
 # The harness
 
-Version 28 of the harness; [its history](harness-history.md) has each one, and
+Version 29 of the harness; [its history](harness-history.md) has each one, and
 the reasons.
 
 - The harness is AGENTS.md, the project skills and the checking scripts
@@ -54,7 +54,6 @@ applies.
 | a task's document | [scope.md](../.claude/skills/take-task/scope.md) | `tests/repository/forms.rs` |
 | a milestone's tasks | `milestones/<version>.txt` | `tests/repository/milestones.rs` |
 | a decision entry | [Entry format](decisions.md#entry-format) | `tests/spec.rs` |
-| a changelog line | the head of [CHANGELOG.md](../CHANGELOG.md) | `tests/repository/tasks.rs` |
 | a name of code, a quotation of AGENTS.md or [testing.md](testing.md) | as the source has it | [repository checks](testing.md#repository-checks) |
 | progress | never written | `make status` |
 
@@ -69,7 +68,6 @@ Over a limit, the check fails and prints what to cut.
 | a task's entry: three lines | cut first history and detail, to the task's document; never the title, a marker or an owner's answer | `tests/repository/tasks.rs` |
 | a line of a task's entry: 120 characters | wrap the line, which still counts toward the entry's three | `tests/repository/tasks.rs` |
 | a decision entry: 250 words | as [Length and shape](decisions.md#length-and-shape) says | `tests/spec.rs` |
-| a changelog line: 120 characters | to one change | `tests/repository/tasks.rs` |
 
 - What was longer when its limit came is listed in
   `tests/repository/task-documents.txt`, `tests/repository/task-entries.txt` and

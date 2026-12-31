@@ -29,6 +29,7 @@ repos/o/r/actions/workflows/ci.yml/runs?head_sha={COMMIT}*) kind=runs ;;
 repos/o/r/actions/workflows/ci.yml/runs?branch=main*event=push*) kind=main ;;
 repos/o/r/actions/workflows/limbo.yml/runs?branch=main*) kind=limbo ;;
 repos/o/r/actions/workflows/fuzz.yml/runs?branch=main*) kind=fuzz ;;
+repos/o/r/actions/workflows/release-please.yml/runs?branch=main*) kind=please ;;
 repos/o/r/commits/{COMMIT}/check-runs*) kind=checks ;;
 repos/o/r/pulls/7) kind=pull ;;
 repos/o/r/actions/jobs/*/logs) kind=log ;;
@@ -89,6 +90,44 @@ struct Commit<'a> {
     main: &'a [&'a str],
     limbo: &'a [&'a str],
     fuzz: &'a [&'a str],
+}
+
+/// GitHub keeps one waiting run of a group: a second push to main cancels the
+/// run of `release-please.yml` that waits, and the newer one does its work.
+#[test]
+fn a_release_please_run_that_a_newer_one_replaced_is_no_failure() {
+    let workflow = crate::tasks::read(".github/workflows/release-please.yml");
+    assert!(workflow.contains("    name: Release please\n"));
+    let own = format!("push completed cancelled {COMMIT} url\n");
+    let newer = format!("push queued - fedcba url\n{own}");
+    for (runs, expected, says) in [
+        (
+            &newer,
+            2,
+            format!(
+                "a newer run of release-please.yml on main replaced that of {COMMIT}: read fedcba"
+            ),
+        ),
+        (
+            &own,
+            1,
+            "not green: 9 completed cancelled Release please".to_owned(),
+        ),
+    ] {
+        let (code, printed) = answered(
+            "please",
+            &["wait", COMMIT],
+            &[
+                ("runs", &["push completed success\n"]),
+                (
+                    "checks",
+                    &[&format!("{GREEN}9 completed cancelled Release please\n")],
+                ),
+                ("please", &[runs]),
+            ],
+        );
+        assert_eq!((code, printed.trim_end()), (Some(expected), says.as_str()));
+    }
 }
 
 /// The whole of `wait`: what it is, the commit, the exit code and the last

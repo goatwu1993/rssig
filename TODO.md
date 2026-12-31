@@ -92,7 +92,7 @@ that.
 | `TEST` | `TEST-T084` | TEST-T083 test: Compare the logged run of a case with the plain one when the clock ticks between them |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T074` | DOC-T073 docs: Say how a session shows a macOS-only effect before a merge |
-| `BUILD` | `BUILD-T076` | BUILD-T075 test: Refuse another ref in the checks of CI's lint, library, package and coverage jobs |
+| `BUILD` | `BUILD-T077` | BUILD-T076 build: Let release-please write the version, the changelog and the tag |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1216,7 +1216,7 @@ that.
   changes are made before the 1.0 freeze. Its exit criteria, workstreams and
   order of work are in [build-t027.md](docs/tasks/build-t027.md).
 - [ ] **BUILD-T009** build: Build reproducible release artifacts in CI (owner
-  decision). On a `v*` tag, build the runtime-tested Linux and macOS targets
+  decision). After the tag, build the runtime-tested Linux and macOS targets
   twice from different paths, fail on differing digests, and upload archives
   with `SHA256SUMS`. Whether a release ships binaries at all is this decision
   (0.2.0 and 0.3.0 did not), and the job needs `contents: write`.

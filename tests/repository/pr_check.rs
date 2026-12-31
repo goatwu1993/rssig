@@ -391,12 +391,12 @@ mod on_a_branch {
         assert!(!printed.contains("the rebase from"), "{printed}");
     }
 
-    /// The release alone writes changelog lines (BUILD-T062).
+    /// Release-please alone writes changelog lines (BUILD-T062, BUILD-T076).
     #[test]
     fn a_changelog_line_without_a_release_fails() {
         let branch = Branch::based("changelog");
         branch.git(&["checkout", "-q", "main"]);
-        let head = "# Changelog\n\n## Unreleased\n\n";
+        let head = "# Changelog\n\n## 0.1.0\n\n";
         branch.amend_with("CHANGELOG.md", &format!("{head}- Old.\n"));
         branch.git(&["push", "-q", "-f", "origin", "main"]);
         branch.git(&["checkout", "-q", "-B", "a-task", "main"]);
@@ -407,10 +407,10 @@ mod on_a_branch {
         branch.amend_with("CHANGELOG.md", &format!("{head}- Old, reworded.\n"));
         passes(branch.check());
         branch.amend_with("CHANGELOG.md", &format!("{head}- New.\n- Old.\n"));
-        fails(branch.check(), "CHANGELOG.md gains a line and no release");
-        let release = format!("{head}## 0.2.0 \u{2014} 2026-12-24\n\n- New.\n- Old.\n");
-        branch.amend_with("CHANGELOG.md", &release);
-        passes(branch.check());
+        fails(branch.check(), "CHANGELOG.md gains a line");
+        let release = format!("{head}## 0.2.0\n\n* New.\n");
+        branch.amend_with("CHANGELOG.md", &format!("{release}- Old.\n"));
+        fails(branch.check(), "CHANGELOG.md gains a line");
     }
 
     /// The lists of what was over a limit when its check came lose lines and

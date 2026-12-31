@@ -1,0 +1,39 @@
+name: Release please
+
+# BUILD-T076: keeps one pull request open that holds the next release, its
+# version and its changelog, and tags the release when that pull request
+# merges (docs/release.md, "Release checklist"). The settings are in
+# release-please-config.json, the last version in .release-please-manifest.json.
+# It runs as the GitHub bot, with the workflow's own token and no secret:
+# GitHub holds the runs of that pull request until someone who can write to the
+# repository approves them.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+# One at a time: two would write one branch.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release please
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The branch, the tag and the release; the label that marks the pull
+    # request; the pull request.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

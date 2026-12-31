@@ -101,7 +101,12 @@ Open in the proposal (cold-start audit of PR #404):
 - It compares the two binaries alone, and
   [Reproducible artifacts](../release.md#reproducible-artifacts) the archives'
   digests too.
-- It runs only on a `v*` tag, which the owner pushes, so nothing runs it before
-  it merges: say how it is tried first without drafting a release.
+- Its `push: tags` trigger would never start: the tag is made with `GITHUB_TOKEN`
+  (BUILD-T076), which starts no run of a push. Run it from the release-please
+  workflow when that has made a release, with the tag that step's output names in
+  place of `$GITHUB_REF_NAME`, and `gh release upload` in place of `gh release
+  create`: the release is there already, and is no draft.
+- It runs only for a release, so nothing runs it before it merges: say how it is
+  tried first without drafting a release.
 - An answer that releases ship no binaries has no decision entry to go to:
-  record it in the [release checklist](../release.md#release-checklist), step 7.
+  record it in the [release checklist](../release.md#release-checklist), step 6.
