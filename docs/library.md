@@ -1157,6 +1157,14 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A CA that lacks keyCertSign is named
+
+`ErrorCode::InvalidKeyUsage` at `Stage::CertificateChain` now has
+`details.certificate_sha256`, the CA whose KeyUsage lacks keyCertSign
+([PATH-035](path.md#path-035-a-search-left-with-an-unknown-issuer-reports-a-candidate-path-that-lacked-keycertsign)).
+`details.certificate` is still the signer, and no verdict, code or message
+changes (PATH-T007).
+
 #### A bundle that a package does not bind to lists its own signatures
 
 The result of a bundle refused with the `appx_publisher_mismatch` that has

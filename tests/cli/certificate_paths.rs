@@ -1840,11 +1840,14 @@ fn equally_ranked_expired_issuers_report_the_first() {
 /// PATH-035: the cross path's CA lacks keyCertSign and the issuer the search
 /// follows finds no root (only the other root is configured), so the
 /// search's final failure is an unknown issuer; it is reported as the
-/// missing keyCertSign, in either embedded order, naming only the signer.
+/// missing keyCertSign, in either embedded order, naming that CA beside the
+/// signer.
 /// The same file with keyCertSign on the cross certificate verifies
 /// (`good_path_cross_other_root`).
 #[test]
 fn path_without_key_cert_sign_beside_an_unknown_issuer_is_invalid_key_usage() {
+    const CROSS_WITHOUT_CERT_SIGN: &str =
+        "43ad8968b2c78e1dbb474cd3274f12298f6c57fe679f5197f5076f0d11036eb4";
     for input in [
         "crl-path-cross-no-cert-sign.exe",
         "bad-path-cross-no-cert-sign-last.exe",
@@ -1864,7 +1867,11 @@ fn path_without_key_cert_sign_beside_an_unknown_issuer_is_invalid_key_usage() {
         .unwrap();
         let leaf_sha256 = format!("{:x}", Sha256::digest(&leaf));
         assert_eq!(details["certificate"]["sha256"], leaf_sha256, "{input}");
-        for key in ["failure", "reason", "certificate_sha256"] {
+        assert_eq!(
+            details["certificate_sha256"], CROSS_WITHOUT_CERT_SIGN,
+            "{input}"
+        );
+        for key in ["failure", "reason"] {
             assert!(!details.contains_key(key), "{input}: {key}");
         }
     }

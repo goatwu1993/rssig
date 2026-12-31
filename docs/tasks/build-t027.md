@@ -229,7 +229,7 @@ agent's call (AGENTS.md, "Ask the owner first").
 - JSON result and errors: ALG-T010 (`weak_algorithm` for a SHA-1
   SignerInfo digest and timestamp imprint), APPX-T003 (`AppxReport.kind` required), LIB-T031
   (no `null` through a `Value` detail), CLI-T002 (precise failure
-  classifications), CRL-T020 (which certificates `unknown_status` names), PATH-T007 (the keyCertSign rejection per candidate path), POLICY-T008 (the
+  classifications), CRL-T020 (which certificates `unknown_status` names), POLICY-T008 (the
   bundle's outcomes on a bundle-binding `appx_publisher_mismatch`).
 - Prose, logs and stderr: CLI-T006 (no repeated source text in `causes` or
   `message`), CLI-T011 (a nested parser error's summary once), LIB-T026 (log

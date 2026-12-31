@@ -2833,9 +2833,9 @@ re-encode alike as one candidate, as the file holds it (PATH-032).
 
 This holds of every certificate that was decoded from the input, and so
 of every name an error or a result gives it. The `certificate_sha256` of
-PATH-006, PATH-013, PATH-014, PATH-028 and PATH-030's errors and of CRL-054's
-`invalid_key_usage` (a path certificate's, the signer's or a configured
-root's extension defect) is the SHA-256 of those bytes (PATH-T030), so it is
+PATH-006, PATH-007, PATH-013, PATH-014, PATH-028, PATH-030 and PATH-035's
+errors and of CRL-054's `invalid_key_usage` (a path certificate, the signer or
+a configured root) is the SHA-256 of those bytes (PATH-T030), so it is
 the `sha256` an error names that certificate by (`details.certificate`,
 PATH-042), the one `path` names it by in a verification that passes, and that of
 the certificate's bytes as the file holds them, which
@@ -3151,9 +3151,10 @@ stands for: the rejected path itself, since a missing keyCertSign ranks as
 an unknown issuer, or an issuer the search followed to no configured root,
 tried before or after that path. Whether a path lacked keyCertSign is asked
 of every candidate path rssig's check rejected, wherever it stands among
-them, not of the one whose failure was kept. The report names no
-certificate of the rejected path and no `details.failure`: its
-`details.certificate` names the signer. The rule replaces only an unknown
+them, not of the one whose failure was kept. The report is of the first such
+path: `details.certificate_sha256` names its CA that lacks keyCertSign, the
+nearest to the signer, beside the signer in `details.certificate`, and there
+is no `details.failure`. The rule replaces only an unknown
 issuer: a failure the path builder ranks above one, on any path, is reported
 instead (PATH-025), and so is a search limit, which ranks with it, and,
 before the first request, the failure of a path passed over for its root
@@ -3172,17 +3173,19 @@ before the first request, the failure of a path passed over for its root
     against (`ranked` in `webpki_path.rs`), so either builder leaves the
     search with `Decisive::UnknownIssuer`.
   - Kept as a decision in the PR #43 reviews and recorded in TIME-T002
-    (PR #96), where the rule had been rssig's since PATH-T001 (PR #40): a
-    flag shared across candidate paths, failing closed. PATH-T007 tracks
-    reporting it per candidate path.
+    (PR #96), where the rule had been rssig's since PATH-T001 (PR #40).
   - Written argument: both outcomes reject; a missing keyCertSign is a
     defect the search found on a path that reached a configured root, which
-    says more than an unknown issuer on a path that reached none.
+    says more than an unknown issuer on a path that reached none. Were the
+    first tried of the two to decide, the code would depend on the order the
+    certificates are embedded in.
 - **Unit tests:** `a_missing_key_cert_sign_on_any_rejected_path_replaces_an_unknown_issuer`
   in `engine/src/trust/revocation/tests.rs` (`path_error`: the rejection before or after
-  another, the report's details, and the builder's report when no rejection
-  lacked keyCertSign, the search kept another failure or a search limit
-  decided);
+  another, the CA named of two such paths, the report's details, and the
+  builder's report when no rejection lacked keyCertSign, the search kept
+  another failure or a search limit decided);
+  `the_ca_nearest_the_signer_without_key_cert_sign_is_named` in
+  `engine/src/trust/path_check/tests/missing_key_cert_sign.rs`;
   `webpki_errors_read_back_as_the_seam_failure` in
   `engine/src/trust/webpki_path.rs` and
   `every_candidate_is_offered_in_order_until_one_passes` in

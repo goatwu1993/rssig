@@ -375,8 +375,8 @@ pub enum Signatures {
 /// candidate either builder offers is answered by `verdicts[i % len]`: `0`
 /// passes it, and `1` to `10` (or any other value, modulo 11) reject it, each
 /// with another of rssig's rejections, so that their ranking is exercised;
-/// every candidate passes when `verdicts` is empty. The four that carry a
-/// certificate (`6` to `8` and `10`) take the first given certificate x509-cert
+/// every candidate passes when `verdicts` is empty. The five that carry a
+/// certificate (`3`, `6` to `8` and `10`) take the first given certificate x509-cert
 /// decodes, and are `Unreadable` when none does. What was compared is
 /// returned. For the `compare_paths` fuzz target.
 #[cfg(feature = "path-differential")]

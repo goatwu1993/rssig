@@ -542,7 +542,7 @@ fn ranked(rejection: &PathRejection) -> webpki::Error {
     match rejection {
         PathRejection::Unreadable => webpki::Error::BadDer,
         PathRejection::AnchorWithoutRoot
-        | PathRejection::LacksCertSign
+        | PathRejection::LacksCertSign(..)
         | PathRejection::UndecodableRoot => webpki::Error::UnknownIssuer,
         PathRejection::ExtensionDefect(..) => MALFORMED_INTERMEDIATE,
         // Ranked like webpki's own validity errors.
@@ -750,7 +750,10 @@ mod tests {
                 PathRejection::ChainCarriesEku(Box::new(issuer.clone())),
                 Decisive::Rejection(0),
             ),
-            (PathRejection::LacksCertSign, Decisive::UnknownIssuer),
+            (
+                PathRejection::LacksCertSign(Box::new(issuer.clone())),
+                Decisive::UnknownIssuer,
+            ),
             (PathRejection::AnchorWithoutRoot, Decisive::UnknownIssuer),
             (PathRejection::UndecodableRoot, Decisive::UnknownIssuer),
         ] {
@@ -776,6 +779,7 @@ mod tests {
             ExtensionDefect::Repeated(::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.15")),
         );
         let chain_carries_eku = PathRejection::ChainCarriesEku(Box::new(issuer.clone()));
+        let lacks_cert_sign = PathRejection::LacksCertSign(Box::new(issuer.clone()));
         let not_yet_valid = PathRejection::IssuedAfterSigning {
             certificate: Box::new(issuer),
             at: 1,
@@ -788,7 +792,7 @@ mod tests {
             (not_yet_valid, PathRejection::Revoked),
             (expired_at_fraction(), PathRejection::RevocationUnknown),
             (defect, PathRejection::Unreadable),
-            (PathRejection::Unreadable, PathRejection::LacksCertSign),
+            (PathRejection::Unreadable, lacks_cert_sign),
         ] {
             for (first, second, decisive) in [
                 (&higher, &lower, Decisive::Rejection(0)),
@@ -835,7 +839,9 @@ mod tests {
         assert_eq!(limit.decisive, Decisive::SearchLimit);
         let unknown = failure(
             webpki::Error::UnknownIssuer,
-            Vec::from([PathRejection::LacksCertSign]),
+            Vec::from([PathRejection::LacksCertSign(Box::new(certificate(
+                include_bytes!("../../../tests/fixtures/root.der"),
+            )))]),
         );
         assert_eq!(unknown.decisive, Decisive::UnknownIssuer);
         let first = failure(

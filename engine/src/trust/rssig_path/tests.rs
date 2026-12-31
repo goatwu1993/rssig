@@ -300,6 +300,14 @@ pub(crate) mod forge {
 
 use forge::{Cert as Forged, NOW, tlv};
 
+/// PATH-008's rejection, of a CA the search does not read.
+fn lacks_cert_sign() -> PathRejection {
+    let ca = Forged::ca("ca", 1, "ca", 1).der();
+    PathRejection::LacksCertSign(Box::new(
+        crate::trust::DecodedCertificate::decode(&ca).unwrap(),
+    ))
+}
+
 /// A search to run: a signer, candidates and roots, all DER.
 #[derive(Clone)]
 struct Chain {
@@ -1432,7 +1440,7 @@ fn every_candidate_is_offered_in_order_until_one_passes() {
         }
         other => panic!("{other:?}"),
     }
-    match chain.run_with(&|_| Err(PathRejection::LacksCertSign)) {
+    match chain.run_with(&|_| Err(lacks_cert_sign())) {
         Outcome::Failed(decisive, _) => assert_eq!(decisive, Decisive::UnknownIssuer),
         other => panic!("{other:?}"),
     }
@@ -1538,7 +1546,7 @@ fn a_candidate_that_does_not_read_is_blamed_only_where_it_is_named() {
         // too, which such a certificate must not hide (PATH-035).
         let issuer = Forged::ca("issuer", 2, "root", 1);
         let beside = Chain::new(&leaf, &[&change(ca("dangling")), &issuer], &root);
-        match beside.run_with(&|_| Err(PathRejection::LacksCertSign)) {
+        match beside.run_with(&|_| Err(lacks_cert_sign())) {
             Outcome::Failed(decisive, _) => assert_eq!(decisive, Decisive::UnknownIssuer),
             other => panic!("{other:?}"),
         }
@@ -3842,7 +3850,7 @@ fn the_key_identifiers_are_judged_on_a_complete_path() {
     // unknown issuer) as well as one above it (a revocation).
     let ca = Forged::ca("issuer", 2, "root", 1);
     let copy = without(&root, SKI);
-    for rejection in [PathRejection::LacksCertSign, PathRejection::Revoked] {
+    for rejection in [lacks_cert_sign(), PathRejection::Revoked] {
         let rejecting = |_| Err(rejection.clone());
         let alone = Chain::new(&leaf, &[&ca], &root).run_with(&rejecting);
         let with_copy = Chain::new(&leaf, &[&ca, &copy], &root).run_with(&rejecting);

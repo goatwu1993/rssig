@@ -661,7 +661,7 @@ fn verdict_codes_stand_for_each_rejection() {
     );
     assert_eq!(with(1), Err(PathRejection::Unreadable));
     assert_eq!(with(2), Err(PathRejection::AnchorWithoutRoot));
-    assert_eq!(with(3), Err(PathRejection::LacksCertSign));
+    assert!(matches!(with(3), Err(PathRejection::LacksCertSign(c)) if *c == certificate));
     assert_eq!(with(4), Err(PathRejection::Revoked));
     assert_eq!(with(5), Err(PathRejection::RevocationUnknown));
     assert!(matches!(with(6), Err(PathRejection::ExtensionDefect(c, _)) if *c == certificate));
@@ -674,7 +674,7 @@ fn verdict_codes_stand_for_each_rejection() {
         Err(PathRejection::ExpiredAtFraction { certificate: c, at: 1_900_000_000 }) if *c == certificate
     ));
     assert!(matches!(with(10), Err(PathRejection::ChainCarriesEku(c)) if *c == certificate));
-    for code in [6, 7, 8, 10] {
+    for code in [3, 6, 7, 8, 10] {
         assert_eq!(verdict(code, None), Err(PathRejection::Unreadable));
     }
 }

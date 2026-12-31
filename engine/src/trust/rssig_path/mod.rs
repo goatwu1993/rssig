@@ -1909,7 +1909,7 @@ fn ranked(rejection: &PathRejection) -> PathError {
     match rejection {
         PathRejection::Unreadable => PathError::BadDer,
         PathRejection::AnchorWithoutRoot
-        | PathRejection::LacksCertSign
+        | PathRejection::LacksCertSign(..)
         | PathRejection::UndecodableRoot => PathError::UnknownIssuer,
         PathRejection::ExtensionDefect(..) => PathError::IntermediateExtensions,
         PathRejection::IssuedAfterSigning {

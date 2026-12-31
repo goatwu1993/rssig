@@ -207,8 +207,8 @@ fn a_failed_search_says_its_signer_signs_for_its_lifetime() {
 
 /// PATH-035: a search left with an unknown issuer is reported as the
 /// missing keyCertSign when any path rssig's check rejected lacked it,
-/// wherever that rejection stands among the others, naming only the
-/// signer. Without such a rejection, when the search kept another
+/// wherever that rejection stands among the others, naming the CA of the
+/// first such path beside the signer. Without such a rejection, when the search kept another
 /// failure, or when a search limit decided, the builder's report stands.
 #[test]
 fn a_missing_key_cert_sign_on_any_rejected_path_replaces_an_unknown_issuer() {
@@ -217,6 +217,10 @@ fn a_missing_key_cert_sign_on_any_rejected_path_replaces_an_unknown_issuer() {
     let leaf =
         DecodedCertificate::decode(include_bytes!("../../../../tests/fixtures/path-leaf.der"))
             .unwrap();
+    let ca = |der: &[u8]| Box::new(DecodedCertificate::decode(der).unwrap());
+    let issuer = ca(include_bytes!("../../../../tests/fixtures/path-issuer.der"));
+    let upper = ca(include_bytes!("../../../../tests/fixtures/path-upper.der"));
+    let lacks = LacksCertSign(issuer.clone());
     let reported = |rejections: &[PathRejection], decisive| {
         let failure = SearchFailure {
             rejections: rejections.to_vec(),
@@ -237,11 +241,14 @@ fn a_missing_key_cert_sign_on_any_rejected_path_replaces_an_unknown_issuer() {
             &leaf,
         )
     };
-    for rejections in [
-        &[LacksCertSign][..],
-        &[AnchorWithoutRoot, LacksCertSign],
-        &[LacksCertSign, AnchorWithoutRoot],
+    for (rejections, named) in [
+        (vec![lacks.clone()], &issuer),
+        (vec![AnchorWithoutRoot, lacks.clone()], &issuer),
+        (vec![lacks.clone(), AnchorWithoutRoot], &issuer),
+        (vec![lacks.clone(), LacksCertSign(upper.clone())], &issuer),
+        (vec![LacksCertSign(upper.clone()), lacks.clone()], &upper),
     ] {
+        let rejections = &rejections;
         let error = reported(rejections, Decisive::UnknownIssuer);
         assert_eq!(error.code, ErrorCode::InvalidKeyUsage, "{rejections:?}");
         assert_eq!(error.stage, Stage::CertificateChain);
@@ -251,15 +258,16 @@ fn a_missing_key_cert_sign_on_any_rejected_path_replaces_an_unknown_issuer() {
         );
         let details = serde_json::to_value(error.details()).unwrap();
         assert_eq!(details["certificate"]["sha256"], leaf.scope().sha256(&leaf));
-        for key in ["failure", "reason", "certificate_sha256"] {
+        assert_eq!(details["certificate_sha256"], named.scope().sha256(named));
+        for key in ["failure", "reason"] {
             assert!(details.get(key).is_none(), "{key}: {details}");
         }
     }
     for (rejections, decisive) in [
         (&[][..], Decisive::UnknownIssuer),
         (&[AnchorWithoutRoot], Decisive::UnknownIssuer),
-        (&[LacksCertSign], Decisive::Builder),
-        (&[LacksCertSign], Decisive::SearchLimit),
+        (core::slice::from_ref(&lacks), Decisive::Builder),
+        (core::slice::from_ref(&lacks), Decisive::SearchLimit),
     ] {
         let error = reported(rejections, decisive);
         assert_eq!(error.code, ErrorCode::UntrustedRoot, "{rejections:?}");
