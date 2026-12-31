@@ -222,11 +222,13 @@ For a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   CRLs, when they fail too
   ([below](#what-a-verification-whose-signatures-fail-holds)), is at most 40 times the octets of the file
   and its roots, 50 times those of its store's CRLs, and 24 MiB, a package's
-  signature counted as it expands. The 40 is over the 33 to 35 times a file of
-  many certificates takes, the 50 over the 47.9 times of 62 CRLs of the signer's
-  issuer, and the 24 MiB are for one certificate of two names of 1 MiB
+  signature counted as it expands. The three were set while a result held a
+  report of each certificate, before LIMIT-T043: the 40 over the 33 to 35 times a
+  file of many certificates took, the 50 over the 47.9 times of 62 CRLs of the
+  signer's issuer, and the 24 MiB for one certificate of two names of 1 MiB
   ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)),
-  held decoded beside its octets, and a process's own few MB.
+  held decoded beside its octets, and a process's own few MB. The rows below hold
+  less now ([LIMIT-T086](tasks/limit-t086.md)).
 - **A certificate's extensions.** A signer's subjectAltName, nameConstraints,
   cRLDistributionPoints, authorityKeyIdentifier and policyMappings are judged
   before the path builder refuses it for its length (PATH-016), and a TSA's
@@ -292,19 +294,20 @@ For a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   in turn).
 
 `held_memory_figures` (`engine/src/tests/held_memory.rs`) prints every row and
-asserts the memory of each the bound covers. A row's peak holds the result as
-the library gives it, and the answer made of it, without its certificates and
-CRLs but in the rows (j), which ask for both. A row near the bound of each kind,
-its names filled as `Pairs`, the costliest filling of a certificate's name found
-(the search is in `docs/tasks/limit-t056.md` at commit `019386d`), on
-2026-12-23:
+asserts the memory of each the bound covers, with a twentieth of it as margin:
+the peak of a row near its bound varies by about 2 % between runs. A row's peak holds the
+result as the library gives it, and the answer made of it, without its
+certificates and CRLs but in the rows (j), which ask for both. The row of each of
+these kinds that holds the most of its bound, the most of four runs on
+2026-12-31 (names filled as `Pairs` in (b) and (c), as `Cns` in (f); the search
+for the costliest filling is in `docs/tasks/limit-t056.md` at commit `019386d`):
 
 | Row | Holds | Bound | Time |
 | --- | --- | --- | --- |
-| (b) 64 signatures with chains of seven, 28 MB | 878 MB | 1,137 MB | at most 17.1 s of 29 |
-| (c) 2,050 unused certificates of 64 KB, 127 MB | 4,155 MB | 5,116 MB | 46.0 to 61.5 s of 128 |
-| (d) 62 CRLs of the signer's issuer, 3.8 MB | 183 MB | 226 MB | 2.6 s of 30 |
-| (f) an MSI of one unused certificate of two names of 1 MB | 101 MB | 105 MB | 1.1 s of 3 |
+| (b) 64 signatures with chains of seven, 28 MB | 414 MB | 1,137 MB | 7.0 s of 29 |
+| (c) 2,050 unused certificates of 64 KB, 127 MB | 1,944 MB | 5,115 MB | 25.7 s of 128 |
+| (d) a CRL of 7.6 MB filled by one directoryName of its issuingDistributionPoint, its first RDN out of order | 286 MB | 405 MB | 1.2 s of 30 |
+| (f) an MSI of one unused certificate of two names of 1 MB | 79 MB | 105 MB | 0.3 s of 3 |
 
 The rows (l) (`engine/src/tests/held_memory/names.rs`) are of a certificate's
 extensions, and each says how its file ends. Each row prints its figure with

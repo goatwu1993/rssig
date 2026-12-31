@@ -40,7 +40,7 @@ change:
   - "a row with a source in which a definite failure is kept while the file is verified again, with certificates of the costliest names"
   - the command in the test's comment and in `docs/verification-budgets.md`, as such a row needs the `retrieval` feature too
 done_when:
-  - the rows with a source pass in a release build within the bound of `docs/verification-budgets.md` (40 times the file and its roots, 50 times the CRLs, 24 MiB)
+  - the rows with a source pass in a release build with the margin `print_held` asserts within the bound of `docs/verification-budgets.md` (40 times the file and its roots, 50 times the CRLs, 24 MiB)
 ask: []
 waits_for: []
 ```
