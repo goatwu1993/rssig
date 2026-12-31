@@ -435,10 +435,10 @@
         "crl-012-this-update-exact",
         "crl-012-next-update-one-second-left",
         "crl-012-next-update-exact",
-        "crl-028-no-next-update-crl-revocation-alone-revokes",
-        "crl-028-no-next-update-crl-revocation-cleared-by-newer-crl",
-        "crl-028-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
-        "crl-035-no-next-update-point-scope-crl-is-replaceable",
+        "crl-016-no-next-update-crl-revocation-alone-revokes",
+        "crl-016-no-next-update-crl-revocation-cleared-by-newer-crl",
+        "crl-016-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
+        "crl-020-no-next-update-point-scope-crl-is-replaceable",
         "crl-020-fetch-no-next-update-point-scope-crl-replaced-by-certificate",
         "policy-005-the-critical-tsa-eku-policy-is-reported-without-a-timestamp",
         "crl-002-no-next-update-crl-clears-the-certificate",
@@ -523,7 +523,7 @@
         "crl-020-not-yet-valid-local-refreshed-by-provider",
         "crl-018-forged-local-asks-nothing",
         "crl-020-unknown-critical-extension-local-refreshed-by-provider",
-        "crl-035-no-next-update-local-asks-nothing",
+        "crl-002-no-next-update-local-asks-nothing",
         "crl-020-malformed-aki-local-refreshed-by-provider",
         "crl-020-malformed-aki-beside-expired-local-refreshed-by-provider",
         "crl-020-fetch-no-next-update-point-scope-crl-replaced-by-certificate",
@@ -695,16 +695,16 @@
         "crl-036-not-yet-valid-local-asks-provider",
         "crl-018-forged-local-asks-nothing",
         "crl-020-unknown-critical-extension-local-refreshed-by-provider",
-        "crl-035-no-next-update-local-asks-nothing",
+        "crl-002-no-next-update-local-asks-nothing",
         "crl-036-not-yet-valid-local-source-abort-is-marked",
         "crl-036-unknown-critical-extension-local-source-abort-is-marked",
         "crl-020-malformed-aki-local-refreshed-by-provider",
         "crl-020-malformed-aki-beside-expired-local-refreshed-by-provider",
         "crl-036-malformed-aki-beside-expired-local-asks-provider",
-        "crl-028-no-next-update-crl-revocation-alone-revokes",
-        "crl-028-no-next-update-crl-revocation-cleared-by-newer-crl",
-        "crl-028-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
-        "crl-035-no-next-update-point-scope-crl-is-replaceable",
+        "crl-016-no-next-update-crl-revocation-alone-revokes",
+        "crl-016-no-next-update-crl-revocation-cleared-by-newer-crl",
+        "crl-016-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
+        "crl-020-no-next-update-point-scope-crl-is-replaceable",
         "crl-020-fetch-no-next-update-point-scope-crl-replaced-by-certificate",
         "crl-048-a-body-that-is-not-a-crl-is-never-evidence",
         "crl-049-a-body-that-is-not-a-crl-is-recorded-for-the-point-it-left",
@@ -8996,7 +8996,7 @@
         "crl-036-not-yet-valid-local-asks-provider",
         "crl-018-forged-local-asks-nothing",
         "crl-020-unknown-critical-extension-local-refreshed-by-provider",
-        "crl-035-no-next-update-local-asks-nothing",
+        "crl-002-no-next-update-local-asks-nothing",
         "crl-036-not-yet-valid-local-source-abort-is-marked",
         "crl-036-unknown-critical-extension-local-source-abort-is-marked",
         "crl-020-malformed-aki-local-refreshed-by-provider",
@@ -18604,14 +18604,14 @@
       "file": "crl-root-no-next-update.crl",
       "sha256": "b18bf50e2256110b49cdea57a855b1df21ca98f56d8bf0bd91ea85b9e7aef38e",
       "bytes": 167,
-      "description": "CRL-T001: Correctly signed, empty CRL from the test root that omits nextUpdate. It is current and usable (CRL-002): alone it clears the signer and the countersigner, it is not refreshed by a source (CRL-035), and beside a newer removeFromCRL listing it keeps that listing revoking (CRL-016). Deterministic public test keys.",
+      "description": "CRL-T001: Correctly signed, empty CRL from the test root that omits nextUpdate. It is current and usable (CRL-002): alone it clears the signer and the countersigner, it is not refreshed by a source, and beside a newer removeFromCRL listing it keeps that listing revoking (CRL-016). Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
         "crl-002-root-crl-no-next-update",
         "crl-012-root-crl-no-next-update-beside-good-crl",
-        "crl-035-no-next-update-local-asks-nothing",
-        "crl-028-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
+        "crl-002-no-next-update-local-asks-nothing",
+        "crl-016-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
         "crl-016-remove-from-crl-listing-beside-an-older-crl-without-next-update-revokes",
         "crl-016-an-older-expired-listing-beside-a-crl-without-next-update-does-not-count",
         "crl-016-a-newer-expired-listing-beside-a-crl-without-next-update-does-not-count",
@@ -18696,11 +18696,11 @@
       "file": "crl-root-no-next-update-newer.crl",
       "sha256": "4be2e327df39c2371c88dc837f9a6b3cbdecc84bbac1224f5e7fd65779ec908f",
       "bytes": 167,
-      "description": "PR #64: empty, correctly signed root CRL without nextUpdate, newer than crl-root-no-next-update-revoked.crl: a current CRL that leaves the signer out, so it decides and the older listing does not revoke (CRL-028); supporting revocation evidence, not an individual verification claim.",
+      "description": "PR #64: empty, correctly signed root CRL without nextUpdate, newer than crl-root-no-next-update-revoked.crl: a current CRL that leaves the signer out, so it decides and the older listing does not revoke (CRL-016); supporting revocation evidence, not an individual verification claim.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-028-no-next-update-crl-revocation-cleared-by-newer-crl"
+        "crl-016-no-next-update-crl-revocation-cleared-by-newer-crl"
       ]
     },
     {
@@ -18724,11 +18724,11 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-004-no-next-update-crl-revocation-beside-older-crl-revokes",
-        "crl-028-no-next-update-crl-revocation-alone-revokes-a-countersigned-file",
-        "crl-028-no-next-update-crl-revocation-alone-revokes",
-        "crl-028-no-next-update-crl-revocation-cleared-by-newer-crl",
-        "crl-028-no-next-update-crl-revocation-beside-older-clearing-crl-revokes"
+        "crl-016-no-next-update-crl-revocation-beside-older-crl-revokes",
+        "crl-016-no-next-update-crl-revocation-alone-revokes-a-countersigned-file",
+        "crl-016-no-next-update-crl-revocation-alone-revokes",
+        "crl-016-no-next-update-crl-revocation-cleared-by-newer-crl",
+        "crl-016-no-next-update-crl-revocation-beside-older-clearing-crl-revokes"
       ]
     },
     {
@@ -18807,22 +18807,22 @@
       "file": "crl-root-no-next-update-remove-from-crl.crl",
       "sha256": "faa51d1b63f39b15b1e6a8a63acafa6b113f0266eb85009fa3ffa1222e01ff05",
       "bytes": 205,
-      "description": "CRL-T078: Correctly signed root CRL without nextUpdate (thisUpdate 50 seconds before the pinned time) listing serial 2, the test signer, with a non-critical reasonCode removeFromCRL (8). The CRL is current and usable (CRL-002), so alone the listing releases the signer (CRL-016, CRL-028). Deterministic public test keys.",
+      "description": "CRL-T078: Correctly signed root CRL without nextUpdate (thisUpdate 50 seconds before the pinned time) listing serial 2, the test signer, with a non-critical reasonCode removeFromCRL (8). The CRL is current and usable (CRL-002), so alone the listing releases the signer (CRL-016). Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-028-no-next-update-crl-remove-from-crl-listing-alone-releases"
+        "crl-016-no-next-update-crl-remove-from-crl-listing-alone-releases"
       ]
     },
     {
       "file": "crl-root-no-next-update-remove-from-crl-critical.crl",
       "sha256": "5843f58b6b6b2e1514e6e0cc43951730d83ffedf5fb130b29ad87b21d82fc222",
       "bytes": 207,
-      "description": "CRL-T078: The same with the reasonCode marked critical: the listing does not release (OpenSSL fails such a CRL), so alone it revokes (CRL-028). Deterministic public test keys.",
+      "description": "CRL-T078: The same with the reasonCode marked critical: the listing does not release (OpenSSL fails such a CRL), so alone it revokes (CRL-016). Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-028-no-next-update-crl-critical-remove-from-crl-listing-alone-revokes"
+        "crl-016-no-next-update-crl-critical-remove-from-crl-listing-alone-revokes"
       ]
     },
     {
@@ -19378,7 +19378,7 @@
       "file": "crl-root-critical-crl-number-no-next-update-revoked.crl",
       "sha256": "fe783c7f5912072d2a2935dde07540a2eebf62eb91e22d4ae0428edb49732fd9",
       "bytes": 195,
-      "description": "CRL-T063: Correctly signed CRL from the test root without nextUpdate, whose only cRLNumber extension is marked critical and which lists the test signer (serial 2): CRL-052 alone makes it unusable (a missing nextUpdate is no defect, CRL-002), so the listing does not revoke alone (CRL-028) and the CRL is a replaceable invalid_crl. Deterministic public test keys.",
+      "description": "CRL-T063: Correctly signed CRL from the test root without nextUpdate, whose only cRLNumber extension is marked critical and which lists the test signer (serial 2): CRL-052 alone makes it unusable (a missing nextUpdate is no defect, CRL-002), so the listing does not revoke alone (CRL-016) and the CRL is a replaceable invalid_crl. Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -19750,7 +19750,7 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-035-no-next-update-point-scope-crl-is-replaceable",
+        "crl-020-no-next-update-point-scope-crl-is-replaceable",
         "crl-020-fetch-no-next-update-point-scope-crl-replaced-by-certificate"
       ]
     },
@@ -24097,7 +24097,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-002-the-crl-that-decides-for-a-crl-signer-is-named",
+        "crl-069-the-crl-that-decides-for-a-crl-signer-is-named",
         "crl-007-good-separate-crl-signer",
         "crl-007-good-separate-crl-signer-named-by-issuer-and-serial",
         "crl-007-bad-listed-by-a-separate-crl-signer",
@@ -24194,7 +24194,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-002-the-crl-that-decides-for-a-crl-signer-is-named",
+        "crl-069-the-crl-that-decides-for-a-crl-signer-is-named",
         "crl-007-good-separate-crl-signer",
         "crl-007-good-separate-crl-signer-named-by-issuer-and-serial",
         "crl-007-bad-listed-by-a-separate-crl-signer",
@@ -24296,7 +24296,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-002-the-crl-that-decides-for-a-crl-signer-is-named"
+        "crl-069-the-crl-that-decides-for-a-crl-signer-is-named"
       ]
     },
     {
@@ -24328,7 +24328,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-002-the-crl-that-decides-for-a-crl-signer-is-named",
+        "crl-069-the-crl-that-decides-for-a-crl-signer-is-named",
         "crl-007-good-separate-crl-signer",
         "crl-007-bad-own-listing-beside-a-newer-crl-of-another-key",
         "crl-007-bad-own-listing-in-an-unusable-crl-beside-a-newer-crl-of-another-key",

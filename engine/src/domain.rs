@@ -2048,7 +2048,7 @@ pub enum Warning {
     /// Revocation was not checked (POLICY-008, POLICY-011).
     RevocationNotChecked,
     /// A CRL without nextUpdate decided a certificate's status. Such a CRL
-    /// claims no expiry, so it is current however old it is (CRL-002).
+    /// claims no expiry, so it is current however old it is (CRL-002), and is named (CRL-069).
     DecidedWithoutNextUpdate {
         /// The path the certificate is on, or whose status relied on
         /// `crl_signer_sha256`.

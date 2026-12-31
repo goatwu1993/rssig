@@ -42133,9 +42133,9 @@
       }
     },
     {
-      "id": "crl-035-no-next-update-local-asks-nothing",
+      "id": "crl-002-no-next-update-local-asks-nothing",
       "input": "good-crl-discovery.exe",
-      "decision": "CRL-035",
+      "decision": "CRL-002",
       "crl_responses": {
         "http://crl.example.invalid/test.crl": "good.crl"
       },
@@ -71771,9 +71771,9 @@
       }
     },
     {
-      "id": "crl-002-the-crl-that-decides-for-a-crl-signer-is-named",
+      "id": "crl-069-the-crl-that-decides-for-a-crl-signer-is-named",
       "input": "good-crl-signers.exe",
-      "decision": "CRL-002",
+      "decision": "CRL-069",
       "command": [
         "verify",
         "--no-system-roots",
@@ -81459,9 +81459,9 @@
       }
     },
     {
-      "id": "crl-035-no-next-update-point-scope-crl-is-replaceable",
+      "id": "crl-020-no-next-update-point-scope-crl-is-replaceable",
       "input": "good-pe64.exe",
-      "decision": "CRL-035",
+      "decision": "CRL-020",
       "command": [
         "verify",
         "--no-system-roots",
@@ -84345,9 +84345,9 @@
       }
     },
     {
-      "id": "crl-004-no-next-update-crl-revocation-beside-older-crl-revokes",
+      "id": "crl-016-no-next-update-crl-revocation-beside-older-crl-revokes",
       "input": "good-countersignature.exe",
-      "decision": "CRL-004",
+      "decision": "CRL-016",
       "command": [
         "verify",
         "--no-system-roots",
@@ -84377,9 +84377,9 @@
       }
     },
     {
-      "id": "crl-028-no-next-update-crl-revocation-alone-revokes-a-countersigned-file",
+      "id": "crl-016-no-next-update-crl-revocation-alone-revokes-a-countersigned-file",
       "input": "good-countersignature.exe",
-      "decision": "CRL-028",
+      "decision": "CRL-016",
       "command": [
         "verify",
         "--no-system-roots",
@@ -84407,9 +84407,9 @@
       }
     },
     {
-      "id": "crl-028-no-next-update-crl-revocation-alone-revokes",
+      "id": "crl-016-no-next-update-crl-revocation-alone-revokes",
       "input": "good-pe64.exe",
-      "decision": "CRL-028",
+      "decision": "CRL-016",
       "command": [
         "verify",
         "--no-system-roots",
@@ -84437,9 +84437,9 @@
       }
     },
     {
-      "id": "crl-028-no-next-update-crl-revocation-cleared-by-newer-crl",
+      "id": "crl-016-no-next-update-crl-revocation-cleared-by-newer-crl",
       "input": "good-pe64.exe",
-      "decision": "CRL-028",
+      "decision": "CRL-016",
       "command": [
         "verify",
         "--no-system-roots",
@@ -84474,9 +84474,9 @@
       }
     },
     {
-      "id": "crl-028-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
+      "id": "crl-016-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
       "input": "good-pe64.exe",
-      "decision": "CRL-028",
+      "decision": "CRL-016",
       "command": [
         "verify",
         "--no-system-roots",
@@ -84506,9 +84506,9 @@
       }
     },
     {
-      "id": "crl-028-no-next-update-crl-remove-from-crl-listing-alone-releases",
+      "id": "crl-016-no-next-update-crl-remove-from-crl-listing-alone-releases",
       "input": "good-pe64.exe",
-      "decision": "CRL-028",
+      "decision": "CRL-016",
       "command": [
         "verify",
         "--no-system-roots",
@@ -84647,9 +84647,9 @@
       }
     },
     {
-      "id": "crl-028-no-next-update-crl-critical-remove-from-crl-listing-alone-revokes",
+      "id": "crl-016-no-next-update-crl-critical-remove-from-crl-listing-alone-revokes",
       "input": "good-pe64.exe",
-      "decision": "CRL-028",
+      "decision": "CRL-016",
       "command": [
         "verify",
         "--no-system-roots",

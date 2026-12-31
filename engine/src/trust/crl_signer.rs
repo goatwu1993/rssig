@@ -125,7 +125,7 @@ fn place(at: usize) -> u32 {
 type Sought = (usize, usize, Option<Vec<u8>>);
 
 /// What the status of each certificate of a CRL signer's own path relied on,
-/// for the result that relies on the signer (CRL-002, CRL-016).
+/// for the result that relies on the signer (CRL-069, CRL-016).
 pub(super) struct SignerPath {
     /// The signer's SHA-256.
     pub(super) signer: String,

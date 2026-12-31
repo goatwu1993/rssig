@@ -1990,7 +1990,7 @@ hash, or an engine that stopped asking; a case does not carry one for a
 certificate it never asks about). A response keyed by URL (`crl_responses`) may go
 unrequested: a
 case maps one to show that nothing is asked
-(`crl-018-forged-local-asks-nothing`, `crl-035-no-next-update-local-asks-nothing`),
+(`crl-018-forged-local-asks-nothing`, `crl-002-no-next-update-local-asks-nothing`),
 and `expect.crl_requests` is what fails it if the engine starts asking. The schema
 cannot express these run-time rules; an implementation enforces them itself.
 A scripted answer with any problem is never sent: the runner names every

@@ -887,7 +887,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
         ),
         // The same without nextUpdate: CRL-052 alone makes it unusable (a
         // missing nextUpdate is no defect, CRL-002), so its listing does not
-        // revoke alone (CRL-028).
+        // revoke alone (CRL-016).
         (
             "crl-root-critical-crl-number-no-next-update-revoked.crl",
             crl_with_critical_crl_number(

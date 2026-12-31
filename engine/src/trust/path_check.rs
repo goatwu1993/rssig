@@ -104,7 +104,7 @@ impl PathState {
     }
 
     /// Each certificate on the accepted path whose status a CRL without
-    /// nextUpdate decided, in path order, with that CRL (CRL-002, CRL-T098),
+    /// nextUpdate decided, in path order, with that CRL (CRL-069, CRL-T098),
     /// and then each such one on the own path of a CRL signer it relied on:
     /// such a CRL is current however old it is, so a warning says where the
     /// result relied on one.

@@ -638,7 +638,7 @@
         "crl-036-not-yet-valid-local-asks-provider",
         "crl-018-forged-local-asks-nothing",
         "crl-020-unknown-critical-extension-local-refreshed-by-provider",
-        "crl-035-no-next-update-local-asks-nothing",
+        "crl-002-no-next-update-local-asks-nothing",
         "crl-033-fetch-covered-signer-point-not-requested",
         "crl-033-fetch-asks-each-certificate-without-crl",
         "crl-033-fetch-covered-signer-is-not-asked",
@@ -1068,9 +1068,9 @@
       "cases": [
         "crl-031-cross-revoked-path-beside-path-with-expired-crl-names-it",
         "crl-031-cross-revoked-path-beside-path-with-not-yet-valid-crl-names-it",
-        "crl-028-no-next-update-crl-revocation-alone-revokes",
-        "crl-028-no-next-update-crl-revocation-alone-revokes-a-countersigned-file",
-        "crl-028-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
+        "crl-016-no-next-update-crl-revocation-alone-revokes",
+        "crl-016-no-next-update-crl-revocation-alone-revokes-a-countersigned-file",
+        "crl-016-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
         "crl-027-rdp-eku-retry-ca-revoked-usage-is-revoked",
         "crl-029-fetch-path-failing-key-usage-with-revoked-issuer-is-revoked",
         "crl-016-revoked",
@@ -1185,7 +1185,7 @@
         "crl-027-cross-unusable-crl-decides-beside-path-failing-key-usage",
         "crl-056-role-partition-crl-revocation-alone-is-unsupported",
         "crl-036-malformed-aki-beside-expired-local-asks-provider",
-        "crl-035-no-next-update-point-scope-crl-is-replaceable",
+        "crl-020-no-next-update-point-scope-crl-is-replaceable",
         "crl-010-seventeen-relative-points-x400-address-partition-beside-full-crl-unusable"
       ],
       "gap": ""

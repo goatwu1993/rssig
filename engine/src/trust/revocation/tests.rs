@@ -401,7 +401,7 @@ fn a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() {
     });
     assert!(revoked(&[twice]));
     // A listing as new in a CRL without nextUpdate counts beside it
-    // (CRL-004), in either order.
+    // (CRL-016), in either order.
     assert!(revoked(&[removed(), LoadedCrl::load(REVOKING).unwrap()]));
     assert!(revoked(&[LoadedCrl::load(REVOKING).unwrap(), removed()]));
     // An older one is superseded (CRL-016), but it is usable (CRL-002):
@@ -1310,7 +1310,7 @@ fn a_listing_after_the_signing_time_clears_and_is_named() {
         assert!(evidence.revoked_after_signing.is_none());
     }
     // An older keyCompromise listing keeps the newer CRL's listing
-    // counting, so it revokes, in either order, though CRL-004 would
+    // counting, so it revokes, in either order, though CRL-016 would
     // not count the older listing beside a newer CRL that left the
     // certificate out.
     let older = || listing(AT - 70, AT - 80, vec![reason(1)]);
@@ -2038,7 +2038,7 @@ fn a_crl_without_next_update_is_judged_by_its_other_defects() {
     );
 }
 
-/// CRL-002 (CRL-T098): `decided_without_next_update` names each
+/// CRL-069 (CRL-T098): `decided_without_next_update` names each
 /// certificate of the accepted path whose deciding CRL lacks nextUpdate,
 /// in path order, signer first, and nothing from another path or from a
 /// CRL with nextUpdate.
@@ -2469,7 +2469,8 @@ fn every_failure_rank_has_a_case_naming_the_smallest_crl_in_both_orders() {
 }
 
 /// A newer CRL clears an older listing in a CRL without nextUpdate only
-/// if it is current, covers the certificate, and is otherwise usable.
+/// if it is current, covers the certificate, and is otherwise usable
+/// (CRL-002, CRL-016).
 #[test]
 fn only_a_usable_covering_crl_clears_a_listing_without_next_update() {
     let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
@@ -2565,7 +2566,8 @@ fn only_a_usable_covering_crl_clears_a_listing_without_next_update() {
 }
 
 /// A CRL without nextUpdate known to cover another point is set aside
-/// like one with nextUpdate, but only if webpki would otherwise admit it.
+/// like one with nextUpdate, but only if webpki would otherwise admit it
+/// (CRL-002, CRL-030).
 #[test]
 fn a_crl_without_next_update_for_another_point_is_set_aside_if_admitted() {
     let leaf = signer(include_bytes!(
@@ -2646,7 +2648,7 @@ fn a_crl_marking_its_crl_number_critical_is_unusable() {
         evaluated(&cert, true, &[older(), newer(true)]),
         Outcome::Revoked(_)
     ));
-    // The same for an older listing without nextUpdate (CRL-028).
+    // The same for an older listing without nextUpdate (CRL-002).
     let older_without_next_update = || edited(REVOKING, |_| {});
     assert!(matches!(
         evaluated(&cert, true, &[older_without_next_update(), newer(false)]),
@@ -2709,7 +2711,7 @@ fn a_crl_whose_stand_in_does_not_encode_is_reported_as_such() {
 /// webpki judges a CRL without nextUpdate on a re-encoded copy, so one
 /// that does not re-encode to its own bytes is not judged: here a
 /// cRLNumber extension with an explicitly encoded `critical FALSE`,
-/// which x509-cert accepts and drops when encoding.
+/// which x509-cert accepts and drops when encoding (CRL-002, CRL-056).
 #[test]
 fn a_crl_that_does_not_reencode_to_its_bytes_is_not_judged() {
     fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
