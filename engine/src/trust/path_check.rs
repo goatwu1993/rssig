@@ -3,7 +3,7 @@
 //! the error a failed search reports.
 #[cfg(test)]
 use super::counts;
-use super::crl_signer::{CrlSigners, JudgedPath, PathKeys};
+use super::crl_signer::{CrlSigners, GoodStatus, JudgedPath, PathKeys};
 use super::extensions::{
     ExtensionDefect, carries_eku, extension_defect_error, with_extension_defect,
 };
@@ -36,6 +36,7 @@ use alloc::{
     vec::Vec,
 };
 use anyhow::Result;
+use core::fmt;
 
 /// What rssig's check recorded across every candidate path the builder
 /// offered it. Why each candidate was rejected is the builder's to return
@@ -79,36 +80,67 @@ impl PathState {
         rejected.then(|| revocation_failure(&self.outcomes, crls))?
     }
 
+    /// The evidence of the accepted path's certificates, in path order.
+    fn accepted(&self) -> impl Iterator<Item = &CertificateEvidence> {
+        self.outcomes
+            .iter()
+            .filter(|o| Some(o.path) == self.accepted_path)
+    }
+
+    /// The status of each certificate on the own path of an embedded CRL signer
+    /// whose CRL decided one on the accepted path (CRL-007), with the signer's
+    /// SHA-256: in the order of the certificates it decided, each once.
+    fn of_crl_signers(&self) -> Vec<(&str, &GoodStatus)> {
+        let mut all = Vec::new();
+        for path in self.accepted().filter_map(|o| o.crl_signer.as_deref()) {
+            for status in &path.statuses {
+                let on = (path.signer.as_str(), status);
+                if !all.contains(&on) {
+                    all.push(on);
+                }
+            }
+        }
+        all
+    }
+
     /// Each certificate on the accepted path whose status a CRL without
-    /// nextUpdate decided, in path order, with that CRL (CRL-002, CRL-T098):
+    /// nextUpdate decided, in path order, with that CRL (CRL-002, CRL-T098),
+    /// and then each such one on the own path of a CRL signer it relied on:
     /// such a CRL is current however old it is, so a warning says where the
     /// result relied on one.
     pub(super) fn decided_without_next_update(
         &self,
         crls: &[LoadedCrl],
     ) -> Vec<DecidedWithoutNextUpdate> {
-        self.outcomes
-            .iter()
-            .filter(|o| Some(o.path) == self.accepted_path)
-            .filter_map(|o| match o.outcome {
-                Outcome::Good(index) if crls[index].tbs.next_update.is_none() => {
-                    Some(DecidedWithoutNextUpdate {
-                        certificate_sha256: o.sha256.clone(),
-                        crl_sha256: crls[index].sha256().into(),
-                    })
-                }
-                _ => None,
-            })
-            .collect()
+        let own = self.accepted().filter_map(|o| match o.outcome {
+            Outcome::Good(index) => Some((None, &o.sha256, index)),
+            _ => None,
+        });
+        let of_signers = self.of_crl_signers().into_iter();
+        let all = own.chain(of_signers.map(|(signer, on)| (Some(signer), &on.sha256, on.crl)));
+        let mut decided = Vec::new();
+        for (signer, sha256, index) in all {
+            if crls[index].tbs.next_update.is_some() {
+                continue;
+            }
+            let on = DecidedWithoutNextUpdate {
+                certificate_sha256: sha256.clone(),
+                crl_sha256: crls[index].sha256().into(),
+                crl_signer_sha256: signer.map(String::from),
+            };
+            // Two paths of one signer may differ in what is logged alone.
+            if !decided.contains(&on) {
+                decided.push(on);
+            }
+        }
+        decided
     }
 
     /// Each certificate on the accepted path, the timestamped signer or the
     /// TSA only, whose listing TIME-015 (TIME-017) discounted, with that CRL
     /// (TIME-016).
     pub(super) fn revoked_after_signing(&self, crls: &[LoadedCrl]) -> Vec<RevokedAfterSigning> {
-        self.outcomes
-            .iter()
-            .filter(|o| Some(o.path) == self.accepted_path)
+        self.accepted()
             .filter_map(|o| {
                 let discounted = o.revoked_after_signing?;
                 Some(RevokedAfterSigning {
@@ -122,7 +154,8 @@ impl PathState {
             .collect()
     }
 
-    /// Once, for the accepted path only: a listing that did not count, or
+    /// Once, for the accepted path and the own paths of the CRL signers it
+    /// relied on: a listing that did not count, or
     /// that removeFromCRL released, is never dropped silently. `tsa` says
     /// whether the path is a TSA's, whose time is its token's (TIME-017).
     pub(super) fn warn_ignored_listings(&self, budget: &Budget, tsa: bool) {
@@ -139,21 +172,28 @@ impl PathState {
                 "TIME-015",
             )
         };
-        for evidence in self
-            .outcomes
-            .iter()
-            .filter(|o| Some(o.path) == self.accepted_path)
-        {
+        let released = |certificate: &dyn fmt::Display| {
+            budget.log.warn(
+                Stage::Revocation,
+                format_args!(
+                    "certificate {certificate} is listed only with reasonCode removeFromCRL by \
+                     the only usable CRL (byte-identical copies count as one), which releases \
+                     it; not revoked"
+                ),
+            );
+        };
+        let ignored = |certificate: &dyn fmt::Display, listings: usize| {
+            budget.log.warn(
+                Stage::Revocation,
+                format_args!(
+                    "certificate {certificate} is listed by {listings} authenticated CRL(s) that \
+                     do not decide (not current, superseded or out of scope); not counted"
+                ),
+            );
+        };
+        for evidence in self.accepted() {
             if evidence.released {
-                budget.log.warn(
-                    Stage::Revocation,
-                    format_args!(
-                        "certificate {} is listed only with reasonCode removeFromCRL by the \
-                         only usable CRL (byte-identical copies count as one), which \
-                         releases it; not revoked",
-                        evidence.sha256
-                    ),
-                );
+                released(&evidence.sha256);
             }
             if let Some(discounted) = evidence.revoked_after_signing {
                 budget.log.warn(
@@ -185,14 +225,16 @@ impl PathState {
                 );
             }
             if evidence.ignored_listings > 0 {
-                budget.log.warn(
-                    Stage::Revocation,
-                    format_args!(
-                        "certificate {} is listed by {} authenticated CRL(s) that do not \
-                         decide (not current, superseded or out of scope); not counted",
-                        evidence.sha256, evidence.ignored_listings
-                    ),
-                );
+                ignored(&evidence.sha256, evidence.ignored_listings);
+            }
+        }
+        for (signer, on) in self.of_crl_signers() {
+            let certificate = format_args!("{} on the path of CRL signer {signer}", on.sha256);
+            if on.released {
+                released(&certificate);
+            }
+            if on.ignored_listings > 0 {
+                ignored(&certificate, on.ignored_listings);
             }
         }
     }

@@ -3017,6 +3017,33 @@ fn crl_007_a_crl_of_another_certified_key_of_the_issuer_decides() {
     }
 }
 
+/// CRL-002: the root's CRL without nextUpdate decides for the signer's issuer
+/// and for the CRL signer, which is on no path the result names: its warning
+/// names the signer too, and the other does not.
+#[test]
+fn crl_002_a_crl_that_decides_for_a_crl_signer_is_named_with_the_signer() {
+    let crls = [
+        "crl-signer-root-no-next-update.crl",
+        "crl-signer-separate.crl",
+    ];
+    let output = run_path_exact("crl-signer-root.der", "good-crl-signers.exe", &crls);
+    expect_success(&output);
+    let signature = &output.json["results"][0]["signatures"][0];
+    let path = signature["path"].as_array().unwrap();
+    let warnings = signature["warnings"].as_array().unwrap();
+    assert_eq!(warnings.len(), 2);
+    for warning in warnings {
+        assert_eq!(warning["code"], "decided_without_next_update");
+        assert_eq!(warning["path"], "signer");
+        assert_eq!(warning["crl_sha256"], fixture_sha256(crls[0]));
+    }
+    assert_eq!(warnings[0]["certificate_sha256"], path[1]["sha256"]);
+    assert!(warnings[0].get("crl_signer_sha256").is_none());
+    let signer = &warnings[1]["crl_signer_sha256"];
+    assert_eq!(&warnings[1]["certificate_sha256"], signer);
+    assert!(path.iter().all(|on| &on["sha256"] != signer));
+}
+
 #[test]
 fn crl_007_a_listing_revokes_whichever_certified_key_signed_it() {
     for (crls, listing) in [

@@ -1,6 +1,7 @@
 //! Revocation: the CRL that decides a certificate's status on a path, and the
 //! failure reported when one is revoked or its status is unknown.
 use super::crl_reading::CrlDefect;
+use super::crl_signer::SignerPath;
 use super::error::RevocationFailure;
 use super::extensions::with_extension_defect;
 use super::issuer_key::{IssuerKey, Spki};
@@ -49,10 +50,12 @@ pub(super) trait CrlKeys {
 #[derive(Clone)]
 pub(super) enum AnotherKey {
     /// It signed the CRL and may sign for the issuer; `openssl_only`: only
-    /// OpenSSL finds it named so.
+    /// OpenSSL finds it named so; `own_path`: what its own path relied on, for
+    /// one that does not stand on the certificate's.
     Certified {
         key: Rc<IssuerKey>,
         openssl_only: bool,
+        own_path: Option<Rc<SignerPath>>,
     },
     /// It signed the CRL, but no path certifies it: on one, it or a
     /// certificate above it is revoked (CRL-068), or passes every other check
@@ -187,6 +190,9 @@ pub(super) struct CertificateEvidence {
     /// The CRLs another certified key of the issuer signed, with that key
     /// (CRL-007).
     pub(super) by_another_key: Vec<(usize, Rc<IssuerKey>)>,
+    /// On a good status, what the own path of the embedded certificate that
+    /// signed the deciding CRL relied on, if one did (CRL-002, CRL-007).
+    pub(super) crl_signer: Option<Rc<SignerPath>>,
     /// On a good status, the most specific reason a CRL could not be used, and
     /// that CRL: the outcome where the deciding CRL, another key's, is not
     /// used after all (CRL-008).
@@ -201,6 +207,7 @@ impl CertificateEvidence {
         self.named = named;
         self.outcome = Outcome::Missing(failure);
         self.released = false;
+        self.crl_signer = None;
     }
 }
 
@@ -321,6 +328,8 @@ pub(super) fn evaluate_crls(
     // did not sign, judged after all others.
     let mut naming_another: Vec<usize> = Vec::new();
     let mut by_another_key: Vec<(usize, Rc<IssuerKey>)> = Vec::new();
+    // The own paths of the embedded certificates among those signers, by CRL.
+    let mut signer_paths: Vec<(usize, Rc<SignerPath>)> = Vec::new();
     // Every usable CRL: the deciding one releases a removeFromCRL listing
     // only when no other is usable (CRL-016, CRL-T022).
     let mut usable_crls: Vec<usize> = Vec::new();
@@ -462,9 +471,11 @@ pub(super) fn evaluate_crls(
                 AnotherKey::Certified {
                     key,
                     openssl_only: signer,
+                    own_path,
                 } => {
                     openssl_only |= signer;
                     by_another_key.push((index, key));
+                    signer_paths.extend(own_path.map(|path| (index, path)));
                     Ok(Some(true))
                 }
                 // Beside what such a CRL gets without a signer, below.
@@ -1054,6 +1065,12 @@ pub(super) fn evaluate_crls(
             };
             (named, failure)
         });
+    let crl_signer = match outcome {
+        Outcome::Good(index) => signer_paths
+            .into_iter()
+            .find_map(|(by, path)| (by == index).then_some(path)),
+        _ => None,
+    };
     Some(CertificateEvidence {
         path: 0,
         path_viable: true,
@@ -1067,6 +1084,7 @@ pub(super) fn evaluate_crls(
         reads_otherwise,
         named,
         by_another_key,
+        crl_signer,
         unused,
     })
 }

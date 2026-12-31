@@ -921,14 +921,14 @@ vocabulary: a caller keeps a wildcard arm, and a reader of the JSON ignores a
 | `RevocationNotChecked` | `revocation_not_checked` | a file | Revocation was not checked (`policy.revocation` is `none`; POLICY-008, POLICY-011). |
 | `UnsignedSettings` | `unsigned_settings` | an RDP file | The file has settings its signature does not cover, which `rdp.unsigned_settings` lists. |
 | `CatalogNotVerified` | `catalog_not_verified` | a package | The package's code-integrity catalog was not verified (`appx.code_integrity_catalog.signature_verified` is false). |
-| `DecidedWithoutNextUpdate` | `decided_without_next_update` | a signature | A CRL without nextUpdate decided a certificate's status; such a CRL claims no expiry, so it is current however old it is (CRL-002). With `path` (`WarnedPath::Signer` or `Timestamp`, the path the certificate is on), `certificate_sha256` and `crl_sha256`. |
+| `DecidedWithoutNextUpdate` | `decided_without_next_update` | a signature | A CRL without nextUpdate decided a certificate's status; such a CRL claims no expiry, so it is current however old it is (CRL-002). With `path` (`WarnedPath::Signer` or `Timestamp`, the path the certificate is on, or relied on it), `certificate_sha256`, `crl_sha256`, and `crl_signer_sha256` when the certificate is on the own path of a CRL signer whose CRL decided a status on `path` (CRL-007). |
 | `RevokedAfterSigning` | `revoked_after_signing` | a signature | A CRL lists a certificate that was accepted: a timestamped signer listed after the signing time for a reason that states no compromise (TIME-015, TIME-016), or a TSA listed after its token's time (TIME-017). With `path`, `certificate_sha256`, `crl_sha256`, `revocation_time`, `invalidity_time` when the listing has one, and `reason` (`DatedRevocationReason`). |
 
 A file's warnings come in the order of the first four rows. A signature's are
 those of its signer's path and then those of its timestamp's path, and of each
 path the `decided_without_next_update` entries before the
 `revoked_after_signing` ones, each kind in the order of the path's
-certificates. A failed signature has none, and a rejected file has the
+certificates, those with a `crl_signer_sha256` last of their kind. A failed signature has none, and a rejected file has the
 policy's two only. A listing that did not count and a release by
 removeFromCRL (CRL-016), a weak algorithm the policy permitted (ALG-001) and
 nested signatures that were not examined are [log records](logging.md) and no
@@ -1156,6 +1156,15 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### A warning names what a CRL signer's status relied on
+
+`Warning::DecidedWithoutNextUpdate` gains `crl_signer_sha256`, an `Option`. It
+is set, and written in the JSON, for a certificate on the own path of a CRL
+signer whose CRL decided a status on `path`
+([CRL-007](crl.md#crl-007-a-crl-may-be-signed-by-any-certified-key-of-the-certificates-issuer)),
+of which there was no warning. The certificate of such a warning need not be
+among those of `path`. No verdict changes (CRL-T152).
 
 #### A CA that lacks keyCertSign is named
 

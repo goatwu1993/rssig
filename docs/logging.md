@@ -56,9 +56,9 @@ struct literal sets it; see the
 | `Warn` | the failure's stage | Under `--signatures any`, each signature whose own failure is set aside, with its nesting depth, code and message |
 | `Warn` | `cms` | Under `--signatures any`, a failed signature whose unsigned attributes cannot be read, so its nested signatures are not checked |
 | `Warn` | the error's stage | The typed failure that ended verification, with its code and message |
-| `Warn` | `revocation` | A certificate on the accepted path with good status is listed by an authenticated CRL that did not count (not current, older than the deciding CRL and not signed by the issuer's own key beside a deciding CRL of another, or not covering it); once per such certificate |
+| `Warn` | `revocation` | A certificate on the accepted path with good status is listed by an authenticated CRL that did not count (not current, older than the deciding CRL and not signed by the issuer's own key beside a deciding CRL of another, or not covering it); once per such certificate, and so for one on the own path of a CRL signer whose CRL decided a status there (CRL-007), with the signer |
 | `Warn` | `revocation` | A listing discounted on the accepted path, with its reasonCode and revocationDate: a timestamped signer's, dated after the signing time (TIME-015), or a TSA's, dated after its token's time (TIME-017); and the number of other CRLs as new as the deciding one whose listing was discounted alike |
-| `Warn` | `revocation` | A certificate the only usable CRL lists only with reasonCode removeFromCRL, which releases it (CRL-016) |
+| `Warn` | `revocation` | A certificate the only usable CRL lists only with reasonCode removeFromCRL, which releases it (CRL-016), on the same paths |
 | `Info` | `cms` | Each verified signer: subject and certificate SHA-256 |
 | `Info` | `revocation` | Each CRL request made through a `CrlSource` |
 | `Debug` | `revocation` | The number of CRLs of a certificate that rssig read under another certified key of its issuer (CRL-007), when there is one, on each path of the signer or TSA it checks |

@@ -2845,7 +2845,8 @@ CRLs holds the bytes it was decoded from (CRL-T109), so the
 CRL retrieval failure or artifact and of the warnings `decided_without_next_update`
 and `revoked_after_signing`, and the `certificates_without_crl`,
 `certificates_with_expired_crl` and `certificates_with_replaceable_crl` lists
-are the `path`'s, and a `CrlSource` is asked about those bytes
+are the `path`'s (a warning with a `crl_signer_sha256` names by the same bytes a
+certificate that need not be on it, CRL-002), and a `CrlSource` is asked about those bytes
 (`CrlRequest::certificate`). Which CRL applies, and every revocation verdict,
 are decided on the decoded certificate and do not depend on its encoding. One
 thing still reads a certificate by its re-encoding, which equals the input for

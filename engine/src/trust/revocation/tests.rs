@@ -37,6 +37,7 @@ pub(in crate::trust) fn on_path(path: usize, sha: &str, outcome: Outcome) -> Cer
         reads_otherwise: false,
         named: None,
         by_another_key: Vec::new(),
+        crl_signer: None,
         unused: None,
     }
 }
@@ -3944,6 +3945,7 @@ fn certified() -> Result<(), AnotherKey> {
     Err(AnotherKey::Certified {
         key: alloc::rc::Rc::new(key_named(OTHER_KEY)),
         openssl_only: false,
+        own_path: None,
     })
 }
 /// The evidence for the `REVOKING` signer from CRLs and who signed each, and
