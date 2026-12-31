@@ -51566,6 +51566,100 @@
       }
     },
     {
+      "id": "crl-061-a-constructed-string-in-the-issuer-name-is-the-issuers-own",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-revoked-issuer-constructed.crl"
+            },
+            {
+              "file": "crl-issuer-idp-match.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-061-an-indefinite-constructed-string-in-the-issuer-name-is-the-issuers-own",
+      "decision": "CRL-061",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-revoked-issuer-constructed-indefinite.crl"
+            },
+            {
+              "file": "crl-issuer-idp-match.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
       "id": "crl-061-an-indefinite-length-body-older-than-a-good-crl-is-superseded",
       "decision": "CRL-061",
       "input": "crl-leaf-crl-dp.exe",
@@ -51652,7 +51746,7 @@
       }
     },
     {
-      "id": "crl-061-revoking-crl-whose-issuer-is-in-segments-is-skipped",
+      "id": "crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown",
       "decision": "CRL-061",
       "input": "good-crl-two-points.exe",
       "crl_responses": {
@@ -51669,29 +51763,26 @@
         "1800000000"
       ],
       "expect": {
-        "exit_code": 0,
+        "exit_code": 1,
         "json": {
-          "ok": true,
+          "ok": false,
           "results": [
             {
-              "ok": true,
-              "crl_retrieval": {
-                "failures": [
-                  {
-                    "url": "http://crl.example.invalid/revoking.crl",
-                    "code": "invalid_crl",
-                    "stage": "revocation"
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "failures": [
+                      {
+                        "url": "http://crl.example.invalid/revoking.crl",
+                        "code": "invalid_crl",
+                        "stage": "revocation"
+                      }
+                    ]
                   }
-                ]
-              },
-              "signatures": [
-                {
-                  "verified": true
                 }
-              ],
-              "policy": {
-                "trust": "roots",
-                "revocation": "crl"
               }
             }
           ]

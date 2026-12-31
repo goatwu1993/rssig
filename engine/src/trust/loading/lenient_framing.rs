@@ -1,4 +1,5 @@
-//! A length reader for the CRL envelope and nothing else (CRL-061, CRL-T113).
+//! A reader of BER lengths and constructed strings for the CRL envelope and
+//! nothing else (CRL-061, CRL-T113, CRL-T122).
 //!
 //! The loader reads DER exactly. A CRL written with a non-minimal length
 //! (`30 84 00 00 01 2c`, `81 05`) or an indefinite one (`30 80 .. 00 00`) is
@@ -20,7 +21,8 @@
 //! The element it returns has the exact bytes it spans (`full`) and its content
 //! without the end-of-contents octets (`body`). `canonical` gives an element
 //! with every length in DER's minimal definite form, which is the element
-//! itself when it already is DER.
+//! itself when it already is DER. `joined` also writes each constructed string
+//! as the primitive one its segments make.
 use alloc::vec::Vec;
 
 /// The deepest nesting read to find the end of an indefinite element. The
@@ -133,7 +135,63 @@ pub(super) fn canonical(frame: &Frame<'_>) -> Option<Vec<u8>> {
     if frame.full.len() > MAX_CANONICAL {
         return None;
     }
-    canonical_at(frame, 0, &mut MAX_CANONICAL_ELEMENTS.clone())
+    canonical_at(frame, 0, &mut MAX_CANONICAL_ELEMENTS.clone(), false)
+}
+
+/// [`canonical`], with each constructed string in `frame` as the primitive
+/// string its segments make, within the same bounds: the value OpenSSL
+/// (`asn1_collect`, crypto/asn1/tasn_dec.c) reads, and Bouncy Castle for the
+/// two types it reads so, a BIT STRING and an OCTET STRING. `None` when
+/// `frame` holds no constructed string: one walk, nothing copied.
+pub(super) fn joined(frame: &Frame<'_>) -> Option<Vec<u8>> {
+    if frame.full.len() > MAX_CANONICAL || !frame.holds_constructed_string(0) {
+        return None;
+    }
+    canonical_at(frame, 0, &mut MAX_CANONICAL_ELEMENTS.clone(), true)
+}
+
+/// Whether `tag` is a constructed one of a type that DER writes primitive
+/// and OpenSSL joins: the string types of X.680 (ObjectDescriptor included)
+/// and REAL, RELATIVE-OID, TIME and tag 15. The others it joins in a Name
+/// (EXTERNAL, EMBEDDED PDV, CHARACTER STRING) are constructed in DER too, and
+/// it reads no UTCTime or GeneralizedTime there.
+fn is_constructed_string(tag: u8) -> bool {
+    tag & 0xe0 == 0x20 && matches!(tag & 31, 3 | 4 | 7 | 9 | 12..=15 | 18..=22 | 25..=28 | 30)
+}
+
+/// Adds to `content` what the segments of a constructed string hold, whatever
+/// their tags, as OpenSSL does (but for tag 0, which `take` does not read). A
+/// BIT STRING's segment that is a BIT STRING itself starts with its count of
+/// unused bits: the string's is the last one's (X.690, 8.6.4), where OpenSSL
+/// would leave each inside the value.
+fn join(
+    string: &Frame<'_>,
+    bits: bool,
+    depth: usize,
+    elements: &mut usize,
+    content: &mut Vec<u8>,
+) -> Option<()> {
+    if depth >= MAX_DEPTH {
+        return None;
+    }
+    let mut rest = string.body;
+    while !rest.is_empty() {
+        let segment = take_at(&mut rest, depth + 1)?;
+        *elements = elements.checked_sub(1)?;
+        if segment.tag & 0x20 != 0 {
+            join(&segment, bits, depth + 1, elements, content)?;
+        } else if bits && segment.tag == 3 {
+            let (&unused, octets) = segment.body.split_first()?;
+            match content.first_mut() {
+                Some(count) => *count = unused,
+                None => content.push(unused),
+            }
+            content.extend(octets);
+        } else {
+            content.extend(segment.body);
+        }
+    }
+    Some(())
 }
 
 /// The largest element `canonical` re-writes: an issuer Name or a time is a
@@ -144,6 +202,23 @@ pub(super) const MAX_CANONICAL: usize = 8 * 1024;
 pub(super) const MAX_CANONICAL_ELEMENTS: usize = 256;
 
 impl Frame<'_> {
+    /// Whether it is, or holds in an element that reads, a constructed string.
+    fn holds_constructed_string(&self, depth: usize) -> bool {
+        if self.tag & 0x20 == 0 || depth >= MAX_DEPTH {
+            return false;
+        }
+        if is_constructed_string(self.tag) {
+            return true;
+        }
+        let mut rest = self.body;
+        while let Some(child) = take_at(&mut rest, depth + 1) {
+            if child.holds_constructed_string(depth + 1) {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Whether every length in it, its elements' included, is already DER's:
     /// definite and minimal. One walk, nothing copied, so that an element
     /// that needs no re-writing is not re-written.
@@ -182,25 +257,36 @@ fn octets(len: usize) -> usize {
     (usize::BITS - len.leading_zeros()).div_ceil(8) as usize
 }
 
-fn canonical_at(frame: &Frame<'_>, depth: usize, elements: &mut usize) -> Option<Vec<u8>> {
+fn canonical_at(
+    frame: &Frame<'_>,
+    depth: usize,
+    elements: &mut usize,
+    join_strings: bool,
+) -> Option<Vec<u8>> {
     if depth >= MAX_DEPTH {
         return None;
     }
     *elements = elements.checked_sub(1)?;
+    let mut tag = frame.tag;
     let content = if frame.tag & 0x20 == 0 {
         frame.body.to_vec()
+    } else if join_strings && is_constructed_string(frame.tag) {
+        tag &= !0x20;
+        let mut content = Vec::new();
+        join(frame, tag == 3, depth, elements, &mut content)?;
+        content
     } else {
         let mut content = Vec::new();
         let mut rest = frame.body;
         while !rest.is_empty() {
             let child = take_at(&mut rest, depth + 1)?;
-            content.extend(canonical_at(&child, depth + 1, elements)?);
+            content.extend(canonical_at(&child, depth + 1, elements, join_strings)?);
         }
         content
     };
     #[cfg(test)]
     CANONICAL_BYTES.with(|bytes| bytes.set(bytes.get() + content.len()));
-    let mut out = header(frame.tag, content.len())?;
+    let mut out = header(tag, content.len())?;
     out.extend(content);
     Some(out)
 }
@@ -375,6 +461,93 @@ mod tests {
         assert!(canonical(&take(&mut &fits[..]).unwrap()).is_some());
         let over = nulls(MAX_CANONICAL_ELEMENTS);
         assert!(canonical(&take(&mut &over[..]).unwrap()).is_none());
+    }
+
+    /// CRL-T122: a constructed string is written as the primitive one its
+    /// segments make, wherever it stands.
+    #[test]
+    fn a_constructed_string_is_joined_as_the_references_read_it() {
+        let read = |element: &[u8]| joined(&take(&mut &element[..]).unwrap());
+        let ab = [4, 1, b'a', 4, 1, b'b'];
+        let indefinite = |tag: u8, body: &[u8]| [&[tag, 0x80][..], body, &[0, 0]].concat();
+        for (name, element, want) in [
+            ("definite", der(0x2c, &ab), der(12, b"ab")),
+            ("indefinite", indefinite(0x2c, &ab), der(12, b"ab")),
+            ("no segment", der(0x2c, &[]), der(12, &[])),
+            ("an empty segment", der(0x2c, &[4, 0]), der(12, &[])),
+            (
+                "segments of any tag",
+                der(0x33, &[12, 1, b'a', 0x82, 1, b'b']),
+                der(19, b"ab"),
+            ),
+            (
+                "nested, and a segment after it",
+                der(0x2c, &[indefinite(0x24, &ab), der(4, b"c")].concat()),
+                der(12, b"abc"),
+            ),
+            (
+                "inside a Name, its lengths made minimal",
+                indefinite(
+                    0x30,
+                    &der(0x31, &[&[5, 0x81, 0][..], &der(0x2c, &ab)].concat()),
+                ),
+                der(0x30, &der(0x31, &[&[5, 0][..], &der(12, b"ab")].concat())),
+            ),
+            ("OCTET STRING", der(0x24, &ab), der(4, b"ab")),
+            (
+                "BIT STRING, the last count kept",
+                der(0x23, &[3, 2, 0, 0xaa, 3, 3, 4, 0xbb, 0xc0]),
+                der(3, &[4, 0xaa, 0xbb, 0xc0]),
+            ),
+            (
+                "BIT STRING of other segments, as OpenSSL reads it",
+                der(0x23, &[4, 2, 0, 0xab, 4, 1, 0xcd]),
+                der(3, &[0, 0xab, 0xcd]),
+            ),
+        ] {
+            assert_eq!(read(&element), Some(want), "{name}");
+        }
+        // Every type DER writes primitive and OpenSSL joins, and no other.
+        for number in 1..31 {
+            let string = matches!(number, 3 | 4 | 7 | 9 | 12..=15 | 18..=22 | 25..=28 | 30);
+            for class in [0, 0x40, 0x80, 0xc0] {
+                let element = der(class | 0x20 | number, &[4, 1, 0]);
+                assert_eq!(read(&element).is_some(), string && class == 0, "{number}");
+            }
+        }
+        // What a primitive element holds is not read.
+        assert_eq!(read(&der(0x30, &der(4, &der(0x2c, &ab)))), None);
+        // A string whose segments do not read is not joined.
+        for (name, body) in [
+            ("cut short", &[4, 5, 1][..]),
+            ("a high tag number", &[0x1f, 1, 0]),
+            ("tag 0, which OpenSSL joins", &[0, 1, 7]),
+            ("a BIT STRING segment without its count", &[3, 0]),
+        ] {
+            assert_eq!(read(&der(0x23, body)), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn joining_is_bounded_as_canonical_is() {
+        let read = |element: &[u8]| joined(&take(&mut &element[..]).unwrap());
+        // The size.
+        let at = der(0x2c, &der(4, &[7; MAX_CANONICAL - 8]));
+        assert_eq!(at.len(), MAX_CANONICAL);
+        assert!(read(&at).is_some());
+        assert!(read(&der(0x2c, &der(4, &[7; MAX_CANONICAL - 7]))).is_none());
+        // The elements: the string and its segments.
+        let segments = |count: usize| der(0x2c, &[4, 1, 7].repeat(count));
+        assert!(read(&segments(MAX_CANONICAL_ELEMENTS - 1)).is_some());
+        assert!(read(&segments(MAX_CANONICAL_ELEMENTS)).is_none());
+        // The nesting, of a string in a string and of what holds a string.
+        let nested = |tag: u8, depth: usize| {
+            (0..depth).fold(der(0x2c, &[4, 0]), |inner, _| der(tag, &inner))
+        };
+        for tag in [0x24, 0x30] {
+            assert!(read(&nested(tag, MAX_DEPTH - 1)).is_some());
+            assert!(read(&nested(tag, MAX_DEPTH)).is_none());
+        }
     }
 
     #[test]

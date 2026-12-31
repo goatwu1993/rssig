@@ -142,15 +142,16 @@ pub struct CrlResponse {
 /// issuer, and how many bytes were read to find them. A body is reported as a failure without its
 /// bytes (CRL-046), so a response cannot pile them up; its envelope is read as
 /// it passes, one block at a time, and only the claims are kept: at most
-/// `MAX_REFUSED_PER_ISSUER` markers and the one that always counts, as the
-/// store keeps those of a body the engine read itself.
+/// `MAX_REFUSED_PER_ISSUER` markers of each kind (`RefusedCrl::joined`) and
+/// the one that always counts, as the store keeps those of a body the engine
+/// read itself.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct UnreadClaims {
     pub(crate) markers: Vec<crate::trust::RefusedCrl>,
     /// The bytes of the bodies read.
     pub(crate) read: usize,
-    /// The issuer's markers are the one that always counts: nothing more
-    /// can change them, so no further body is read.
+    /// The issuer's markers are the one that always counts, in the search
+    /// too: nothing more can change the verdict, so no further body is read.
     saturated: bool,
 }
 impl UnreadClaims {

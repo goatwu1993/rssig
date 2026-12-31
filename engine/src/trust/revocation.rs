@@ -384,7 +384,7 @@ pub(super) fn evaluate_crls(
     // Authenticated CRLs that list the serial, whether or not they count:
     // one that does not is logged, never dropped silently.
     let mut listings: Vec<usize> = Vec::new();
-    let mut reads_otherwise = false;
+    let mut reads_otherwise = refused.claims_otherwise(issuer_name);
     let mut failure: Option<(u8, VerificationError)> = None;
     // The CRL the kept failure names: of equally ranked failures the CRL with
     // the smallest encoding is kept, not the first loaded (CRL-059, CRL-T102).
@@ -834,7 +834,8 @@ pub(super) fn evaluate_crls(
     // So does an authenticated, current listing it would not discount in a
     // CRL whose scope does not cover the certificate or cannot be read. The
     // refused bodies are read last, and only when the rest allows it.
-    let unread_listing = || unjudged_listing || refused.could_count(issuer_name, i64::MIN, now);
+    let unread_listing =
+        || unjudged_listing || refused.could_count(issuer_name, i64::MIN, now, reading);
     let discounted: Vec<(usize, i64)> = if !counting_listings.is_empty()
         && !blocking_listing
         && counting_listings
@@ -957,8 +958,8 @@ pub(super) fn evaluate_crls(
     // stays one.
     let outcome = match (outcome, usable) {
         (Outcome::Good(_), Some((_, decided)))
-            if (own_usable.is_none() && refused.any_claims(issuer_name))
-                || refused.could_count(issuer_name, decided, now)
+            if (own_usable.is_none() && refused.any_claims(issuer_name, reading))
+                || refused.could_count(issuer_name, decided, now, reading)
                 // A signer that only lacks a status may be certified: its
                 // listing might count, and its CRL beside one that releases
                 // might keep that one from doing so (CRL-016).

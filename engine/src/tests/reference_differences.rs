@@ -734,7 +734,7 @@ pub(super) fn write(out: &mut Generated) {
                 ..clean.clone()
             },
         ),
-        // CRL-061, CRL-T122.
+        // CRL-061.
         (
             "crl-root-revoking-in-segments.crl",
             Crl {

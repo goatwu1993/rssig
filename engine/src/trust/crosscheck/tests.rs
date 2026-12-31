@@ -1597,6 +1597,7 @@ fn a_discount_beside_a_refused_body_of_the_issuer_is_caught() {
             this_update,
             next_update,
             blocks: None,
+            joined: false,
         });
         case
     };
@@ -1723,6 +1724,7 @@ fn a_verification_that_discounts_a_listing_has_it_proved() {
         this_update: Some(NOW - 5_000),
         next_update: Some(NOW - 1),
         blocks: None,
+        joined: false,
     });
     DISCOUNTS.take();
     let bundle = crate::verify::verify_inner_budget(
@@ -3767,6 +3769,7 @@ fn a_discounted_listing_is_judged_by_the_signers_role() {
             this_update: Some(NOW - 5_000),
             next_update: Some(NOW + 1),
             blocks: None,
+            joined: false,
         });
         not_discounted(&case, "a current body that did not load claims its issuer");
         let mut case = signed(is_ca, superseded());

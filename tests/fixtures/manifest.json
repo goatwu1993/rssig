@@ -541,7 +541,7 @@
         "crl-016-indirect-entry-of-another-ca-beside-a-full-crl",
         "crl-003-fetch-unsupported-algorithm-of-another-key-asks-the-source",
         "crl-003-fetch-unsupported-algorithm-of-its-own-key-asks-nothing",
-        "crl-061-revoking-crl-whose-issuer-is-in-segments-is-skipped"
+        "crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown"
       ]
     },
     {
@@ -760,7 +760,7 @@
         "crl-003-fetch-unsupported-algorithm-of-another-key-asks-the-source",
         "crl-003-fetch-unsupported-algorithm-of-its-own-key-asks-nothing",
         "crl-003-unsupported-algorithm-of-another-key-alone-is-unknown",
-        "crl-061-revoking-crl-whose-issuer-is-in-segments-is-skipped"
+        "crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown"
       ]
     },
     {
@@ -20552,6 +20552,38 @@
       ]
     },
     {
+      "file": "crl-issuer-revoked-issuer-constructed.crl",
+      "sha256": "deff48159941215bde9fd5e8ad964ad3783f3925c6f0b419db2585e0f920f4df",
+      "bytes": 211,
+      "description": "CRL-T122: the revoking CRL of `crl-issuer-revoked-body-blank.pem` in DER but for its issuer's UTF8String, a constructed string of two OCTET STRING segments, of definite length, every length minimal, signed over the tbsCertList as written. OpenSSL 3.0.13 reads it, reports the issuer `CN = SEC-06 issuer`, and verifies its signature; Bouncy Castle refuses a constructed UTF8String. Expected outcome: refused when a source returns it, and its issuer read as the signer's issuer's own, so the signer's status is unknown beside a good CRL of the issuer (CRL-061).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-061-a-constructed-string-in-the-issuer-name-is-the-issuers-own"
+      ]
+    },
+    {
+      "file": "crl-issuer-revoked-issuer-constructed-indefinite.crl",
+      "sha256": "b05bac2ea95b2a5bad171bc03f9b10a4d48b04e2b7293599d39322e10315f7f9",
+      "bytes": 217,
+      "description": "CRL-T122: the revoking CRL of `crl-issuer-revoked-body-blank.pem` in DER but for its issuer's UTF8String, a constructed string of two OCTET STRING segments, the string and the Name around it of indefinite length, each ended by `00 00`, signed over the tbsCertList as written. OpenSSL 3.0.13 reads it, reports the issuer `CN = SEC-06 issuer`, and verifies its signature; Bouncy Castle refuses a constructed UTF8String. Expected outcome: refused when a source returns it, and its issuer read as the signer's issuer's own, so the signer's status is unknown beside a good CRL of the issuer (CRL-061).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-061-an-indefinite-constructed-string-in-the-issuer-name-is-the-issuers-own"
+      ]
+    },
+    {
       "file": "crl-issuer-revoked-trailing-bits.pem",
       "sha256": "84faffe08b62578af17d0d2b759cc331a7fbbb3fcd1772c3b4cfbbb09f732e3a",
       "bytes": 329,
@@ -26401,7 +26433,7 @@
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-061-revoking-crl-whose-issuer-is-in-segments-is-skipped"
+        "crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown"
       ]
     },
     {
@@ -26412,7 +26444,7 @@
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-061-revoking-crl-whose-issuer-is-in-segments-is-skipped"
+        "crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown"
       ]
     }
   ]

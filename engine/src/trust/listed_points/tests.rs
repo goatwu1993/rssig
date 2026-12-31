@@ -1749,6 +1749,7 @@ fn path_name_figures() {
                 this_update: None,
                 next_update: None,
                 blocks: None,
+                joined: false,
             })
             .collect();
         let what = "bodies that did not load";

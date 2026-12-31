@@ -160,25 +160,33 @@ pub(crate) const TIME_STAMPING: &[u8] = &[43, 6, 1, 5, 5, 7, 3, 8];
 /// `MAX_REFUSED_PER_ISSUER` are kept for one issuer: past that they become one
 /// that always counts (no thisUpdate, no nextUpdate), which is what none of
 /// them could read as, so the work and memory stay bounded and the status
-/// stays unknown. Answers whether more bodies of that issuer can still change
-/// anything: not once the issuer has the one that always counts.
+/// stays unknown. The markers that count in the verification made last alone
+/// (`RefusedCrl::joined`) are bounded apart, so that none becomes one that
+/// counts before. Answers whether more bodies of that issuer can still change
+/// anything: not once the issuer has the one that always counts, in every
+/// verification.
 #[cfg(feature = "retrieval")]
 fn note_refused_in(markers: &mut Vec<RefusedCrl>, refused: RefusedCrl) -> bool {
     let issuer = refused.issuer.clone();
+    let alike = |held: &RefusedCrl| held.issuer == refused.issuer && held.joined == refused.joined;
     let same = |held: &RefusedCrl| {
-        held.issuer == refused.issuer
+        alike(held)
             && held.this_update == refused.this_update
             && held.next_update == refused.next_update
     };
     let always = |held: &RefusedCrl| {
-        held.issuer == refused.issuer && held.this_update.is_none() && held.next_update.is_none()
+        held.issuer == issuer
+            && held.this_update.is_none()
+            && held.next_update.is_none()
+            && held.blocks.is_none()
     };
-    // One that always counts holds every other of its issuer.
-    if markers
-        .iter()
-        .any(|held| always(held) && held.blocks.is_none())
-    {
+    // One that always counts holds every other of its issuer, or every other
+    // that counts only last where it does itself.
+    if markers.iter().any(|held| always(held) && !held.joined) {
         return false;
+    }
+    if markers.iter().any(|held| always(held) && alike(held)) {
+        return true;
     }
     // The same times: one marker, standing for each block.
     if let Some(held) = markers.iter_mut().find(|held| same(held)) {
@@ -194,12 +202,9 @@ fn note_refused_in(markers: &mut Vec<RefusedCrl>, refused: RefusedCrl) -> bool {
             _ => None,
         };
     } else {
-        let held = markers
-            .iter()
-            .filter(|held| held.issuer == refused.issuer)
-            .count();
+        let held = markers.iter().filter(|held| alike(held)).count();
         if held >= MAX_REFUSED_PER_ISSUER {
-            markers.retain(|held| held.issuer != refused.issuer);
+            markers.retain(|held| !alike(held));
             markers.push(RefusedCrl {
                 this_update: None,
                 next_update: None,
@@ -210,12 +215,7 @@ fn note_refused_in(markers: &mut Vec<RefusedCrl>, refused: RefusedCrl) -> bool {
             markers.push(refused);
         }
     }
-    !markers.iter().any(|held| {
-        held.issuer == issuer
-            && held.this_update.is_none()
-            && held.next_update.is_none()
-            && held.blocks.is_none()
-    })
+    !markers.iter().any(|held| always(held) && !held.joined)
 }
 
 /// Keep what each CRL envelope in a body that was not loaded claims for

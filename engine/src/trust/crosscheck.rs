@@ -1214,7 +1214,7 @@ fn confirm_discount(
             refuse("a CRL that covers it and is not usable lists it");
         }
     }
-    if refused.could_count(&issuer_name, i64::MIN, now) {
+    if refused.could_count(&issuer_name, i64::MIN, now, Reading::Own) {
         refuse("a current body that did not load claims its issuer");
     }
     #[cfg(test)]
