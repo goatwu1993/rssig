@@ -67,6 +67,7 @@ Observed ones. A new entry takes the next free number.
 | [CMS-023](#cms-023-an-ess-or-cmsalgorithmprotect-attribute-is-signed-occurs-once-and-names-the-signers-algorithms) | An ESS or cmsAlgorithmProtect attribute is signed, occurs once and names the signer's algorithms | Decided | acceptance |
 | [CMS-024](#cms-024-an-authenticode-signature-signs-an-spcindirectdatacontent) | An Authenticode signature signs an SpcIndirectDataContent | Observed | acceptance |
 | [CMS-025](#cms-025-an-authenticode-signer-needs-no-spcspopusinfo-and-may-hold-several-unsigned-attributes) | An Authenticode signer needs no SpcSpOpusInfo and may hold several unsigned attributes | Observed | acceptance |
+| [CMS-026](#cms-026-a-countersignatures-contenttype-failure-names-what-it-failed) | A countersignature's contentType failure names what it failed | Observed | diagnostics |
 
 ## Tier 1: fail-open
 
@@ -229,14 +230,13 @@ countersignature's digest of the parent signature is TSA-001's.
 Signed attributes must hold a contentType equal to the encapsulated content
 type, or the result is `invalid_signature` at `cms` (`invalid_timestamp` at
 `timestamp` in an RFC 3161 token's signer). A PKCS#9 countersignature must omit
-it (`invalid_timestamp` at `timestamp`, `details.reason`
-`countersignature_content_type_not_allowed`), except that with the option
+it (`invalid_timestamp` at `timestamp`), except that with the option
 `--allow-countersignature-content-type` a legacy Authenticode countersignature,
 not an RDP signature's, may carry it with the value id-data
 (1.2.840.113549.1.7.1) only; any other value, or one that is not an OBJECT
-IDENTIFIER, still fails (`countersignature_content_type_not_id_data`). One
-without the attribute verifies with or without the option. A second value or
-attribute is CMS-009's, and POLICY-006 says how a result reports the option.
+IDENTIFIER, still fails (reasons: CMS-026). One without the attribute verifies
+with or without the option. A second value or attribute is CMS-009's, and
+POLICY-006 says how a result reports the option.
 
 - **Status:** Decided
 - **Decided by:** written argument, PR #37 (CMS-T001); owner, PR #190
@@ -950,3 +950,32 @@ ALG-004's `unsupported_algorithm` first.
   in `tests/cli/cms_audit.rs`;
   `structured_signer_bounds_and_attribute_rules_are_explicit` in
   `engine/tests/parse_core.rs` for `Attributes::parse`.
+
+### CMS-026: A countersignature's contentType failure names what it failed
+
+A PKCS#9 countersignature that fails
+[CMS-006](#cms-006-the-signed-contenttype-must-match-the-encapsulated-content)
+for its contentType has a `details.reason`:
+
+- `countersignature_content_type_not_allowed`: a contentType is present,
+  whatever its value, and `--allow-countersignature-content-type` is not in
+  force or does not apply, as on an RDP signature. The message is
+  `countersignature must omit contentType`.
+- `countersignature_content_type_not_id_data`: the option is in force and the
+  value is not id-data, or is not an OBJECT IDENTIFIER. The message is
+  `countersignature contentType must be id-data`.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written choice (CMS-T006): with the option, one code no longer says
+    whether the attribute or its value failed, and consumers match codes and
+    documented details, never prose. The allowance is judged before the value,
+    so without it the reason does not depend on the value. Bouncy Castle
+    rejects any contentType there with a message only
+    (`cms/SignerInformation.java:516-545`); OpenSSL verifies no
+    countersignature.
+- **Unit tests:** `countersignature_content_type_is_allowed_only_by_the_option`
+  in `engine/tests/verification_policy.rs`, for another value without the
+  option.

@@ -404,7 +404,8 @@ fn legacy_countersignature_content_type() {
     // `--allow-countersignature-content-type` lets a legacy Authenticode one
     // carry id-data (Microsoft's legacy timestamps do); any other value, and
     // id-data in an RDP countersignature or an RFC 3161 token, fails even
-    // with it. CMS-009: a second value or a second attribute fails.
+    // with it; a countersignature's failure names why (CMS-026). CMS-009: a
+    // second value or a second attribute fails.
     const FLAG: &str = "--allow-countersignature-content-type";
     let args = |flag: bool| {
         let mut args = vec![

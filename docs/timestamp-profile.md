@@ -36,6 +36,7 @@ contentType attribute is `invalid_timestamp` at `timestamp`; a contentType
 without the option, with another value, or on an RDP countersignature names
 `details.reason`
 ([CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content),
+[CMS-026](cms.md#cms-026-a-countersignatures-contenttype-failure-names-what-it-failed),
 [CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo),
 [POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data)).
 An RFC 3161 token's signer must name TSTInfo

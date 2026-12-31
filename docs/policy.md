@@ -706,12 +706,8 @@ the requirement in force, not a claim that a countersignature was present, and
 it is reported in integrity-only verification too, since the rule is a CMS one,
 not a trust one. An RDP signature's result always reports `false`: the
 allowance does not reach RDP countersignatures. A rejected file's result has
-a `policy` and the member too; a
-countersignature's contentType failure names what it failed in `details.reason`
-(`invalid_timestamp` at `timestamp`): `countersignature_content_type_not_allowed`
-(a contentType is present and the allowance is not in force or does not apply)
-or `countersignature_content_type_not_id_data` (the allowance is in force and
-the value is not id-data, or is not an OBJECT IDENTIFIER).
+a `policy` and the member too; a countersignature's contentType failure names
+what it failed in `details.reason` (CMS-026).
 
 - **Status:** Observed
 - **Decided by:** —

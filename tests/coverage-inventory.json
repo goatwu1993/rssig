@@ -141,10 +141,14 @@
         "cms-006-good-countersignature-content-type-data",
         "cms-006-good-countersignature-without-content-type",
         "cms-006-bad-countersignature-content-type-signed-data",
+        "cms-026-a-content-type-signed-data-reports-not-id-data-under-the-option",
         "cms-006-bad-countersignature-content-type-not-oid",
+        "cms-026-a-content-type-that-is-no-oid-reports-not-id-data-under-the-option",
         "cms-006-bad-rfc3161-token-content-type-data",
         "cms-006-bad-rdp-countersignature-content-type-data",
+        "cms-026-an-rdp-countersignature-content-type-reports-not-allowed-under-the-option",
         "cms-006-bad-countersignature-content-type-data-by-default",
+        "cms-026-a-content-type-without-the-option-reports-not-allowed",
         "cms-006-good-countersignature-without-content-type-with-allowance"
       ]
     },
