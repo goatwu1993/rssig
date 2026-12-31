@@ -2043,8 +2043,8 @@ shared result code, each pins its own entry's part:
   pins its failure under the point, CRL-049)
 - `crl-046-an-over-cap-body-reports-the-cap-it-hit` (CRL-046: the cap it hit,
   `limit`, `requested` and `used`, recorded for the point it left)
-- `crl-046-a-spent-byte-allowance-leaves-the-point-not-tried` and
-  `crl-046-a-byte-short-of-the-allowance-leaves-the-point-to-the-last-body` (CRL-046: four
+- `crl-070-a-spent-byte-allowance-leaves-the-point-not-tried` and
+  `crl-070-a-byte-short-of-the-allowance-leaves-the-point-to-the-last-body` (CRL-070: four
   bodies within 8 MiB, none a CRL, that add up to exactly the request's
   allowance leave the point not tried, `resource_limit_exceeded` with `limit`
   and `used` both the allowance; one byte less leaves it to the fourth body,
@@ -2102,8 +2102,8 @@ was checked by changing the engine; the single-body case pins only that an
 over-cap body is no answer. Their sizes are chosen against the engine's caps,
 and `specification_the_crl_045_cases_rest_on_the_engines_caps` fails if a cap
 moves so that a case would pass without testing what it says.
-`specification_the_crl_046_allowance_cases_rest_on_the_engines_caps` does the
-same for the two allowance cases of CRL-046, whose bodies must add up to the
+`specification_the_crl_070_allowance_cases_rest_on_the_engines_caps` does the
+same for the two allowance cases of CRL-070, whose bodies must add up to the
 allowance and to one byte less. The first case fails if the engine took an
 allowance as spent only once passed, the second if it took one as spent a byte
 early; both were checked by changing the engine.
@@ -2354,7 +2354,7 @@ them through the CLI, or, where noted, no case pins them yet:
   `retrieval::tests::supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands`
   covers it.
 - Several points left once a request's byte allowance is spent: no case pins
-  them, since the input of the CRL-046 allowance cases lists one point;
+  them, since the input of the CRL-070 allowance cases lists one point;
   `retrieval::tests::points_left_when_the_byte_allowance_is_spent_are_not_tried`
   covers several.
 - The redirect target of a body naming no URL, withheld whether it is outside

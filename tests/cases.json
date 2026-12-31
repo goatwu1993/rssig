@@ -80157,9 +80157,9 @@
       }
     },
     {
-      "id": "crl-046-a-spent-byte-allowance-leaves-the-point-not-tried",
+      "id": "crl-070-a-spent-byte-allowance-leaves-the-point-not-tried",
       "input": "good-crl-discovery.exe",
-      "decision": "CRL-046",
+      "decision": "CRL-070",
       "crl_responses": {},
       "crl_certificate_responses": {
         "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19": {
@@ -80267,9 +80267,9 @@
       }
     },
     {
-      "id": "crl-046-a-byte-short-of-the-allowance-leaves-the-point-to-the-last-body",
+      "id": "crl-070-a-byte-short-of-the-allowance-leaves-the-point-to-the-last-body",
       "input": "good-crl-discovery.exe",
-      "decision": "CRL-046",
+      "decision": "CRL-070",
       "crl_responses": {},
       "crl_certificate_responses": {
         "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19": {
