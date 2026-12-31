@@ -359,7 +359,7 @@ pub fn fetch_each(
     let mut oversized = false;
     for url in request.distribution_points {
         // The allowance is spent: the rest are not tried, and the engine
-        // records them as such.
+        // records them as such (CRL-070).
         if remaining == 0 {
             break;
         }
@@ -1256,7 +1256,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         // A point the source neither answered nor reported is recorded, so
         // that no listed point disappears from the report; after an abort, or
         // once the accepted bodies used the request's whole byte allowance,
-        // the points never tried are recorded as such.
+        // the points never tried are recorded as such (CRL-070).
         // A source that answered with a CRL naming no URL looked the CRL up
         // by certificate or issuer, as OpenSSL's `lookup_crls` does: the
         // points it did not use are not failures. Only a body that
@@ -3043,7 +3043,7 @@ mod tests {
         // Two refused bodies naming no URL, then one rejected under a point:
         // the first is recorded as it is, in its place, the one naming the
         // point answers it, and the last refusal answers the point left,
-        // after the bodies rejected on load (CRL-049).
+        // after the bodies rejected on load (CRL-046, CRL-049).
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
@@ -3190,7 +3190,7 @@ mod tests {
     fn a_held_refusal_moves_only_while_it_is_held() {
         // A, held, is recorded as it is when C replaces it: after B, which
         // was rejected under a point while A was held, and before C, which
-        // answers the point left (CRL-049).
+        // answers the point left (CRL-046, CRL-049).
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
@@ -3646,7 +3646,7 @@ mod tests {
     #[test]
     fn points_left_when_the_byte_allowance_is_spent_are_not_tried() {
         // The first body fills the request's whole allowance: the other
-        // points are never fetched, and say so, not "failed".
+        // points are never fetched, and say so, not "failed" (CRL-070).
         struct Fills(usize);
         impl CrlSource for Fills {
             fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
@@ -4052,7 +4052,7 @@ mod tests {
         assert!(response.failures.is_empty());
         assert_eq!(response.crls[1].bytes.len(), 4);
         // Only the first oversized body is kept: later ones are reported
-        // without their bytes.
+        // without their bytes (CRL-046).
         let points: Vec<String> = (0..3)
             .map(|i| format!("http://crl.example.invalid/b-{i}.crl"))
             .collect();
@@ -6180,6 +6180,7 @@ mod tests {
     }
     #[test]
     fn an_over_allowance_body_reports_the_cap_it_hit() {
+        // CRL-046: the limit it hit, and what the response had taken of it.
         let numbers = |e: VerificationError| {
             (
                 e.details()["limit"].as_u64().unwrap(),

@@ -2094,7 +2094,6 @@ const LONGER_ENTRIES: &[&str] = &[
     "CRL-042",
     "CRL-043",
     "CRL-045",
-    "CRL-046",
     "CRL-047",
     "CRL-049",
     "CRL-051",
@@ -5107,22 +5106,22 @@ fn scripted_request_allowance(suite: &Suite, id: &str) -> usize {
     rssig_engine::retrieval::MAX_TOTAL_BYTES - roots
 }
 
-/// The CRL-046 cases for a spent allowance rest on the engine's caps: their
+/// The CRL-070 cases for a spent allowance rest on the engine's caps: their
 /// bodies, each within `MAX_CRL_BYTES`, add up to exactly the request's
 /// allowance, or to one byte less. If a cap or the roots move, the first
 /// would no longer spend the allowance, or the second would, and each would
 /// test the other's point, so this fails instead.
 #[test]
-fn specification_the_crl_046_allowance_cases_rest_on_the_engines_caps() {
+fn specification_the_crl_070_allowance_cases_rest_on_the_engines_caps() {
     use rssig_engine::retrieval::MAX_CRL_BYTES;
     let suite: Suite = serde_json::from_str(include_str!("cases.json")).unwrap();
     for (id, short) in [
         (
-            "crl-046-a-spent-byte-allowance-leaves-the-point-not-tried",
+            "crl-070-a-spent-byte-allowance-leaves-the-point-not-tried",
             0,
         ),
         (
-            "crl-046-a-byte-short-of-the-allowance-leaves-the-point-to-the-last-body",
+            "crl-070-a-byte-short-of-the-allowance-leaves-the-point-to-the-last-body",
             1,
         ),
     ] {

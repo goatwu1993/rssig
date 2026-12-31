@@ -314,11 +314,6 @@ that.
   Results unchanged except where noted. LIMIT-T029 did its first part, each
   root and CRL read once for a verification; the rest is in
   [crl-t033.md](docs/tasks/crl-t033.md).
-- [ ] **CRL-T053** refactor: Give the spent-allowance rule an entry that asks its question. The agent decides and tells (AGENTS.md, "Ask the owner first": diagnostics, requests or a reindex; PR #143).
-  A reindex. CRL-046's title asks how an over-cap body
-  is reported, but it also decides that points left once accepted bodies spend
-  a request's allowance are not tried, which the two
-  `crl-046-a-spent-byte-allowance-` and `-a-byte-short-` cases pin. From CRL-T037.
 - [ ] **CRL-T056** docs: Decide whether CRL-037's refusals need an acceptance entry.
   CRL-037 pins diagnostics, but a URL it refuses can turn a verified result
   into `revocation_unknown` (its Note, split-horizon names); check the index
