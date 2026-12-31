@@ -30,7 +30,9 @@ decides: the outermost typed error in the chain, the error itself or another
 error's source, unless it is a parser error whose own chain holds a typed
 error, which then decides in its place
 ([CLI candidate rule `typed-layer`](cli.md#candidate-rules)).
-`details` holds structured evidence such as expected/computed digests; a
+`details` holds structured evidence such as expected/computed digests, each
+member with its type under `Details` in
+[`tests/output.schema.json`](../tests/output.schema.json); a
 value that could not be serialized is `{"serialization_error": "<message>"}`,
 never `null` or left out (LIB-T023, LIB-T025), so a `details.crl` "left out
 when it cannot be reported" below is one with no report to give, not one whose

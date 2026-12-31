@@ -7,7 +7,8 @@ specification files contain:
   ([problems.md](problems.md));
 - the report types in `rssig_engine::domain` that serialize to them;
 - the portable specification: `tests/cases.json` with
-  `tests/cases.schema.json` and `tests/fixtures/manifest.json`
+  `tests/cases.schema.json`, `tests/output.schema.json` (the schema of the
+  first item's documents) and `tests/fixtures/manifest.json`
   ([testing.md](testing.md)), and the schema version of
   `tests/coverage-inventory.json`.
 
@@ -261,7 +262,7 @@ own.
 
 | Document | `schema_version` today | Guarded by |
 | --- | --- | --- |
-| `verify` and `parse` output (`CommandReport`) | 2 | `expect_success` and `expect_failure` in `tests/cli/support.rs`, every case's pinned `json` |
+| `verify` and `parse` output (`CommandReport`) | 2 | `expect_success` and `expect_failure` in `tests/cli/support.rs`, every case's pinned `json`, `const: 2` in `tests/output.schema.json` |
 | `tests/cases.json` | 1 | `tests/spec.rs` (`const: 1` in `tests/cases.schema.json`) |
 | `tests/fixtures/manifest.json` | 1 | `tests/manifest.rs` (`Rule::Schema`) |
 | `tests/coverage-inventory.json` | 1 | `tests/cli/coverage_inventory.rs` |
@@ -320,7 +321,7 @@ enums, two of which name what only the library gives:
 | `RdpSignScope` | `rdp.signscope` |
 | `KeyUsageName` | `key_usage.usages` |
 | `NameAttributeName` | `rdns[][].name`, absent for an attribute rssig has no short name for |
-| `OidName` | the `name` of an `OidReport` (`extended_key_usage.usages[].name`, `signature_algorithm.name` and `public_key_algorithm.name` of a certificate `parse` reports, `signature_algorithm.name` of the CRL an error names; in the library also `CertificatePath::required_eku`), absent for an OID rssig has no name for |
+| `OidName` | the `name` of an `OidReport` (`extended_key_usage.usages[].name`, `signature_algorithm.name` and `public_key_algorithm.name` of a certificate `parse` reports; in the library also `CertificatePath::required_eku`), absent for an OID rssig has no name for |
 
 [Values](#vocabulary-values) lists every string each of the enums from `CommandName` on writes.
 
@@ -332,7 +333,8 @@ These members stay plain strings, each with its reason:
   `details.io_kind`, `details.failure`, `details.structure` and
   `details.component` are keys of `details`, a free-form map of each error's
   own facts (`BTreeMap<String, Value>`), so there is no struct field to type;
-  each code's values are listed in [problems.md](problems.md).
+  each code's values are listed in [problems.md](problems.md), and each key
+  with its type under `Details` in `tests/output.schema.json`.
 
 `AppxArchitecture` is rssig's supported subset of a list Microsoft fixes, and
 Microsoft documents no list for `RdpSignScope`; in both a report holds only

@@ -756,8 +756,6 @@ that.
 - [ ] **TEST-T078** test: Check that each list of the path differential's entries names every one.
   PRs #503 and #516 each missed some, listed by hand. Still without PATH-020: docs/testing.md ("found none unreadable by
   design") and the comment over `unreadable_paths` in `tests/spec.rs`. Fix them, and hold the lists to one source.
-- [ ] **TEST-T079** test: State the output of `verify` and `parse` as a JSON schema that every case meets.
-  Another implementation has only prose for it, which leaves members out ([detail](docs/tasks/test-t079.md)).
 
 ### BUILD
 

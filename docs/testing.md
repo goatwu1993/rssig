@@ -1389,7 +1389,7 @@ described as Windows compatibility validation.
 
 ## Portable CLI specification
 
-`tests/cases.json`, `tests/cases.schema.json`, `tests/fixtures/manifest.json`, and
+`tests/cases.json`, `tests/cases.schema.json`, `tests/output.schema.json`, `tests/fixtures/manifest.json`, and
 the committed fixture files define the CLI conformance specification. Keep these
 files even if every Rust source file is deleted: a clean-room implementation in
 any language can use the same argv, artifacts, exit codes, and JSON assertions.
@@ -1404,6 +1404,20 @@ since an implementation that reads the one must refuse what the other does:
 | both refuse the same broken suites, but for the rules `RUNNER_ONLY` lists, which no schema can state | `the_schema_and_the_runner_refuse_the_same_suites` |
 | a new property of the schema is among those tried | `the_seeds_hold_every_property_of_the_schema` |
 | no object of a JSON file of the specification gives a key twice, which the schema never sees, and the runner not in a map, `json` or a scripted answer | `no_object_of_a_specification_file_repeats_a_key` |
+
+A case's `json` is part of the output; `tests/output.schema.json` states the
+whole of it, with what is always written and most rules on when another member
+is, and refuses no member or name it
+does not know, but a third command ([reading conventions](compatibility.md#reading-conventions)), but any
+`null` of a member it lists:
+
+| Held | Test |
+| --- | --- |
+| each case's output meets it, and has no `details` member it does not list | `cli_conforms_to_committed_json_specification` |
+| it has every member and name of the report types, with type and presence | `the_output_schema_has_every_member_and_name_of_the_report_types` |
+| it lists the `details` members the code gives `detail` by name, reached by a case or not | `the_output_schema_lists_every_details_member_the_code_names` |
+| it refuses a `null` and a missing member, not an added one | `a_broken_document_is_refused_and_a_longer_one_is_not` |
+| it refuses a member where another says it is not written | `a_document_that_contradicts_itself_is_refused` |
 
 What a case refers to is held elsewhere: its decision by `Suite::validate`, its
 files by [the manifest check](#manifest-consistency).

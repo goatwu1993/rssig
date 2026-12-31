@@ -1,0 +1,1265 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The JSON document of `rssig verify` and `rssig parse`, schema_version 2",
+  "description": "An object may have members this schema does not name (docs/compatibility.md, \"Reading conventions\"). An absent value is a missing member; no member named here is null. `examples` lists every name this version writes for a member; another may come, and a reader takes it as unknown.",
+  "$ref": "#/$defs/CommandReport",
+  "$defs": {
+    "Mode": {
+      "description": "What `policy` leaves unchecked, `warnings` says, of an accepted and of a rejected file.",
+      "allOf": [
+        {
+          "if": {
+            "required": ["policy"],
+            "properties": {"policy": {"required": ["trust"], "properties": {"trust": {"const": "none"}}}}
+          },
+          "then": {
+            "properties": {
+              "policy": {"properties": {"revocation": {"const": "none"}}},
+              "warnings": {
+                "contains": {"required": ["code"], "properties": {"code": {"const": "trust_not_checked"}}}
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "warnings": {
+                "items": {
+                  "not": {"required": ["code"], "properties": {"code": {"const": "trust_not_checked"}}}
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["policy"],
+            "properties": {
+              "policy": {"required": ["revocation"], "properties": {"revocation": {"const": "none"}}}
+            }
+          },
+          "then": {
+            "properties": {
+              "warnings": {
+                "contains": {"required": ["code"], "properties": {"code": {"const": "revocation_not_checked"}}}
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "warnings": {
+                "items": {
+                  "not": {
+                    "required": ["code"],
+                    "properties": {"code": {"const": "revocation_not_checked"}}
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "CommandReport": {
+      "description": "The one document a command writes on stdout: a result for each input, in argument order, and the Problem Details of the first failure when there is one.",
+      "type": "object",
+      "required": ["schema_version", "command", "ok", "results"],
+      "properties": {
+        "schema_version": {"const": 2},
+        "command": {"$ref": "#/$defs/CommandName"},
+        "ok": {"type": "boolean"},
+        "results": {"type": "array"}
+      },
+      "allOf": [
+        {
+          "if": {"required": ["command"], "properties": {"command": {"const": "verify"}}},
+          "then": {"properties": {"results": {"items": {"$ref": "#/$defs/FileResult"}}}},
+          "else": {"properties": {"results": {"items": {"$ref": "#/$defs/ParseFileResult"}}}}
+        },
+        {
+          "if": {"required": ["ok"], "properties": {"ok": {"const": true}}},
+          "then": {
+            "properties": {
+              "type": false,
+              "title": false,
+              "detail": false,
+              "results": {"items": {"properties": {"ok": {"const": true}}}}
+            }
+          },
+          "else": {
+            "$ref": "#/$defs/ProblemDetails",
+            "properties": {"results": {"contains": {"properties": {"ok": {"const": false}}}}}
+          }
+        }
+      ]
+    },
+    "FileResult": {
+      "type": "object",
+      "required": ["ok"],
+      "if": {"properties": {"ok": {"const": true}}},
+      "then": {"$ref": "#/$defs/FileSuccess"},
+      "else": {"$ref": "#/$defs/FileFailure"}
+    },
+    "ParseFileResult": {
+      "type": "object",
+      "required": ["ok"],
+      "if": {"properties": {"ok": {"const": true}}},
+      "then": {"$ref": "#/$defs/ParseFileSuccess"},
+      "else": {
+        "$ref": "#/$defs/FileFailure",
+        "properties": {"policy": false, "signatures": false, "warnings": false}
+      }
+    },
+    "FileSuccess": {
+      "description": "An accepted file: its name beside the members of `Answer`.",
+      "type": "object",
+      "required": ["file", "ok"],
+      "properties": {"file": {"type": "string"}, "ok": {"const": true}, "file_hex": {"$ref": "#/$defs/Hex"}},
+      "allOf": [{"$ref": "#/$defs/Answer"}]
+    },
+    "ParseFileSuccess": {
+      "description": "A parsed file: its name beside the members of `ParseReport`.",
+      "type": "object",
+      "required": ["file", "ok"],
+      "properties": {"file": {"type": "string"}, "ok": {"const": true}, "file_hex": {"$ref": "#/$defs/Hex"}},
+      "allOf": [{"$ref": "#/$defs/ParseReport"}]
+    },
+    "FileFailure": {
+      "description": "A failed file. `policy` and `warnings` are there when a verification rejected it, and `signatures` when the error is a signature's or a package does not bind to its bundle.",
+      "type": "object",
+      "required": ["file", "ok", "error"],
+      "properties": {
+        "file": {"type": "string"},
+        "ok": {"const": false},
+        "error": {"$ref": "#/$defs/VerificationError"},
+        "file_hex": {"$ref": "#/$defs/Hex"},
+        "policy": {"$ref": "#/$defs/Policy"},
+        "signatures": {"type": "array", "items": {"$ref": "#/$defs/SignatureAnswer"}},
+        "warnings": {"type": "array", "items": {"$ref": "#/$defs/Warning"}}
+      },
+      "dependentRequired": {"policy": ["warnings"], "warnings": ["policy"], "signatures": ["policy"]},
+      "allOf": [
+        {"$ref": "#/$defs/Mode"},
+        {
+          "properties": {
+            "format": false,
+            "file_sha256": false,
+            "crl_retrieval": false,
+            "crls": false,
+            "certificates": false,
+            "rdp": false,
+            "appx": false
+          }
+        },
+        {
+          "properties": {
+            "warnings": {
+              "items": {
+                "not": {"required": ["code"], "properties": {"code": {"const": "unsigned_settings"}}}
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "warnings": {
+              "items": {
+                "not": {"required": ["code"], "properties": {"code": {"const": "catalog_not_verified"}}}
+              }
+            }
+          }
+        },
+        {"properties": {"signatures": {"minItems": 1}}},
+        {
+          "properties": {
+            "signatures": {
+              "items": {
+                "if": {"required": ["verified"], "properties": {"verified": {"const": true}}},
+                "then": {
+                  "properties": {
+                    "digest_algorithm": false,
+                    "digests": false,
+                    "signer": false,
+                    "path": false,
+                    "time": false,
+                    "timestamp": false,
+                    "warnings": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ProblemDetails": {
+      "description": "RFC 9457; docs/problems.md.",
+      "type": "object",
+      "required": ["type", "title", "detail"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^https://github\\.com/goatwu1993/rssig/blob/main/docs/problems\\.md#[a-z0-9_]+$"
+        },
+        "title": {"type": "string"},
+        "detail": {"type": "string"}
+      }
+    },
+    "VerificationError": {
+      "description": "An error object; docs/problems.md.",
+      "type": "object",
+      "required": ["code", "stage", "message", "details", "causes"],
+      "properties": {
+        "code": {"$ref": "#/$defs/ErrorCode"},
+        "stage": {"$ref": "#/$defs/Stage"},
+        "message": {"type": "string"},
+        "details": {"$ref": "#/$defs/Details"},
+        "causes": {"type": "array", "items": {"type": "string"}}
+      },
+      "allOf": [{"$ref": "#/$defs/ProblemDetails"}]
+    },
+    "Policy": {
+      "type": "object",
+      "required": [
+        "signatures",
+        "trust",
+        "revocation",
+        "validation_time",
+        "require_critical_tsa_eku",
+        "allow_countersignature_content_type"
+      ],
+      "properties": {
+        "signatures": {"$ref": "#/$defs/SignaturePolicy"},
+        "trust": {"$ref": "#/$defs/PolicyTrust"},
+        "revocation": {"$ref": "#/$defs/PolicyRevocation"},
+        "validation_time": {"$ref": "#/$defs/Count"},
+        "require_critical_tsa_eku": {"type": "boolean"},
+        "allow_countersignature_content_type": {"type": "boolean"}
+      }
+    },
+    "Answer": {
+      "description": "What `verify` answers of an accepted file, and of each package of a bundle; docs/cli.md, \"A file that verifies\".",
+      "type": "object",
+      "required": ["format", "file_sha256", "policy", "signatures", "warnings"],
+      "properties": {
+        "format": {"$ref": "#/$defs/VerifiedFormat"},
+        "file_sha256": {"$ref": "#/$defs/Sha256"},
+        "policy": {"$ref": "#/$defs/Policy"},
+        "signatures": {"type": "array", "items": {"$ref": "#/$defs/SignatureAnswer"}},
+        "warnings": {"type": "array", "items": {"$ref": "#/$defs/Warning"}},
+        "crl_retrieval": {"$ref": "#/$defs/CrlRetrievalReport"},
+        "crls": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/IncludedCrl"}},
+        "certificates": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/IncludedCertificate"}},
+        "rdp": {"$ref": "#/$defs/RdpCoverage"},
+        "appx": {"$ref": "#/$defs/AppxReport"}
+      },
+      "allOf": [
+        {"$ref": "#/$defs/Mode"},
+        {"properties": {"error": false}},
+        {"properties": {"signatures": {"contains": {"properties": {"verified": {"const": true}}}}}},
+        {
+          "if": {
+            "required": ["policy"],
+            "properties": {"policy": {"required": ["signatures"], "properties": {"signatures": {"const": "all"}}}}
+          },
+          "then": {"properties": {"signatures": {"items": {"properties": {"verified": {"const": true}}}}}}
+        },
+        {
+          "if": {"required": ["format"], "properties": {"format": {"const": "rdp_signed_settings"}}},
+          "then": {
+            "required": ["rdp"],
+            "properties": {"signatures": {"items": {"properties": {"digests": false}}}}
+          },
+          "else": {
+            "properties": {"rdp": false},
+            "allOf": [
+              {
+                "properties": {
+                  "signatures": {
+                    "items": {
+                      "if": {"required": ["verified"], "properties": {"verified": {"const": true}}},
+                      "then": {"required": ["digests"]}
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {"required": ["format"], "properties": {"format": {"const": "appx_authenticode"}}},
+          "then": {"required": ["appx"]},
+          "else": {"properties": {"appx": false}}
+        },
+        {
+          "if": {
+            "required": ["rdp"],
+            "properties": {"rdp": {"properties": {"unsigned_settings": {"minItems": 1}}}}
+          },
+          "then": {
+            "properties": {
+              "warnings": {
+                "contains": {"required": ["code"], "properties": {"code": {"const": "unsigned_settings"}}}
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "warnings": {
+                "items": {
+                  "not": {"required": ["code"], "properties": {"code": {"const": "unsigned_settings"}}}
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["appx"],
+            "properties": {
+              "appx": {
+                "required": ["code_integrity_catalog"],
+                "properties": {"code_integrity_catalog": {"properties": {"signature_verified": {"const": false}}}}
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "warnings": {
+                "contains": {"required": ["code"], "properties": {"code": {"const": "catalog_not_verified"}}}
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "warnings": {
+                "items": {
+                  "not": {"required": ["code"], "properties": {"code": {"const": "catalog_not_verified"}}}
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["policy"],
+            "properties": {
+              "policy": {"required": ["revocation"], "properties": {"revocation": {"const": "none"}}}
+            }
+          },
+          "then": {"properties": {"crls": false, "crl_retrieval": false}}
+        },
+        {
+          "properties": {
+            "signatures": {
+              "items": {
+                "if": {"required": ["verified"], "properties": {"verified": {"const": true}}},
+                "then": {"required": ["digest_algorithm", "signer", "warnings"]}
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["policy"],
+            "properties": {"policy": {"properties": {"trust": {"const": "roots"}}}}
+          },
+          "then": {
+            "properties": {
+              "signatures": {
+                "items": {
+                  "if": {"required": ["verified"], "properties": {"verified": {"const": true}}},
+                  "then": {
+                    "required": ["path", "time"],
+                    "properties": {"timestamp": {"required": ["path"]}}
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["policy"],
+            "properties": {"policy": {"properties": {"trust": {"const": "none"}}}}
+          },
+          "then": {
+            "properties": {
+              "signatures": {
+                "items": {
+                  "properties": {"path": false, "time": false, "timestamp": {"properties": {"path": false}}}
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "SignatureAnswer": {
+      "type": "object",
+      "required": ["verified", "nested_depth"],
+      "properties": {
+        "verified": {"type": "boolean"},
+        "nested_depth": {"$ref": "#/$defs/Count"},
+        "parent": {"$ref": "#/$defs/Count"},
+        "digest_algorithm": {"$ref": "#/$defs/DigestAlgorithm"},
+        "digests": {"$ref": "#/$defs/Digests"},
+        "signer": {"$ref": "#/$defs/NamedCertificate"},
+        "path": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/NamedCertificate"}},
+        "time": {"$ref": "#/$defs/SignatureTime"},
+        "timestamp": {"$ref": "#/$defs/TimestampAnswer"},
+        "error": {"$ref": "#/$defs/VerificationError"},
+        "warnings": {"type": "array", "items": {"$ref": "#/$defs/Warning"}}
+      },
+      "allOf": [
+        {
+          "if": {"required": ["verified"], "properties": {"verified": {"const": true}}},
+          "then": {"properties": {"error": false}},
+          "else": {
+            "required": ["error", "warnings"],
+            "properties": {
+              "digest_algorithm": false,
+              "digests": false,
+              "signer": false,
+              "path": false,
+              "time": false,
+              "timestamp": false,
+              "warnings": {"maxItems": 0}
+            }
+          }
+        },
+        {
+          "if": {"required": ["nested_depth"], "properties": {"nested_depth": {"const": 0}}},
+          "then": {"properties": {"parent": false}},
+          "else": {"required": ["parent"]}
+        },
+        {
+          "if": {
+            "required": ["time"],
+            "properties": {"time": {"properties": {"from": {"const": "timestamp"}}}}
+          },
+          "then": {"required": ["timestamp"]}
+        }
+      ]
+    },
+    "TimestampAnswer": {
+      "type": "object",
+      "required": ["kind", "signing_time", "signer"],
+      "properties": {
+        "kind": {"$ref": "#/$defs/TimestampKind"},
+        "signing_time": {"$ref": "#/$defs/Count"},
+        "signer": {"$ref": "#/$defs/NamedCertificate"},
+        "fractional_seconds": {"$ref": "#/$defs/Fraction"},
+        "path": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/NamedCertificate"}}
+      }
+    },
+    "SignatureTime": {
+      "type": "object",
+      "required": ["at", "from"],
+      "properties": {"at": {"$ref": "#/$defs/Count"}, "from": {"$ref": "#/$defs/TimeSource"}}
+    },
+    "NamedCertificate": {
+      "description": "A subject of over 1,024 octets of DER is left out, and its length given.",
+      "type": "object",
+      "required": ["sha256"],
+      "properties": {
+        "sha256": {"$ref": "#/$defs/Sha256"},
+        "subject": {"type": "string"},
+        "subject_length": {"$ref": "#/$defs/Count"}
+      },
+      "oneOf": [{"required": ["subject"]}, {"required": ["subject_length"]}]
+    },
+    "Digests": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "image": {"$ref": "#/$defs/Digest"},
+        "package": {"$ref": "#/$defs/Digest"},
+        "script": {"$ref": "#/$defs/Digest"},
+        "extended": {"$ref": "#/$defs/Digest"},
+        "page_hashes": {"$ref": "#/$defs/Digest"}
+      },
+      "minProperties": 1
+    },
+    "Digest": {
+      "type": "object",
+      "required": ["algorithm", "value"],
+      "properties": {"algorithm": {"$ref": "#/$defs/DigestAlgorithm"}, "value": {"$ref": "#/$defs/Hex"}}
+    },
+    "Warning": {
+      "description": "What qualifies an answer; docs/cli.md, \"Warnings\". A code with members of its own has a branch here.",
+      "type": "object",
+      "required": ["code"],
+      "properties": {"code": {"$ref": "#/$defs/WarningCode"}},
+      "allOf": [
+        {
+          "if": {"required": ["code"], "properties": {"code": {"const": "decided_without_next_update"}}},
+          "then": {"$ref": "#/$defs/Warning.decided_without_next_update"}
+        },
+        {
+          "if": {"required": ["code"], "properties": {"code": {"const": "revoked_after_signing"}}},
+          "then": {"$ref": "#/$defs/Warning.revoked_after_signing"}
+        }
+      ]
+    },
+    "Warning.decided_without_next_update": {
+      "type": "object",
+      "required": ["path", "certificate_sha256", "crl_sha256"],
+      "properties": {
+        "path": {"$ref": "#/$defs/WarnedPath"},
+        "certificate_sha256": {"$ref": "#/$defs/Sha256"},
+        "crl_sha256": {"$ref": "#/$defs/Sha256"},
+        "crl_signer_sha256": {"$ref": "#/$defs/Sha256"}
+      }
+    },
+    "Warning.revoked_after_signing": {
+      "type": "object",
+      "required": ["path", "certificate_sha256", "crl_sha256", "revocation_time", "reason"],
+      "properties": {
+        "path": {"$ref": "#/$defs/WarnedPath"},
+        "certificate_sha256": {"$ref": "#/$defs/Sha256"},
+        "crl_sha256": {"$ref": "#/$defs/Sha256"},
+        "revocation_time": {"$ref": "#/$defs/Count"},
+        "reason": {"$ref": "#/$defs/DatedRevocationReason"},
+        "invalidity_time": {"$ref": "#/$defs/Count"}
+      }
+    },
+    "IncludedCertificate": {
+      "type": "object",
+      "required": ["sha256", "pem"],
+      "properties": {
+        "sha256": {"$ref": "#/$defs/Sha256"},
+        "pem": {"type": "string", "pattern": "^-----BEGIN CERTIFICATE-----\\n"}
+      }
+    },
+    "IncludedCrl": {
+      "type": "object",
+      "required": ["sha256", "pem"],
+      "properties": {
+        "sha256": {"$ref": "#/$defs/Sha256"},
+        "pem": {"type": "string", "pattern": "^-----BEGIN X509 CRL-----\\n"}
+      }
+    },
+    "RdpCoverage": {
+      "type": "object",
+      "required": ["full_file_signed", "signscope", "signed_settings", "unsigned_settings", "canonical_sha256"],
+      "properties": {
+        "full_file_signed": {"type": "boolean"},
+        "signscope": {"type": "array", "items": {"$ref": "#/$defs/RdpSignScope"}},
+        "signed_settings": {"type": "array", "items": {"$ref": "#/$defs/RdpSetting"}},
+        "unsigned_settings": {"type": "array", "items": {"$ref": "#/$defs/RdpSetting"}},
+        "canonical_sha256": {"$ref": "#/$defs/Sha256"}
+      }
+    },
+    "RdpSetting": {
+      "type": "object",
+      "required": ["name", "value_type", "value"],
+      "properties": {
+        "name": {"type": "string"},
+        "value_type": {"$ref": "#/$defs/RdpValueType"},
+        "value": {"type": "string"}
+      }
+    },
+    "AppxReport": {
+      "type": "object",
+      "required": ["kind", "identity", "block_map", "components"],
+      "properties": {
+        "kind": {"$ref": "#/$defs/AppxKind"},
+        "identity": {"$ref": "#/$defs/AppxIdentity"},
+        "block_map": {"$ref": "#/$defs/AppxBlockMapReport"},
+        "components": {"type": "array", "items": {"$ref": "#/$defs/AppxComponentReport"}},
+        "code_integrity_catalog": {"$ref": "#/$defs/AppxCatalogReport"},
+        "bundle_packages": {"type": "array", "items": {"$ref": "#/$defs/AppxBundlePackageReport"}}
+      },
+      "allOf": [
+        {
+          "if": {"required": ["kind"], "properties": {"kind": {"const": "bundle"}}},
+          "then": {"required": ["bundle_packages"]}
+        },
+        {
+          "if": {"required": ["kind"], "properties": {"kind": {"const": "package"}}},
+          "then": {"properties": {"bundle_packages": false}}
+        }
+      ]
+    },
+    "AppxIdentity": {
+      "type": "object",
+      "required": ["name", "publisher", "version"],
+      "properties": {
+        "name": {"type": "string"},
+        "publisher": {"type": "string"},
+        "version": {"type": "string"},
+        "processor_architecture": {"$ref": "#/$defs/AppxArchitecture"},
+        "resource_id": {"type": "string"}
+      }
+    },
+    "AppxBlockMapReport": {
+      "type": "object",
+      "required": ["algorithm", "files_verified", "blocks_verified", "uncompressed_bytes"],
+      "properties": {
+        "algorithm": {"$ref": "#/$defs/DigestAlgorithm"},
+        "files_verified": {"$ref": "#/$defs/Count"},
+        "blocks_verified": {"$ref": "#/$defs/Count"},
+        "uncompressed_bytes": {"$ref": "#/$defs/Count"}
+      }
+    },
+    "AppxComponentReport": {
+      "type": "object",
+      "required": ["component", "digest"],
+      "properties": {"component": {"$ref": "#/$defs/AppxComponent"}, "digest": {"$ref": "#/$defs/DigestReport"}}
+    },
+    "AppxCatalogReport": {
+      "type": "object",
+      "required": ["sha256", "signature_verified"],
+      "properties": {"sha256": {"$ref": "#/$defs/Sha256"}, "signature_verified": {"type": "boolean"}}
+    },
+    "AppxBundlePackageReport": {
+      "type": "object",
+      "required": ["file_name", "package_type", "version", "offset", "size", "verification"],
+      "properties": {
+        "file_name": {"type": "string"},
+        "package_type": {"$ref": "#/$defs/AppxPackageType"},
+        "version": {"type": "string"},
+        "offset": {"$ref": "#/$defs/Count"},
+        "size": {"$ref": "#/$defs/Count"},
+        "verification": {"$ref": "#/$defs/Answer"},
+        "architecture": {"$ref": "#/$defs/AppxArchitecture"},
+        "resource_id": {"type": "string"}
+      },
+      "allOf": [
+        {
+          "properties": {
+            "verification": {"properties": {"certificates": false, "crls": false, "crl_retrieval": false}}
+          }
+        }
+      ]
+    },
+    "DigestReport": {
+      "type": "object",
+      "required": ["algorithm", "expected", "computed"],
+      "properties": {
+        "algorithm": {"$ref": "#/$defs/DigestAlgorithm"},
+        "expected": {"$ref": "#/$defs/Hex"},
+        "computed": {"$ref": "#/$defs/Hex"}
+      }
+    },
+    "CrlRetrievalReport": {
+      "description": "docs/crl-retrieval.md.",
+      "type": "object",
+      "required": ["artifacts"],
+      "properties": {
+        "artifacts": {"type": "array", "items": {"$ref": "#/$defs/CrlRetrievalArtifact"}},
+        "failures": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/CrlRetrievalFailure"}}
+      }
+    },
+    "CrlRetrievalArtifact": {
+      "type": "object",
+      "required": ["sha256", "bytes"],
+      "properties": {
+        "sha256": {"$ref": "#/$defs/Sha256"},
+        "bytes": {"$ref": "#/$defs/Count"},
+        "certificate_sha256": {"$ref": "#/$defs/Sha256"},
+        "url": {"type": "string"},
+        "final_url": {"type": "string"}
+      }
+    },
+    "CrlRetrievalFailure": {
+      "type": "object",
+      "required": ["certificate_sha256", "code", "stage", "message", "details", "causes"],
+      "properties": {
+        "certificate_sha256": {"$ref": "#/$defs/Sha256"},
+        "code": {"$ref": "#/$defs/ErrorCode"},
+        "stage": {"$ref": "#/$defs/Stage"},
+        "message": {"type": "string"},
+        "details": {"$ref": "#/$defs/Details"},
+        "causes": {"type": "array", "items": {"type": "string"}},
+        "url": {"type": "string"},
+        "source_error": {"$ref": "#/$defs/CrlSourceErrorKind"}
+      },
+      "allOf": [{"$ref": "#/$defs/ProblemDetails"}]
+    },
+    "ParseReport": {
+      "description": "docs/library.md, \"Parse command\". A member named `der`, or ending in `_der`, and `value_der_hex` are there only under `--include der`.",
+      "type": "object",
+      "required": ["format", "verification_performed", "signatures"],
+      "properties": {
+        "format": {"$ref": "#/$defs/InspectedFormat"},
+        "verification_performed": {"const": false},
+        "signatures": {"type": "array", "items": {"$ref": "#/$defs/ParsedCmsReport"}}
+      }
+    },
+    "ParsedCmsReport": {
+      "type": "object",
+      "required": [
+        "content_type",
+        "detached",
+        "digest_algorithms",
+        "certificate_choices",
+        "revocation_choices",
+        "inspection"
+      ],
+      "properties": {
+        "content_type": {"$ref": "#/$defs/Oid"},
+        "detached": {"type": "boolean"},
+        "digest_algorithms": {"type": "array", "items": {"$ref": "#/$defs/ParsedAlgorithmReport"}},
+        "certificate_choices": {"type": "array", "items": {"$ref": "#/$defs/ParsedCertificateChoice"}},
+        "revocation_choices": {"type": "array", "items": {"$ref": "#/$defs/ParsedRevocationChoice"}},
+        "inspection": {"$ref": "#/$defs/ParsedCmsInspection"},
+        "version": {"$ref": "#/$defs/Count"},
+        "version_der": {"$ref": "#/$defs/Hex"},
+        "content_der": {"$ref": "#/$defs/Hex"}
+      }
+    },
+    "ParsedAlgorithmReport": {
+      "type": "object",
+      "required": ["oid"],
+      "properties": {"oid": {"$ref": "#/$defs/Oid"}, "parameters_der": {"$ref": "#/$defs/Hex"}}
+    },
+    "ParsedCertificateChoice": {
+      "type": "object",
+      "required": ["tag", "sha256"],
+      "properties": {
+        "tag": {"$ref": "#/$defs/Octet"},
+        "sha256": {"$ref": "#/$defs/Sha256"},
+        "der": {"$ref": "#/$defs/Hex"},
+        "certificate": {"$ref": "#/$defs/CertificateReport"}
+      }
+    },
+    "ParsedRevocationChoice": {
+      "type": "object",
+      "required": ["tag", "sha256"],
+      "properties": {
+        "tag": {"$ref": "#/$defs/Octet"},
+        "sha256": {"$ref": "#/$defs/Sha256"},
+        "der": {"$ref": "#/$defs/Hex"}
+      }
+    },
+    "ParsedCmsInspection": {
+      "type": "object",
+      "required": ["signers"],
+      "properties": {
+        "signers": {"type": "array", "items": {"$ref": "#/$defs/ParsedSignerInspection"}},
+        "tst_info": {"$ref": "#/$defs/ParsedTstInfo"}
+      }
+    },
+    "ParsedSignerInspection": {
+      "type": "object",
+      "required": ["children"],
+      "properties": {
+        "children": {"type": "array", "items": {"$ref": "#/$defs/ParsedChildInspection"}},
+        "der": {"$ref": "#/$defs/Hex"}
+      }
+    },
+    "ParsedChildInspection": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": {"$ref": "#/$defs/InspectionChildKind"},
+        "value_der": {"$ref": "#/$defs/Hex"},
+        "cms": {"$ref": "#/$defs/ParsedCmsReport"},
+        "countersigner": {"$ref": "#/$defs/ParsedSignerInspection"},
+        "parsed_time": {"$ref": "#/$defs/ParsedTimeReport"}
+      }
+    },
+    "ParsedTimeReport": {
+      "type": "object",
+      "required": ["unix_seconds"],
+      "properties": {
+        "unix_seconds": {"$ref": "#/$defs/Count"},
+        "der": {"$ref": "#/$defs/Hex"},
+        "fractional_seconds": {"$ref": "#/$defs/Fraction"}
+      }
+    },
+    "ParsedTstInfo": {
+      "type": "object",
+      "required": ["policy", "imprint_algorithm", "imprint", "serial_number", "parsed_time", "optional_fields"],
+      "properties": {
+        "policy": {"$ref": "#/$defs/Oid"},
+        "imprint_algorithm": {"$ref": "#/$defs/ParsedAlgorithmReport"},
+        "imprint": {"$ref": "#/$defs/Hex"},
+        "serial_number": {"$ref": "#/$defs/Hex"},
+        "parsed_time": {"$ref": "#/$defs/ParsedTimeReport"},
+        "optional_fields": {"type": "array", "items": {"$ref": "#/$defs/ParsedOptionalField"}}
+      }
+    },
+    "ParsedOptionalField": {
+      "type": "object",
+      "required": ["tag"],
+      "properties": {"tag": {"$ref": "#/$defs/Octet"}, "der": {"$ref": "#/$defs/Hex"}}
+    },
+    "CertificateReport": {
+      "description": "Times are seconds since the Unix epoch, negative before 1970. `der_hex` is never in a `parse` result, whose choice has the octets as `der`.",
+      "type": "object",
+      "required": [
+        "sha256",
+        "serial_number",
+        "version",
+        "subject",
+        "issuer",
+        "not_before",
+        "not_after",
+        "public_key_algorithm",
+        "signature_algorithm",
+        "extensions"
+      ],
+      "properties": {
+        "sha256": {"$ref": "#/$defs/Sha256"},
+        "serial_number": {"$ref": "#/$defs/Hex"},
+        "version": {"$ref": "#/$defs/Octet"},
+        "subject": {"$ref": "#/$defs/DistinguishedName"},
+        "issuer": {"$ref": "#/$defs/DistinguishedName"},
+        "not_before": {"type": "integer"},
+        "not_after": {"type": "integer"},
+        "public_key_algorithm": {"$ref": "#/$defs/OidReport"},
+        "signature_algorithm": {"$ref": "#/$defs/OidReport"},
+        "extensions": {"type": "array", "items": {"$ref": "#/$defs/ExtensionReport"}},
+        "der_hex": {"$ref": "#/$defs/Hex"},
+        "extended_key_usage": {"$ref": "#/$defs/EkuReport"},
+        "key_usage": {"$ref": "#/$defs/KeyUsageReport"},
+        "basic_constraints": {"$ref": "#/$defs/BasicConstraintsReport"},
+        "undecoded_extensions": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/UndecodedExtension"}}
+      }
+    },
+    "DistinguishedName": {
+      "type": "object",
+      "required": ["display", "common_names", "organizations", "organizational_units", "countries", "rdns"],
+      "properties": {
+        "display": {"type": "string"},
+        "common_names": {"type": "array", "items": {"type": "string"}},
+        "organizations": {"type": "array", "items": {"type": "string"}},
+        "organizational_units": {"type": "array", "items": {"type": "string"}},
+        "countries": {"type": "array", "items": {"type": "string"}},
+        "rdns": {"type": "array", "items": {"type": "array", "items": {"$ref": "#/$defs/NameAttribute"}}}
+      }
+    },
+    "NameAttribute": {
+      "type": "object",
+      "required": ["oid", "asn1_tag"],
+      "properties": {
+        "oid": {"$ref": "#/$defs/Oid"},
+        "asn1_tag": {"type": "string"},
+        "name": {"$ref": "#/$defs/NameAttributeName"},
+        "value": {"type": "string"},
+        "raw_value_hex": {"$ref": "#/$defs/Hex"}
+      }
+    },
+    "OidReport": {
+      "type": "object",
+      "required": ["oid"],
+      "properties": {"oid": {"$ref": "#/$defs/Oid"}, "name": {"$ref": "#/$defs/OidName"}}
+    },
+    "EkuReport": {
+      "type": "object",
+      "required": ["critical", "usages"],
+      "properties": {
+        "critical": {"type": "boolean"},
+        "usages": {"type": "array", "items": {"$ref": "#/$defs/OidReport"}}
+      }
+    },
+    "KeyUsageReport": {
+      "type": "object",
+      "required": ["critical", "usages"],
+      "properties": {
+        "critical": {"type": "boolean"},
+        "usages": {"type": "array", "items": {"$ref": "#/$defs/KeyUsageName"}}
+      }
+    },
+    "BasicConstraintsReport": {
+      "type": "object",
+      "required": ["critical", "ca"],
+      "properties": {
+        "critical": {"type": "boolean"},
+        "ca": {"type": "boolean"},
+        "path_length": {"$ref": "#/$defs/Octet"}
+      }
+    },
+    "ExtensionReport": {
+      "type": "object",
+      "required": ["oid", "critical"],
+      "properties": {
+        "oid": {"$ref": "#/$defs/Oid"},
+        "critical": {"type": "boolean"},
+        "value_der_hex": {"$ref": "#/$defs/Hex"}
+      }
+    },
+    "UndecodedExtension": {
+      "type": "object",
+      "required": ["oid", "reason"],
+      "properties": {"oid": {"$ref": "#/$defs/Oid"}, "reason": {"$ref": "#/$defs/UndecodedReason"}}
+    },
+    "NamedCrl": {
+      "description": "An issuer of over 256 octets of DER is left out, and its length and SHA-256 given.",
+      "type": "object",
+      "required": ["sha256", "this_update"],
+      "properties": {
+        "sha256": {"$ref": "#/$defs/Sha256"},
+        "this_update": {"$ref": "#/$defs/Count"},
+        "issuer": {"type": "string"},
+        "issuer_length": {"$ref": "#/$defs/Count"},
+        "issuer_sha256": {"$ref": "#/$defs/Sha256"},
+        "next_update": {"$ref": "#/$defs/Count"}
+      },
+      "oneOf": [{"required": ["issuer"]}, {"required": ["issuer_length", "issuer_sha256"]}]
+    },
+    "RevokedCertificateReport": {
+      "type": "object",
+      "required": ["serial_number", "revocation_time", "extensions"],
+      "properties": {
+        "serial_number": {"$ref": "#/$defs/Hex"},
+        "revocation_time": {"$ref": "#/$defs/Count"},
+        "extensions": {"type": "array", "maxItems": 3, "items": {"$ref": "#/$defs/FailureExtensionReport"}},
+        "extensions_omitted": {"$ref": "#/$defs/Count"}
+      }
+    },
+    "FailureExtensionReport": {
+      "type": "object",
+      "required": ["oid", "critical"],
+      "properties": {
+        "oid": {"$ref": "#/$defs/Oid"},
+        "critical": {"type": "boolean"},
+        "value_der_hex": {"$ref": "#/$defs/Hex"},
+        "value_length": {"$ref": "#/$defs/Count"},
+        "value_sha256": {"$ref": "#/$defs/Sha256"}
+      },
+      "oneOf": [{"required": ["value_der_hex"]}, {"required": ["value_length", "value_sha256"]}]
+    },
+    "Details": {
+      "description": "What an error tells of its own case. Any member may be absent, and others may come: a caller reads each by its name. docs/problems.md has the form of a value that could not be serialized, which this schema leaves out: no value rssig writes is one.",
+      "type": "object",
+      "properties": {
+        "about": {"type": "string"},
+        "affected_certificate": {"$ref": "#/$defs/NamedCertificate"},
+        "block": {"$ref": "#/$defs/Count"},
+        "bundle_certificate_sha256": {"$ref": "#/$defs/Sha256"},
+        "bundle_package": {"$ref": "#/$defs/QuotedText"},
+        "certificate": {"$ref": "#/$defs/NamedCertificate"},
+        "certificate_sha256": {"$ref": "#/$defs/Sha256"},
+        "certificates_with_expired_crl": {"type": "array", "items": {"$ref": "#/$defs/NamedCertificate"}},
+        "certificates_with_replaceable_crl": {"type": "array", "items": {"$ref": "#/$defs/NamedCertificate"}},
+        "certificates_without_crl": {"type": "array", "items": {"$ref": "#/$defs/NamedCertificate"}},
+        "component": {"type": "string"},
+        "computed": {"$ref": "#/$defs/Hex"},
+        "crl": {"$ref": "#/$defs/NamedCrl"},
+        "crl_entries": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/RevokedCertificateReport"}},
+        "crl_entries_omitted": {"$ref": "#/$defs/Count"},
+        "crl_retrieval": {"$ref": "#/$defs/CrlRetrievalReport"},
+        "digest": {"$ref": "#/$defs/QuotedDigests"},
+        "entry": {"$ref": "#/$defs/Count"},
+        "expected": {"$ref": "#/$defs/QuotedHex"},
+        "extended_digest": {"$ref": "#/$defs/DigestReport"},
+        "extension": {"$ref": "#/$defs/Oid"},
+        "failure": {"type": "string"},
+        "file": {"$ref": "#/$defs/QuotedText"},
+        "file_hex": {"$ref": "#/$defs/Hex"},
+        "file_name": {"$ref": "#/$defs/QuotedText"},
+        "fractional_seconds": {"$ref": "#/$defs/Fraction"},
+        "http_status": {"$ref": "#/$defs/Count"},
+        "io_kind": {"type": "string"},
+        "key_bits": {"$ref": "#/$defs/Count"},
+        "lifetime_signing": {"type": "boolean"},
+        "limit": {"$ref": "#/$defs/Count"},
+        "matching_certificates": {"$ref": "#/$defs/Count"},
+        "minimum_key_bits": {"$ref": "#/$defs/Count"},
+        "not_after": {"type": "integer"},
+        "not_before": {"type": "integer"},
+        "oid": {"$ref": "#/$defs/Oid"},
+        "oid_value_hex": {"$ref": "#/$defs/QuotedHex"},
+        "omitted": {"$ref": "#/$defs/Count"},
+        "original_code": {"$ref": "#/$defs/ErrorCode"},
+        "original_stage": {"$ref": "#/$defs/Stage"},
+        "os_error": {"type": "integer"},
+        "package_certificate_sha256": {"$ref": "#/$defs/Sha256"},
+        "page_hashes": {"$ref": "#/$defs/QuotedDigests"},
+        "present_ekus": {
+          "type": "array",
+          "items": {"anyOf": [{"$ref": "#/$defs/OidOctets"}, {"$ref": "#/$defs/Measured"}]}
+        },
+        "present_ekus_omitted": {"$ref": "#/$defs/Count"},
+        "public_key_algorithm": {"$ref": "#/$defs/OidOctets"},
+        "publisher": {"$ref": "#/$defs/QuotedText"},
+        "reason": {"type": "string"},
+        "recognized_format": {"type": "string"},
+        "relative_points": {"$ref": "#/$defs/Count"},
+        "requested": {"$ref": "#/$defs/Count"},
+        "required_eku": {"$ref": "#/$defs/Oid"},
+        "resource": {"type": "string"},
+        "retrieval_aborted": {"type": "boolean"},
+        "revocation_unknown": {"type": "string"},
+        "scope": {"$ref": "#/$defs/QuotedText"},
+        "signature_algorithm": {"$ref": "#/$defs/OidOctets"},
+        "signer_infos": {"$ref": "#/$defs/Count"},
+        "signing_time": {"$ref": "#/$defs/Count"},
+        "structure": {"type": "string"},
+        "trailing_bytes": {"$ref": "#/$defs/Count"},
+        "tsa_name": {"$ref": "#/$defs/QuotedHex"},
+        "unusable_crl": {"$ref": "#/$defs/VerificationError"},
+        "url": {"type": "string"},
+        "used": {"$ref": "#/$defs/Count"},
+        "validation_time": {"$ref": "#/$defs/Count"}
+      }
+    },
+    "OidOctets": {
+      "type": "object",
+      "required": ["hex"],
+      "properties": {"oid": {"$ref": "#/$defs/Oid"}, "hex": {"$ref": "#/$defs/QuotedHex"}}
+    },
+    "QuotedDigests": {
+      "type": "object",
+      "required": ["algorithm", "expected", "computed"],
+      "properties": {
+        "algorithm": {"$ref": "#/$defs/DigestAlgorithm"},
+        "expected": {"$ref": "#/$defs/QuotedHex"},
+        "computed": {"$ref": "#/$defs/QuotedHex"}
+      }
+    },
+    "QuotedText": {
+      "description": "Text of the file, or a long one's length and SHA-256 (LIMIT-013).",
+      "anyOf": [{"type": "string"}, {"$ref": "#/$defs/Measured"}]
+    },
+    "QuotedHex": {
+      "description": "Octets of the file, or a long value's length and SHA-256 (LIMIT-013).",
+      "anyOf": [{"$ref": "#/$defs/Hex"}, {"$ref": "#/$defs/Measured"}]
+    },
+    "Measured": {
+      "type": "object",
+      "required": ["length", "sha256"],
+      "properties": {"length": {"$ref": "#/$defs/Count"}, "sha256": {"$ref": "#/$defs/Sha256"}}
+    },
+    "Sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "Hex": {"type": "string", "pattern": "^([0-9a-f]{2})*$"},
+    "Oid": {"type": "string", "pattern": "^[0-2](\\.(0|[1-9][0-9]*))+$"},
+    "Fraction": {
+      "description": "The digits after the seconds, without the point.",
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "Count": {"type": "integer", "minimum": 0},
+    "Octet": {"type": "integer", "minimum": 0, "maximum": 255},
+    "CommandName": {"enum": ["verify", "parse"]},
+    "ErrorCode": {
+      "type": "string",
+      "examples": [
+        "invalid_pe",
+        "invalid_msi",
+        "invalid_cab",
+        "invalid_navx",
+        "navx_digest_mismatch",
+        "invalid_powershell",
+        "invalid_wsh",
+        "invalid_rdp",
+        "invalid_appx",
+        "unsupported_appx",
+        "appx_digest_mismatch",
+        "block_hash_mismatch",
+        "appx_publisher_mismatch",
+        "unsupported_rdp_scope",
+        "script_digest_mismatch",
+        "cab_digest_mismatch",
+        "package_digest_mismatch",
+        "extended_digest_mismatch",
+        "unsupported_format",
+        "unsigned",
+        "invalid_certificate_table",
+        "duplicate_certificate_entry",
+        "malformed_cms",
+        "resource_limit_exceeded",
+        "unsupported_algorithm",
+        "weak_algorithm",
+        "image_digest_mismatch",
+        "page_hash_mismatch",
+        "invalid_signature",
+        "ambiguous_signer_certificate",
+        "content_digest_mismatch",
+        "invalid_timestamp",
+        "timestamp_imprint_mismatch",
+        "timestamp_in_future",
+        "certificate_expired",
+        "certificate_not_yet_valid",
+        "untrusted_root",
+        "invalid_eku",
+        "invalid_key_usage",
+        "certificate_revoked",
+        "crl_expired",
+        "crl_not_yet_valid",
+        "invalid_crl_signature",
+        "revocation_unknown",
+        "crl_fetch_failed",
+        "crl_fetch_denied",
+        "crl_fetch_aborted",
+        "invalid_crl",
+        "invalid_certificate",
+        "certificate_chain_invalid",
+        "read_failed",
+        "configuration",
+        "internal_error"
+      ]
+    },
+    "Stage": {
+      "type": "string",
+      "examples": [
+        "input",
+        "pe",
+        "certificate_table",
+        "cms",
+        "image_digest",
+        "msi",
+        "cab",
+        "navx",
+        "powershell",
+        "wsh",
+        "rdp",
+        "appx",
+        "block_map",
+        "script_digest",
+        "package_digest",
+        "page_hashes",
+        "timestamp",
+        "certificate",
+        "certificate_chain",
+        "revocation",
+        "configuration"
+      ]
+    },
+    "SignaturePolicy": {"type": "string", "examples": ["all", "any"]},
+    "PolicyTrust": {"type": "string", "examples": ["roots", "none"]},
+    "PolicyRevocation": {"type": "string", "examples": ["crl", "none"]},
+    "VerifiedFormat": {
+      "type": "string",
+      "examples": [
+        "pe_authenticode",
+        "msi_authenticode",
+        "cab_authenticode",
+        "navx_authenticode",
+        "powershell_authenticode",
+        "powershell_xml_authenticode",
+        "vbscript_authenticode",
+        "jscript_authenticode",
+        "wsf_authenticode",
+        "appx_authenticode",
+        "rdp_signed_settings"
+      ]
+    },
+    "DigestAlgorithm": {"type": "string", "examples": ["sha1", "sha256", "sha384", "sha512"]},
+    "TimestampKind": {"type": "string", "examples": ["rfc3161", "pkcs9_countersignature"]},
+    "TimeSource": {"type": "string", "examples": ["timestamp", "validation_time"]},
+    "WarningCode": {
+      "type": "string",
+      "examples": [
+        "trust_not_checked",
+        "revocation_not_checked",
+        "decided_without_next_update",
+        "revoked_after_signing",
+        "unsigned_settings",
+        "catalog_not_verified"
+      ]
+    },
+    "WarnedPath": {"type": "string", "examples": ["signer", "timestamp"]},
+    "DatedRevocationReason": {
+      "type": "string",
+      "examples": ["unspecified", "affiliation_changed", "superseded", "cessation_of_operation"]
+    },
+    "RdpSignScope": {
+      "type": "string",
+      "examples": [
+        "Full Address",
+        "Alternate Full Address",
+        "PCB",
+        "Use Redirection Server Name",
+        "Server Port",
+        "Negotiate Security Layer",
+        "EnableCredSspSupport",
+        "DisableConnectionSharing",
+        "AutoReconnection Enabled",
+        "GatewayHostname",
+        "GatewayUsageMethod",
+        "GatewayProfileUsageMethod",
+        "GatewayCredentialsSource",
+        "Support URL",
+        "PromptCredentialOnce",
+        "Require pre-authentication",
+        "Pre-authentication server address",
+        "Alternate Shell",
+        "Shell Working Directory",
+        "RemoteApplicationProgram",
+        "RemoteApplicationExpandWorkingdir",
+        "RemoteApplicationMode",
+        "RemoteApplicationGuid",
+        "RemoteApplicationName",
+        "RemoteApplicationIcon",
+        "RemoteApplicationFile",
+        "RemoteApplicationFileExtensions",
+        "RemoteApplicationCmdLine",
+        "RemoteApplicationExpandCmdLine",
+        "Prompt For Credentials",
+        "Authentication Level",
+        "AudioMode",
+        "RedirectDrives",
+        "RedirectPrinters",
+        "RedirectCOMPorts",
+        "RedirectSmartCards",
+        "RedirectPOSDevices",
+        "RedirectClipboard",
+        "DevicesToRedirect",
+        "DrivesToRedirect",
+        "LoadBalanceInfo",
+        "RedirectDirectX",
+        "RDGIsKDCProxy",
+        "KDCProxyName",
+        "EventLogUploadAddress",
+        "EnableRdsAadAuth",
+        "RedirectWebAuthn",
+        "RedirectTextProcessing",
+        "allowed security protocols",
+        "RemoteDesktopName",
+        "ArmPath",
+        "Geo",
+        "AADTenantId",
+        "GatewayBrokeringtype",
+        "DiagnosticServiceUrl",
+        "ResourceProvider",
+        "Wvd Endpoint Pool",
+        "Workspace Id"
+      ]
+    },
+    "RdpValueType": {"type": "string", "examples": ["s", "i", "b"]},
+    "AppxKind": {"type": "string", "examples": ["package", "bundle"]},
+    "AppxArchitecture": {"type": "string", "examples": ["neutral", "x86", "x64", "arm", "arm64"]},
+    "AppxComponent": {"type": "string", "examples": ["AXPC", "AXCD", "AXCT", "AXBM", "AXCI"]},
+    "AppxPackageType": {"type": "string", "examples": ["application", "resource"]},
+    "CrlSourceErrorKind": {"type": "string", "examples": ["denied", "failed", "abort", "unknown"]},
+    "InspectedFormat": {"type": "string", "examples": ["pe", "cms", "cab", "navx"]},
+    "InspectionChildKind": {"type": "string", "examples": ["nested", "rfc3161", "pkcs9_countersignature"]},
+    "NameAttributeName": {"type": "string", "examples": ["CN", "O", "OU", "C", "L", "ST", "emailAddress"]},
+    "OidName": {
+      "type": "string",
+      "examples": [
+        "server_auth",
+        "client_auth",
+        "code_signing",
+        "time_stamping",
+        "any_extended_key_usage",
+        "rsa_encryption",
+        "sha256_with_rsa",
+        "sha384_with_rsa",
+        "sha512_with_rsa",
+        "ec_public_key",
+        "ecdsa_sha256",
+        "ecdsa_sha384"
+      ]
+    },
+    "KeyUsageName": {
+      "type": "string",
+      "examples": [
+        "digital_signature",
+        "content_commitment",
+        "key_encipherment",
+        "data_encipherment",
+        "key_agreement",
+        "key_cert_sign",
+        "crl_sign",
+        "encipher_only",
+        "decipher_only"
+      ]
+    },
+    "UndecodedReason": {"type": "string", "examples": ["malformed_extension", "repeated_extension"]}
+  }
+}

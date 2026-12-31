@@ -3,6 +3,8 @@
 mod case_schema;
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
+#[path = "common/output_schema.rs"]
+mod output_schema;
 #[path = "common/spec_suite.rs"]
 mod spec_suite;
 
@@ -1438,8 +1440,9 @@ fn names_a_listed_point(url: &str, points: &[String]) -> bool {
 }
 
 /// What the case holds stdout's JSON document to: the `json` and `json_absent`
-/// expectations, no `null` anywhere (TEST-T039), and, when nothing is
-/// expected of it, that a command's diagnostics are plain text.
+/// expectations, no `null` anywhere (TEST-T039), `tests/output.schema.json`,
+/// and, when nothing is expected of it, that a command's diagnostics are plain
+/// text.
 fn check_document(
     case: &Case,
     output: &Result<Value, serde_json::Error>,
@@ -1461,6 +1464,7 @@ fn check_document(
     }
     if let Ok(output) = output {
         check_no_null(output, "", failures);
+        output_schema::check(output, failures);
     }
 }
 

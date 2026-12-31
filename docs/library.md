@@ -346,7 +346,9 @@ input contributes one envelope to this array, even if its signer set is empty.
 `ok` means the selected structure and reported metadata were decoded; it does
 not establish file integrity, signature validity, certificate trust, or freshness.
 The rules of what is read and reported, with their reasons, are the
-[`INSPECT-` entries](inspect.md#index).
+[`INSPECT-` entries](inspect.md#index), and
+[`tests/output.schema.json`](../tests/output.schema.json) has every member with
+its type.
 
 Each signature envelope contains:
 
@@ -385,8 +387,9 @@ recognized children fail the whole file. Library callers can still use
 `SignedData::parse` to inspect their opaque enclosing envelopes.
 There is no shallow CLI mode or recursion flag.
 
-Certificate metadata uses the existing `CertificateReport` fields, including
-names/RDNs, EKUs, key usage, validity, extensions, and a SHA-256 certificate
+Certificate metadata is a `CertificateReport`: names (`display`, `common_names`,
+`organizations`, `organizational_units`, `countries` and every attribute in
+`rdns`), EKUs, key usage, validity, extensions, and a SHA-256 certificate
 fingerprint, without `der_hex`, which the choice has as `der`*; an extension's
 `value_der_hex`* and the `raw_value_hex`* of a name attribute with a `value` are
 there only when asked for. A basicConstraints, keyUsage or extKeyUsage that does not decode,

@@ -57,6 +57,8 @@ mod mutants;
 mod name_decoders;
 #[path = "repository/names.rs"]
 mod names;
+#[path = "repository/output_schema.rs"]
+mod output_schema;
 #[path = "repository/pr_check.rs"]
 mod pr_check;
 #[path = "repository/release.rs"]
