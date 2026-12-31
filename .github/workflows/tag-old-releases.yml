@@ -1,0 +1,40 @@
+name: Tag old releases
+
+# Used once, on this temporary branch alone; never merged. It makes the tags
+# v0.2.0 and v0.3.0 on their release commits, as the owner asked on 2026-12-31.
+on:
+  push:
+    branches: [claude/tag-v0.2.0-v0.3.0]
+
+permissions: {}
+
+jobs:
+  tag:
+    name: Tag v0.2.0 and v0.3.0
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Make and push the two tags
+        run: |
+          set -euo pipefail
+          src=a9bdee1
+          work="$(mktemp -d)"
+          section() { # <file> <first line starts with> <pattern of the line that ends it>
+            git show "$src:$1" | awk -v h="$2" -v e="$3" 'index($0,h)==1{p=1;print;next} p&&$0~e{exit} p'
+          }
+          section CHANGELOG.md '## 0.2.0 ' '^## ' > "$work/v0.2.0"
+          { section CHANGELOG.md '## 0.3.0 ' '^## '
+            section docs/compatibility.md '### From 0.2 to 0.3' '^##+ '
+          } > "$work/v0.3.0"
+          test -s "$work/v0.2.0" && test -s "$work/v0.3.0"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a --cleanup=verbatim -F "$work/v0.2.0" v0.2.0 dc490154b0c43d550f394670b29201b827fb2796
+          git tag -a --cleanup=verbatim -F "$work/v0.3.0" v0.3.0 f2cab797ec694b80be3f244db917f812cac5ebf7
+          git push --atomic origin refs/tags/v0.2.0 refs/tags/v0.3.0
+          git ls-remote --tags origin
