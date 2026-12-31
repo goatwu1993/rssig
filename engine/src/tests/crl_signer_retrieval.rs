@@ -1835,16 +1835,16 @@ enum Flaw {
     Name,
     /// PATH-023: its issuer's nameConstraints has neither subtree list.
     EmptyConstraints,
-    /// PATH-039: the signer has no authorityKeyIdentifier.
+    /// PATH-039: the signer, self-issued, has no authorityKeyIdentifier.
     NoAuthorityKeyIdentifier,
-    /// PATH-039: its issuer has no subjectKeyIdentifier.
+    /// PATH-039: its issuer, self-issued by its place in the test, has no
+    /// subjectKeyIdentifier.
     NoSubjectKeyIdentifier,
 }
-const FLAWS: [Flaw; 4] = [
+const FLAWS: [Flaw; 3] = [
     Flaw::Name,
     Flaw::EmptyConstraints,
     Flaw::NoAuthorityKeyIdentifier,
-    Flaw::NoSubjectKeyIdentifier,
 ];
 
 impl Flaw {
@@ -1873,8 +1873,14 @@ impl Flaw {
                 .as_mut()
                 .unwrap()
                 .push(forge::name_constraints(None, None)),
-            Self::NoAuthorityKeyIdentifier => drop(leaf, 35),
-            Self::NoSubjectKeyIdentifier => drop(issuer, 14),
+            Self::NoAuthorityKeyIdentifier => {
+                leaf.subject = leaf.issuer.clone();
+                drop(leaf, 35);
+            }
+            Self::NoSubjectKeyIdentifier => {
+                assert_eq!(issuer.subject, issuer.issuer);
+                drop(issuer, 14);
+            }
         }
     }
 }
@@ -1943,20 +1949,22 @@ fn a_path_refused_before_its_revocation_leaves_the_limits_to_the_next_path() {
         cert.serial = tlv(2, &[serial]);
         cert
     };
-    for (flaw, expected) in [
-        (Flaw::Sound, Err(ErrorCode::ResourceLimitExceeded)),
-        (Flaw::EmptyConstraints, Ok(())),
-        (Flaw::NoSubjectKeyIdentifier, Ok(())),
+    let limit = Err(ErrorCode::ResourceLimitExceeded);
+    for (below, flaw, expected) in [
+        ("I", Flaw::Sound, limit),
+        ("I", Flaw::EmptyConstraints, Ok(())),
+        ("X0", Flaw::Sound, limit),
+        ("X0", Flaw::NoSubjectKeyIdentifier, Ok(())),
     ] {
-        let mut leaf = Cert::leaf("signer", signer, "I", BELOW);
-        // `I` by `X0`, whose CRL nine keys may have signed, then by the root.
-        let mut first = numbered(Cert::ca("I", BELOW, "X0", issuer), 31);
+        let mut leaf = Cert::leaf("signer", signer, below, BELOW);
+        // `below` by `X0`, whose CRL nine keys may have signed, then by the root.
+        let mut first = numbered(Cert::ca(below, BELOW, "X0", issuer), 31);
         flaw.put(&mut leaf, &mut first);
         let der = leaf.der();
         let mut certificates = vec![
             der.clone(),
             first.der(),
-            numbered(Cert::ca("I", BELOW, "R", ROOT), 32).der(),
+            numbered(Cert::ca(below, BELOW, "R", ROOT), 32).der(),
             numbered(Cert::ca("X0", issuer, "R", ROOT), issuer).der(),
         ];
         certificates.extend((110..119).map(|key| {
@@ -1971,12 +1979,12 @@ fn a_path_refused_before_its_revocation_leaves_the_limits_to_the_next_path() {
             .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
             .unwrap();
         store.add_crl(&crl("R", ROOT, None)).unwrap();
-        store.add_crl(&crl("I", BELOW, None)).unwrap();
+        store.add_crl(&crl(below, BELOW, None)).unwrap();
         let clean = crl_under(&forge::name("X0"), 118, vec![naming(NAMED)], |_| {});
         store.add_crl(&clean).unwrap();
         let said = crate::verify::verify(&file, &opts(Some(&store), true));
         let said = said.map(|_| ()).map_err(|error| error.error().code);
-        assert_eq!(said, expected, "{flaw:?}");
+        assert_eq!(said, expected, "{below} {flaw:?}");
     }
 }
 

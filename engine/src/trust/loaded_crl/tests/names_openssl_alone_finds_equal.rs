@@ -760,7 +760,7 @@ fn a_crl_whose_issuer_openssl_alone_finds_equal_only_counts_its_listing() {
 /// The search ends with the path rssig's own reading accepts: failed by the
 /// other reading, the file is rejected though a second path would verify it,
 /// and what fails a path after the search is reported as before. A first path
-/// that PATH-023 or PATH-039 refuses is not chosen, so the second verifies the
+/// that PATH-023 refuses is not chosen, so the second verifies the
 /// file (PATH-T077).
 #[test]
 fn a_path_only_openssls_reading_fails_does_not_let_another_verify() {
@@ -777,16 +777,7 @@ fn a_path_only_openssls_reading_fails_does_not_let_another_verify() {
     let (first, root) = under(acme(UTF8), 3, 1);
     let (second, other_root) = under(forge::name("S"), 4, 2);
     let constrained = decoded(&first.clone().with(forge::name_constraints(None, None)));
-    let mut unnamed = first.clone();
-    // The subjectKeyIdentifier.
-    let ski = tlv(6, &forge::id_ce(14));
-    let extensions = unnamed.extensions.as_mut().unwrap();
-    extensions.retain(|one| !one[2..].starts_with(&ski));
-    assert_eq!(
-        extensions.len() + 1,
-        first.extensions.as_ref().unwrap().len()
-    );
-    let (first, second, unnamed) = (decoded(&first), decoded(&second), decoded(&unnamed));
+    let (first, second) = (decoded(&first), decoded(&second));
     let crls = [
         crl_under(&forge::name("X"), 2, vec![], |_| {}),
         crl_under(&acme(UTF8), 3, vec![], |_| {}),
@@ -814,11 +805,9 @@ fn a_path_only_openssls_reading_fails_does_not_let_another_verify() {
     assert_eq!(said(&both, &[&second]), Ok(()));
     assert_eq!(said(&both, &[&first, &second]), revoked);
     assert_eq!(said(&both, &[&second, &first]), Ok(()));
-    for refused in [&constrained, &unnamed] {
-        let chain = Err(ErrorCode::CertificateChainInvalid);
-        assert_eq!(said(&both, &[refused]), chain);
-        assert_eq!(said(&both, &[refused, &second]), Ok(()));
-    }
+    let chain = Err(ErrorCode::CertificateChainInvalid);
+    assert_eq!(said(&both, &[&constrained]), chain);
+    assert_eq!(said(&both, &[&constrained, &second]), Ok(()));
     let malformed = Err(ErrorCode::CertificateChainInvalid);
     assert_eq!(said(&[broken, other_root], &[&first, &second]), malformed);
 }

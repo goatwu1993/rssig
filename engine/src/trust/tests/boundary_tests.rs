@@ -2250,6 +2250,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
     (
         "differential.rs",
         &[
+            "rssig_path::ConstraintRule",
             "rssig_path::PathError",
             "rssig_path::Prediction",
             "rssig_path::Rssig",
@@ -2261,6 +2262,8 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
             // PATH-T036: which certificates carry a directoryName constraint, or
             // a URI one over a URI (PATH-T082), and which self-issued ones rssig's search may exempt.
             "rssig_path::directory_and_uri_constraints",
+            // PATH-003: whether the signer is a CA.
+            "rssig_path::is_ca_signer",
             // PATH-T032: which signer and candidates meet the
             // key-identifier rule of rssig's search, which webpki lacks.
             "rssig_path::key_identifier_rules",
@@ -2290,7 +2293,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
 /// test-only module needs is declared behind a cfg that only tests and
 /// the test-only features meet, so a product build cannot name it.
 #[cfg(feature = "std")]
-const REACHED: [(&str, &str, bool); 24] = [
+const REACHED: [(&str, &str, bool); 26] = [
     // The builder and the reader themselves.
     ("rssig_path::PathError", "rssig_path/mod.rs", true),
     ("rssig_path::Rssig", "rssig_path/mod.rs", true),
@@ -2308,7 +2311,9 @@ const REACHED: [(&str, &str, bool); 24] = [
         false,
     ),
     ("rssig_path::algorithm_oid", "rssig_path/mod.rs", false),
+    ("rssig_path::ConstraintRule", "rssig_path/mod.rs", false),
     ("rssig_path::constraint_rules", "rssig_path/mod.rs", false),
+    ("rssig_path::is_ca_signer", "rssig_path/mod.rs", false),
     (
         "rssig_path::directory_and_uri_constraints",
         "rssig_path/mod.rs",
@@ -2347,7 +2352,7 @@ const REACHED: [(&str, &str, bool); 24] = [
     ),
 ];
 
-/// Whether `text` declares `name`: as a function or a struct, or in a
+/// Whether `text` declares `name`: as a function, a struct or an enum, or in a
 /// `use`.
 #[cfg(feature = "std")]
 fn declares(text: &str, name: &str) -> bool {
@@ -2363,7 +2368,7 @@ fn declares(text: &str, name: &str) -> bool {
     uses.iter().any(|statement| named(statement))
         || code.lines().any(|line| {
             let item = without_visibility(line.trim_start());
-            ["fn ", "struct "].iter().any(|kind| {
+            ["fn ", "struct ", "enum "].iter().any(|kind| {
                 item.strip_prefix(kind).is_some_and(|rest| {
                     rest.starts_with(name)
                         && !rest[name.len()..].chars().next().is_some_and(ident_char)

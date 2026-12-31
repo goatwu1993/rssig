@@ -3579,17 +3579,20 @@ fn a_discount_in_a_crl_of_another_key_is_proved_alike() {
 /// CRL revokes is still caught.
 #[test]
 fn a_signer_within_an_email_or_uri_constraint_is_still_judged() {
-    let forms: [(u8, &[u8], &[u8]); 2] = [
-        (0x81, b"a@example.com", b"example.com"),
-        (0x86, b"https://a.example.com/", b".example.com"),
+    // The last is outside an excluded subtree that webpki takes it to be in
+    // (PATH-023).
+    let forms: [(u8, &[u8], u8, &[u8]); 3] = [
+        (0x81, b"a@example.com", 0xa0, b"example.com"),
+        (0x86, b"https://a.example.com/", 0xa0, b".example.com"),
+        (0x82, b"*.example.com", 0xa1, b".www.example.com"),
     ];
     let constrained = |form: usize, signer_crl: Crl, ca_crl: Crl, at_root: bool| {
-        let (tag, name, base) = forms[form];
+        let (tag, name, list, base) = forms[form];
         let mut case = chain(signer_crl, ca_crl);
         let names = tlv(0x30, &tlv(tag, name));
         case.signer = with_extension(&case.signer, "2.5.29.17", names, &key(2));
         let subtree = tlv(0x30, &tlv(tag, base));
-        let value = tlv(0x30, &tlv(0xa0, &subtree));
+        let value = tlv(0x30, &tlv(list, &subtree));
         let certificate = if at_root {
             &mut case.root
         } else {
@@ -3602,7 +3605,7 @@ fn a_signer_within_an_email_or_uri_constraint_is_still_judged() {
         revoked: vec![serial],
         ..current()
     };
-    for (form, at_root) in [(0, true), (0, false), (1, true), (1, false)] {
+    for (form, at_root) in (0..forms.len()).flat_map(|form| [(form, true), (form, false)]) {
         assert_eq!(
             constrained(form, current(), current(), at_root).confirm(false),
             None
@@ -3613,5 +3616,126 @@ fn a_signer_within_an_email_or_uri_constraint_is_still_judged() {
                 .expect("the cross-check catches it");
             assert!(message.contains("webpki Failed(CertRevoked)"), "{message}");
         }
+    }
+}
+
+/// [`chain`] with a signer that is a CA for code signing (PATH-003), which
+/// webpki refuses before it judges any certificate.
+fn ca_signed(signer_crl: Crl, ca_crl: Crl) -> Case {
+    let mut case = chain(signer_crl, ca_crl);
+    case.signer = code_signing_ca(&certificate("signer", 30, &key(3), "CA", &key(2), true));
+    case
+}
+
+/// The CA `ca`, issued by key 2, with the code-signing usage.
+fn code_signing_ca(ca: &CertificateDer<'_>) -> CertificateDer<'static> {
+    let usage = tlv(0x30, &tlv(6, CODE_SIGNING));
+    with_extension(ca, "2.5.29.37", usage, &key(2))
+}
+
+/// PATH-003: every certificate of a path whose signer is a CA is predicted, one
+/// whose CRL is for CAs only among them.
+#[cfg(feature = "std")]
+#[test]
+fn a_signer_that_is_a_ca_is_a_predicted_difference() {
+    let scoped = |flags| ca_signed(partition(&uri("mine.crl"), flags), current());
+    let mut cas_only = scoped(CAS_ONLY);
+    cas_only.signer = with_points(&cas_only.signer, point_named(&uri("mine.crl")), &key(2));
+    for case in [ca_signed(current(), current()), cas_only] {
+        assert_eq!(
+            counted(&case, false),
+            crate::RevocationCrosscheckCounts {
+                paths: 1,
+                ca_signer: 2,
+                ..Default::default()
+            }
+        );
+    }
+}
+
+/// PATH-003: what webpki does not judge on such a path is proved here: a wrong
+/// acceptance is caught.
+#[test]
+fn a_wrong_acceptance_of_a_signer_that_is_a_ca_is_caught() {
+    let caught = |case: &Case, why: &str| {
+        let message = case.confirm(false).expect(why);
+        assert!(message.contains(DISAGREES), "{why}: {message}");
+        message
+    };
+    let revoking = |serial| Crl {
+        revoked: vec![serial],
+        ..current()
+    };
+    caught(&ca_signed(revoking(30), current()), "the signer revoked");
+    caught(&ca_signed(current(), revoking(20)), "its issuer revoked");
+    let expired = Crl {
+        expires: Some(NOW - 1),
+        ..current()
+    };
+    caught(&ca_signed(expired, current()), "an expired CRL");
+    // By its place on the path the signer is an end entity; by its cA it is not.
+    let mut users = ca_signed(partition(&uri("mine.crl"), USERS_ONLY), current());
+    users.signer = with_points(&users.signer, point_named(&uri("mine.crl")), &key(2));
+    let message = caught(&users, "a CRL for users only");
+    assert!(
+        message.contains("(Some(CaSigner)) with a CRL whose scope"),
+        "{message}"
+    );
+    // Not for the usage.
+    let mut usage = ca_signed(current(), current());
+    let ca = certificate("signer", 30, &key(3), "CA", &key(2), true);
+    let server = tlv(0x30, &tlv(6, &[43, 6, 1, 5, 5, 7, 3, 1]));
+    usage.signer = with_extension(&ca, "2.5.29.37", server, &key(2));
+    caught(&usage, "a signer for another usage");
+    // Its issuer may not sign CRLs.
+    let mut issuer = ca_signed(current(), current());
+    issuer.intermediates[0] = without_crl_sign(&issuer.intermediates[0], &key(1));
+    let message = caught(&issuer, "a CRL of an issuer without cRLSign");
+    assert!(message.contains("has no cRLSign"), "{message}");
+    // Signed by another key than its issuer's.
+    let mut forged = ca_signed(current(), current());
+    let ca = certificate("signer", 30, &key(3), "CA", &key(9), true);
+    let code = tlv(0x30, &tlv(6, CODE_SIGNING));
+    forged.signer = with_extension(&ca, "2.5.29.37", code, &key(9));
+    caught(&forged, "a signer its issuer did not sign");
+}
+
+/// TIME-015's proof reads a partition by the signer's role, its cA
+/// (PATH-003): a listing in one for its role counts, and one in a partition for
+/// the other role does not, whichever role that is.
+#[test]
+fn a_discounted_listing_is_judged_by_the_signers_role() {
+    let point = || tlv(0x30, &tlv(0x30, &tlv(0xa0, &tlv(0xa0, &uri("mine.crl")))));
+    let signed = |is_ca: bool, own: Crl| {
+        let mut case = if is_ca {
+            ca_signed(own, current())
+        } else {
+            chain(own, current())
+        };
+        case.signer = with_points(&case.signer, point(), &key(2));
+        case.signed_at = Some(NOW - 300);
+        case
+    };
+    for (is_ca, its, other) in [(false, USERS_ONLY, CAS_ONLY), (true, CAS_ONLY, USERS_ONLY)] {
+        let listed = |flags| Crl {
+            superseded: vec![30],
+            ..partition(&uri("mine.crl"), flags)
+        };
+        let mut case = signed(is_ca, listed(its));
+        assert_eq!(case.confirm(false), None, "cA {is_ca}");
+        case.refused.push(RefusedCrl {
+            issuer: name("CA").to_der().unwrap(),
+            this_update: Some(NOW - 5_000),
+            next_update: Some(NOW + 1),
+            blocks: None,
+        });
+        not_discounted(&case, "a current body that did not load claims its issuer");
+        let mut case = signed(is_ca, superseded());
+        let unusable = Crl {
+            critical_number: true,
+            ..listed(other)
+        };
+        case.crls.push(crl("CA", &key(2), unusable));
+        assert_eq!(case.confirm(false), None, "cA {is_ca}");
     }
 }

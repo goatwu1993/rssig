@@ -5,9 +5,10 @@
 //! taken under `Reading::Rssig` only (`Reading::Webpki` does as webpki does,
 //! for the path differential's prediction):
 //!
-//! - the constraints RFC 5280 forbids, which rssig refuses and webpki reads
-//!   (PATH-023, PATH-036, PATH-T033): an empty subtree list or none, a dNSName
-//!   constraint with a leading period, and a signer's constraints;
+//! - an empty subtree list, or none, which rssig refuses and webpki reads
+//!   (PATH-023);
+//! - a wildcard dNSName under an excluded dNSName subtree with a leading period
+//!   (PATH-023, `dns_matches`);
 //! - email names (PATH-022), which rssig compares with an rfc822Name
 //!   constraint, an emailAddress in the subject and a SmtpUTF8Mailbox among
 //!   them, where webpki fails every rfc822Name and compares neither of the
@@ -19,6 +20,8 @@
 //! - a self-issued intermediate, which rssig exempts from the constraints
 //!   above it (PATH-005) and webpki does not.
 use super::super::names::{CanonicalName, NamePrefix};
+#[cfg(feature = "path-differential")]
+use super::ConstraintRule;
 use super::Limits;
 use super::cert::{Cert, Reading, Remembered};
 use super::error::{PathError, Structure};
@@ -352,9 +355,7 @@ enum Kind {
 /// (PATH-005; RFC 5280 section 6.1.3 (b) and (c)), whose own constraints apply
 /// below them all the same. `path` runs from the certificate the anchor
 /// issued down to the signer, and `exempt` beside it. The signer's own
-/// constraints apply to nothing: rssig refuses a
-/// signer that carries any before a path is built (`signer_constraints`,
-/// PATH-036).
+/// constraints apply to nothing (PATH-036).
 pub(super) fn check_path<'a>(
     path: &[&Cert<'a>],
     exempt: &[bool],
@@ -381,17 +382,6 @@ pub(super) fn check_path<'a>(
         constraints = cert.extension(Remembered::NameConstraints);
     }
     Ok(())
-}
-
-/// PATH-036: a signer must carry no nameConstraints, which RFC 5280 section
-/// 4.2.1.10 allows in a CA certificate only, whatever its criticality and
-/// value. Under `Reading::Webpki` it passes, as webpki 0.103.16 ignores a
-/// signer's constraints.
-pub(super) fn signer_constraints(signer: &Cert<'_>, reading: Reading) -> Result<(), PathError> {
-    match (reading, signer.extension(Remembered::NameConstraints)) {
-        (Reading::Rssig, Some(_)) => Err(PathError::EndEntityNameConstraints),
-        _ => Ok(()),
-    }
 }
 
 /// One NameConstraints value against `certificates`: each one's
@@ -457,31 +447,28 @@ fn empty(permitted: Option<&[u8]>, excluded: Option<&[u8]>) -> bool {
     (permitted.is_none() && excluded.is_none()) || no_subtree(permitted) || no_subtree(excluded)
 }
 
-/// Test-only: the failure a NameConstraints value (its content octets) has
-/// under a rule of rssig's that webpki 0.103.16 does not have (PATH-023),
-/// whatever names it is compared with: `EmptyNameConstraints` for neither
-/// subtree list or an empty one, `MalformedNameConstraint` for a dNSName
-/// constraint with a leading period, which fails only where a dNSName is
-/// compared with it. `None` for a value without either, or one that does
+/// Test-only: the rule of rssig's that webpki 0.103.16 does not have
+/// (PATH-023) which a NameConstraints value (its content octets) meets:
+/// `Empty` for neither subtree list or an empty one, `LeadingPeriod` for an
+/// excluded dNSName subtree with one, which webpki reads otherwise only for a
+/// wildcard name. `None` for a value without either, or one that does
 /// not read as far as that. The path differential's prediction
 /// (`differential.rs`, `PredictedDifference::of_constraints`).
 #[cfg(feature = "path-differential")]
-pub(super) fn constraints_rule(value: &[u8]) -> Option<PathError> {
+pub(super) fn constraints_rule(value: &[u8]) -> Option<ConstraintRule> {
     let mut value = Reader::new(value);
     let permitted = subtrees(&mut value, CONTEXT_0).ok()?;
     let excluded = subtrees(&mut value, CONTEXT_1).ok()?;
     if value.at_end() && empty(permitted, excluded) {
-        return Some(PathError::EmptyNameConstraints);
+        return Some(ConstraintRule::Empty);
     }
-    for list in [permitted, excluded].into_iter().flatten() {
-        let mut list = Reader::new(list);
-        while !list.at_end() {
-            let subtree = list.expect(SEQUENCE).ok()?;
-            if let Ok((0x82, base)) = Reader::new(subtree).tlv()
-                && base.starts_with(b".")
-            {
-                return Some(PathError::MalformedNameConstraint);
-            }
+    let mut list = Reader::new(excluded.unwrap_or_default());
+    while !list.at_end() {
+        let subtree = list.expect(SEQUENCE).ok()?;
+        if let Ok((0x82, base)) = Reader::new(subtree).tlv()
+            && base.starts_with(b".")
+        {
+            return Some(ConstraintRule::LeadingPeriod);
         }
     }
     None
@@ -570,13 +557,12 @@ pub(super) fn holds_uri(der: &[u8]) -> bool {
     false
 }
 
-/// Test-only: whether a dNSName of `der`, read as a signer or candidate is,
-/// could be compared with a dNSName constraint: it has a subjectAltName
-/// that holds one, or one that does not read as far as that (so whether it
-/// does is left to the search). A certificate that does not read has none:
-/// it is on no path.
+/// Test-only: whether `der`, read as a signer or candidate is, may have a
+/// wildcard dNSName: its subjectAltName holds one, or does not read as far as
+/// that (so whether it does is left to the search). A certificate that does
+/// not read has none: it is on no path.
 #[cfg(feature = "path-differential")]
-pub(super) fn may_compare_dns(der: &[u8]) -> bool {
+pub(super) fn may_hold_wildcard(der: &[u8]) -> bool {
     let Ok(cert) = Cert::read(der) else {
         return false;
     };
@@ -586,7 +572,7 @@ pub(super) fn may_compare_dns(der: &[u8]) -> bool {
     let mut names = Reader::new(names);
     while !names.at_end() {
         match general_name(&mut names) {
-            Ok(Name::Dns(_)) | Err(_) => return true,
+            Ok(Name::Dns([b'*', ..])) | Err(_) => return true,
             Ok(_) => {}
         }
     }
@@ -635,7 +621,9 @@ fn conforms<'a>(
             constrains_email |= matches!(base, Name::Rfc822(_));
             #[cfg(feature = "path-differential")]
             if reading == Reading::Rssig
-                && matches!((name, base), (Name::Dns(_), Name::Dns([b'.', ..])))
+                && let (Name::Dns(name), Name::Dns(base)) = (name, base)
+                && dns_matches(name, base, kind, reading)
+                    != dns_matches(name, base, kind, Reading::Webpki)
             {
                 limits.departs("PATH-023");
             }
@@ -770,10 +758,9 @@ fn host_matches(host: &[u8], constraint: &[u8]) -> Result<bool, PathError> {
 /// Whether a dNSName is within a dNSName subtree (webpki `dns_name.rs`,
 /// `presented_id_matches_reference_id` with a name-constraint reference).
 /// The name may be a wildcard; the constraint may not. A constraint is a
-/// suffix on a label boundary. A constraint with a leading period is
-/// malformed (PATH-023): RFC 5280 section 4.2.1.10 gives that form to URI and
-/// rfc822Name constraints only. Under `Reading::Webpki` it is read as
-/// webpki 0.103.16 reads it, as any name below it.
+/// suffix on a label boundary; one with a leading period takes the names below
+/// its domain and not the domain itself (PATH-023), the meaning RFC 5280
+/// section 4.2.1.10 gives that form in a URI constraint.
 fn dns_matches(
     name: &[u8],
     constraint: &[u8],
@@ -783,8 +770,7 @@ fn dns_matches(
     if !valid_dns(name, Role::Presented) {
         return Err(PathError::MalformedDnsIdentifier);
     }
-    let leading_period = reading == Reading::Rssig && constraint.starts_with(b".");
-    if leading_period || !valid_dns(constraint, Role::Constraint) {
+    if !valid_dns(constraint, Role::Constraint) {
         return Err(PathError::MalformedNameConstraint);
     }
     let mut name_at = Reader::new(name);
@@ -803,8 +789,11 @@ fn dns_matches(
         }
     }
     // A wildcard name against an excluded subtree: its first label matches
-    // the constraint's first label, whatever that is.
-    if name_at.peek(b'*') && kind != Kind::Permitted {
+    // the constraint's first label, whatever that is. Under a leading period
+    // no name a wildcard covers is below the domain unless the wildcard's own
+    // suffix is (PATH-023); webpki matches the label after the period.
+    let below_only = reading == Reading::Rssig && constraint.starts_with(b".");
+    if name_at.peek(b'*') && kind != Kind::Permitted && !below_only {
         name_at.skip(1);
         loop {
             if constraint_at.read_byte().is_none() {
@@ -835,9 +824,8 @@ fn dns_matches(
 enum Role {
     /// A certificate's dNSName: a wildcard first label is allowed.
     Presented,
-    /// A dNSName constraint: no wildcard, and it may be empty or, as webpki
-    /// reads one, start with a period (`dns_matches` refuses that under
-    /// `Reading::Rssig`, PATH-023).
+    /// A dNSName constraint: no wildcard, and it may be empty or start with a
+    /// period (PATH-023).
     Constraint,
 }
 
@@ -890,8 +878,7 @@ fn valid_dns(name: &[u8], role: Role) -> bool {
                 label += 1;
             }
             Some(b'.') => {
-                // A constraint's leading period: refused by `dns_matches`
-                // under `Reading::Rssig` (PATH-023).
+                // Only a constraint may start with a period (PATH-023).
                 dots += 1;
                 if label == 0 && (role != Role::Constraint || !first) {
                     return false;

@@ -729,13 +729,10 @@ fn nothing_but_extensions_may_follow_the_key() {
         PathError::TrailingData(Structure::CertificateTbsCertificate),
     );
     // No extensions at all, and an empty list, are read: the signer then
-    // has no extKeyUsage, which the path permits, and no
-    // authorityKeyIdentifier, which it does not (PATH-039).
-    signer_changed(|leaf| leaf.extensions = None).fails(PathError::MissingAuthorityKeyIdentifier);
-    signer_changed(|leaf| leaf.extensions = Some(Vec::new()))
-        .fails(PathError::MissingAuthorityKeyIdentifier);
-    // And a signer that needs no authorityKeyIdentifier, being the root at
-    // the top of its own path, with either is read and accepted.
+    // has no extKeyUsage and no authorityKeyIdentifier, which the path permits.
+    signer_changed(|leaf| leaf.extensions = None).accepts(&[0]);
+    signer_changed(|leaf| leaf.extensions = Some(Vec::new())).accepts(&[0]);
+    // And so with the root at the top of its own path.
     for extensions in [None, Some(Vec::new())] {
         let mut own = Forged::leaf("publisher", 3, "publisher", 3);
         own.extensions = extensions;
@@ -1153,10 +1150,33 @@ fn a_time_of_any_year_is_read_to_its_second() {
     }
 }
 
+/// PATH-003: a signer may be a CA, whose own pathLenConstraint limits nothing;
+/// an issuer must be one.
 #[test]
-fn a_signer_is_not_a_ca_and_an_issuer_is_one() {
-    signer_changed(|leaf| *leaf = leaf.clone().with(forge::basic_constraints(true, None)))
-        .fails(PathError::CaUsedAsEndEntity);
+fn a_signer_may_be_a_ca_and_an_issuer_is_one() {
+    for path_len in [None, Some(0)] {
+        signer_changed(|leaf| *leaf = leaf.clone().with(forge::basic_constraints(true, path_len)))
+            .accepts(&[0]);
+    }
+    // Self-issued, and as the configured root itself, too.
+    let (root, ca, _) = basic();
+    let rekeyed = Forged::ca("issuer", 5, "issuer", 2);
+    Chain::new(&rekeyed, &[&ca], &root).accepts(&[0]);
+    Chain::new(&root, &[], &root).accepts(&[]);
+    // A CA signer is no issuer: it does not count towards the pathLenConstraint
+    // above it.
+    let mut last = ca.clone();
+    last.extensions.as_mut().unwrap()[0] = forge::basic_constraints(true, Some(0));
+    Chain::new(&Forged::ca("publisher", 3, "issuer", 2), &[&last], &root).accepts(&[0]);
+    // One that does not decode is refused in a signer as in an issuer.
+    signer_changed(|leaf| {
+        *leaf = leaf.clone().with(forge::extension(
+            &forge::id_ce(19),
+            true,
+            &forge::seq(&[vec![0x01, 0x01, 0xff], tlv(0x02, &[1]), vec![0x05, 0x00]]),
+        ))
+    })
+    .fails(PathError::BadDer);
     signer_changed(|leaf| *leaf = leaf.clone().with(forge::basic_constraints(false, None)))
         .accepts(&[0]);
     ca_changed(|ca| ca.extensions = None).fails(PathError::EndEntityUsedAsCa);
@@ -2305,9 +2325,9 @@ fn a_path_failed_for_forbidden_constraints_does_not_stop_the_search() {
         other => panic!("expected the path through `plain`, got {other:?}"),
     }
     assert_eq!(budget.tally.subtrees.get(), 0);
-    // A leading period early in the excluded list: one comparison, then the
-    // path fails.
-    let mut leading = vec![dns(".example")];
+    // A malformed constraint early in the excluded list: one comparison, then
+    // the path fails.
+    let mut leading = vec![dns(".")];
     leading.extend(bases.iter().cloned());
     let forbidden = ca
         .clone()
@@ -2530,24 +2550,32 @@ fn a_dns_name_must_be_within_the_permitted_and_outside_the_excluded() {
         .fails(PathError::NameConstraintViolation);
     constrained(Some(&permitted), None, &[dns("example.org")])
         .fails(PathError::NameConstraintViolation);
-    // A leading period is no dNSName constraint (PATH-023), permitted or
-    // excluded, wherever a dNSName is compared with it; webpki reads it as
-    // the names below it, so `.example.com` permitted `a.example.com` and
-    // did not exclude `example.com`.
-    constrained(Some(&[dns(".example.com")]), None, &[dns("a.example.com")])
-        .fails(PathError::MalformedNameConstraint);
-    constrained(Some(&[dns(".example.com")]), None, &[dns("example.com")])
-        .fails(PathError::MalformedNameConstraint);
-    constrained(None, Some(&[dns(".example.com")]), &[dns("example.com")])
-        .fails(PathError::MalformedNameConstraint);
-    // With no dNSName to compare, it is not read.
-    constrained(Some(&[dns(".example.com")]), None, &[]).accepts(&[0]);
-    constrained(
-        Some(&[dns(".example.com")]),
-        None,
-        &[tlv(0x87, &[10, 1, 2, 3])],
-    )
-    .accepts(&[0]);
+    // With a leading period, the names below the domain and not the domain
+    // itself (PATH-023), permitted or excluded.
+    let below = [dns(".example.com")];
+    for name in ["a.example.com", "a.b.EXAMPLE.com", "*.example.com"] {
+        constrained(Some(&below), None, &[dns(name)]).accepts(&[0]);
+        constrained(None, Some(&below), &[dns(name)]).fails(PathError::NameConstraintViolation);
+    }
+    // Nor a name that only ends in the same letters.
+    for name in ["example.com", "aexample.com", "example.org"] {
+        constrained(Some(&below), None, &[dns(name)]).fails(PathError::NameConstraintViolation);
+        constrained(None, Some(&below), &[dns(name)]).accepts(&[0]);
+    }
+    // Nor a wildcard above the domain, which covers no name below it; webpki
+    // excludes it.
+    let deeper = [dns(".www.example.com")];
+    let wildcard = [dns("*.example.com")];
+    constrained(Some(&deeper), None, &wildcard).fails(PathError::NameConstraintViolation);
+    constrained(None, Some(&deeper), &wildcard).accepts(&[0]);
+    // A period alone is no domain.
+    for (permitted, excluded) in [(Some(&[dns(".")][..]), None), (None, Some(&[dns(".")][..]))] {
+        constrained(permitted, excluded, &[dns("a.example.com")])
+            .fails(PathError::MalformedNameConstraint);
+    }
+    // With no dNSName to compare, it is not read, and constrains nothing.
+    constrained(Some(&below), None, &[]).accepts(&[0]);
+    constrained(Some(&below), None, &[tlv(0x87, &[10, 1, 2, 3])]).accepts(&[0]);
     // An empty constraint matches every name.
     constrained(None, Some(&[dns("")]), &[dns("a.example")])
         .fails(PathError::NameConstraintViolation);
@@ -3615,40 +3643,33 @@ fn an_empty_subtree_list_or_none_fails_the_path() {
     Chain::new(&leaf, &[&plain], &root.with(trailing)).fails(PathError::BadDer);
 }
 
-/// PATH-036 (PATH-T033): a signer that carries nameConstraints fails, critical
-/// or not and whatever they hold, before any issuer is tried. webpki 0.103.16
-/// ignores a signer's constraints (the path differential's
-/// `SignerNameConstraints`).
+/// PATH-036: a signer's own nameConstraints constrain nothing, critical or not
+/// and whatever they hold, a CA signer's too (PATH-003). Whether they decode is
+/// rssig's check's (PATH-013).
 #[test]
-fn a_signer_with_name_constraints_fails() {
+fn a_signers_own_name_constraints_constrain_nothing() {
     let dns = forge::dns;
-    let added = |extension: Vec<u8>| {
-        signer_changed(move |leaf| leaf.extensions.as_mut().unwrap().push(extension))
-    };
-    let failure = PathError::EndEntityNameConstraints;
-    // x509-limbo's `not-allowed-in-ee-critical` and `-noncritical`.
-    added(forge::name_constraints(Some(&[dns("example.com")]), None)).fails(failure.clone());
-    added(forge::extension(
-        &forge::id_ce(30),
-        false,
-        &forge::seq(&[tlv(0xa0, &forge::seq(&[dns("example.com")]))]),
-    ))
-    .fails(failure.clone());
-    // Constraints that would permit everything, and ones RFC 5280 forbids.
-    added(forge::name_constraints(None, Some(&[dns("example.org")]))).fails(failure.clone());
-    added(forge::name_constraints(None, None)).fails(failure.clone());
-    // Before any issuer: with no root that issues the path, too.
-    let (_, ca, leaf) = basic();
-    let leaf = leaf.with(forge::name_constraints(Some(&[dns("example.com")]), None));
-    Chain::new(&leaf, &[&ca], &Forged::ca("other", 9, "other", 9)).fails(failure);
-    // A CA signer is refused as one first (PATH-003).
-    signer_changed(|leaf| {
-        leaf.extensions = Some(vec![
-            forge::basic_constraints(true, None),
-            forge::name_constraints(Some(&[dns("example.com")]), None),
-        ])
-    })
-    .fails(PathError::CaUsedAsEndEntity);
+    let excluding = forge::seq(&[tlv(0xa1, &forge::seq(&[dns("example.com")]))]);
+    for extension in [
+        // x509-limbo's `not-allowed-in-ee-critical` and `-noncritical`.
+        forge::name_constraints(Some(&[dns("example.org")]), None),
+        forge::extension(&forge::id_ce(30), false, &excluding),
+        forge::extension(&forge::id_ce(30), true, &excluding),
+        // Refused in an issuer (PATH-023).
+        forge::name_constraints(None, None),
+        forge::name_constraints(Some(&[]), None),
+    ] {
+        for ca in [false, true] {
+            signer_changed(|leaf| {
+                *leaf = leaf
+                    .clone()
+                    .with(forge::san(&[dns("a.example.com")]))
+                    .with(forge::basic_constraints(ca, None))
+                    .with(extension.clone())
+            })
+            .accepts(&[0]);
+        }
+    }
     // An issuer's constraints are its own to carry (PATH-005).
     ca_changed(|ca| {
         ca.extensions
@@ -3681,15 +3702,17 @@ fn without(cert: &Forged, id_ce: u8) -> Forged {
 fn a_path_failed_for_its_key_identifiers_reaches_no_check() {
     const SKI: u8 = 14;
     let (root, ca, leaf) = basic();
+    let rekeyed = Forged::ca("issuer", 5, "issuer", 2);
+    let below = Forged::leaf("publisher", 3, "issuer", 5);
     let offered = Cell::new(0);
     let counting = |_| {
         offered.set(offered.get() + 1);
         Ok(())
     };
-    // The path through the CA without a subjectKeyIdentifier fails before
-    // the check; the one through the CA that has one is offered, once.
-    match Chain::new(&leaf, &[&without(&ca, SKI), &ca], &root).run_with(&counting) {
-        Outcome::Accepted(path, _) => assert_eq!(path, [1]),
+    // The path through the self-issued CA without a subjectKeyIdentifier fails
+    // before the check; the one through the CA that has one is offered, once.
+    match Chain::new(&below, &[&without(&rekeyed, SKI), &rekeyed, &ca], &root).run_with(&counting) {
+        Outcome::Accepted(path, _) => assert_eq!(path, [1, 2]),
         other => panic!("expected the path through the second CA, got {other:?}"),
     }
     assert_eq!(offered.get(), 1);
@@ -3713,66 +3736,64 @@ fn a_path_failed_for_its_key_identifiers_reaches_no_check() {
     assert_eq!(offered.get(), 2);
 }
 
-/// PATH-039 (PATH-T032): a signer or intermediate must carry an
-/// authorityKeyIdentifier that names something, self-issued or not, and an
-/// intermediate a subjectKeyIdentifier, judged on a complete path; a
-/// configured root, or a copy of it at the top of the path, needs neither
-/// (PATH-011). webpki 0.103.16 reads neither extension (the path
+/// PATH-039: only a self-issued certificate, its subject its issuer as names
+/// are compared (PATH-037) or as OpenSSL alone finds them equal, must carry an authorityKeyIdentifier that names
+/// something, and a self-issued intermediate or CA signer a subjectKeyIdentifier, judged on a
+/// complete path; a configured root, or a copy of it at the top of the path,
+/// needs neither (PATH-011). webpki 0.103.16 reads neither extension (the path
 /// differential's `MissingAuthorityKeyIdentifier` and
 /// `MissingSubjectKeyIdentifier`).
 #[test]
-fn a_path_certificate_needs_its_key_identifiers() {
+fn a_self_issued_certificate_needs_its_key_identifiers() {
     const AKI: u8 = 35;
     const SKI: u8 = 14;
     let aki = |value: &[u8]| forge::extension(&forge::id_ce(AKI), false, value);
     let (root, ca, leaf) = basic();
-    // x509-limbo's `leaf-missing-aki`, `intermediate-missing-aki` and
-    // `intermediate-missing-ski`.
-    Chain::new(&without(&leaf, AKI), &[&ca], &root).fails(PathError::MissingAuthorityKeyIdentifier);
-    Chain::new(&leaf, &[&without(&ca, AKI)], &root).fails(PathError::MissingAuthorityKeyIdentifier);
-    Chain::new(&leaf, &[&without(&ca, SKI)], &root).fails(PathError::MissingSubjectKeyIdentifier);
-    // One that names nothing is none (OpenSSL's
-    // X509_V_ERR_EMPTY_AUTHORITY_KEY_IDENTIFIER); one that names only the
-    // issuer and serial, or does not decode, is one here (a malformed one is
-    // rssig's check's, PATH-013).
-    Chain::new(&without(&leaf, AKI).with(aki(&[0x30, 0x00])), &[&ca], &root)
-        .fails(PathError::MissingAuthorityKeyIdentifier);
+    // Any other needs none: x509-limbo's `leaf-missing-aki`,
+    // `intermediate-missing-aki` and `intermediate-missing-ski`, and one that
+    // names nothing.
+    let bare = without(&leaf, AKI);
+    Chain::new(&bare, &[&ca], &root).accepts(&[0]);
+    Chain::new(&bare.clone().with(aki(&[0x30, 0x00])), &[&ca], &root).accepts(&[0]);
+    Chain::new(&leaf, &[&without(&ca, AKI)], &root).accepts(&[0]);
+    Chain::new(&leaf, &[&without(&ca, SKI)], &root).accepts(&[0]);
+    Chain::new(&bare, &[&without(&without(&ca, SKI), AKI)], &root).accepts(&[0]);
+    // A self-issued signer without one, or with one that names nothing
+    // (OpenSSL's X509_V_ERR_EMPTY_AUTHORITY_KEY_IDENTIFIER), fails; one that
+    // names only the issuer and serial, or does not decode, is one here (a
+    // malformed one is rssig's check's, PATH-013).
+    let mut self_issued = bare.clone();
+    self_issued.subject = forge::name("ISSUER");
+    let missing = PathError::MissingAuthorityKeyIdentifier;
+    Chain::new(&self_issued, &[&ca], &root).fails(missing.clone());
+    Chain::new(&self_issued.clone().with(aki(&[0x30, 0x00])), &[&ca], &root).fails(missing.clone());
     let issuer_and_serial =
         forge::seq(&[tlv(0xa1, &tlv(0xa4, &forge::name("root"))), tlv(0x82, &[2])]);
-    Chain::new(
-        &without(&leaf, AKI).with(aki(&issuer_and_serial)),
-        &[&ca],
-        &root,
-    )
-    .accepts(&[0]);
-    Chain::new(&without(&leaf, AKI).with(aki(&[0x05, 0x00])), &[&ca], &root).accepts(&[0]);
+    for value in [&issuer_and_serial[..], &[0x05, 0x00]] {
+        Chain::new(&self_issued.clone().with(aki(value)), &[&ca], &root).accepts(&[0]);
+    }
+    // A signer that is no CA needs no subjectKeyIdentifier.
+    let identified = self_issued.clone().with(aki(&issuer_and_serial));
+    Chain::new(&without(&identified, SKI), &[&ca], &root).accepts(&[0]);
     // On a complete path only: with no root that issues it, the chain is
     // untrusted (`the_key_identifiers_are_judged_on_a_complete_path`).
-    Chain::new(
-        &without(&leaf, AKI),
-        &[&ca],
-        &Forged::ca("other", 9, "other", 9),
-    )
-    .fails(PathError::UnknownIssuer);
-    // After the issuer-independent checks and the path's signatures: a CA
-    // signer fails as one (PATH-003), an expired one as expired, and one the
-    // CA did not sign as a bad signature.
-    let mut ca_signer = without(&leaf, AKI);
-    ca_signer.extensions = Some(vec![forge::basic_constraints(true, None)]);
-    Chain::new(&ca_signer, &[&ca], &root).fails(PathError::CaUsedAsEndEntity);
-    let mut expired = without(&leaf, AKI);
+    Chain::new(&self_issued, &[&ca], &Forged::ca("other", 9, "other", 9))
+        .fails(PathError::UnknownIssuer);
+    // After the issuer-independent checks and the path's signatures: an expired
+    // one fails as expired, and one the CA did not sign as a bad signature.
+    let mut expired = self_issued.clone();
     expired.validity = forge::validity(NOW - 2000, NOW - 1000);
     assert!(matches!(
         Chain::new(&expired, &[&ca], &root).run(),
         Outcome::Failed(_, message) if message.contains("has expired")
     ));
-    let mut forged = without(&leaf, AKI);
+    let mut forged = self_issued.clone();
     forged.signed_by = 7;
     Chain::new(&forged, &[&ca], &root).fails(PathError::InvalidSignatureForPublicKey);
     // A critical one is still an extension the builder does not read
     // (PATH-006).
     Chain::new(
-        &without(&leaf, AKI).with(forge::extension(
+        &bare.clone().with(forge::extension(
             &forge::id_ce(AKI),
             true,
             &forge::seq(&[tlv(0x80, &[2; 4])]),
@@ -3781,21 +3802,78 @@ fn a_path_certificate_needs_its_key_identifiers() {
         &root,
     )
     .signer_fails(PathError::UnsupportedCriticalExtension);
-    // Self-issued, as the builder compares names (PATH-037), is no
-    // exemption: OpenSSL takes such a certificate without an
-    // authorityKeyIdentifier as self-signed and refuses the path, strict or
-    // not. A signer, or a re-keyed intermediate, without one fails; with
-    // one, the re-keyed intermediate passes, and without its
-    // subjectKeyIdentifier fails again. (The search then reports the
-    // signature `ca` fails as `below`'s issuer, which ranks higher.)
-    let mut self_issued = without(&leaf, AKI);
-    self_issued.subject = forge::name("ISSUER");
-    Chain::new(&self_issued, &[&ca], &root).fails(PathError::MissingAuthorityKeyIdentifier);
+    // A re-keyed intermediate passes with both and fails without either. (The
+    // search then reports the signature `ca` fails as `below`'s issuer, which
+    // ranks higher.)
     let rekeyed = Forged::ca("issuer", 5, "issuer", 2);
     let below = Forged::leaf("publisher", 3, "issuer", 5);
     Chain::new(&below, &[&rekeyed, &ca], &root).accepts(&[0, 1]);
-    for broken in [without(&rekeyed, AKI), without(&rekeyed, SKI)] {
+    for (broken, error) in [
+        (without(&rekeyed, AKI), missing.clone()),
+        (
+            without(&rekeyed, SKI),
+            PathError::MissingSubjectKeyIdentifier,
+        ),
+    ] {
         Chain::new(&below, &[&broken, &ca], &root).fails(PathError::InvalidSignatureForPublicKey);
+        // A valid candidate after it is still found.
+        Chain::new(&below, &[&broken, &rekeyed, &ca], &root).accepts(&[1, 2]);
+        let der = broken.der();
+        assert_eq!(
+            key_identifiers(&Cert::read(&der).unwrap(), Role::Issuer),
+            Err(error)
+        );
+    }
+    // A CA signer (PATH-003) needs both too, where it is self-issued.
+    Chain::new(&rekeyed, &[&ca], &root).accepts(&[0]);
+    Chain::new(&without(&rekeyed, AKI), &[&ca], &root).fails(missing.clone());
+    Chain::new(&without(&rekeyed, SKI), &[&ca], &root)
+        .fails(PathError::MissingSubjectKeyIdentifier);
+    Chain::new(&without(&ca, SKI), &[], &root).accepts(&[]);
+    // Names that OpenSSL alone finds equal, a PrintableString outside its
+    // character set and an empty RDN, make one self-issued too.
+    let common_name = |tag: u8| {
+        tlv(
+            0x31,
+            &forge::seq(&[tlv(0x06, &[0x55, 4, 3]), tlv(tag, b"acme*")]),
+        )
+    };
+    let written = forge::seq(&[common_name(0x0c)]);
+    let mut acme = ca.clone();
+    acme.subject = written.clone();
+    for subject in [
+        forge::seq(&[common_name(0x13)]),
+        forge::seq(&[tlv(0x31, &[]), common_name(0x0c)]),
+    ] {
+        let named = |cert: &Forged| {
+            let mut cert = cert.clone();
+            cert.subject = subject.clone();
+            cert.issuer = written.clone();
+            cert
+        };
+        Chain::new(&named(&leaf), &[&acme], &root).accepts(&[0]);
+        Chain::new(&named(&bare), &[&acme], &root).fails(missing.clone());
+        Chain::new(&named(&without(&rekeyed, SKI)), &[&acme], &root)
+            .fails(PathError::MissingSubjectKeyIdentifier);
+        let mut below = leaf.clone();
+        below.issuer = subject.clone();
+        below.signed_by = 5;
+        Chain::new(&below, &[&named(&rekeyed), &acme], &root).accepts(&[0, 1]);
+        for (identifier, error) in [
+            (AKI, missing.clone()),
+            (SKI, PathError::MissingSubjectKeyIdentifier),
+        ] {
+            let broken = named(&without(&rekeyed, identifier));
+            Chain::new(&below, &[&broken, &acme], &root).fails(error);
+        }
+        // With the root's key too: it has another name, so it is no copy.
+        let mut top = root.clone();
+        top.subject = written.clone();
+        top.issuer = written.clone();
+        let mut same_key = named(&bare);
+        same_key.spki = root.spki.clone();
+        same_key.signed_by = 1;
+        Chain::new(&same_key, &[], &top).fails(missing.clone());
     }
     // A self-signed signer trusted as a root is the root at the top of its
     // own path, and needs neither, even with no extensions at all.
@@ -3805,25 +3883,20 @@ fn a_path_certificate_needs_its_key_identifiers() {
         Chain::new(&own, &[], &own).accepts(&[]);
     }
     // The root is known by its name, as names are compared (PATH-037), and its
-    // key: spelled otherwise it is the root, and the root's key under another
-    // name is a certificate it issued.
+    // key: spelled otherwise it is the root, and another key under its name is
+    // a certificate it issued.
     let own = without(&Forged::leaf("publisher", 3, "publisher", 3), AKI);
     let mut spelled = own.clone();
     spelled.subject = forge::name("PUBLISHER");
     Chain::new(&own, &[], &spelled).accepts(&[]);
-    let named_apart = without(&Forged::leaf("publisher", 3, "root", 3), AKI);
-    Chain::new(&named_apart, &[], &Forged::ca("root", 3, "root", 3))
-        .fails(PathError::MissingAuthorityKeyIdentifier);
+    let other_key = without(&Forged::leaf("root", 3, "root", 1), AKI);
+    Chain::new(&other_key, &[], &root).fails(missing.clone());
     // A configured root needs neither.
     Chain::new(&leaf, &[&ca], &without(&without(&root, AKI), SKI)).accepts(&[0]);
-    // Ranked as the role failures: a candidate without its subjectKeyIdentifier
-    // is reported over one that does not read, and a valid candidate after it
-    // is still found.
+    // Ranked as the role failures: reported over a candidate that does not read.
     let mut unreadable = ca.clone();
     unreadable.trailing = vec![0];
-    Chain::new(&leaf, &[&unreadable, &without(&ca, SKI)], &root)
-        .fails(PathError::MissingSubjectKeyIdentifier);
-    Chain::new(&leaf, &[&without(&ca, SKI), &ca], &root).accepts(&[1]);
+    Chain::new(&self_issued, &[&unreadable, &ca], &root).fails(missing);
 }
 
 /// PATH-039: the key identifiers are judged on a complete path, as OpenSSL
@@ -3857,20 +3930,21 @@ fn the_key_identifiers_are_judged_on_a_complete_path() {
         assert!(matches!(alone, Outcome::Failed(..)), "{alone:?}");
         assert_eq!(alloc::format!("{alone:?}"), alloc::format!("{with_copy:?}"));
     }
-    // After the path's name constraints: an intermediate without a
-    // subjectKeyIdentifier on a path whose signer the root's constraints
-    // exclude fails for the constraints.
+    // After the path's name constraints: a self-issued signer without an
+    // authorityKeyIdentifier that the root's constraints exclude fails for the
+    // constraints.
     let constrained = root.clone().with(forge::name_constraints(
         Some(&[forge::dns("example.com")]),
         None,
     ));
-    let named = leaf.clone().with(forge::san(&[forge::dns("example.org")]));
-    Chain::new(&named, &[&without(&ca, SKI)], &constrained)
-        .fails(PathError::NameConstraintViolation);
+    let mut named = without(&leaf, 35).with(forge::san(&[forge::dns("example.org")]));
+    named.subject = forge::name("issuer");
+    Chain::new(&named, &[&ca], &root).fails(PathError::MissingAuthorityKeyIdentifier);
+    Chain::new(&named, &[&ca], &constrained).fails(PathError::NameConstraintViolation);
 }
 
 /// The failures rssig's builder gives and webpki 0.103.16 has no error for
-/// (PATH-023, PATH-036, PATH-039): each reported in words, as
+/// (PATH-023, PATH-039): each reported in words, as
 /// `certificate_chain_invalid` at `certificate_chain` with its
 /// `details.failure`, and ranked as the failures it is akin to.
 #[test]
@@ -3882,19 +3956,14 @@ fn rssigs_own_failures_are_reported_in_words() {
             "empty_name_constraints",
         ),
         (
-            PathError::EndEntityNameConstraints,
-            "the signer certificate, which is not a CA certificate, carries name constraints",
-            "end_entity_name_constraints",
-        ),
-        (
             PathError::MissingAuthorityKeyIdentifier,
-            "a certificate in the path below its root has no authorityKeyIdentifier, or an \
-             empty one",
+            "a self-issued certificate in the path below its root has no \
+             authorityKeyIdentifier, or an empty one",
             "missing_authority_key_identifier",
         ),
         (
             PathError::MissingSubjectKeyIdentifier,
-            "an issuing certificate has no subjectKeyIdentifier",
+            "a self-issued CA certificate in the path below its root has no subjectKeyIdentifier",
             "missing_subject_key_identifier",
         ),
     ] {
@@ -3911,10 +3980,6 @@ fn rssigs_own_failures_are_reported_in_words() {
     assert_eq!(
         PathError::EmptyNameConstraints.rank(),
         PathError::MalformedNameConstraint.rank()
-    );
-    assert_eq!(
-        PathError::EndEntityNameConstraints.rank(),
-        PathError::CaUsedAsEndEntity.rank()
     );
     for error in [
         PathError::MissingAuthorityKeyIdentifier,
@@ -4977,13 +5042,16 @@ fn a_crl_signers_search_makes_every_check_but_those_of_a_files_signer() {
         cert.extensions.as_mut().unwrap().remove(at);
         cert
     };
-    // What a file's signer may not be, or must list.
+    // A CA or not, constrained or not, and whatever it lists.
     for (signer, ca) in [
         (signer.clone(), ca.clone()),
         (without(&signer, 0), ca.clone()),
         (constrained(&signer, "a"), ca.clone()),
         (signer.clone().with(server.clone()), ca.clone()),
         (signer.clone(), ca.clone().with(server)),
+        // Neither is self-issued (PATH-039).
+        (without(&signer, 2), ca.clone()),
+        (signer.clone(), without(&without(&ca, 2), 1)),
     ] {
         assert_eq!(of(&signer, &ca), Ok(1));
     }
@@ -5008,11 +5076,17 @@ fn a_crl_signers_search_makes_every_check_but_those_of_a_files_signer() {
     for (what, signer, ca) in [
         ("an expired signer", expired(&signer), ca.clone()),
         ("a forged signer", forged(&signer), ca.clone()),
-        ("a signer naming no key", without(&signer, 2), ca.clone()),
+        (
+            "a self-issued signer naming no key",
+            Forged {
+                subject: forge::name("upper"),
+                ..without(&signer, 2)
+            },
+            ca.clone(),
+        ),
         ("an expired issuer", signer.clone(), expired(&ca)),
         ("a forged issuer", signer.clone(), forged(&ca)),
         ("an issuer that is no CA", signer.clone(), without(&ca, 0)),
-        ("an issuer without a key", signer.clone(), without(&ca, 1)),
         ("a name outside", named_host, constrained(&ca, "a")),
     ] {
         assert!(of(&signer, &ca).is_err(), "{what}");

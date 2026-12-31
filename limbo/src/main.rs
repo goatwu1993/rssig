@@ -321,7 +321,7 @@ fn crosscheck_since(
     };
     println!(
         "Revocation cross-check (CRL-T100): {} paths, {} certificates confirmed, {} predicted \
-         (no nextUpdate), {} predicted (relative point), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} predicted (path length), {} predicted (scope name), {} predicted (another key, CRL-007), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a certificate webpki cannot \
+         (no nextUpdate), {} predicted (relative point), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} predicted (path length), {} predicted (CA signer), {} predicted (scope name), {} predicted (another key, CRL-007), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a certificate webpki cannot \
          read (PATH-020, PATH-027, PATH-045), {} ambiguous-key rejections webpki cannot show.",
         delta(|c| c.paths),
         delta(|c| c.confirmed),
@@ -331,6 +331,7 @@ fn crosscheck_since(
         delta(|c| c.remove_from_crl),
         delta(|c| c.issuer_name_spelling),
         delta(|c| c.path_length),
+        delta(|c| c.ca_signer),
         delta(|c| c.scope_name),
         delta(|c| c.another_key),
         delta(|c| c.revoked_after_signing),
@@ -455,8 +456,9 @@ const NAME_MATRIX_GROUP: &str = "bettertls";
 /// The triaged cases (`limbo/triaged.txt`): each case rssig accepts where
 /// limbo expects FAILURE, with its class in docs/limbo.md: `2` deliberate,
 /// `3` not applicable to code signing, `4` inherited from webpki, `n`
-/// name-only (webpki rejects only the peer name, outside bettertls). Class 5,
-/// an rssig-only acceptance, is a bug and is never listed.
+/// name-only (webpki rejects only the peer name, outside bettertls), `6`
+/// deliberate like `2`, where webpki rejects the path. Class 5, an rssig-only
+/// acceptance no entry allows, is a bug and is never listed.
 type Triage = BTreeMap<String, char>;
 
 /// One `<case id> <class>` per line; `#` starts a comment.
@@ -476,8 +478,13 @@ fn parse_triaged(text: &str) -> Result<Triage, String> {
             "2" => '2',
             "3" => '3',
             "4" => '4',
+            "6" => '6',
             "n" => 'n',
-            other => return Err(format!("line {at}: class {other}, expected 2, 3, 4 or n")),
+            other => {
+                return Err(format!(
+                    "line {at}: class {other}, expected 2, 3, 4, 6 or n"
+                ));
+            }
         };
         if triage.insert(id.to_string(), class).is_some() {
             return Err(format!("line {at}: {id} listed twice"));
@@ -499,7 +506,8 @@ fn needs_triage(outcome: &Outcome) -> bool {
 /// Every way this run and the triaged list disagree, one line each, in case
 /// order; any one fails the run. The list is exact: it names every case that
 /// needs triage and no other, so a fixed case's line cannot stay as a
-/// standing allowance, and each listed case is still one webpki accepts too.
+/// standing allowance, and each listed case is still one webpki accepts too, or,
+/// in class 6, one it still rejects.
 fn triage_problems(outcomes: &[Outcome], triage: &Triage) -> Vec<String> {
     let by_id: BTreeMap<&str, &Outcome> = outcomes.iter().map(|o| (o.id.as_str(), o)).collect();
     let mut problems = BTreeMap::new();
@@ -522,6 +530,10 @@ fn triage_problems(outcomes: &[Outcome], triage: &Triage) -> Vec<String> {
                 "is now `{}`: remove it from the list and mark its row fixed in docs/limbo.md",
                 outcome.class.name()
             ),
+            Some(outcome) if *class == '6' => match outcome.webpki.path.accepted() {
+                Some(false) => continue,
+                _ => "webpki's path check does not reject it: triage it as class 2".to_string(),
+            },
             Some(outcome) if outcome.webpki.path.accepted() != Some(true) => {
                 "is no longer accepted by webpki's path check: an rssig-only acceptance (class 5)"
                     .to_string()
@@ -972,7 +984,7 @@ fn with_differential(
          | | Count |\n| --- | ---: |\n\
          | Searches compared: accepted | {} |\n\
          | Searches compared: rejected | {} |\n\
-         | Searches compared with the prediction where a certificate, a root or the search's names have a predicted difference (PATH-004, PATH-005, PATH-020, PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045), or the search more path-build calls than webpki allows (LIMIT-001) | {} |\n\
+         | Searches compared with the prediction where a certificate, a root or the search's names have a predicted difference (PATH-003, PATH-004, PATH-005, PATH-020, PATH-022, PATH-023, PATH-027, PATH-037, PATH-039, PATH-044, PATH-045), or the search more path-build calls than webpki allows (LIMIT-001) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
          | Signers with a predicted difference, read as predicted (PATH-027, PATH-045) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
@@ -1404,7 +1416,7 @@ mod tests {
         assert!(
             totals.contains(
                 "| Searches compared with the prediction where a certificate, a root \
-                 or the search's names have a predicted difference (PATH-004, PATH-005, PATH-020, PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045), or the search more path-build calls than webpki allows (LIMIT-001) | 7 |"
+                 or the search's names have a predicted difference (PATH-003, PATH-004, PATH-005, PATH-020, PATH-022, PATH-023, PATH-027, PATH-037, PATH-039, PATH-044, PATH-045), or the search more path-build calls than webpki allows (LIMIT-001) | 7 |"
             ),
             "{text}"
         );
@@ -1703,6 +1715,27 @@ mod tests {
             problems.contains("`rfc5280::only-rssig`: rssig accepts it"),
             "{problems}"
         );
+        // An acceptance of rssig's alone is class 6 and no other, and only it is.
+        let alone = parse_triaged(
+            "rfc5280::open 6\nrfc5280::name n\nrfc5280::only-rssig 6\nrfc5280::name-now-ok 4\n",
+        )
+        .unwrap();
+        let problems = triage_problems(&outcomes, &alone);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("`rfc5280::open`: listed (class 6) but webpki's path check does"),
+            "{problems:?}"
+        );
+        let wrong = parse_triaged(
+            "rfc5280::open 4\nrfc5280::name n\nrfc5280::only-rssig 2\nrfc5280::name-now-ok 4\n",
+        )
+        .unwrap();
+        let problems = triage_problems(&outcomes, &wrong);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("rssig-only acceptance"),
+            "{problems:?}"
+        );
     }
 
     /// The run's report with a triaged list: a problem fails the run and is
@@ -1820,6 +1853,7 @@ mod tests {
                     "2" => '2',
                     "3" => '3',
                     "4" => '4',
+                    "6" => '6',
                     "n" => 'n',
                     other => panic!("{id}: class {other}"),
                 };

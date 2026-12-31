@@ -112,8 +112,9 @@ fail-closed.
 Classes: **1** fixed since the last run; **2** deliberate, a decision entry
 allows it; **3** not applicable to code signing, with what makes that true;
 **4** inherited from webpki, which accepts it too, still a candidate bug with
-a task; **5** an rssig bug, which webpki rejects. No case is in class 5:
-webpki accepts every case rssig accepts.
+a task; **5** an rssig bug, which webpki rejects; **6** deliberate as class 2,
+where webpki rejects the path. No case is in class 5: webpki accepts every other
+fail-open case.
 
 | Case | Class | Reason |
 | --- | --- | --- |
@@ -160,27 +161,30 @@ webpki accepts every case rssig accepts.
 | `webpki::forbidden-weak-rsa-in-leaf` | 3 | The signer's own key is used only for its signature, which the harness does not verify; there an RSA key under 2048 bits is `weak_algorithm` (`alg-002-msi-independent-signtool`, ALG-002). |
 | `webpki::forbidden-p192-leaf` | 3 | As above: rssig verifies a signature only with RSA, P-256 or P-384, so a P-192 signer fails. No case pins that for a signer's key: ALG-T005. |
 | `webpki::forbidden-dsa-leaf` | 3 | As above, for DSA: ALG-T005. |
-| `rfc5280::aki::leaf-missing-aki` | 1 | Fixed as [PATH-039](path.md#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it) (PATH-T032): a signer that has no authorityKeyIdentifier fails (`missing_authority_key_identifier`). |
-| `rfc5280::aki::intermediate-missing-aki` | 1 | Fixed as [PATH-039](path.md#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it) (PATH-T032), as above, for an intermediate. |
-| `rfc5280::ski::intermediate-missing-ski` | 1 | Fixed as [PATH-039](path.md#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it) (PATH-T032): an intermediate without a subjectKeyIdentifier fails (`missing_subject_key_identifier`). |
-| `rfc5280::nc::permitted-empty-sequence-excluded-nonempty` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033): an empty subtree list fails the path (`empty_name_constraints`). |
-| `rfc5280::nc::permitted-nonempty-excluded-empty-sequence` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033), as above. |
-| `rfc5280::nc::invalid-dnsname-leading-period` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033): a dNSName constraint with a leading period is malformed where a dNSName is compared with it (`malformed_name_constraint`). |
-| `rfc5280::nc::not-allowed-in-ee-noncritical` | 1 | Fixed as [PATH-036](path.md#path-036-a-signer-that-carries-name-constraints-fails-the-path) (PATH-T033): a signer that carries nameConstraints fails (`end_entity_name_constraints`). |
-| `rfc5280::nc::not-allowed-in-ee-critical` | 1 | Fixed as [PATH-036](path.md#path-036-a-signer-that-carries-name-constraints-fails-the-path) (PATH-T033), as above. |
-| `webpki::nc::intermediate-permitted-excluded-subtrees-both-null` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033): a nameConstraints with neither subtree list fails the path (`empty_name_constraints`). |
-| `webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033), as the empty lists above. |
+| `rfc5280::aki::leaf-missing-aki` | 2 | [PATH-039](path.md#path-039-only-a-self-issued-certificate-must-carry-its-key-identifiers): a signer that is not self-issued needs no authorityKeyIdentifier, as in OpenSSL's default and Bouncy Castle. |
+| `rfc5280::aki::intermediate-missing-aki` | 2 | PATH-039, as above, for an intermediate. |
+| `rfc5280::ski::intermediate-missing-ski` | 2 | PATH-039, as above, for an intermediate's subjectKeyIdentifier. |
+| `rfc5280::nc::permitted-empty-sequence-excluded-nonempty` | 1 | Fixed as [PATH-023](path.md#path-023-an-empty-name-constraint-or-one-with-a-bound-fails-the-path) (PATH-T033): an empty subtree list fails the path (`empty_name_constraints`). |
+| `rfc5280::nc::permitted-nonempty-excluded-empty-sequence` | 1 | Fixed as [PATH-023](path.md#path-023-an-empty-name-constraint-or-one-with-a-bound-fails-the-path) (PATH-T033), as above. |
+| `rfc5280::nc::invalid-dnsname-leading-period` | 2 | [PATH-023](path.md#path-023-an-empty-name-constraint-or-one-with-a-bound-fails-the-path): a dNSName constraint with a leading period takes the names below the domain, as in OpenSSL and Bouncy Castle. |
+| `rfc5280::nc::not-allowed-in-ee-noncritical` | 2 | [PATH-036](path.md#path-036-a-signers-own-name-constraints-are-ignored): a signer's nameConstraints constrain nothing, as in OpenSSL and Bouncy Castle. |
+| `rfc5280::nc::not-allowed-in-ee-critical` | 2 | PATH-036, as above. |
+| `webpki::nc::intermediate-permitted-excluded-subtrees-both-null` | 1 | Fixed as [PATH-023](path.md#path-023-an-empty-name-constraint-or-one-with-a-bound-fails-the-path) (PATH-T033): a nameConstraints with neither subtree list fails the path (`empty_name_constraints`). |
+| `webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences` | 1 | Fixed as [PATH-023](path.md#path-023-an-empty-name-constraint-or-one-with-a-bound-fails-the-path) (PATH-T033), as the empty lists above. |
 | `rfc5280::serial::zero` | 2 | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields): a serial number is any INTEGER; RFC 5280 section 4.1.2.2 has users handle a zero one gracefully, and neither OpenSSL nor Bouncy Castle refuses it. |
 | `rfc5280::san::noncritical-with-empty-subject` | 2 | [PATH-047](path.md#path-047-a-subjectaltnames-criticality-is-not-judged-nor-its-dnsname-text-without-a-constraint): marking it critical is the CA's duty towards verifiers that do not read it; OpenSSL removed its check as a mistake. |
 | `rfc5280::san::underscore-dns` | 2 | [PATH-047](path.md#path-047-a-subjectaltnames-criticality-is-not-judged-nor-its-dnsname-text-without-a-constraint): the text of a dNSName fails no path without a dNSName constraint; OpenSSL and Bouncy Castle accept it. |
 | `rfc5280::leaf-ku-keycertsign` | 2 | [PATH-046](path.md#path-046-a-signer-that-asserts-keycertsign-and-is-not-a-ca-verifies): the signer issues nothing, and OpenSSL's default and Bouncy Castle accept it. |
+| `webpki::ee-basicconstraints-ca` | 6 | [PATH-003](path.md#path-003-intermediates-must-be-cas-and-a-signer-may-be-one): a CA may sign, as in OpenSSL's default and Bouncy Castle. |
 | `webpki::eku::ee-anyeku` | 2 | [PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-or-a-chain-free-of-ekus) and [RDP-003](rdp-decisions.md#rdp-003-an-rdp-signer-lists-code-signing-server-authentication-or-rdp-signing): the signer lists the usage, and anyExtendedKeyUsage beside it changes nothing. |
 
-The class-1 cases are correct rejects now: two since the 2026-11-29 run,
-seven of this run's list since PATH-T033, which decided its name
-constraint rows (PATH-023, PATH-036), and three since PATH-T032, which
-decided its key-identifier rows (PATH-039). The other 46 of this run's 56
-remain: 28 in class 2 and 18 in class 3; nine in class 2
+The class-1 cases are correct rejects now: two since the 2026-11-29 run, and
+four of this run's list since PATH-T033, which decided its name
+constraint rows (PATH-023). The other 52 of this run's 56
+remain, and PATH-T083 (2026-12-31) added `webpki::ee-basicconstraints-ca`, so 53
+cases are fail-open: 34 in class 2, 18 in class 3 and one in class 6. Six in
+class 2 were fixed by PATH-T032 or PATH-T033 until PATH-T083, by the owner's
+answer, accepted them as the references do; nine
 were class 4 until a task decided them: `rfc5280::serial::zero` as PATH-017,
 `rfc5280::leaf-ku-keycertsign` as PATH-046,
 `rfc5280::san::noncritical-with-empty-subject` and
@@ -223,8 +227,8 @@ and nothing else; classes 2 to 4 are as above.
 
 | Case | rssig | Reason |
 | --- | --- | --- |
-| `pathlen::validation-ignores-pathlen-in-leaf` | `invalid_key_usage` | Deliberate: the leaf is a CA certificate whose KeyUsage lacks digitalSignature (PATH-003, PATH-008). webpki rejects it too. |
-| `rfc5280::ca-as-leaf` | `invalid_key_usage` | Deliberate: a CA certificate cannot sign (PATH-003, PATH-008). |
+| `pathlen::validation-ignores-pathlen-in-leaf` | `invalid_key_usage` | Deliberate: the leaf is a CA certificate whose KeyUsage lacks digitalSignature (PATH-008). webpki rejects it too. |
+| `rfc5280::ca-as-leaf` | `invalid_key_usage` | Deliberate: the leaf is a CA certificate whose KeyUsage lacks digitalSignature (PATH-008). |
 | `rfc5280::eku::ee-without-eku` | `invalid_eku` | Deliberate: for serverAuth the signer must list the usage (RDP's rule; PATH-007 accepts a signer without an EKU only for code signing, on a chain free of EKUs). webpki accepts it. |
 | `rfc9881::ml-dsa-44` | `certificate_chain_invalid` | Deliberate: ML-DSA is not a supported algorithm ([boundaries](boundaries.md)). |
 | `rfc9881::ml-dsa-65` | `certificate_chain_invalid` | As above. |
@@ -237,17 +241,16 @@ PATH-T074 fixed the five `rfc5280::nc::nc-permits-email-*` rows of the triage ru
 
 ### rssig and webpki differ
 
-In the run of 2026-12-15 (PATH-T032), 27, where the triage run above had
-17. All are cases rssig rejects and webpki's path check accepts, and limbo
-expects FAILURE for 26 of them: the CRL rules rssig adds
+In the run of 2026-12-31 (PATH-T083), 30, where the triage run above had
+17. rssig rejects 21 that webpki's path check accepts, and limbo expects
+FAILURE for 20 of them: the CRL rules rssig adds
 (`crl::temporal::this-update-in-future`, `crl::crlnumber-critical`,
 `crl::issuer-missing-crlsign`), a serial number over 20 octets
 (`rfc5280::serial::too-long`), a SAN that does not decode
 (`webpki::san::unicode-emoji-san`, PATH-013), ten `bettertls::nameconstraints`
-cases whose name webpki then rejects, `webpki::eku::ee-without-eku`, the seven
-name-constraint rows fixed as PATH-023 and PATH-036 (PATH-T033), and the three
-key-identifier rows fixed as PATH-039 (PATH-T032). The 27th is
-`rfc5280::eku::ee-without-eku`, in the fail-closed list. Since PATH-T074 five
-more differ the other way, `rfc5280::nc::nc-permits-email-*` (PATH-022): rssig
-accepts them, as limbo expects, and webpki rejects them; and since PATH-T036
-the three rows it fixed.
+cases whose name webpki then rejects, `webpki::eku::ee-without-eku` and the four
+name-constraint rows fixed as PATH-023 (PATH-T033). The 21st is
+`rfc5280::eku::ee-without-eku`, in the fail-closed list. rssig accepts nine that
+webpki rejects: the five `rfc5280::nc::nc-permits-email-*` (PATH-022) and the
+three rows PATH-T036 fixed, as limbo expects, and `webpki::ee-basicconstraints-ca`
+(PATH-003).

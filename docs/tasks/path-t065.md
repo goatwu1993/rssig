@@ -18,8 +18,8 @@ verdicts either way, so check it against OpenSSL and Bouncy Castle first.
 Found in PR #290's review (round 8). PATH-039 (PR #298) compares keys the
 same way where it takes a certificate at the top of a path for a copy of
 the root (`Search::path_key_identifiers`): a self-signed signer whose key is
-written otherwise than its configured root's is judged, and fails without
-an authorityKeyIdentifier; the decision covers it too. So does it cover
+written otherwise than its configured root's is judged as self-issued, and
+fails without an authorityKeyIdentifier; the decision covers it too. So does it cover
 PATH-013's rule for a configured root (PATH-T016): the copies of a root are
 found by the same comparison (`Anchor::same_key`), so a copy whose extension
 does not decode and whose key is written another way does not fail the path.

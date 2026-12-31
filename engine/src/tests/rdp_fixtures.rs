@@ -384,7 +384,7 @@ pub(super) fn write(out: &mut Generated) {
         .sign(&cert.tbs_certificate.to_der().unwrap());
     cert.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
     out.put(
-        "bad-rdp-no-aki.rdp",
+        "good-rdp-no-aki.rdp",
         frame(&envelope(&cert, hash, &ec_signer(&cert, false), &[])).as_bytes(),
     );
     let mut rng = rand::rngs::StdRng::seed_from_u64(42);
@@ -1075,7 +1075,7 @@ fn a_nested_rdp_signature_is_refused_after_its_signer_verifies() {
     assert_eq!((code, stage), (ErrorCode::InvalidSignature, Stage::Cms));
 }
 
-/// PATH-039 (PATH-T032): `bad-rdp-no-aki.rdp` holds the certificates of
+/// PATH-039 (PATH-T032): `good-rdp-no-aki.rdp` holds the certificates of
 /// `good-rdp-server-auth.rdp`, but for one, the signer, which is the good
 /// one's without its authorityKeyIdentifier and nothing else.
 #[test]
@@ -1087,7 +1087,7 @@ fn the_rdp_signer_without_an_authority_key_identifier_differs_only_by_it() {
         plain(&sd.certs)
     };
     let good = certificates("good-rdp-server-auth.rdp");
-    let bad = certificates("bad-rdp-no-aki.rdp");
+    let bad = certificates("good-rdp-no-aki.rdp");
     assert_eq!(good.len(), bad.len());
     let changed: Vec<_> = good.iter().zip(&bad).filter(|(g, b)| g != b).collect();
     assert_eq!(changed.len(), 1);

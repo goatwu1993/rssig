@@ -222,30 +222,28 @@ full CRL alone still clears it
 ([CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches)).
 Paths are built by rssig's own path builder (PATH-T029), which matches
 webpki 0.103.16, its departures from RFC 5280 included, except where rssig
-decided otherwise on purpose (the predicted differences: PATH-004, PATH-005, PATH-020, PATH-022, PATH-023,
-PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001); its rules, and the entries that own
+decided otherwise on purpose (the predicted differences: PATH-003, PATH-004, PATH-005, PATH-020, PATH-022, PATH-023,
+PATH-027, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001); its rules, and the entries that own
 them, are in [path builder](path-builder.md). A root's or intermediate's nameConstraints
 with neither subtree list, or a list with no subtree, fails every path it
-is on, and a dNSName constraint with a leading period fails a path where a
-dNSName is compared with it
-([PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path));
-a signer that carries nameConstraints fails
-([PATH-036](path.md#path-036-a-signer-that-carries-name-constraints-fails-the-path)).
-OpenSSL and webpki accept all three; Bouncy Castle refuses an empty subtree
+is on
+([PATH-023](path.md#path-023-an-empty-name-constraint-or-one-with-a-bound-fails-the-path)).
+OpenSSL and webpki accept both; Bouncy Castle refuses an empty subtree
 list in an intermediate, and in a root's constraints only when a caller
 gives them to its `TrustAnchor` or puts the root in the path, and accepts
-the rest.
-A signer or intermediate that has no authorityKeyIdentifier, or an empty
-one, and an intermediate with no subjectKeyIdentifier, fail the path, as
-OpenSSL's strict check (`-x509_strict`) fails them; OpenSSL's default,
-Bouncy Castle and webpki accept them, but for a self-issued certificate
-without an authorityKeyIdentifier whose signature algorithm suits its key,
-which OpenSSL takes as self-signed and refuses in either mode. What an
+the other. A signer may be a CA
+([PATH-003](path.md#path-003-intermediates-must-be-cas-and-a-signer-may-be-one)),
+and its own nameConstraints limit nothing
+([PATH-036](path.md#path-036-a-signers-own-name-constraints-are-ignored)).
+A self-issued signer or intermediate that has no authorityKeyIdentifier, or an
+empty one, and a self-issued intermediate or CA signer with no subjectKeyIdentifier, fail the
+path: OpenSSL takes most of these for self-signed certificates and refuses them, where
+Bouncy Castle and webpki accept them. What an
 authorityKeyIdentifier says of the issuer fails no path in rssig, Bouncy Castle
 or webpki, where OpenSSL refuses one that names another certificate and more
 self-issued certificates, and its strict check an issuer without a serial number
 or the reverse. A configured root needs neither
-([PATH-039](path.md#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it)).
+([PATH-039](path.md#path-039-only-a-self-issued-certificate-must-carry-its-key-identifiers)).
 A signer that asserts keyCertSign and is no CA
 ([PATH-046](path.md#path-046-a-signer-that-asserts-keycertsign-and-is-not-a-ca-verifies)),
 a serial number of zero ([PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields)),

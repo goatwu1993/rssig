@@ -109,6 +109,12 @@ pub(super) enum PredictedDifference {
     /// what another path ends in ([`another_path`]). As webpki need not have judged that CRL, its scope is
     /// proved here, as for `IssuerNameSpelling`.
     PathLength,
+    /// PATH-003: the path's signer is a CA, which webpki refuses before it
+    /// looks for an issuer, so it judges no certificate of the path.
+    /// Predicted: `CaUsedAsEndEntity` for each. What webpki then does not judge
+    /// is proved here, as for `IssuerNameSpelling`, the signer's validity and
+    /// extKeyUsage with it.
+    CaSigner,
     /// CRL-010, CRL-009 (CRL-T126): the chosen CRL is a partition whose
     /// scope rssig matches as RFC 5280 6.3.3 does, by a name that is not a
     /// URI of a point without reasons or cRLIssuer, or by the issuer's name
@@ -191,6 +197,7 @@ impl PredictedDifference {
             Self::RemoveFromCrl | Self::RevokedAfterSigning => webpki::Error::CertRevoked,
             Self::IssuerNameSpelling => webpki::Error::UnknownIssuer,
             Self::PathLength => webpki::Error::PathLenConstraintViolated,
+            Self::CaSigner => webpki::Error::CaUsedAsEndEntity,
         }
     }
 }
@@ -345,8 +352,8 @@ fn written_scope(
 
 /// Whether `tbs`'s issuingDistributionPoint covers `cert` as webpki 0.103.16
 /// matches it ([`webpki_authoritative`]), its role flags included, which
-/// webpki reads by the certificate's position: the signer (`end_entity`) or a
-/// CA above it. The issuers' names are compared in `confirm`, not here. It
+/// webpki reads by the certificate's position: the signer (`end_entity`, but
+/// not one that is a CA, PATH-003) or a CA above it. The issuers' names are compared in `confirm`, not here. It
 /// serves a certificate whose CRL webpki need not have judged (any predicted
 /// difference), so
 /// under an issuingDistributionPoint, one that does not decode, or
@@ -434,13 +441,8 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
     // name (webpki rejects it on its role too, with the same error, so the
     // role is checked here rather than assumed from rssig's choice). A CA is
     // a certificate whose basicConstraints asserts cA, as OpenSSL's
-    // `EXFLAG_CA` reads it; a signer that is one fails its path (PATH-003).
-    let ca = cert
-        .tbs_certificate
-        .get::<x509_cert::ext::pkix::BasicConstraints>()
-        .ok()
-        .flatten()
-        .is_some_and(|(_, constraints)| constraints.ca);
+    // `EXFLAG_CA` reads it, a signer that is one too (PATH-003).
+    let ca = says_ca(cert);
     if point.only_contains_ca_certs && !ca || point.only_contains_user_certs && ca {
         return false;
     }
@@ -696,6 +698,7 @@ pub(super) fn confirm(
         .expect("the accepted path's anchor stands for a configured root");
     let spelled = spelled_from(&certificates, &top);
     let too_long = too_long_from(&certificates);
+    let ca_signer = says_ca(&certificates[0].certificate);
     // Only the signer's own listing is judged against the signing time
     // (TIME-015), a TSA's against its token's time (TIME-017).
     let signed_at = |position: usize| signer_signed_at.filter(|_| position == 0);
@@ -726,6 +729,8 @@ pub(super) fn confirm(
                     PredictedDifference::WithoutNextUpdate
                     | PredictedDifference::IssuerRelativePoint,
                 ) => of,
+                // webpki fails at the signer, before any issuer.
+                _ if ca_signer => Some(PredictedDifference::CaSigner),
                 // webpki fails where the first of the two stands.
                 _ if too_long.is_some_and(|from| {
                     position >= from && spelled.is_none_or(|spelled| spelled >= from)
@@ -996,7 +1001,8 @@ pub(super) fn confirm(
     // The failure predicted, or what webpki ends in on another path, can come
     // before it judges the rest, so all it would is proved here: that an issuer
     // may issue (`may_issue`; its path length above, `too_long_from`), that the key
-    // above signed the certificate and, but for CRL-007's (above), the CRL, and
+    // above signed the certificate and, but for CRL-007's (above), the CRL, that its
+    // keyUsage lets it, but for a root's, which webpki does not read, and
     // the CRL's expiry and scope (CRL-T135). Everywhere else its answer says it,
     // but for a name under a constraint above the run (TEST-T041).
     for (position, ((at, choice), difference)) in certificates
@@ -1011,9 +1017,9 @@ pub(super) fn confirm(
         let crl = &crls[choice.index];
         let certificate = &at.certificate;
         assert!(
-            position == 0 || may_issue(at, eku, validation_time),
+            position == 0 && !ca_signer || may_issue(at, eku, validation_time),
             "{DISAGREES}: rssig accepts certificate {position}, which is no CA, not valid or \
-             not for the usage, as an issuer",
+             not for the usage, as an issuer or a CA signer",
         );
         assert!(
             context.signed_from_above(
@@ -1031,13 +1037,21 @@ pub(super) fn confirm(
              its issuer did not sign",
         );
         assert!(
+            signed_by_another(choice).is_some()
+                || certificates
+                    .get(position + 1)
+                    .is_none_or(|issuer| signs_crls(&issuer.certificate)),
+            "{DISAGREES}: rssig judges certificate {position} ({difference:?}) with a CRL of an \
+             issuer whose keyUsage has no cRLSign",
+        );
+        assert!(
             crl.tbs
                 .next_update
                 .is_none_or(|next| next.to_unix_duration().as_secs() > validation_time),
             "{DISAGREES}: rssig judges certificate {position} ({difference:?}) with an expired CRL",
         );
         assert!(
-            webpki_scope_holds(&crl.tbs, &at.certificate, position == 0)
+            webpki_scope_holds(&crl.tbs, &at.certificate, position == 0 && !ca_signer)
                 || scope_name_holds(&crl.tbs, &at.certificate),
             "{DISAGREES}: rssig judges certificate {position} ({difference:?}) with a CRL whose \
              scope is not proved to cover it",
@@ -1142,7 +1156,10 @@ fn confirm_discount(
         let next_update = crl.tbs.next_update;
         issued(crl) <= now && next_update.is_none_or(|next| next.to_unix_duration().as_secs() > now)
     };
-    let coverage = |crl: &LoadedCrl| certificate.scope().coverage(&certificate, crl, true).own;
+    // By its cA, as `scope_name_holds` judges it (PATH-003).
+    let end_entity = !says_ca(&signer.certificate);
+    let scope = certificate.scope();
+    let coverage = |crl: &LoadedCrl| scope.coverage(&certificate, crl, end_entity).own;
     let released = lists_releasing(chosen, serial);
     let discounted = listing.iter().any(|crl| {
         authenticated(crl)
@@ -1305,6 +1322,16 @@ fn may_issue(at: &PathCertificate<'_>, eku: &[u8], time: u64) -> bool {
             .all(|extension| lists(extension.extn_value.as_bytes()))
 }
 
+/// Whether `certificate`'s basicConstraints says cA.
+fn says_ca(certificate: &x509_cert::Certificate) -> bool {
+    certificate
+        .tbs_certificate
+        .get::<x509_cert::ext::pkix::BasicConstraints>()
+        .ok()
+        .flatten()
+        .is_some_and(|(_, constraints)| constraints.ca)
+}
+
 /// Whether the keyUsage of `certificate`, when it has one, includes cRLSign.
 fn signs_crls(certificate: &x509_cert::Certificate) -> bool {
     certificate
@@ -1421,7 +1448,7 @@ impl Context<'_> {
 
     /// webpki's error for the names of `run`, which ends at the signer, where
     /// rssig finds them within the constraints above it (an rfc822Name, a
-    /// URI or a directoryName, PATH-022) or exempts them (PATH-005).
+    /// URI or a directoryName, PATH-022, or a wildcard dNSName, PATH-023) or exempts them (PATH-005).
     fn names_refused(&self, run: &Run) -> Option<webpki::Error> {
         use super::rssig_path::PathError;
         let below: Vec<&[u8]> = self.certificates[..=run.high]
@@ -1676,7 +1703,7 @@ pub(crate) fn thread_counts() -> Counts {
 }
 
 impl Counts {
-    const FIELDS: usize = 13;
+    const FIELDS: usize = 14;
     #[cfg(feature = "std")]
     const ZERO: Self = Self::from_array([0; Self::FIELDS]);
 
@@ -1690,6 +1717,7 @@ impl Counts {
             remove_from_crl,
             issuer_name_spelling,
             path_length,
+            ca_signer,
             scope_name,
             another_key,
             revoked_after_signing,
@@ -1706,6 +1734,7 @@ impl Counts {
             remove_from_crl,
             issuer_name_spelling,
             path_length,
+            ca_signer,
             scope_name,
             another_key,
             revoked_after_signing,
@@ -1724,6 +1753,7 @@ impl Counts {
             remove_from_crl,
             issuer_name_spelling,
             path_length,
+            ca_signer,
             scope_name,
             another_key,
             revoked_after_signing,
@@ -1739,6 +1769,7 @@ impl Counts {
             remove_from_crl,
             issuer_name_spelling,
             path_length,
+            ca_signer,
             scope_name,
             another_key,
             revoked_after_signing,
@@ -1757,6 +1788,7 @@ impl Counts {
             Some(PredictedDifference::RemoveFromCrl) => &mut self.remove_from_crl,
             Some(PredictedDifference::IssuerNameSpelling) => &mut self.issuer_name_spelling,
             Some(PredictedDifference::PathLength) => &mut self.path_length,
+            Some(PredictedDifference::CaSigner) => &mut self.ca_signer,
             Some(PredictedDifference::ScopeName) => &mut self.scope_name,
             Some(PredictedDifference::AnotherKey) => &mut self.another_key,
             Some(PredictedDifference::RevokedAfterSigning) => &mut self.revoked_after_signing,

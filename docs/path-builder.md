@@ -29,19 +29,20 @@ where webpki refuses it (`TrailingData`), and a critical policy extension is let
 (`UnsupportedCriticalExtension`); each is a `Reading` of a certificate
 (`cert.rs`), told apart by `PredictedDifference::of`. The others are
 name-constraint rules of the search that webpki does not have (PATH-022,
-PATH-023, PATH-036): an empty subtree list or none, a dNSName constraint with
-a leading period, a signer's constraints and an rfc822Name constraint over an
+PATH-023): an empty subtree list or none, a dNSName constraint with
+a leading period over a wildcard name, and an rfc822Name constraint over an
 email name, taken under `Reading::Rssig`
 only (`names.rs`) and told apart by `PredictedDifference::of_constraints`
-for the signer, each candidate and each root. A directoryName constraint, which
+for each candidate and each root. A signer that is a CA, which
+webpki refuses, is another (PATH-003). A directoryName constraint, which
 webpki does not process, a URI constraint over a URI, which it does not either
 (PATH-022, `rssig_path::directory_and_uri_constraints`), and the
 exemption of a self-issued issuer from the path length and name constraints
 (PATH-004, PATH-005, `rssig_path::self_issued_rules`) are three more, told apart by
 `PredictedDifference::of_search`. A validity with a date before
 1970, which webpki fails, is one more (PATH-020). PATH-039's key-identifier
-rule is one more of the search (`key_identifiers` in `mod.rs`): a signer or
-candidate that has no authorityKeyIdentifier, or an empty one, and a candidate with no subjectKeyIdentifier, taken under
+rule is one more of the search (`key_identifiers` in `mod.rs`): a self-issued signer or
+candidate that has no authorityKeyIdentifier, or an empty one, and a self-issued candidate or CA signer with no subjectKeyIdentifier, taken under
 `Reading::Rssig` only and told apart by
 `PredictedDifference::of_key_identifiers`. Two more are how the search finds
 an issuer: names are compared as OpenSSL compares them (PATH-037), and a
@@ -71,8 +72,8 @@ webpki's data, copied (NOTICE).
    made once for each place it may take on a path, so a step works only on
    the issuers it tries, which the search counts.
 2. From the signer, depth-first: a distrusted key, then the checks that need
-   no issuer (validity, basicConstraints and the path length, extKeyUsage,
-   and for the signer that it carries no nameConstraints, PATH-036), then
+   no issuer (validity, an issuer's basicConstraints and path length,
+   extKeyUsage), then
    each configured root whose name is the certificate's issuer, in
    configuration order, then each candidate issuer, in the order given.
 3. When a root issues the top of the path, the root's key is checked against
@@ -87,9 +88,8 @@ webpki's data, copied (NOTICE).
 
 The path of a CRL's signer (CRL-007) is searched for in the same way
 (`search_crl_signer`), to the one root the file's own path ends at, with no
-extKeyUsage asked of any certificate and without the three rules that hold for
-a file's signer alone: that it is no CA (PATH-003), carries no nameConstraints
-(PATH-036) and lists the usage. webpki has no such search, so the path
+extKeyUsage asked of any certificate, nor a subjectKeyIdentifier of the CRL's
+signer (PATH-039). webpki has no such search, so the path
 differential does not run beside it; unit tests pin each check.
 
 ## Rule inventory
@@ -126,7 +126,7 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 | --- | --- | --- |
 | Valid at the time: notBefore <= time <= notAfter, whole seconds, both ends included; notBefore after notAfter is `InvalidCertValidity` | [TIME-006](time.md#time-006-an-untimestamped-signer-is-validated-at-the-validation-time-inclusive-at-whole-seconds) | `verify_cert.rs`, `check_validity` |
 | A time is UTCTime `YYMMDDHHMMSSZ` (1950 to 2049) or GeneralizedTime `YYYYMMDDHHMMSSZ` of any year, no fraction or offset | [PATH-020](path.md#path-020-validity-times-are-read-in-whole-seconds-in-any-year) | `time.rs`, `UnixTime::from_der` (which refuses a year before 1970: a predicted difference) |
-| The signer is not a CA; an issuer has basicConstraints with cA | [PATH-003](path.md#path-003-intermediates-must-be-cas-and-a-ca-cannot-sign) | `verify_cert.rs`, `check_basic_constraints` |
+| An issuer has basicConstraints with cA; a signer may (webpki refuses it: `PredictedDifference::CaSigner`) | [PATH-003](path.md#path-003-intermediates-must-be-cas-and-a-signer-may-be-one) | `verify_cert.rs`, `check_basic_constraints` |
 | An issuer's pathLenConstraint bounds the issuers below it, self-issued ones not counted | [PATH-004](path.md#path-004-path-length-constraints-are-enforced) | `verify_cert.rs`, `check_basic_constraints`, `build_chain_inner` (`sub_ca_count`), which counts a self-issued issuer (`PredictedDifference::SelfIssuedIssuer`) |
 | A certificate with extKeyUsage must list the usage (absent, any usage passes); an empty one fails | [PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-or-a-chain-free-of-ekus) (the signer's own is judged before any search; an Authenticode signer without one (but MSIX/AppX's, PATH-T063) needs a path where no other certificate, every root of the anchor's key, or of a key on the path, included, carries one (Application Policies is not one): rssig's path check, `check_eku_free`, which webpki has no equivalent of) | `verify_cert.rs`, `check_eku`, `KeyUsage::required_if_present` |
 
@@ -155,11 +155,10 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 | A name of another form fails a constraint of the same form | [PATH-022](path.md#path-022-dns-ip-email-uri-and-directory-name-constraints-are-processed) | `subject_name/mod.rs`, `check_presented_id_conforms_to_constraints` |
 | A directoryName, or a subject, is within a directoryName constraint whose RDNs are its leading ones as PATH-037 compares names; an empty constraint permits none and excludes all; one that does not decode fails | [PATH-022](path.md#path-022-dns-ip-email-uri-and-directory-name-constraints-are-processed) | none: webpki fails every name under one (`PredictedDifference::DirectoryNameConstraint`) |
 | An rfc822Name, a SmtpUTF8Mailbox and an emailAddress in the subject, beside a subjectAltName or not, are within an rfc822Name constraint of their mailbox, their host or a domain above it; one that does not read fails, as does a constraint. A subject's are compared, each counted as a name, only where a subtree is an rfc822Name | [PATH-022](path.md#path-022-dns-ip-email-uri-and-directory-name-constraints-are-processed) | none: webpki fails every rfc822Name under one, and compares neither of the others (`PredictedDifference::EmailNameConstraint`) |
-| A subtree with a minimum or maximum fails (`TrailingData(GeneralName)`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | `subject_name/mod.rs`, `general_subtree` |
-| A nameConstraints with neither subtree list, or a list with no subtree, fails before any name is compared (`EmptyNameConstraints`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | none: webpki reads it as no constraint (`PredictedDifference::EmptyNameConstraints`) |
-| A dNSName constraint with a leading period is malformed where a dNSName is compared with it (`MalformedNameConstraint`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | none: webpki reads it as any name below it (`PredictedDifference::LeadingPeriodDnsConstraint`) |
-| A signer that carries nameConstraints fails after its issuer-independent checks, before any issuer is tried (`EndEntityNameConstraints`) | [PATH-036](path.md#path-036-a-signer-that-carries-name-constraints-fails-the-path) | none: webpki ignores a signer's constraints (`PredictedDifference::SignerNameConstraints`) |
-| On a path that reaches a configured root, after its signatures and name constraints and before rssig's check, each certificate from the top down: one that has no authorityKeyIdentifier, or an empty one, fails (`MissingAuthorityKeyIdentifier`); then an issuer with no subjectKeyIdentifier (`MissingSubjectKeyIdentifier`). A certificate at the top with the root's name and key is not judged. Only their presence is read, the first of each, beside the remembered extensions | [PATH-039](path.md#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it) | none: webpki reads neither extension (`PredictedDifference::MissingAuthorityKeyIdentifier`, `MissingSubjectKeyIdentifier`) |
+| A subtree with a minimum or maximum fails (`TrailingData(GeneralName)`) | [PATH-023](path.md#path-023-an-empty-name-constraint-or-one-with-a-bound-fails-the-path) | `subject_name/mod.rs`, `general_subtree` |
+| A nameConstraints with neither subtree list, or a list with no subtree, fails before any name is compared (`EmptyNameConstraints`) | [PATH-023](path.md#path-023-an-empty-name-constraint-or-one-with-a-bound-fails-the-path) | none: webpki reads it as no constraint (`PredictedDifference::EmptyNameConstraints`) |
+| A dNSName constraint with a leading period takes the names below the domain, a wildcard by its own suffix | [PATH-023](path.md#path-023-an-empty-name-constraint-or-one-with-a-bound-fails-the-path) | `subject_name/dns_name.rs`, which takes a wildcard for the label after the period (`PredictedDifference::LeadingPeriodDnsConstraint`) |
+| On a path that reaches a configured root, after its signatures and name constraints and before rssig's check, each self-issued certificate from the top down: one that has no authorityKeyIdentifier, or an empty one, fails (`MissingAuthorityKeyIdentifier`); then an issuer, or a signer that is a CA, with no subjectKeyIdentifier (`MissingSubjectKeyIdentifier`). A certificate at the top with the root's name and key is not judged. Only their presence is read, the first of each, beside the remembered extensions | [PATH-039](path.md#path-039-only-a-self-issued-certificate-must-carry-its-key-identifiers) | none: webpki reads neither extension (`PredictedDifference::MissingAuthorityKeyIdentifier`, `MissingSubjectKeyIdentifier`) |
 
 ### Limits
 
@@ -184,7 +183,7 @@ Each is `Decisive::SearchLimit` when it decides.
 
 | Rule | Entry | Matched against webpki 0.103.16 |
 | --- | --- | --- |
-| Every failure has webpki's rank, but rssig's own four, which webpki has no error for (`EndEntityNameConstraints`, `MissingAuthorityKeyIdentifier` and `MissingSubjectKeyIdentifier` 210, `EmptyNameConstraints` 50); the search keeps the first failure of the highest rank, starting from `UnknownIssuer` | [PATH-025](path.md#path-025-a-search-reports-its-most-specific-failure) | `error.rs`, `rank`, `most_specific`; `verify_cert.rs`, `loop_while_non_fatal_error` |
+| Every failure has webpki's rank, but rssig's own three, which webpki has no error for (`MissingAuthorityKeyIdentifier` and `MissingSubjectKeyIdentifier` 210, `EmptyNameConstraints` 50); the search keeps the first failure of the highest rank, starting from `UnknownIssuer` | [PATH-025](path.md#path-025-a-search-reports-its-most-specific-failure) | `error.rs`, `rank`, `most_specific`; `verify_cert.rs`, `loop_while_non_fatal_error` |
 | A rejection by rssig's check ranks as the failure it stands for (`ranked` and `failure` in `rssig_path/mod.rs`); one ranked as the final failure is the decisive rejection | [PATH-025](path.md#path-025-a-search-reports-its-most-specific-failure) | (the seam's webpki adapter, test-only: `ranked` and `failure` in `webpki_path.rs`) |
-| A failure is reported with the code, stage, details and message `webpki_error` gives the webpki error it stands for, but rssig's own four, which webpki has no error for (`empty_name_constraints`, `end_entity_name_constraints`, `missing_authority_key_identifier`, `missing_subject_key_identifier`) | [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error) | `trust/webpki_path.rs`, `webpki_error`; `error.rs`, `Error`'s `Debug` |
+| A failure is reported with the code, stage, details and message `webpki_error` gives the webpki error it stands for, but rssig's own three, which webpki has no error for (`empty_name_constraints`, `missing_authority_key_identifier`, `missing_subject_key_identifier`) | [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error) | `trust/webpki_path.rs`, `webpki_error`; `error.rs`, `Error`'s `Debug` |
 | A report names an OID's arcs as webpki prints them (each continuation octet shifts eight bits) | [PATH-026](path.md#path-026-a-path-failure-is-reported-as-the-builders-error) | `verify_cert.rs`, `OidDecoder` |

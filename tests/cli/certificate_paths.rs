@@ -115,6 +115,13 @@ fn rejected(input: &str, roots: &str, code: ErrorCode, stage: Stage, diagnostic:
     no_verified_signature(&output.json["results"][0]);
 }
 
+/// `input` verifies under `roots` with the CRLs of its chain.
+fn accepted(input: &str, roots: &str) {
+    let output = run(input, roots);
+    assert_eq!(output.exit_code, 0, "{input}: {}", output.json);
+    expect_success(&output);
+}
+
 #[test]
 fn good_path_basic() {
     selected(
@@ -146,15 +153,10 @@ fn bad_path_ca_missing_bc() {
     );
 }
 
+/// PATH-003: a signer may be a CA.
 #[test]
-fn bad_path_leaf_ca() {
-    rejected(
-        "bad-path-leaf-ca.exe",
-        "fixtures/path-root.der",
-        ErrorCode::CertificateChainInvalid,
-        Stage::CertificateChain,
-        "the signer certificate is a CA certificate",
-    );
+fn good_path_leaf_ca() {
+    accepted("good-path-leaf-ca.exe", "fixtures/path-root.der");
 }
 
 #[test]
@@ -2177,17 +2179,14 @@ fn bad_path_root_empty_name_constraints() {
     }
 }
 
-/// PATH-023 (PATH-T033): a dNSName constraint with a leading period is no
-/// valid constraint, though webpki, OpenSSL and Bouncy Castle read
-/// `.allowed.invalid` as the names below it, which the signer's
-/// `app.allowed.invalid` is.
+/// PATH-023: a dNSName constraint with a leading period permits the names below
+/// it, as webpki, OpenSSL and Bouncy Castle read `.allowed.invalid`, which the
+/// signer's `app.allowed.invalid` is.
 #[test]
-fn bad_path_root_leading_period() {
-    builder_failure(
+fn good_path_root_leading_period() {
+    accepted(
         "good-path-root-name.exe",
         "fixtures/path-root-leading-period.der",
-        "a dNSName name constraint is not a valid name",
-        "malformed_name_constraint",
     );
 }
 
@@ -2356,50 +2355,39 @@ fn good_path_beside_one_that_breaks_an_email_constraint() {
     }
 }
 
-/// PATH-036 (PATH-T033): a signer that carries nameConstraints fails, though
-/// they constrain no certificate and the root's permit it
-/// (`good_path_root_name`).
+/// PATH-036: a signer's own nameConstraints are ignored.
 #[test]
-fn bad_path_signer_name_constraints() {
-    builder_failure(
-        "bad-path-signer-name-constraints.exe",
+fn good_path_signer_name_constraints() {
+    accepted(
+        "good-path-signer-name-constraints.exe",
         "fixtures/path-root-constrained.der",
-        "the signer certificate, which is not a CA certificate, carries name constraints",
-        "end_entity_name_constraints",
     );
 }
 
-/// PATH-039 (PATH-T032): a signer or intermediate that carries no
-/// authorityKeyIdentifier, or an empty one, fails, though its
-/// signatures and chain are otherwise those of `good_path_basic`.
+/// PATH-039: a signer or intermediate that is not self-issued needs no key
+/// identifier.
 #[test]
-fn bad_path_missing_authority_key_identifier() {
+fn good_path_missing_key_identifiers() {
     for input in [
-        "bad-path-leaf-no-aki.exe",
-        "bad-path-leaf-empty-aki.exe",
-        "bad-path-ca-no-aki.exe",
-        // Self-issued but not self-signed: no exemption.
-        "bad-path-leaf-self-issued-no-aki.exe",
+        "good-path-leaf-no-aki.exe",
+        "good-path-leaf-empty-aki.exe",
+        "good-path-ca-no-aki.exe",
+        "good-path-ca-no-ski.exe",
     ] {
-        builder_failure(
-            input,
-            "fixtures/path-root.der",
-            "a certificate in the path below its root has no authorityKeyIdentifier, or an \
-             empty one",
-            "missing_authority_key_identifier",
-        );
+        accepted(input, "fixtures/path-root.der");
     }
 }
 
-/// PATH-039 (PATH-T032): an intermediate without a subjectKeyIdentifier
-/// fails.
+/// PATH-039: a self-issued signer that carries no authorityKeyIdentifier fails,
+/// though its signatures and chain are otherwise those of `good_path_basic`.
 #[test]
-fn bad_path_ca_missing_subject_key_identifier() {
+fn bad_path_self_issued_signer_without_authority_key_identifier() {
     builder_failure(
-        "bad-path-ca-no-ski.exe",
+        "bad-path-leaf-self-issued-no-aki.exe",
         "fixtures/path-root.der",
-        "an issuing certificate has no subjectKeyIdentifier",
-        "missing_subject_key_identifier",
+        "a self-issued certificate in the path below its root has no authorityKeyIdentifier, or \
+         an empty one",
+        "missing_authority_key_identifier",
     );
 }
 
@@ -2588,12 +2576,11 @@ fn a_unique_identifier_that_is_not_der_fails_the_path() {
     assert_eq!(details["certificate"]["sha256"].as_str().unwrap().len(), 64);
 }
 
-/// PATH-039 (PATH-T032): the rule holds on a timestamp's TSA chain and on
-/// an RDP signer's, which `TrustStore::verify` builds with the same builder:
-/// each is its good fixture's signer without its authorityKeyIdentifier.
+/// PATH-039: nor does a timestamp's TSA or an RDP signer: each is its good
+/// fixture's signer without its authorityKeyIdentifier.
 #[test]
-fn bad_tsa_and_rdp_signers_without_authority_key_identifier() {
-    for input in ["tsa-no-aki.exe", "bad-rdp-no-aki.rdp"] {
+fn good_tsa_and_rdp_signers_without_authority_key_identifier() {
+    for input in ["tsa-no-aki.exe", "good-rdp-no-aki.rdp"] {
         let output = run_fixture(
             input,
             &[
@@ -2607,17 +2594,8 @@ fn bad_tsa_and_rdp_signers_without_authority_key_identifier() {
                 "1800000000",
             ],
         );
-        assert_eq!(output.exit_code, 1, "{input}: {}", output.json);
-        let error = &output.json["results"][0]["error"];
-        assert_eq!(
-            error["code"], "certificate_chain_invalid",
-            "{input}: {error}"
-        );
-        assert_eq!(error["stage"], "certificate_chain", "{input}: {error}");
-        assert_eq!(
-            error["details"]["failure"], "missing_authority_key_identifier",
-            "{input}: {error}"
-        );
+        assert_eq!(output.exit_code, 0, "{input}: {}", output.json);
+        assert_eq!(output.json["results"][0]["signatures"][0]["verified"], true);
     }
 }
 

@@ -163,6 +163,9 @@ pub struct RevocationCrosscheckCounts {
     /// exceeded by self-issued issuers, which rssig exempts (PATH-004), as
     /// predicted.
     pub path_length: usize,
+    /// Certificates of a path whose signer is a CA (PATH-003), which webpki
+    /// refused, as predicted.
+    pub ca_signer: usize,
     /// Certificates decided by a partition whose scope rssig matches by a
     /// name webpki does not compare (CRL-010, CRL-009), where webpki found no
     /// authoritative CRL, as predicted.

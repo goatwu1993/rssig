@@ -753,7 +753,8 @@ fails the run and is printed as a `triage problem:` line:
 - a listed case no longer needs triage (rssig rejects it now, say), or is
   not in the corpus: its line would otherwise stay as a standing allowance;
 - webpki's path check no longer accepts a listed case, which makes it an
-  rssig-only acceptance;
+  rssig-only acceptance, or does not reject one of class 6, an rssig-only
+  acceptance a decision entry allows;
 - webpki's name check no longer rejects a case listed as name-only.
 
 A change that moves any of these therefore updates the triage in the same PR:
@@ -925,27 +926,25 @@ A signer or candidate with a date before 1970 (PATH-020, `EarlyValidity`) reads
 alike in both builders and fails in webpki where the search checks its validity,
 so its search is predicted too, and the revocation cross-check skips its path.
 
-**The search's predicted differences (PATH-004, PATH-005, PATH-022, PATH-023,
-PATH-036).** Four
+**The search's predicted differences (PATH-003, PATH-004, PATH-005, PATH-022,
+PATH-023).** A signer that is a CA is one (`CaSigner`). Three
 name-constraint rules of rssig's search are not webpki's: a nameConstraints
-with neither subtree list or an empty one fails the path, a dNSName
-constraint with a leading period is malformed where a dNSName is compared
-with it, a signer that carries nameConstraints fails, and an email name is
+with neither subtree list or an empty one fails the path, a wildcard dNSName is not excluded by a leading-period
+constraint it is not below, and an email name is
 compared with an rfc822Name constraint, where webpki fails an rfc822Name and
 compares no emailAddress in a subject and no SmtpUTF8Mailbox. They read no
 certificate otherwise, so `PredictedDifference::of` does not see them:
 `PredictedDifference::of_constraints` asks `rssig_path::constraint_rules`
-which rule, if any, the signer, each candidate and each configured root
-meets (`EmptyNameConstraints`, `LeadingPeriodDnsConstraint`,
-`SignerNameConstraints`, `EmailNameConstraint`), whether or not the search
+which rule, if any, each candidate and each configured root meets
+over the names under it (`EmptyNameConstraints`, `LeadingPeriodDnsConstraint`,
+`EmailNameConstraint`), whether or not the search
 reaches it; a leading
-period counts only when the signer or a candidate has a dNSName that could
-be compared with it (`names::may_compare_dns`), and an rfc822Name constraint
+period counts only when the signer or a candidate has a wildcard dNSName, and an rfc822Name constraint
 only when one has such an email name (`names::holds_email_name`), so a chain
 with none, as
 most code-signing chains are, is still compared with rssig's builder. A search
 with one is compared with the same prediction, whose search takes none of
-the four (`Reading::Webpki` in `rssig_path/names.rs`), and counted as
+the three (`Reading::Webpki` in `rssig_path/names.rs`), and counted as
 `predicted` alike; the signer reads alike in both, so it has a search
 (`a_name_constraint_rule_webpki_lacks_is_compared_with_the_prediction`,
 `an_email_name_constraint_webpki_does_not_apply_is_compared_with_the_prediction`).
@@ -956,8 +955,8 @@ search has a name constraint or a path length it could exceed
 (`SelfIssuedIssuer`)
 (`a_directory_constraint_and_a_self_issued_issuer_are_compared_with_the_prediction`,
 `a_uri_constraint_over_a_uri_is_compared_with_the_prediction`).
-rssig accepts a path webpki rejects under the last of the four, an rfc822Name
-within its constraint, and under these three. Where rssig's own rules pass the names
+rssig accepts a path webpki rejects under the last two of the three, a wildcard outside a
+leading-period constraint or an rfc822Name within its constraint, and under these three. Where rssig's own rules pass the names
 (`a_name_outside_its_constraint_is_not_predicted`), the revocation cross-check then predicts webpki's
 own error for those names, `NameConstraintViolation` but for what it cannot read of
 an exempt issuer's (`what_webpki_says_of_an_exempt_issuers_names_is_predicted`), for the run that ends at the signer
@@ -970,8 +969,8 @@ The name error comes only after it has judged every status of the path
 (PATH-T032) is predicted the same way: `PredictedDifference::of_key_identifiers`
 asks `rssig_path::key_identifier_rules` whether the signer, judged as a
 signer, or a candidate that may issue (its basicConstraints says cA, or
-does not read), judged as an issuer, has no authorityKeyIdentifier or an empty one
-(`MissingAuthorityKeyIdentifier`), or is such a candidate without a
+does not read), judged as an issuer, is self-issued and has no authorityKeyIdentifier or an empty one
+(`MissingAuthorityKeyIdentifier`), or is such a self-issued candidate, or a self-issued signer that is a CA, without a
 subjectKeyIdentifier (`MissingSubjectKeyIdentifier`), whether or not the
 search reaches it; a configured root is never judged
 (`a_key_identifier_rule_webpki_lacks_is_compared_with_the_prediction`).
@@ -2244,6 +2243,11 @@ limit of signature checks there, whatever the difference
   `PathLenConstraintViolated`, or what another path ends in, as above. The
   CRL's scope is proved here, both as for `IssuerNameSpelling`
   (`webpki_ends_as_predicted_where_a_renewed_key_meets_each_other_difference`).
+- `CaSigner` (PATH-003): the path's signer is a CA. Handed any one certificate's
+  CRL, webpki must return `CaUsedAsEndEntity`. What it then does not judge is
+  proved here: the signer's validity and extKeyUsage as an issuer's, each issuer's cRLSign bit, and each
+  CRL's scope as for `IssuerNameSpelling`, the signer's role by its cA
+  (`a_wrong_acceptance_of_a_signer_that_is_a_ca_is_caught`).
 - `ScopeName` (CRL-010, CRL-009, CRL-T126): the chosen CRL is a partition
   that matches the certificate by a name webpki 0.103.16 does not compare
   (anything but a URI of a point without reasons or cRLIssuer, or the
@@ -2309,7 +2313,7 @@ its issuer only by CRL-041's comparison, not in bytes, must not be listed there,
 removeFromCRL listing releases it or, for the timestamped signer or the
 TSA, its listing is discounted (TIME-015, TIME-017). webpki reads no anchor's keyUsage, so the
 cRLSign bit of an issuer made the anchor of a lower run is not cross-checked,
-but for one of a run whose certificates are judged alone, read here. What was compared is
+but for one of a run whose certificates are judged alone, or of a predicted difference, read here. What was compared is
 counted (`RevocationCrosscheckCounts`): the spec run, `make limbo` and
 `make pkits` report the paths, the certificates confirmed, the certificates
 taking each predicted path, and the unconfirmed rejections, and

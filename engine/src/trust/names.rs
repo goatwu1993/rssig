@@ -40,7 +40,8 @@
 //! directoryName constraint, and never to accept: a match that only that
 //! reading finds counts what the CRL lists and keeps the CRL from deciding
 //! (CRL-010, CRL-041; CRL-T147, owner, 2026-12-24), or excludes the name
-//! (PATH-022).
+//! (PATH-022), or tells that a certificate without a key identifier is
+//! self-issued (PATH-039).
 use crate::der::{Node, one, take};
 use crate::universal_string::{BMP_STRING, UNIVERSAL_STRING, UTF8_STRING};
 use alloc::{rc::Rc, string::String, vec::Vec};

@@ -9,8 +9,8 @@
 //! rssig's rules, and agrees with webpki 0.103.16 exactly, including where
 //! webpki departs from RFC 5280 (every such place names the task that will
 //! decide it), but for the rules rssig decided otherwise on purpose: the
-//! path differential's predicted differences (PATH-004, PATH-005, PATH-020, PATH-022, PATH-023,
-//! PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001), which
+//! path differential's predicted differences (PATH-003, PATH-004, PATH-005, PATH-020, PATH-022, PATH-023,
+//! PATH-027, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001), which
 //! `Reading::Webpki` undoes. Each rule,
 //! with the decision entry that owns it and the webpki source it was matched against, is
 //! listed in `docs/path-builder.md`.
@@ -35,7 +35,7 @@ pub(super) mod reader;
 pub(super) mod tests;
 
 use super::TrustCache;
-use super::names::{CanonicalName, NameKey};
+use super::names::{CanonicalName, NameDigest, NameKey};
 use super::path::{
     AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
@@ -294,8 +294,9 @@ fn is_early(validity: &[u8]) -> bool {
 /// Test-only: the error webpki 0.103.16 fails the names of `certificates` with, from
 /// the one `anchor` issued down to the signer, under the name constraints
 /// among them and the anchor's, though rssig's rules pass them: it fails every
-/// rfc822Name under an rfc822Name constraint, every URI under a URI one and every
-/// name under a directoryName one (PATH-022), and exempts no self-issued intermediate (PATH-005), so it
+/// rfc822Name under an rfc822Name constraint, every URI under a URI one, every
+/// name under a directoryName one (PATH-022) and a wildcard dNSName it takes for one
+/// an excluded leading period covers (PATH-023), and exempts no self-issued intermediate (PATH-005), so it
 /// may also find a name or a constraint rssig does not compare malformed. The revocation
 /// cross-check predicts webpki's result by it for a path rssig accepts, so
 /// names rssig's rules fail are not predicted, and webpki's failure of them
@@ -422,19 +423,40 @@ pub(crate) fn root_reads_otherwise(root: &[u8]) -> bool {
     read(Reading::Rssig) != read(Reading::Webpki)
 }
 
+/// Test-only: a name-constraint rule of rssig's search that webpki 0.103.16
+/// does not have (`constraint_rules`).
+#[cfg(feature = "path-differential")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ConstraintRule {
+    Empty,
+    LeadingPeriod,
+    Email,
+}
+
+/// Whether `cert`'s basicConstraints says cA, as far as it reads.
+fn asserts_ca(cert: &Cert<'_>) -> bool {
+    cert.extension(Remembered::BasicConstraints)
+        .is_some_and(|value| optional_boolean(&mut Reader::new(value)) == Ok(true))
+}
+
+/// Test-only: whether `der` is a signer that is a CA, which rssig accepts
+/// (PATH-003) and webpki 0.103.16 refuses (`CaUsedAsEndEntity`).
+#[cfg(feature = "path-differential")]
+pub(crate) fn is_ca_signer(der: &[u8]) -> bool {
+    Cert::read(der).is_ok_and(|cert| asserts_ca(&cert))
+}
+
 /// Test-only: each certificate of a search under whose name-constraint rule
-/// webpki 0.103.16 lacks (PATH-022, PATH-023, PATH-036) rssig's search may end
-/// otherwise than webpki's, with rssig's failure: a search with one is one in which
+/// webpki 0.103.16 lacks (PATH-022, PATH-023) rssig's search may end
+/// otherwise than webpki's: a search with one is one in which
 /// rssig's builder may differ from webpki by design, so the path
 /// differential compares webpki with `Prediction` there
-/// (`PredictedDifference::of_constraints`). The signer:
-/// `EndEntityNameConstraints` when it carries nameConstraints. A candidate
+/// (`PredictedDifference::of_constraints`). A candidate
 /// or a configured root, read as an anchor is, for its name constraints
-/// only: the failure of `names::constraints_rule`, but a leading period
-/// (`MalformedNameConstraint`) only when the signer or a candidate has a
-/// dNSName that could be compared with it (`names::may_compare_dns`), so a
-/// search with none, as most code-signing chains are, is still compared with
-/// rssig's builder itself; and `NameConstraintViolation` when it has an
+/// only: `Empty` for neither subtree list or an empty one (`names::empty`);
+/// `LeadingPeriod` for an excluded dNSName subtree with one, when the signer or
+/// a candidate has a wildcard dNSName, the only name webpki compares with it
+/// otherwise (`names::may_hold_wildcard`); and `Email` when it has an
 /// rfc822Name subtree and the signer or a candidate an email name, which
 /// webpki does not compare with it (`names::holds_email_name`). A certificate that does
 /// not read has none.
@@ -443,20 +465,14 @@ pub(crate) fn constraint_rules<'a>(
     signer: &'a [u8],
     candidates: &[&'a [u8]],
     roots: &[&'a [u8]],
-) -> Vec<(&'a [u8], PathError)> {
-    let dns = core::iter::once(signer)
+) -> Vec<(&'a [u8], ConstraintRule)> {
+    let wildcard = core::iter::once(signer)
         .chain(candidates.iter().copied())
-        .any(names::may_compare_dns);
+        .any(names::may_hold_wildcard);
     let email = core::iter::once(signer)
         .chain(candidates.iter().copied())
         .any(names::holds_email_name);
     let mut found = Vec::new();
-    if let Some(error) = Cert::read(signer)
-        .ok()
-        .and_then(|cert| names::signer_constraints(&cert, Reading::Rssig).err())
-    {
-        found.push((signer, error));
-    }
     for der in candidates.iter().chain(roots).copied() {
         let Some(constraints) = Anchor::read(der)
             .ok()
@@ -465,11 +481,11 @@ pub(crate) fn constraint_rules<'a>(
             continue;
         };
         if email && names::constrained_forms(constraints).email {
-            found.push((der, PathError::NameConstraintViolation));
+            found.push((der, ConstraintRule::Email));
         }
         match names::constraints_rule(constraints) {
-            Some(PathError::MalformedNameConstraint) if !dns => {}
-            Some(error) => found.push((der, error)),
+            Some(ConstraintRule::LeadingPeriod) if !wildcard => {}
+            Some(rule) => found.push((der, rule)),
             None => {}
         }
     }
@@ -651,10 +667,9 @@ pub(super) struct CrlSignerRequest<'a> {
 }
 
 /// Search for a path from the CRL signer `signer` to one of `anchors`, as
-/// `PathBuilder::search` does from a file's signer, but for what only a file's
-/// signer must be: a CRL signer may be a CA, and so may carry
-/// nameConstraints, and no certificate's extKeyUsage is read, as OpenSSL
-/// verifies this path for `X509_PURPOSE_CRL_SIGN`, whatever purpose the file's
+/// `PathBuilder::search` does from a file's signer, but that a
+/// self-issued CA needs no subjectKeyIdentifier here (PATH-039), and that no
+/// certificate's extKeyUsage is read, as OpenSSL verifies this path for `X509_PURPOSE_CRL_SIGN`, whatever purpose the file's
 /// signer is verified for (`crypto/x509/x509_vfy.c`,
 /// `check_chain`). Its KeyUsage is the caller's to read. The path differential
 /// does not run beside it: webpki has no search without a usage, nor one from
@@ -1094,6 +1109,9 @@ pub(super) struct Names {
     classes: BTreeMap<Box<[u8]>, usize>,
     /// The class of each prepared name (`CanonicalName::key`).
     keys: BTreeMap<NameKey, usize>,
+    /// The digest of each class's name as OpenSSL reads it, equal for two that
+    /// OpenSSL alone finds equal (PATH-039); of `Reading::Rssig` only.
+    openssl: Vec<NameDigest>,
     /// The classes given so far: the next class.
     count: usize,
 }
@@ -1113,7 +1131,8 @@ impl Names {
         names.kept().0
     }
 
-    /// The octets it holds, and those of the names it holds something of.
+    /// The octets it holds, and those of the names it holds something of; not
+    /// what is as long for any name, its class's number and digest.
     #[cfg(test)]
     pub(super) fn kept(&self) -> (usize, usize) {
         let octets = self.classes.keys().map(|name| name.len()).sum::<usize>();
@@ -1128,10 +1147,11 @@ impl Names {
             return *class;
         }
         let class = if reading == Reading::Rssig {
-            *self
-                .keys
-                .entry(CanonicalName::new(name_der(name)).key())
-                .or_insert(self.count)
+            let name = CanonicalName::new(name_der(name));
+            *self.keys.entry(name.key()).or_insert_with(|| {
+                self.openssl.push(name.openssl_digest());
+                self.count
+            })
         } else {
             self.count
         };
@@ -1223,15 +1243,11 @@ impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
             None => {
                 #[cfg(feature = "path-differential")]
                 self.departs_in_validity(head);
-                issuer_independent(head, self.time, self.first, sub_cas, self.usage)?;
-                if self.first == Role::Signer {
-                    let judged = names::signer_constraints(head, self.candidates.reading);
-                    #[cfg(feature = "path-differential")]
-                    if judged.is_err() {
-                        self.limits.departs("PATH-036");
-                    }
-                    judged?;
+                #[cfg(feature = "path-differential")]
+                if self.first == Role::Signer && asserts_ca(head) {
+                    self.limits.departs("PATH-003");
                 }
+                issuer_independent(head, self.time, self.first, sub_cas, self.usage)?;
                 self.first
             }
             Some(at) => {
@@ -1450,7 +1466,7 @@ impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
             self.candidates.reading,
         )?;
         if self.candidates.reading == Reading::Rssig {
-            let judged = self.path_key_identifiers(&top_down, anchor);
+            let judged = self.path_key_identifiers(path, anchor);
             #[cfg(feature = "path-differential")]
             if judged.is_err() {
                 self.limits.departs("PATH-039");
@@ -1473,20 +1489,27 @@ impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
         })
     }
 
-    /// PATH-039 on a complete path, `top_down` from the certificate `anchor`
-    /// issued down to the signer: each certificate's key identifiers
-    /// (`key_identifiers`), the signer's as a signer's. A certificate at the
-    /// top with the anchor's name and key, a copy of the root (a self-signed
+    /// PATH-039 on a complete `path`, from the certificate `anchor` issued
+    /// down to the signer: the key identifiers (`key_identifiers`) of each
+    /// certificate that is self-issued, its subject its issuer as names are
+    /// compared (PATH-037) or as OpenSSL alone finds them equal, the signer's
+    /// as a signer's. One at the top with the
+    /// anchor's name and key, a copy of the root (a self-signed
     /// signer trusted as a root among them), stands for the anchor and is not
     /// judged (PATH-011).
     fn path_key_identifiers(
-        &mut self,
-        top_down: &[&Cert<'p>],
+        &self,
+        path: &Path<'p, 'p>,
         anchor: &Anchor<'p>,
     ) -> core::result::Result<(), PathError> {
+        let top_down = path.top_down();
         let signer = top_down.len() - 1;
-        for (at, cert) in top_down.iter().enumerate() {
-            if at == 0 && cert.spki == anchor.spki && self.same_name(cert.subject, anchor.subject) {
+        for (at, (cert, mark)) in top_down.iter().zip(path.marks.iter().rev()).enumerate() {
+            let self_issued = mark.subject == mark.issuer;
+            let names = self.candidates.names.borrow();
+            if names.openssl[mark.subject] != names.openssl[mark.issuer]
+                || self_issued && at == 0 && cert.spki == anchor.spki
+            {
                 continue;
             }
             let role = if at == signer {
@@ -1543,15 +1566,6 @@ impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
                 .all(|((_, other), _)| Some(*other) == key)
     }
 
-    /// Whether two names, given by their content octets, are the same as the
-    /// builder compares names: the same bytes, or names of one class
-    /// (`Names`). Read as webpki 0.103.16 reads names (`Reading::Webpki`)
-    /// that is only the same bytes: the path differential's predicted
-    /// difference (`PredictedDifference::IssuerNameSpelling`).
-    fn same_name(&self, first: &'p [u8], second: &'p [u8]) -> bool {
-        first == second || self.candidates.class(first) == self.candidates.class(second)
-    }
-
     /// The configured roots the anchor at `index` stands for: every one with
     /// its name, key and name constraints, in configuration order.
     fn anchor_roots(&mut self, index: usize) -> Vec<usize> {
@@ -1603,7 +1617,7 @@ fn before_usage(
     read_all_optional(
         cert.extension(Remembered::BasicConstraints),
         PathError::BadDer,
-        |value| check_basic_constraints(value, role, sub_cas),
+        |value| check_basic_constraints(value, role, sub_cas, cert.reading),
     )
 }
 
@@ -1622,12 +1636,14 @@ fn usage_listed(cert: &Cert<'_>, usage: Option<&[u8]>) -> core::result::Result<(
     )
 }
 
-/// PATH-039: a signer or intermediate must carry an authorityKeyIdentifier
+/// PATH-039: a self-issued certificate must carry an authorityKeyIdentifier
 /// that names something (RFC 5280 section 4.2.1.1, whose exemption is the
 /// self-signed certificate that distributes a CA's key: here the root, which
 /// a configured root or a copy of it at the top of the path stands for, and
-/// which `Search::path_key_identifiers` does not judge), and an issuer, a CA,
-/// a subjectKeyIdentifier (section 4.2.1.2). Judged on a complete path, after
+/// which `Search::path_key_identifiers` does not judge), and an issuer,
+/// or a file's signer that is a CA (PATH-003), a subjectKeyIdentifier
+/// (section 4.2.1.2). Without them OpenSSL takes it for
+/// a self-signed one. Judged on a complete path, after
 /// its signatures and name constraints and before rssig's check. Taken under
 /// `Reading::Rssig` only: webpki 0.103.16 reads neither extension.
 fn key_identifiers(cert: &Cert<'_>, role: Role) -> core::result::Result<(), PathError> {
@@ -1639,7 +1655,8 @@ fn key_identifiers(cert: &Cert<'_>, role: Role) -> core::result::Result<(), Path
     if names_nothing {
         return Err(PathError::MissingAuthorityKeyIdentifier);
     }
-    if role == Role::Issuer && cert.key_identifiers.subject.is_none() {
+    let ca = role == Role::Issuer || role == Role::Signer && asserts_ca(cert);
+    if ca && cert.key_identifiers.subject.is_none() {
         return Err(PathError::MissingSubjectKeyIdentifier);
     }
     Ok(())
@@ -1647,8 +1664,8 @@ fn key_identifiers(cert: &Cert<'_>, role: Role) -> core::result::Result<(), Path
 
 /// Test-only: each certificate of a search under whose key-identifier rule
 /// (PATH-039), which webpki 0.103.16 lacks, rssig's search may fail where
-/// webpki's does not, with the failure: the signer judged as a signer, each
-/// candidate that may issue as an issuer. A search with one is one in which
+/// webpki's does not, with the failure: a self-issued signer judged as a
+/// signer, its subjectKeyIdentifier too when it is a CA, each self-issued candidate that may issue as an issuer. A search with one is one in which
 /// rssig's builder may differ from webpki by design, so the path
 /// differential compares webpki with `Prediction` there
 /// (`PredictedDifference::of_key_identifiers`). A candidate whose
@@ -1681,10 +1698,10 @@ pub(crate) fn key_identifier_rules<'a>(
         .chain(candidates.iter().map(|der| (*der, Role::Issuer)))
         .filter_map(|(der, role)| {
             let cert = Cert::read(der).ok()?;
-            if role == Role::Issuer && !may_issue(&cert) {
-                return None;
-            }
-            key_identifiers(&cert, role).err().map(|error| (der, error))
+            let error = key_identifiers(&cert, role).err()?;
+            let name = |name| CanonicalName::new(name_der(name));
+            let self_issued = name(cert.subject).openssl_matches(&name(cert.issuer));
+            (self_issued && (role == Role::Signer || may_issue(&cert))).then_some((der, error))
         })
         .collect()
 }
@@ -1717,14 +1734,15 @@ fn check_validity(
     Ok(())
 }
 
-/// A signer must not be a CA; an issuer must be one, with no more issuers
-/// below it (self-issued ones not counted) than its pathLenConstraint
-/// allows. An absent basicConstraints is not a CA (webpki
-/// `check_basic_constraints`).
+/// An issuer must be a CA, with no more issuers below it (self-issued ones not
+/// counted) than its pathLenConstraint allows. An absent basicConstraints is
+/// not a CA (webpki `check_basic_constraints`). A signer may be one, and its
+/// own pathLenConstraint limits nothing (PATH-003); webpki refuses it.
 fn check_basic_constraints(
     value: Option<&mut Reader<'_>>,
     role: Role,
     sub_cas: usize,
+    reading: Reading,
 ) -> core::result::Result<(), PathError> {
     let (ca, path_len) = match value {
         Some(value) => {
@@ -1739,7 +1757,7 @@ fn check_basic_constraints(
         None => (false, None),
     };
     match (role, ca, path_len) {
-        (Role::Signer, true, _) => Err(PathError::CaUsedAsEndEntity),
+        (Role::Signer, true, _) if reading != Reading::Rssig => Err(PathError::CaUsedAsEndEntity),
         (Role::Issuer, false, _) => Err(PathError::EndEntityUsedAsCa),
         (Role::Issuer, true, Some(limit)) if sub_cas > limit => {
             Err(PathError::PathLenConstraintViolated)

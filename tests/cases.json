@@ -42461,8 +42461,8 @@
       }
     },
     {
-      "id": "path-003-bad-leaf-ca",
-      "input": "bad-path-leaf-ca.exe",
+      "id": "path-003-good-leaf-ca",
+      "input": "good-path-leaf-ca.exe",
       "decision": "PATH-003",
       "command": [
         "verify",
@@ -42481,22 +42481,23 @@
         "fixtures/path-other-root.crl"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "certificate_chain_invalid",
-                "stage": "certificate_chain"
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
               }
             }
           ]
-        },
-        "contains": {
-          "/results/0/error/message": "the signer certificate is a CA certificate",
-          "/results/0/error/details/failure": "ca_used_as_end_entity"
         }
       }
     },
@@ -55378,7 +55379,7 @@
       }
     },
     {
-      "id": "path-023-bad-root-leading-period",
+      "id": "path-023-good-root-leading-period",
       "input": "good-path-root-name.exe",
       "decision": "PATH-023",
       "command": [
@@ -55398,22 +55399,23 @@
         "fixtures/path-other-root.crl"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "certificate_chain_invalid",
-                "stage": "certificate_chain"
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
               }
             }
           ]
-        },
-        "contains": {
-          "/results/0/error/message": "a dNSName name constraint is not a valid name",
-          "/results/0/error/details/failure": "malformed_name_constraint"
         }
       }
     },
@@ -55576,8 +55578,8 @@
       }
     },
     {
-      "id": "path-036-bad-signer-name-constraints",
-      "input": "bad-path-signer-name-constraints.exe",
+      "id": "path-036-good-signer-name-constraints",
+      "input": "good-path-signer-name-constraints.exe",
       "decision": "PATH-036",
       "command": [
         "verify",
@@ -55596,28 +55598,29 @@
         "fixtures/path-other-root.crl"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "certificate_chain_invalid",
-                "stage": "certificate_chain"
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
               }
             }
           ]
-        },
-        "contains": {
-          "/results/0/error/message": "which is not a CA certificate, carries name constraints",
-          "/results/0/error/details/failure": "end_entity_name_constraints"
         }
       }
     },
     {
-      "id": "path-039-bad-leaf-no-aki",
-      "input": "bad-path-leaf-no-aki.exe",
+      "id": "path-039-good-leaf-no-aki",
+      "input": "good-path-leaf-no-aki.exe",
       "decision": "PATH-039",
       "command": [
         "verify",
@@ -55636,28 +55639,29 @@
         "fixtures/path-other-root.crl"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "certificate_chain_invalid",
-                "stage": "certificate_chain"
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
               }
             }
           ]
-        },
-        "contains": {
-          "/results/0/error/message": "a certificate in the path below its root has no authorityKeyIdentifier, or an empty one",
-          "/results/0/error/details/failure": "missing_authority_key_identifier"
         }
       }
     },
     {
-      "id": "path-039-bad-leaf-empty-aki",
-      "input": "bad-path-leaf-empty-aki.exe",
+      "id": "path-039-good-leaf-empty-aki",
+      "input": "good-path-leaf-empty-aki.exe",
       "decision": "PATH-039",
       "command": [
         "verify",
@@ -55676,28 +55680,29 @@
         "fixtures/path-other-root.crl"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "certificate_chain_invalid",
-                "stage": "certificate_chain"
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
               }
             }
           ]
-        },
-        "contains": {
-          "/results/0/error/message": "a certificate in the path below its root has no authorityKeyIdentifier, or an empty one",
-          "/results/0/error/details/failure": "missing_authority_key_identifier"
         }
       }
     },
     {
-      "id": "path-039-bad-ca-no-aki",
-      "input": "bad-path-ca-no-aki.exe",
+      "id": "path-039-good-ca-no-aki",
+      "input": "good-path-ca-no-aki.exe",
       "decision": "PATH-039",
       "command": [
         "verify",
@@ -55716,28 +55721,29 @@
         "fixtures/path-other-root.crl"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "certificate_chain_invalid",
-                "stage": "certificate_chain"
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
               }
             }
           ]
-        },
-        "contains": {
-          "/results/0/error/message": "a certificate in the path below its root has no authorityKeyIdentifier, or an empty one",
-          "/results/0/error/details/failure": "missing_authority_key_identifier"
         }
       }
     },
     {
-      "id": "path-039-bad-ca-no-ski",
-      "input": "bad-path-ca-no-ski.exe",
+      "id": "path-039-good-ca-no-ski",
+      "input": "good-path-ca-no-ski.exe",
       "decision": "PATH-039",
       "command": [
         "verify",
@@ -55756,22 +55762,23 @@
         "fixtures/path-other-root.crl"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "certificate_chain_invalid",
-                "stage": "certificate_chain"
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
               }
             }
           ]
-        },
-        "contains": {
-          "/results/0/error/message": "an issuing certificate has no subjectKeyIdentifier",
-          "/results/0/error/details/failure": "missing_subject_key_identifier"
         }
       }
     },
@@ -55810,13 +55817,13 @@
           ]
         },
         "contains": {
-          "/results/0/error/message": "a certificate in the path below its root has no authorityKeyIdentifier, or an empty one",
+          "/results/0/error/message": "a self-issued certificate in the path below its root has no authorityKeyIdentifier, or an empty one",
           "/results/0/error/details/failure": "missing_authority_key_identifier"
         }
       }
     },
     {
-      "id": "path-039-bad-tsa-no-aki",
+      "id": "path-039-good-tsa-no-aki",
       "input": "tsa-no-aki.exe",
       "decision": "PATH-039",
       "command": [
@@ -55830,18 +55837,24 @@
         "1800000000"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "certificate_chain_invalid",
-                "stage": "certificate_chain",
-                "details": {
-                  "failure": "missing_authority_key_identifier"
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "timestamp": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000
+                  }
                 }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
               }
             }
           ]
@@ -55849,8 +55862,8 @@
       }
     },
     {
-      "id": "path-039-bad-rdp-no-aki",
-      "input": "bad-rdp-no-aki.rdp",
+      "id": "path-039-good-rdp-no-aki",
+      "input": "good-rdp-no-aki.rdp",
       "decision": "PATH-039",
       "command": [
         "verify",
@@ -55863,18 +55876,25 @@
         "1800000000"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "certificate_chain_invalid",
-                "stage": "certificate_chain",
-                "details": {
-                  "failure": "missing_authority_key_identifier"
+              "ok": true,
+              "format": "rdp_signed_settings",
+              "rdp": {
+                "full_file_signed": false
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256"
                 }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
               }
             }
           ]
