@@ -69,11 +69,12 @@ Observed ones. A new entry takes the next free number.
 | [PS-002](#ps-002-a-file-has-one-signature-block-and-it-ends-the-file) | A file has one signature block, and it ends the file | Observed | acceptance |
 | [PS-003](#ps-003-the-signed-content-must-name-the-powershell-sip) | The signed content must name the PowerShell SIP | Observed | acceptance |
 | [PS-004](#ps-004-the-blocks-lines-have-one-exact-form) | The block's lines have one exact form | Observed | acceptance |
-| [PS-005](#ps-005-the-text-must-decode-in-one-way-only) | The text must decode in one way only | Observed | acceptance |
+| [PS-005](#ps-005-text-that-does-not-decode-is-refused) | Text that does not decode is refused | Observed | acceptance |
 | [PS-006](#ps-006-powershell-xml-without-a-byte-order-mark-must-be-ascii) | PowerShell XML without a byte order mark must be ASCII | Observed | acceptance |
 | [PS-007](#ps-007-a-signed-script-verifies-with-a-sha-256-sha-384-or-sha-512-digest) | A signed script verifies with a SHA-256, SHA-384 or SHA-512 digest | Decided | acceptance |
 | [PS-008](#ps-008-utf-8-and-utf-16-text-with-any-line-ends-verifies) | UTF-8 and UTF-16 text with any line ends verifies | Observed | acceptance |
 | [PS-009](#ps-009-a-file-without-the-marker-text-is-unsigned) | A file without the marker text is unsigned | Observed | diagnostics |
+| [PS-010](#ps-010-a-script-without-a-byte-order-mark-also-verifies-as-windows-1252-text) | A script without a byte order mark also verifies as Windows-1252 text | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -202,11 +203,11 @@ with `# SIG #` anywhere is refused too: a file has one style. All are
   `signature_text_bounds_and_base64_canonicalization_are_enforced` in
   `engine/src/powershell.rs`.
 
-### PS-005: The text must decode in one way only
+### PS-005: Text that does not decode is refused
 
 A file that starts with a UTF-16LE or UTF-16BE byte order mark is UTF-16; any
-other is UTF-8. These are `invalid_powershell` at `powershell`: bytes that are not
-valid UTF-8, an odd number of UTF-16 bytes, a lone surrogate, and a NUL
+other is UTF-8, but for a hash-comment script without a mark (PS-010). These are
+`invalid_powershell` at `powershell`: bytes that are not valid UTF-8, an odd number of UTF-16 bytes, a lone surrogate, and a NUL
 character. UTF-16 with no byte order mark and UTF-32 are refused too: read as
 above, their marker lines hold NULs. No byte is replaced or skipped, and the
 machine's locale is not read.
@@ -217,10 +218,6 @@ machine's locale is not read.
 - **Sources:**
   - Microsoft's about_Signing: "PowerShell 7.2 and higher supports signed scripts
     for any encoding format". It does not say what a damaged file gives.
-  - Departure: Windows PowerShell reads a script with no mark in an ANSI code page
-    (about_Character_Encoding), so one saved in it is no damaged file there. rssig
-    refuses it when its bytes are not valid UTF-8, as the file does not name its
-    code page. Whether to accept it is the owner's call: PS-T003.
   - relic `powershell.go:323-330` (`writeUtf16`) converts through Go runes, and
     jsign `SignableScript.java:109` through a Java `String`: each puts U+FFFD for
     a bad byte. relic and osslsigncode (`script.c:884-888`) hash UTF-16LE bytes
@@ -230,8 +227,8 @@ machine's locale is not read.
     A NUL is no text a script needs, and shows an encoding read wrongly.
 - **Unit tests:** `each_check_of_the_powershell_parser_rejects_alone` in
   `engine/tests/parse_text.rs`.
-- **Note:** UTF-8 without a byte order mark is PS-008's for a hash-comment script
-  and PS-006's for PowerShell XML.
+- **Note:** UTF-8 without a byte order mark is PS-008's and PS-010's for a
+  hash-comment script and PS-006's for PowerShell XML.
 
 ### PS-006: PowerShell XML without a byte order mark must be ASCII
 
@@ -256,6 +253,34 @@ A PowerShell XML file with no byte order mark and any byte outside ASCII is
   `engine/tests/parse_text.rs`.
 - **Note:** one committed file that jsign signed as Windows-1252 is refused by
   this rule.
+
+### PS-010: A script without a byte order mark also verifies as Windows-1252 text
+
+The text of a hash-comment script without a byte order mark has two readings,
+UTF-8 and Windows-1252. A signature's digest must equal the script hash (PS-001)
+of either; bytes that are not valid UTF-8 have the second alone. The five bytes
+the code page leaves undefined are the control characters of their number. No
+other code page is tried. When neither matches, `script_digest_mismatch` gives
+the hash of the UTF-8 reading if there is one.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #557: "Accept by default"
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft's hash page has a UTF-8 script with "ö, ä, and ü" hashed by "the
+    en-US code" where it was signed.
+  - Files signed so: `Microsoft.Xrm.Tooling.PackageDeployment.Powershell.psd1` of
+    the NuGet package Microsoft.CrmSdk.XrmTooling.PackageDeployment.PowerShell
+    4.0.0.179, and `Pester.psm1` of Pester 6.2.0. Both are UTF-8.
+  - jsign's `Windows1252Extended.java` gives the five bytes so, after Windows.
+  - Departure: the references read UTF-8 alone (PS-008), and refuse these files.
+  - Cost: a script signed as UTF-8 can be saved again in Windows-1252 and still
+    verify, and a host that reads UTF-8 then sees other text. The marker lines
+    are ASCII, so both readings end at the same byte.
+- **Unit tests:** `a_script_without_a_byte_order_mark_is_also_windows_1252_text`
+  in `engine/tests/parse_text.rs`.
+- **Note:** a mark is hashed, so taking it off breaks the signature. PowerShell
+  XML keeps to PS-006, and Windows Script Host to WSH-002.
 
 ## Tier 2: availability
 
@@ -287,7 +312,8 @@ reports the hash in `digests.script`.
 ### PS-008: UTF-8 and UTF-16 text with any line ends verifies
 
 A signed file verifies in UTF-8 or UTF-16LE or UTF-16BE with a byte order mark. A
-file without one verifies as UTF-8, PowerShell XML only when it is ASCII (PS-006).
+file without one verifies as UTF-8, PowerShell XML only when it is ASCII (PS-006);
+a hash-comment script has a second reading (PS-010).
 The text before the block may end its lines in CRLF or LF, end without a line
 end, or be empty.
 
@@ -303,10 +329,6 @@ end, or be empty.
     they differ on PowerShell XML without one (PS-006). Only jsign reads UTF-16BE
     (`SignableScript.java:97-109`); relic (`powershell.go:148-156`) and
     osslsigncode (`script.c:121-147`) know one mark.
-  - Departure: Microsoft's hash page has a UTF-8 script with "ö, ä, and ü" hashed
-    by "the en-US code" where it was signed, so not as UTF-8. rssig gives
-    `script_digest_mismatch` for it. Whether to accept or name it is the owner's
-    call: PS-T003.
   - Written argument: UTF-16BE with a mark decodes to one text only, and its hash
     is that of the same text in UTF-16LE.
 - **Unit tests:** `each_check_of_the_powershell_parser_rejects_alone` in

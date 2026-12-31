@@ -16,10 +16,29 @@ pub(crate) const MAX_SIGNATURE_TEXT: usize = 16 * 1024 * 1024;
 pub struct Powershell<'a> {
     bytes: &'a [u8],
     body: String,
+    encoding: TextEncoding,
+    /// The body's bytes, where they are two texts: UTF-8, as `body` has it,
+    /// and Windows-1252 (PS-010).
+    windows_1252: Option<&'a [u8]>,
     signature: Vec<u8>,
 }
 
-fn decode(bytes: &[u8]) -> Result<String> {
+/// A byte of Windows-1252 text. The five bytes the code page leaves undefined
+/// are the control characters of their number, as Windows reads them.
+fn windows_1252(byte: u8) -> char {
+    const HIGH: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
+        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
+        'ž', 'Ÿ',
+    ];
+    match byte {
+        0x80..=0x9f => HIGH[usize::from(byte - 0x80)],
+        _ => char::from(byte),
+    }
+}
+
+fn decode(bytes: &[u8]) -> Result<(String, TextEncoding)> {
+    let mut encoding = TextEncoding::detect(bytes);
     let text = if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
         ensure!(
             bytes.len().is_multiple_of(2),
@@ -41,13 +60,24 @@ fn decode(bytes: &[u8]) -> Result<String> {
             .collect();
         String::from_utf16(&units)?
     } else {
-        core::str::from_utf8(bytes)?.to_owned()
+        match core::str::from_utf8(bytes) {
+            Ok(text) => text.to_owned(),
+            Err(_) if encoding == TextEncoding::Utf8 => {
+                encoding = TextEncoding::Windows1252;
+                let chars = || bytes.iter().map(|byte| windows_1252(*byte));
+                // Reserved whole: a string that grows holds up to twice its text.
+                let mut text = String::with_capacity(chars().map(char::len_utf8).sum());
+                text.extend(chars());
+                text
+            }
+            Err(error) => return Err(error.into()),
+        }
     };
     ensure!(
         !text.contains('\0'),
         "NUL or unsupported script encoding (UTF-16 requires a BOM)"
     );
-    Ok(text)
+    Ok((text, encoding))
 }
 
 impl<'a> Powershell<'a> {
@@ -83,7 +113,7 @@ impl<'a> Powershell<'a> {
         } else {
             (BEGIN, END, PREFIX, SUFFIX, "# ", "", "# SIG #")
         };
-        let mut text = decode(bytes)?;
+        let (mut text, encoding) = decode(bytes)?;
         if !text.contains(hint) {
             return Err(Error::new(
                 ErrorKind::UnsignedPowershell,
@@ -142,7 +172,11 @@ impl<'a> Powershell<'a> {
         text.truncate(start);
         Ok(Self {
             bytes,
+            // Of UTF-8 without a mark, text and bytes have one length.
+            windows_1252: (encoding == TextEncoding::Utf8 && !text.is_ascii())
+                .then(|| &bytes[..start]),
             body: text,
+            encoding,
             signature,
         })
     }
@@ -150,7 +184,7 @@ impl<'a> Powershell<'a> {
         self.bytes
     }
     pub fn encoding(&self) -> TextEncoding {
-        TextEncoding::detect(self.bytes)
+        self.encoding
     }
     /// Decoded body excluding the signature block; BOM treatment is format-specific.
     pub fn body(&self) -> &str {
@@ -160,6 +194,7 @@ impl<'a> Powershell<'a> {
         &self.signature
     }
     /// Canonical hash input: decoded body in UTF-16LE, including a stored BOM.
+    /// A signature may be over another reading: `update_windows_1252_digest`.
     pub fn authenticode_bytes(&self) -> Vec<u8> {
         self.body
             .encode_utf16()
@@ -170,5 +205,16 @@ impl<'a> Powershell<'a> {
         for unit in self.body.encode_utf16() {
             digest.update(&unit.to_le_bytes());
         }
+    }
+    /// The hash input of the body read as Windows-1252, where that is another
+    /// text than `body`: a hash-comment script in UTF-8 beyond ASCII without a
+    /// byte order mark, which Windows may have signed so (PS-010). `false`, and
+    /// nothing fed, for any other.
+    pub fn update_windows_1252_digest(&self, digest: &mut impl digest::Update) -> bool {
+        for byte in self.windows_1252.unwrap_or_default() {
+            // Each character of the code page is one UTF-16 unit.
+            digest.update(&(windows_1252(*byte) as u16).to_le_bytes());
+        }
+        self.windows_1252.is_some()
     }
 }

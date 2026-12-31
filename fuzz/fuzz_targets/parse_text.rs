@@ -11,6 +11,7 @@ fn powershell(parsed: Result<Powershell<'_>, rssig_engine::parse::Error>) {
     let Ok(script) = parsed else { return };
     let _ = script.authenticode_bytes();
     script.update_digest(&mut Sha256::new());
+    script.update_windows_1252_digest(&mut Sha256::new());
     let _ = SignedData::parse(script.signature());
 }
 

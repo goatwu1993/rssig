@@ -65,6 +65,8 @@ struct Digested {
 #[derive(Default)]
 pub(super) struct Digests {
     container: [Option<core::result::Result<Digested, Failure>>; 4],
+    /// A script's digest as Windows-1252 text, where it has that reading.
+    windows_1252: [Option<Option<alloc::vec::Vec<u8>>>; 4],
     pages: [Option<core::result::Result<alloc::vec::Vec<u8>, Failure>>; 4],
     #[cfg(feature = "appx")]
     validated: [Option<core::result::Result<Box<AppxReport>, Failure>>; 4],
@@ -187,13 +189,26 @@ fn bind(
         .into());
     }
     let Digested {
-        computed,
+        mut computed,
         extended_digest,
         #[cfg(feature = "appx")]
         components,
     } = kept(&mut digests.container[hash.index()], convert, || {
         digest_container(container, hash)
     })?;
+    // PS-010: the signature may be over the script's other reading. What a
+    // mismatch reports stays the digest of the first.
+    if computed != expected
+        && let Container::Powershell(script) = container
+        && let Some(other) = digests.windows_1252[hash.index()].get_or_insert_with(|| {
+            #[cfg(test)]
+            counts::WINDOWS_1252.with(|count| count.set(count.get() + 1));
+            script.windows_1252_digest(hash)
+        })
+        && other == expected
+    {
+        computed.clone_from(other);
+    }
     if computed != expected {
         #[cfg(feature = "appx")]
         if is_appx {
@@ -345,6 +360,8 @@ mod counts {
     std::thread_local! {
         /// Containers digested.
         pub(super) static CONTAINER: Cell<usize> = const { Cell::new(0) };
+        /// Scripts asked for the digest of their other reading.
+        pub(super) static WINDOWS_1252: Cell<usize> = const { Cell::new(0) };
         /// Page-hash tables computed.
         pub(super) static PAGES: Cell<usize> = const { Cell::new(0) };
         /// AppX packages validated against their block map.
@@ -412,6 +429,31 @@ mod tests {
         assert_eq!(signatures.len(), 32);
         assert_eq!(algorithms(&signatures).len(), 1);
         assert_eq!(containers, 1);
+    }
+
+    /// PS-010: so is a script's other reading, and only when a signature is
+    /// not over the first.
+    #[test]
+    fn a_script_is_digested_once_more_for_its_other_reading() {
+        for (bytes, named, others) in [
+            (
+                include_bytes!("../../../tests/fixtures/good-powershell-windows1252-nested.ps1")
+                    .as_slice(),
+                (3, 2),
+                2,
+            ),
+            (
+                include_bytes!("../../../tests/fixtures/good-powershell.ps1"),
+                (1, 1),
+                0,
+            ),
+        ] {
+            counts::WINDOWS_1252.with(core::cell::Cell::take);
+            let (signatures, (containers, _, _)) = digested(bytes, Format::Powershell);
+            assert_eq!((signatures.len(), algorithms(&signatures).len()), named);
+            assert_eq!(containers, named.1);
+            assert_eq!(counts::WINDOWS_1252.with(core::cell::Cell::take), others);
+        }
     }
 
     /// LIMIT-T028 holds for each format that carries nested signatures: a

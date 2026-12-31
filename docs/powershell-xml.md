@@ -4,7 +4,7 @@
 whose lines are wrapped in XML comments. Library callers can use
 `verify_powershell_xml` to require this format explicitly. No PowerShell host is
 started and XML content is never loaded or executed. The rules, each with its
-reason and source, are [PS-001 to PS-009](ps-decisions.md).
+reason and source, are [PS-001 to PS-010](ps-decisions.md).
 
 This verifies signed text, not XMLDSig. It does not parse an XML tree, apply XML
 canonicalization, process entities/DTDs, validate PowerShell type/format schemas,
@@ -20,7 +20,7 @@ declarations do not override these rules.
 This is deliberately narrower than jsign's BOM-less Windows-1252 fallback for
 `.ps1xml`: UTF-8 and Windows-1252 can interpret the same non-ASCII bytes
 differently. Requiring a BOM for Unicode avoids guessing. The existing
-hash-comment PowerShell API retains its separate BOM-less UTF-8 rule.
+hash-comment PowerShell API has its own BOM-less rule, UTF-8 or Windows-1252.
 
 The decoded original body is encoded as UTF-16LE for hashing. A BOM contributes
 U+FEFF to the digest. Every original body line ending, space, comment, and XML

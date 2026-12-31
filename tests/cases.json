@@ -15434,6 +15434,213 @@
       }
     },
     {
+      "id": "ps-010-utf8-signed-as-windows-1252",
+      "decision": "PS-010",
+      "input": "good-powershell-windows1252-of-utf8.ps1",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "powershell_authenticode",
+              "signatures": [
+                {
+                  "verified": true,
+                  "nested_depth": 0,
+                  "digests": {
+                    "script": {
+                      "algorithm": "sha256",
+                      "value": "5f1f72aee29b451bf688403e73ffba6eb600f63e595feeffb082b1f07d696e0e"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ps-010-nested-signatures",
+      "decision": "PS-010",
+      "input": "good-powershell-windows1252-nested.ps1",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "powershell_authenticode",
+              "signatures": [
+                {
+                  "verified": true,
+                  "nested_depth": 0,
+                  "digests": {
+                    "script": {
+                      "algorithm": "sha256",
+                      "value": "5f1f72aee29b451bf688403e73ffba6eb600f63e595feeffb082b1f07d696e0e"
+                    }
+                  }
+                },
+                {
+                  "verified": true,
+                  "nested_depth": 1,
+                  "digests": {
+                    "script": {
+                      "algorithm": "sha256",
+                      "value": "5f1f72aee29b451bf688403e73ffba6eb600f63e595feeffb082b1f07d696e0e"
+                    }
+                  }
+                },
+                {
+                  "verified": true,
+                  "nested_depth": 1,
+                  "digests": {
+                    "script": {
+                      "algorithm": "sha384",
+                      "value": "fab9d76ab453db1499f35aff456cd6844730e68c24f305e3e353d9536e679bb8b8ef5ee4964c87104706a604ca0d5747"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ps-010-not-utf8",
+      "decision": "PS-010",
+      "input": "good-powershell-windows1252.ps1",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "powershell_authenticode",
+              "signatures": [
+                {
+                  "verified": true,
+                  "nested_depth": 0,
+                  "digests": {
+                    "script": {
+                      "algorithm": "sha256",
+                      "value": "d545aa38fc4d187f06221db0ba41b4a1f7192eadf6accd335f4b458b66c45124"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ps-010-changed-byte",
+      "decision": "PS-010",
+      "input": "bad-powershell-windows1252-digest.ps1",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "script_digest_mismatch",
+                "stage": "script_digest",
+                "title": "Script digest mismatch"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ps-010-changed-byte-integrity-only",
+      "decision": "PS-010",
+      "input": "bad-powershell-windows1252-digest.ps1",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "script_digest_mismatch",
+                "stage": "script_digest",
+                "title": "Script digest mismatch"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "ps-005-odd-utf16",
       "decision": "PS-005",
       "input": "bad-powershell-odd-utf16.ps1",

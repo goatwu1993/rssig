@@ -1052,13 +1052,6 @@ that.
   4 rows of CRL signers' keys (`engine/src/tests/held_memory.rs`, PR #395) and 35 of `held_memory/names.rs` (PR #414): `RSSIG_FIGURE_ONLY="(l)"` prints all 39.
   "The rows (l)" of [verification-budgets.md](docs/verification-budgets.md) says what is true of the 35 alone, and `docs/limit.md` cites one of the 4 as "row (l)".
 
-### PS
-
-- [ ] **PS-T003** fix: Decide what a script without a byte order mark that Windows signed in its ANSI code page gives
-  (owner decision). Read as UTF-8, non-ASCII text gives `invalid_powershell` (PS-005) or, if valid UTF-8, "file was
-  modified" (PS-008); Windows can verify it. Accept it by an option, or name the cause. Get a Windows-signed file first.
-
-
 ### APPX
 
 - [ ] **APPX-T010** fix: Decide whether a package whose ProcessorArchitecture is `x86a64` is read (owner decision).

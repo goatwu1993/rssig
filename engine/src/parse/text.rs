@@ -2,6 +2,8 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TextEncoding {
     Utf8,
+    /// No byte order mark, and not valid UTF-8 (PS-010). Of PowerShell alone.
+    Windows1252,
     Utf8Bom,
     Utf16Le,
     Utf16Be,
