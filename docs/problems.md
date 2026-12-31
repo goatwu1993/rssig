@@ -42,7 +42,9 @@ causes, without its summary). All of these causes are kept when the error is con
 `verify_*` boundary ([CLI candidate rule `causes`](cli.md#candidate-rules)).
 `message` stays the typed error's own, so `causes` may begin with contexts it
 does not contain. With no typed error in the chain, `causes` are every message
-in the chain and `message` joins them with `: `. An error built directly
+in the chain and `message` joins them with `: `. A message that ends with its
+own source's text is given without it when `causes` gives that text below it.
+An error built directly
 rather than converted, such as `read_failed` or a `crl_retrieval.failures`
 entry for a denied request or an undecodable body, has no causes. An error
 object holds nothing of the other signatures. The result of a rejected file

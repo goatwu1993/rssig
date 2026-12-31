@@ -718,16 +718,23 @@ impl VerificationError {
         scope: Option<&str>,
         entry: Option<usize>,
     ) -> Self {
-        if let Some(typed) = Self::typed_chain(error, &mut causes) {
-            return typed;
-        }
-        // No typed layer: `typed_chain` left every entry's message in `causes`.
-        let mut result = Self::new(code, stage, format!("{error:#}"));
+        // Apart from `causes`: `error` is not the source of the entry above it,
+        // the parser error is, so nothing of that entry is cut for it.
+        let mut own = Vec::new();
+        let mut result = if let Some(typed) = Self::typed_chain(error, &mut own) {
+            typed
+        } else {
+            // No typed layer: `typed_chain` left every entry's message in `own`.
+            let mut result = Self::new(code, stage, own.join(": "));
+            result.causes = own;
+            if let Some(scope) = scope {
+                result = result.detail("scope", scope);
+            }
+            result.detail_if_some("entry", entry)
+        };
+        causes.append(&mut result.causes);
         result.causes = causes;
-        if let Some(scope) = scope {
-            result = result.detail("scope", scope);
-        }
-        result.detail_if_some("entry", entry)
+        result
     }
 
     /// The typed layer of `error`, as `from_internal` reports it, or `None`
@@ -752,8 +759,14 @@ impl VerificationError {
             if let Some(typed) = cause.downcast_ref::<Self>() {
                 let mut typed = typed.clone();
                 if typed.causes.is_empty() {
-                    causes.push(typed.message.clone());
+                    Self::push_cause(causes, typed.message.clone());
                 } else {
+                    // Its causes need not give its message, which is then cut
+                    // from nothing above it.
+                    let recorded = typed.causes.join(": ");
+                    if Self::without_source(&recorded, &typed.message).is_some() {
+                        Self::cut_source(causes, &typed.message);
+                    }
                     causes.append(&mut typed.causes);
                 }
                 typed.causes = core::mem::take(causes);
@@ -762,7 +775,7 @@ impl VerificationError {
             // Over a limit, not malformed, whoever asked for the certificate:
             // a code no policy sets aside (PATH-041).
             if let Some(CertificateError::Limit(limit)) = cause.downcast_ref() {
-                causes.push(limit.to_string());
+                Self::push_cause(causes, limit.to_string());
                 let (resource, most, used, requested) = limit.refusal();
                 let mut typed = Self::new(
                     ErrorCode::ResourceLimitExceeded,
@@ -776,10 +789,44 @@ impl VerificationError {
                 typed.causes = core::mem::take(causes);
                 return Some(typed);
             }
-            causes.push(cause.to_string());
+            Self::push_cause(causes, cause.to_string());
         }
         // Its source is its own chain, which converting it walks.
         parser.map(|(_, parser)| Self::from_parser(parser, core::mem::take(causes)))
+    }
+
+    /// Add the next entry's text below `causes`. An error may display its
+    /// source, as `signature::Error` does with its `std` feature, so the entry
+    /// above gives up that text (CLI-T006).
+    fn push_cause(causes: &mut Vec<String>, text: String) {
+        Self::cut_source(causes, &text);
+        causes.push(text);
+    }
+
+    /// Cut `source` from the end of the last cause, or leave that cause out
+    /// when it says nothing else.
+    fn cut_source(causes: &mut Vec<String>, source: &str) {
+        let Some(last) = causes.last_mut() else {
+            return;
+        };
+        match Self::without_source(last, source).map(str::len) {
+            Some(0) => {
+                causes.pop();
+            }
+            Some(kept) => last.truncate(kept),
+            None => {}
+        }
+    }
+
+    /// `text` without `source` at its end, or `None` when it does not end with
+    /// it as an error that displays its source writes it, after `: ` or alone.
+    fn without_source<'a>(text: &'a str, source: &str) -> Option<&'a str> {
+        let above = text.strip_suffix(source)?;
+        if above.is_empty() {
+            Some(above)
+        } else {
+            above.strip_suffix(": ")
+        }
     }
 
     fn from_parser(error: &crate::parse::Error, causes: Vec<String>) -> Self {
@@ -2702,7 +2749,11 @@ impl From<&VerificationError> for Value {
 mod tests {
     use super::{ErrorCode, Stage, VerificationError};
     use crate::parse::{Error, ErrorKind, Outer};
-    use alloc::{borrow::ToOwned, vec};
+    use alloc::{
+        borrow::ToOwned,
+        string::{String, ToString},
+        vec,
+    };
 
     /// CLI-T021: an error gives the certificate it is about before those it
     /// lists, a list's in its own order; one that two of them name comes
@@ -2901,6 +2952,136 @@ mod tests {
                 "warnings": [],
             }])
         );
+    }
+
+    /// An error that displays its source, as `signature::Error` does with its
+    /// `std` feature, holds what `text` gives and has `source` below it.
+    #[derive(Debug)]
+    struct Shows<E> {
+        text: &'static str,
+        source: E,
+    }
+    impl<E> core::fmt::Display for Shows<E> {
+        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            f.write_str(self.text)
+        }
+    }
+    impl<E: core::error::Error + 'static> core::error::Error for Shows<E> {
+        fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+            Some(&self.source)
+        }
+    }
+
+    /// A source's text that the entry above it ends with is given once in
+    /// `causes` and in an untyped `message`, and text that only looks like a
+    /// repeat is kept (CLI candidate rule `causes`, CLI-T006). The errors are
+    /// the test's own, so no dependency's feature decides what it sees.
+    #[test]
+    fn a_sources_text_is_given_once_in_causes_and_message() {
+        fn shows<E>(text: &'static str, source: E) -> Shows<E> {
+            Shows { text, source }
+        }
+        #[derive(Debug)]
+        struct Leaf;
+        impl core::fmt::Display for Leaf {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.write_str("leaf")
+            }
+        }
+        impl core::error::Error for Leaf {}
+        for (error, causes) in [
+            (
+                anyhow::Error::new(shows("top: leaf", Leaf)),
+                vec!["top", "leaf"],
+            ),
+            (
+                anyhow::Error::new(shows("top: outer: leaf", shows("outer: leaf", Leaf)))
+                    .context("context"),
+                vec!["context", "top", "outer", "leaf"],
+            ),
+            // The whole text is the source's: a transparent wrapper.
+            (
+                anyhow::Error::new(shows("leaf", Leaf)).context("context"),
+                vec!["context", "leaf"],
+            ),
+            (
+                anyhow::Error::new(shows("topleaf", Leaf)),
+                vec!["topleaf", "leaf"],
+            ),
+            (
+                anyhow::Error::new(shows("top (leaf)", Leaf)),
+                vec!["top (leaf)", "leaf"],
+            ),
+            // Not its own source's text, but one further down.
+            (
+                anyhow::Error::new(shows("top: leaf", Outer(Leaf))),
+                vec!["top: leaf", "outer", "leaf"],
+            ),
+        ] {
+            let message = causes.join(": ");
+            let error =
+                VerificationError::from_internal(error, ErrorCode::InvalidSignature, Stage::Cms);
+            assert_eq!(error.code, ErrorCode::InvalidSignature);
+            assert_eq!(error.causes, causes);
+            assert_eq!(error.message, message);
+            assert_eq!(error.problem.detail, message);
+        }
+    }
+
+    /// Above a typed layer only text that `causes` gives again is cut: a
+    /// typed error's message when its causes end in it or join to it, and
+    /// never a parser error's summary, which is no cause (CLI-T006).
+    #[test]
+    fn a_typed_layers_text_is_cut_only_when_causes_gives_it() {
+        let convert =
+            |error| VerificationError::from_internal(error, ErrorCode::InternalError, Stage::Input);
+        let typed = |message: &str, causes: &[&str]| {
+            let mut error =
+                VerificationError::new(ErrorCode::InvalidSignature, Stage::Cms, message);
+            error.causes = causes.iter().map(|c| (*c).to_owned()).collect();
+            error
+        };
+        for (source, text, causes) in [
+            (typed("m", &[]), "top: m", vec!["top", "m"]),
+            (typed("m", &["a", "m"]), "top: m", vec!["top", "a", "m"]),
+            (
+                typed("a: b", &["a", "b"]),
+                "top: a: b",
+                vec!["top", "a", "b"],
+            ),
+            (typed("m", &["a", "b"]), "top: m", vec!["top: m", "a", "b"]),
+            (typed("m", &["a", "b"]), "m", vec!["m", "a", "b"]),
+        ] {
+            let message = source.message.clone();
+            let error = convert(anyhow::Error::new(Shows { text, source }));
+            assert_eq!(error.code, ErrorCode::InvalidSignature);
+            assert_eq!(error.message, message);
+            assert_eq!(error.causes, causes);
+        }
+        let limit = crate::parse::CertificateLimit::Fields(1);
+        let error = convert(anyhow::Error::new(Shows {
+            text: "top: the names of a certificate of 1 fields cannot be located",
+            source: crate::parse::CertificateError::Limit(limit),
+        }));
+        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
+        assert_eq!(error.causes, vec!["top".to_owned(), limit.to_string()]);
+        for text in ["unsigned CAB", "top: unsigned CAB"] {
+            let source = Error::new(ErrorKind::UnsignedCab, anyhow::anyhow!("leaf"));
+            let error = convert(anyhow::Error::new(Shows { text, source }));
+            assert_eq!(error.code, ErrorCode::Unsigned);
+            assert_eq!(error.causes, vec![text, "leaf"]);
+            assert_eq!(error.message, "leaf");
+        }
+        // The first cause of a parser error is not the source of the context
+        // above that error, in an untyped chain and above a typed layer.
+        for text in ["leaf", "top: leaf"] {
+            for inner in [anyhow::anyhow!("leaf"), typed("leaf", &[]).into()] {
+                let parser = Error::new(ErrorKind::UnsignedCab, inner);
+                let error = convert(anyhow::Error::new(parser).context(String::from(text)));
+                assert_eq!(error.causes, vec![text, "leaf"]);
+                assert_eq!(error.message, "leaf");
+            }
+        }
     }
 
     /// A parser error under contexts reports those contexts in front of its own

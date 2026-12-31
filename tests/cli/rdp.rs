@@ -1479,6 +1479,20 @@ fn bad_rdp_independent_setting() {
         Some("cms"),
         None,
     );
+    // `rsa`'s error displays its source where its `std` feature is on, as
+    // under `cargo test --locked` (CLI-T006). The texts are its own.
+    let error = &output.json["results"][0]["error"];
+    let causes: Vec<_> = error["causes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|cause| cause.as_str().unwrap())
+        .collect();
+    assert!(
+        causes.windows(2).all(|pair| !pair[0].ends_with(pair[1])),
+        "{causes:?}"
+    );
+    assert_eq!(error["message"], causes.join(": "));
 }
 
 #[test]
