@@ -277,15 +277,107 @@ fn charged_exactly(target: usize) -> Vec<u8> {
     panic!("no chain is charged {target} bytes");
 }
 
-/// LIMIT-008: `parse`'s own entry point (`inspect::cms`, which the CLI
-/// calls) reads a file charged its default 16 MiB of bytes and refuses one
-/// charged a byte more, built in memory (about 910 KiB each) as no fixture
-/// of that size is committed. Each is first shown to be charged exactly that
-/// much at a matching allowance, so the default refusal is the bytes bound's.
+/// Asserts that every entry point of `parse` (`rssig_engine::inspect`, which
+/// the CLI calls) reads `cms`, by itself and as the signature of a PE, a CAB
+/// and a NAVX file, or that each refuses it at the inspection limit.
+#[cfg(feature = "verify-core")]
+fn every_format_inspects(cms: &[u8], read: bool, what: &str) {
+    use rssig_engine::{domain::ErrorCode, inspect};
+    let u32_at =
+        |file: &[u8], at: usize| u32::from_le_bytes(file[at..at + 4].try_into().unwrap()) as usize;
+    let le = |n: usize| u32::try_from(n).unwrap().to_le_bytes();
+    // Each container is a signed fixture with its signature replaced.
+    let pe = {
+        let good = include_bytes!("../../tests/fixtures/good-pe64.exe");
+        let directory = u32_at(good, 60) + 24 + 112 + 32;
+        let mut file = good[..u32_at(good, directory)].to_vec();
+        let length = 8 + cms.len();
+        file[directory + 4..directory + 8].copy_from_slice(&le(length.next_multiple_of(8)));
+        file.extend(le(length));
+        file.extend([0, 2, 2, 0]);
+        file.extend(cms);
+        file.resize(file.len().next_multiple_of(8), 0);
+        file
+    };
+    let cab = {
+        let good = include_bytes!("../../tests/fixtures/good.cab");
+        let mut file = good[..u32_at(good, 8)].to_vec();
+        file[48..52].copy_from_slice(&le(cms.len()));
+        file.extend(cms);
+        file
+    };
+    let navx = {
+        let good = include_bytes!("../../tests/fixtures/good.navx");
+        let end = 40 + u32_at(good, 28);
+        [&good[..end], b"NXSB", cms, &le(end), b"NXSB"].concat()
+    };
+    for (format, result) in [
+        ("cms", inspect::cms(cms)),
+        ("pe", inspect::pe(&pe)),
+        ("cab", inspect::cab(&cab)),
+        ("navx", inspect::navx(&navx)),
+    ] {
+        match result {
+            Ok(inspection) => {
+                assert!(read, "{format} reads {what}");
+                assert_eq!(inspection.format().as_str(), format);
+            }
+            Err(error) => {
+                assert!(!read, "{format} refuses {what}: {error:?}");
+                assert_eq!(error.code, ErrorCode::MalformedCms, "{format}, {what}");
+                assert_eq!(
+                    error.message, "CMS inspection work/depth limit exceeded",
+                    "{format}, {what}"
+                );
+            }
+        }
+    }
+}
+
+/// LIMIT-008: `parse` holds a signature to the same depth, objects, DER nodes
+/// and DER levels in every format it reads: the fixture at each bound is
+/// read and the one past it refused. The bytes are the next test's.
+#[test]
+#[cfg(feature = "verify-core")]
+fn every_format_parse_reads_has_the_same_inspection_limits() {
+    macro_rules! pair {
+        ($at:literal, $past:literal) => {
+            for (name, bytes, read) in [
+                (
+                    $at,
+                    include_bytes!(concat!("../../tests/fixtures/", $at)).as_slice(),
+                    true,
+                ),
+                (
+                    $past,
+                    include_bytes!(concat!("../../tests/fixtures/", $past)).as_slice(),
+                    false,
+                ),
+            ] {
+                every_format_inspects(bytes, read, name);
+            }
+        };
+    }
+    pair!("parse-nested-depth8.der", "parse-nested-depth9.der");
+    pair!("parse-limit-objects-64.der", "parse-limit-objects-65.der");
+    pair!(
+        "parse-limit-der-nodes-65536.der",
+        "parse-limit-der-nodes-65537.der"
+    );
+    pair!(
+        "parse-limit-der-levels-97.der",
+        "parse-limit-der-levels-98.der"
+    );
+}
+
+/// LIMIT-008: `parse` reads, in every format, a signature charged its default
+/// 16 MiB of bytes and refuses one charged a byte more, built in memory
+/// (about 910 KiB each) as no fixture of that size is committed. Each is
+/// first shown to be charged exactly that much at a matching allowance, so
+/// the default refusal is the bytes bound's.
 #[test]
 #[cfg(feature = "verify-core")]
 fn parse_reads_16_mib_of_charged_bytes_and_refuses_one_more() {
-    use rssig_engine::domain::ErrorCode;
     const ALLOWANCE: usize = 16 * 1024 * 1024;
     let at = |max_bytes| InspectionLimits {
         max_bytes,
@@ -293,12 +385,10 @@ fn parse_reads_16_mib_of_charged_bytes_and_refuses_one_more() {
     };
     let read = charged_exactly(ALLOWANCE);
     assert!(inspects(&read, at(ALLOWANCE)) && !inspects(&read, at(ALLOWANCE - 1)));
-    rssig_engine::inspect::cms(&read).unwrap();
+    every_format_inspects(&read, true, "16 MiB");
     let refused = charged_exactly(ALLOWANCE + 1);
     assert!(inspects(&refused, at(ALLOWANCE + 1)) && !inspects(&refused, at(ALLOWANCE)));
-    let error = rssig_engine::inspect::cms(&refused).unwrap_err();
-    assert_eq!(error.code, ErrorCode::MalformedCms);
-    assert_eq!(error.message, "CMS inspection work/depth limit exceeded");
+    every_format_inspects(&refused, false, "16 MiB and a byte");
 }
 
 /// LIMIT-008: the node fixtures scan 65,536 and 65,537 DER nodes, so their

@@ -221,6 +221,9 @@ fn write_inspection_limits(out: &mut Generated) {
     // Objects: the envelope is one, and each of its SignerInfos one more.
     for signers in [63, 64] {
         let bytes = limit_envelope(&vec![limit_signer(&[]); signers], None);
+        // The same envelope as the signature of a PE.
+        let pe = attach(base_pe(true), &bytes, true);
+        out.put(format!("parse-limit-objects-{}.exe", signers + 1), pe);
         out.put(format!("parse-limit-objects-{}.der", signers + 1), bytes);
     }
     // DER nodes: every object's scan counts every node in it, so the filler

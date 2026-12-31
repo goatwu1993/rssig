@@ -8699,6 +8699,26 @@
       ]
     },
     {
+      "file": "parse-limit-objects-64.exe",
+      "sha256": "f1d6c14d48eb5eea6088fbdd5bd13a4a6169fc058ddd30f1d7cb8b973fe0036c",
+      "bytes": 2656,
+      "description": "parse-limit-objects-64.der as the signature of an unsigned test PE: 64 objects for parse's inspection budget, its allowance (LIMIT-008), in the format parse reads by default; opaque synthetic signature and unknown algorithm, no cryptographic assertion. Never execute.",
+      "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
+      "cases": [
+        "limit-008-64-objects-in-a-pe-are-inspected"
+      ]
+    },
+    {
+      "file": "parse-limit-objects-65.exe",
+      "sha256": "769b0821c768979c30fc5a774f6e61d78f817d3c4d05539736eb583785d46bce",
+      "bytes": 2680,
+      "description": "parse-limit-objects-65.der as the signature of an unsigned test PE: 65 objects, one past parse's inspection allowance of 64 (LIMIT-008); opaque synthetic signature and unknown algorithm, no cryptographic assertion. Never execute.",
+      "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
+      "cases": [
+        "limit-008-the-65th-object-in-a-pe-is-refused"
+      ]
+    },
+    {
       "file": "parse-limit-der-nodes-65536.der",
       "sha256": "51fce6cd7c52a705a2733a05bb5043043db866bbee0b5a160600622cdfe13e91",
       "bytes": 7942,
