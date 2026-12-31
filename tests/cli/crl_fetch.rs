@@ -1314,15 +1314,16 @@ fn crl_fetch_abort_beside_a_revoked_path_is_reported() {
     );
 }
 
-/// PATH-022 (PATH-T073, the owner questions of PR #390): a path that fails for
-/// an email name has no CRL asked for, so nothing such a request brings or
-/// uses up reaches the other path, which verifies the file. Under the same
-/// root without the constraint the first path's CRL is asked for, and the
-/// file is rejected: the source aborts (CRL-047), or returns a newer CRL that
+/// A path that fails for an email name (PATH-022; PATH-T073, the owner
+/// questions of PR #390), for a nameConstraints without a subtree (PATH-023)
+/// or for a missing subjectKeyIdentifier (PATH-039; PATH-T077 for both) has no
+/// CRL asked for, so nothing such a request brings or
+/// uses up reaches the other path, which verifies the file. Without the
+/// defect the first path's CRL is asked for, and the file is rejected: the source aborts (CRL-047), or returns a newer CRL that
 /// lists the signer, a body that does not load (CRL-061), or so many CRLs
 /// that the store is full and the other path's is not asked for (LIMIT-002).
 #[test]
-fn crl_fetch_asks_nothing_for_a_path_that_breaks_an_email_constraint() {
+fn crl_fetch_asks_nothing_for_a_path_refused_before_its_revocation() {
     /// Answers with `other` for the certificate `other root` issued, and for
     /// any other with `first`, or an abort when that is `None`; counts each.
     struct Source {
@@ -1385,9 +1386,23 @@ fn crl_fetch_asks_nothing_for_a_path_that_breaks_an_email_constraint() {
         ),
         (Some(fill), "revocation_unknown", (1, 0)),
     ] {
-        for (root, code, asked) in [
-            ("path-root-email-excluded.der", None, (0, 1)),
-            ("path-root.der", Some(code), asked),
+        let plain = "good-path-rollover-email-subject.exe";
+        for (root, input, code, asked) in [
+            ("path-root-email-excluded.der", plain, None, (0, 1)),
+            ("path-root-empty-permitted.der", plain, None, (0, 1)),
+            (
+                "path-root.der",
+                "good-path-rollover-empty-subtrees-first.exe",
+                None,
+                (0, 1),
+            ),
+            (
+                "path-root.der",
+                "good-path-rollover-no-ski-first.exe",
+                None,
+                (0, 1),
+            ),
+            ("path-root.der", plain, Some(code), asked),
         ] {
             let args = [
                 "rssig".to_owned(),
@@ -1402,7 +1417,7 @@ fn crl_fetch_asks_nothing_for_a_path_that_breaks_an_email_constraint() {
                 "--crl".to_owned(),
                 path("path-rollover-akid.crl"),
                 "--fetch-crls".to_owned(),
-                path("good-path-rollover-email-subject.exe"),
+                path(input),
             ];
             let mut source = Source {
                 first: first.clone(),
@@ -1415,10 +1430,10 @@ fn crl_fetch_asks_nothing_for_a_path_that_breaks_an_email_constraint() {
                 rssig::cli::run_with_crl_source(args, &mut out, &mut err, &mut source).unwrap();
             let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
             let error = &report["results"][0]["error"];
-            assert_eq!(error["code"].as_str(), code, "{root}: {error}");
-            assert_eq!(exit, u8::from(code.is_some()), "{root}: {error}");
+            assert_eq!(error["code"].as_str(), code, "{root} {input}: {error}");
+            assert_eq!(exit, u8::from(code.is_some()), "{root} {input}: {error}");
             let counted = (source.asked_first, source.asked_other);
-            assert_eq!(counted, asked, "{root}, {code:?}");
+            assert_eq!(counted, asked, "{root} {input}, {code:?}");
         }
     }
 }

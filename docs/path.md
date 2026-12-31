@@ -650,7 +650,7 @@ to a CRL's issuer, holding a BMPString or UTF8String that is no Unicode text
   (Recommended)"; and that under `any` a signature so refused, by its signer's
   or its timestamp's certificate, no longer reaches a work limit that failed
   the file, 2026-12-29, "Allow it (Recommended)",
-  `under_any_a_signer_refused_for_a_name_reaches_no_work_limit` in
+  `under_any_a_path_refused_before_its_revocation_reaches_no_work_limit` in
   `engine/src/tests/crl_signer_retrieval.rs`; and that a refused
   signature or file leaves its room for results and an open CRL source to
   another signature or file, 2026-12-30, "allow it for PATH-T069 too"
@@ -1502,7 +1502,7 @@ form. Each failure is `certificate_chain_invalid` at `certificate_chain`.
     path's request brought or used up counted against it: the source aborted
     (CRL-047), or the CRL was newer and listed the signer, did not load
     (CRL-061) or filled the store (LIMIT-002)
-    (`crl_fetch_asks_nothing_for_a_path_that_breaks_an_email_constraint` in
+    (`crl_fetch_asks_nothing_for_a_path_refused_before_its_revocation` in
     `tests/cli/crl_fetch.rs`).
 
   So a newer CRL that only such a path's request would have brought is not
@@ -1636,6 +1636,41 @@ fail.
   candidate whose path is valid on its own. The owner kept that rather than
   make the failure end the search or charge the comparisons the old reading
   spent (`a_path_failed_for_forbidden_constraints_does_not_stop_the_search`).
+- **Owner decision (2026-12-30, PR #510, "Keep it (Recommended)", four
+  times):** a path refused by this rule, or by PATH-039's, is never chosen, and
+  no CRL is asked for it, so what the file would have failed for on that path
+  is not met. The owner kept each effect, as for PATH-022 and PATH-013, and
+  then (2026-12-31, "Keep all of it (Recommended)") these and "anything else
+  that follows only from dropping the path early":
+  - another path, valid on its own, verifies the file, where the refused path,
+    had it been chosen, would have failed it for good: `ambiguous_issuer_keys`
+    (CRL-008), or a root whose extension does not decode (PATH-013);
+  - so it does where a certificate of the refused path is revoked, or of unknown
+    status, only as OpenSSL compares names (CRL-010, CRL-041), or where its CRLs
+    meet LIMIT-011 or LIMIT-012
+    (`a_path_only_openssls_reading_fails_does_not_let_another_verify` in
+    `engine/src/trust/loaded_crl/tests/names_openssl_alone_finds_equal.rs`,
+    `a_path_refused_before_its_revocation_leaves_the_limits_to_the_next_path` in
+    `engine/src/tests/crl_signer_retrieval.rs`). Bouncy Castle e03fee0b tries
+    the next path after any failure, a revocation included
+    (`prov/.../PKIXCertPathBuilderSpi.java:254-269`); OpenSSL 3a3f1356 builds one
+    chain, from the first candidate that fits (`crypto/x509/x509_vfy.c:425`,
+    `get0_best_issuer_sk`), and refuses neither a missing
+    subjectKeyIdentifier nor an empty nameConstraints by default, so it
+    rejects a file whose revoked certificate comes first and accepts it in the
+    other order (run: OpenSSL 3.0.13, Bouncy Castle 1.87);
+  - the next path has the policy steps the refused one would have spent
+    (PATH-029; `a_refused_path_leaves_the_policy_steps_to_the_next_path` in
+    `engine/src/trust/crl_signer/tests.rs`);
+  - with `--fetch-crls`, another path verifies the file too where the refused
+    path's request would have failed it. A newer CRL that only that request would bring is not seen
+    (`crl_fetch_asks_nothing_for_a_path_refused_before_its_revocation` in
+    `tests/cli/crl_fetch.rs`);
+  - the work such a signature or file skips reaches no limit and closes no CRL
+    source, so another signature under `--signatures any`, or a later file, can
+    verify (`under_any_a_path_refused_before_its_revocation_reaches_no_work_limit`
+    and `a_file_refused_before_its_revocation_leaves_the_source_open_for_a_later_file`
+    in `engine/src/tests/crl_signer_retrieval.rs`; LIMIT-007, CRL-039).
 
 ### PATH-028: A policy extension that does not decode fails the path
 
@@ -2131,6 +2166,9 @@ an intermediate's extensions after it, and fails either way.
   candidate whose path is valid on its own. The owner kept that, as for
   PATH-023's comparisons, rather than judge this rule after rssig's check
   (`a_path_failed_for_its_key_identifiers_reaches_no_check`).
+- **Owner decision (2026-12-30, PR #510, "Keep it (Recommended)", four
+  times, then "Keep all of it (Recommended)", 2026-12-31):** what else a path
+  refused by this rule lets verify stays, as PATH-023 lists it.
 - **Owner decision (2026-12-16, PR #324, "1 A"):** the identifiers stay
   uncompared when an issuer is chosen. rssig takes any certificate of the
   issuer's name as a candidate, as Bouncy Castle e03fee0b does on purpose

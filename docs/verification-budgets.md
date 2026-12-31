@@ -41,7 +41,7 @@ rule that rejects a signature sooner can leave room for another signature,
 which then verifies: the **budget effect**. A rule that spares a path search
 does the same when that search would have met a limit that fails the file
 (LIMIT-011, LIMIT-012). The owner has allowed it one rule
-at a time (CMS-019, CMS-022, TSA-005, PATH-013). A new rule that meets it needs the owner's
+at a time (CMS-019, CMS-022, TSA-005, PATH-013, PATH-023, PATH-039). A new rule that meets it needs the owner's
 answer, or judges after the work it would spare.
 
 ## What has a limit of its own
