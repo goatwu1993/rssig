@@ -22,8 +22,8 @@ accepts or reports for a file, so no decision index asks their question
 were decided without asking under [AGENTS.md, "Ask the owner first"](../AGENTS.md#ask-the-owner-first) and are listed so in PR #148, where the 1.0 gate (DOC-T012) reviews
 them. Which members reflect each verification mode is
 [POLICY-011](policy.md#policy-011-a-result-reports-whether-paths-and-revocation-were-checked);
-the [state table](#verification-states) documents what POLICY-011's cases,
-and the entries and claims listed under the table, pin; its
+the [state table](#verification-states) documents what cases pin, each
+under its entry or claim; its
 `policy/require_critical_tsa_eku` and
 `policy/allow_countersignature_content_type` rows document what
 [POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)'s
@@ -610,46 +610,12 @@ always `false` for an RDP signature
   the warning `catalog_not_verified`, in every mode, trusted included; it is
   orthogonal to the four states above.
 
-Cases pin most cells, each under its entry or its claim in
-`tests/decision-claims.json`:
-`inspect-001-tampered-image` pins `verification_performed` (INSPECT-001);
-`policy-011-integrity-only-reports-neither`,
-`policy-011-no-revocation-reports-the-path-alone` and
-`policy-011-trusted-reports-path-and-revocation` pin `policy.trust` and
-`policy.revocation`, and
-`policy-011-integrity-only-warns-that-neither-was-checked`,
-`policy-011-no-revocation-warns-that-revocation-was-not-checked` and
-`policy-011-trusted-warns-of-nothing` the warnings beside them, the first
-with `path` and `time` absent (POLICY-011);
-`cli-path-list-a-signer-and-its-timestamp-name-their-paths` pins `path` of a
-signature and of its timestamp in trusted mode and
-`cli-path-list-an-integrity-only-result-names-no-path` both absent under
-integrity-only (`CLI-` claim `path-list`), on `tsa-good.exe`; `pe-006-pe64`
-pins `path` without revocation (PE-006);
-`time-005-intermediate-not-after-exact` pins `time` without revocation
-(TIME-005) and `path-003-good-basic` in trusted mode (PATH-003); and
-`appx-001-catalog` pins `signature_verified: false` and its warning in trusted
-mode (APPX-001);
-`policy-005-integrity-only-reports-no-critical-tsa-eku-requirement` and
-`policy-005-the-default-reports-no-critical-tsa-eku-requirement` pin
-`policy.require_critical_tsa_eku` `false` in integrity-only and trusted mode
-(POLICY-005), on `tsa-good.exe`.
-`policy-006-the-default-reports-no-countersignature-content-type-allowance`
-pins `policy.allow_countersignature_content_type` `false` in trusted mode, on
-`good-countersignature.exe`, and the `policy-006-the-allowance-is-reported`,
-`-reported-for-integrity-only` and `-reported-without-revocation` cases `true`
-with the option in trusted, integrity-only and revocation-disabled mode, on
-`good-countersignature-content-type-data.exe`, and
-`policy-006-the-allowance-is-reported-false-for-rdp` `false` with the option on
-`good-rdp-countersignature.rdp` (POLICY-006);
-the row's `false` cells in integrity-only and revocation-disabled mode without
-the option, and its `absent` cell for `parse`, are pinned only by the check
-below.
-No case yet pins `policy.require_critical_tsa_eku` absent from `parse` or
-`false` without revocation, or the catalog in the other two modes; until
-POLICY-T006 adds them, only the check below does, for the reasons in this
-document. The fixtures are `good-pe64.exe` for parse-only and
-`good-appx-catalog.msix`, with `root.der` and `good.crl`, for the rest. Check:
+A case in `tests/cases.json` pins each cell, under the entry or the claim it
+belongs to: `every_cell_of_the_verification_states_is_pinned_by_a_case` in
+`tests/cli/compatibility.rs` fails on a cell that no case with that state's
+options expects. The fixtures of the check below are `good-pe64.exe` for
+parse-only and `good-appx-catalog.msix`, with `root.der` and `good.crl`, for
+the rest. Check:
 `the_documented_verification_states_match_the_output` in
 `tests/cli/compatibility.rs` runs the four commands and compares every cell of
 this table with the output, so a changed member or a changed table fails. It
