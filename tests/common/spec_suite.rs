@@ -215,8 +215,7 @@ pub struct Case {
     /// The decision entry this case pins, such as `CRL-001`, defined in a
     /// decision index under `docs/` (docs/decisions.md, "Pinned expectations"). Not
     /// used to run the case.
-    #[serde(default, deserialize_with = "present")]
-    pub decision: Option<String>,
+    pub decision: String,
     #[serde(default, deserialize_with = "present")]
     pub inputs: Option<Vec<String>>,
     pub command: Vec<String>,

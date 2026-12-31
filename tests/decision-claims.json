@@ -1,4 +1,0 @@
-{
-  "description": "Temporary: assigns every case in tests/cases.json that names no decision to exactly one decision index and one of its candidate rules (docs/decisions.md, 'Which index'). tests/spec.rs checks it. Remove a case from here when it gets a decision; delete the file when it is empty.",
-  "claims": {}
-}

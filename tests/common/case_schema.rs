@@ -96,7 +96,7 @@ fn seeds() -> Vec<Value> {
             },
         }),
         json!({
-            "id": "seed", "inputs": ["a.exe", "b.exe"], "command": ["verify"],
+            "id": "crl-001-seed", "decision": "CRL-001", "inputs": ["a.exe", "b.exe"], "command": ["verify"],
             "crl_responses": {(url): "a.crl"},
             "crl_errors": {"http://crl.lan/test.crl": "unknown"},
             "expect": {
@@ -105,11 +105,14 @@ fn seeds() -> Vec<Value> {
             },
         }),
         json!({
-            "id": "seed", "command": ["--help"],
+            "id": "crl-001-seed", "decision": "CRL-001", "command": ["--help"],
             "crl_responses": {(url): "a.crl"}, "crl_public_http_only": true,
             "expect": {"exit_code": 0, "stderr": "", "stdout_contains": ["x"]},
         }),
-        json!({"id": "seed", "command": ["--help"], "expect": {"exit_code": 0, "json": {}}}),
+        json!({
+            "id": "crl-001-seed", "decision": "CRL-001", "command": ["--help"],
+            "expect": {"exit_code": 0, "json": {}},
+        }),
     ]
 }
 
@@ -182,7 +185,7 @@ fn all_values() -> Vec<Value> {
         json!(["a.crl"]),
         json!(["failed"]),
         json!([["http://crl.example.invalid/test.crl"], 1, {"ok": false}]),
-        json!([1, "fixtures", [{"id": "x", "command": ["x"], "expect": {"exit_code": 0, "json": {}}}]]),
+        json!([1, "fixtures", [{"id": "crl-001-x", "decision": "CRL-001", "command": ["x"], "expect": {"exit_code": 0, "json": {}}}]]),
         json!({"denied": null}),
         json!("CRL-999"),
     ]);
@@ -292,6 +295,19 @@ fn the_seeds_hold_every_property_of_the_schema() {
         }
     });
     assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// Every pinned result has a reason (docs/decisions.md): neither side reads a
+/// case that names no decision.
+#[test]
+fn a_case_without_a_decision_is_refused() {
+    let mut case = seeds().remove(0);
+    case.as_object_mut().unwrap().remove("decision");
+    let suite = suite(vec![case]);
+    let schema = Schema::committed().judge(&suite).unwrap_err();
+    assert!(schema.contains("missing properties 'decision'"), "{schema}");
+    let runner = runner(&suite).unwrap_err();
+    assert!(runner.contains("missing field `decision`"), "{runner}");
 }
 
 /// The schema and the runner refuse the same suites, but for [`RUNNER_ONLY`].

@@ -24,7 +24,7 @@ were decided without asking under [AGENTS.md, "Ask the owner first"](../AGENTS.m
 them. Which members reflect each verification mode is
 [POLICY-011](policy.md#policy-011-a-result-reports-whether-paths-and-revocation-were-checked);
 the [state table](#verification-states) documents what cases pin, each
-under its entry or claim; its
+under its entry; its
 `policy/require_critical_tsa_eku` and
 `policy/allow_countersignature_content_type` rows document what
 [POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)'s
@@ -610,7 +610,7 @@ always `false` for an RDP signature
   the warning `catalog_not_verified`, in every mode, trusted included; it is
   orthogonal to the four states above.
 
-A case in `tests/cases.json` pins each cell, under the entry or the claim it
+A case in `tests/cases.json` pins each cell, under the entry it
 belongs to: `every_cell_of_the_verification_states_is_pinned_by_a_case` in
 `tests/cli/compatibility.rs` fails on a cell that no case with that state's
 options expects. The fixtures of the check below are `good-pe64.exe` for

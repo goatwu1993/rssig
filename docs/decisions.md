@@ -3,9 +3,7 @@
 A spec case pins what the verifier does, not proof that it is right. Every
 pinned result is backed by a numbered **decision entry** that says why it is
 right. Terms are defined in the [glossary](glossary.md). This page defines
-the format of every decision index. An index holds
-its entries and, until every case it claims names one, a "Candidate rules"
-section; a skeleton index has only the latter.
+the format of every decision index.
 
 | Prefix | Index | Subject |
 |---|---|---|
@@ -32,12 +30,6 @@ section; a skeleton index has only the latter.
 A new subject gets its own prefix and index file directly under `docs/`, and
 a row here. Format indexes are named `<format>-decisions.md` because the
 format's own document already has the plain name.
-
-Every case in `tests/cases.json` without a `decision` is claimed by exactly
-one index and one of its candidate rules in `tests/decision-claims.json`;
-`tests/spec.rs` checks this, and that each candidate key is listed in its
-index's "Candidate rules". Filling an index moves its cases from the claims
-file to their entries.
 
 ## Sources
 
@@ -102,7 +94,7 @@ used is `PATH-`; how it is loaded is `TRUST-`.
 
 ### Format indexes
 
-The format indexes share candidate keys but not rules: each format numbers
+The format indexes share the keys below but not rules: each format numbers
 its own `hash`, `structure`, `unsigned`, `support` and (where it has one)
 `sip` entries, and there is no cross-format index for them. The keys repeat
 because every format answers the same questions, but the answers differ:
@@ -261,8 +253,9 @@ puts it in Cargo's registry, as
 
 A case in `tests/cases.json` names the entry it pins with
 `"decision": "PREFIX-NNN"`, and its ID starts with the lowercase prefix and
-number (`crl-001-…`). The case's Status and Pins are its entry's; a case
-without `decision` counts as Observed. To list an entry's cases:
+number (`crl-001-…`); a case without one is refused
+(`a_case_without_a_decision_is_refused`). The case's Status and Pins are its
+entry's. To list an entry's cases:
 
 ```sh
 jq -r '.cases[] | select(.decision == "CRL-001") | .id' tests/cases.json

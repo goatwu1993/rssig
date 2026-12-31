@@ -30,8 +30,8 @@ In the `coordinate-release` skill, unless another place is named:
   to do where the model or the effort cannot be set (the same audit; the tool,
   the audit of PR #407).
 - **Hidden owner questions.** `make status` prints a task that waits for the
-  owner and for another task under the other task alone, as it did LIMIT-T025
-  and TEST-T046, so its question surfaces late (cold-start audit of PR #416).
+  owner and for another task under the other task alone, as it did
+  LIMIT-T025, so its question surfaces late (cold-start audit of PR #416).
 - **Checks no test makes.** A follow-up with no milestone line passes, and
   nothing says whether the coordinator's milestone pull requests are reviewed.
 
