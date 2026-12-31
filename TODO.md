@@ -70,7 +70,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T162` | CRL-T161 fix: Decide if an RDP usage with an irreplaceable CRL still hides one without (owner decision) |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
-| `PATH` | `PATH-T085` | PATH-T084 fix: Decide a certificate whose issuer name is empty |
+| `PATH` | `PATH-T086` | PATH-T085 fix: Decide whether a configured root that repeats an extension fails its paths |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
 | `CMS` | `CMS-T026` | CMS-T025 test: Give the specification's cases paths that do not name the checkout |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
@@ -197,12 +197,15 @@ that.
   and the path SCT fixtures are described as a good signer plus one critical
   extension; add tests like `the_repeated_eku_rdp_signer_differs_only_by_the_appended_copy`
   that strip it and compare with the pair (found in PR #124).
-- [ ] **PATH-T083** fix: Follow the references' defaults in PATH-023, PATH-036 and PATH-039 (owner decision).
-  Each refuses what OpenSSL's default and Bouncy Castle mostly accept. On PATH-046 the owner said "do what openssl and
-  bc do( previous decision can be wrong" (PR #514): list each reference's default per rule, and ask, as it accepts more.
+- [ ] **PATH-T083** fix: Follow the references' defaults in PATH-003, PATH-023, PATH-036 and PATH-039 (owner decision).
+  Each (PATH-003 a CA as signer) refuses what both mostly accept by default. On PATH-046 the owner said "do what
+  openssl and bc do( previous decision can be wrong" (PR #514): list each default per rule, and ask, as it accepts more.
 - [ ] **PATH-T084** fix: Decide a certificate whose issuer name is empty.
   Its path verifies, and no entry says so. RFC 5280 section 4.1.2.4 forbids it; Bouncy Castle does not parse it
   (`TBSCertificate.java`), and OpenSSL refuses it only in its strict check. Mind the budget effect of a refusal.
+- [ ] **PATH-T085** fix: Decide whether a configured root that repeats an extension fails its paths (owner decision).
+  OpenSSL and Bouncy Castle refuse one (PATH-014); rssig accepts it but for the six extensions its builder keeps.
+  It changes PATH-011, and a refused root can let another path verify: ask first. No case pins it (PATH-T055's review).
 - [ ] **PATH-T037** fix: Decide whether a configured root's extendedKeyUsage restricts the usages its chain accepts (owner decision).
   PATH-011 reads only whether a configured root carries an EKU (for
   PATH-007's rule for a signer without one, PATH-T054), not what it lists, so
@@ -231,7 +234,7 @@ that.
   `path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc`. Found in PATH-T016.
 - [ ] **PATH-T070** docs: Reindex the PATH index so Decided PATH-033, PATH-034, PATH-037 and PATH-040 come before Observed entries of their tiers.
   The index's Order puts Decided entries before Observed ones within a tier, but PATH-040 (Decided,
-  tier 1, PR #319) took the next free number after Observed PATH-014 to PATH-038, and Decided
+  tier 1, PR #319) took the next free number after Observed PATH-016 to PATH-038, and Decided
   PATH-033, PATH-034 and PATH-037 sit after Observed entries in tier 3. A reindex PR renumbers them,
   their cases, fixtures and tests; a reindex is the agent's call, decided and reported (AGENTS.md,
   "Ask the owner first"). Found in PR #319's review (round 4).
@@ -998,14 +1001,6 @@ that.
   path, but its cases pin anchors at the validation time only; add a paired
   fixture.
 
-- [ ] **PATH-T055** docs: Correct the PATH- entries' sources and departures the decision audit found.
-  Eleven findings, one of them (F1) settled by PATH-T054 in PR #290: departures from OpenSSL
-  or Bouncy Castle left unrecorded (PATH-002, 003, 005, 007, 008, 009, 011,
-  023, 029), PATH-014's false claim about OpenSSL, "written argument" where
-  the references agree, and drifted citations. It records the choice for a
-  signer that lists serverAuth beside codeSigning, which OpenSSL rejects and
-  Bouncy Castle accepts. No verdict changes. Detail in
-  [path-t055.md](docs/tasks/path-t055.md).
 - [ ] **PATH-T063** fix: Decide whether an MSIX/AppX signer without an EKU is accepted on a chain free of EKUs (owner decision).
   MSIX/AppX keep rejecting one; accepting accepts more, so ask first. Detail
   in [path-t063.md](docs/tasks/path-t063.md).
@@ -1031,7 +1026,7 @@ that.
 - [ ] **PATH-T079** test: Show each claim of PATH-013 that nothing shows.
   Each ends as a case, a test or a task. The claims are in [path-t079.md](docs/tasks/path-t079.md).
 - [ ] **PATH-T080** docs: Trim the PATH entries over the word limit.
-  Waits for PATH-T078 and PATH-T079. PATH-T055 corrects some of their sources; either may go first, and the second takes what is left.
+  Waits for PATH-T078 and PATH-T079.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; how, and what a trial found, is in [path-t080.md](docs/tasks/path-t080.md).
 
 ### TSA

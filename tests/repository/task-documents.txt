@@ -48,7 +48,6 @@ limit-t060.md 316
 limit-t063.md 201
 limit-t065.md 283
 path-t011.md 363
-path-t055.md 2936
 path-t061.md 98
 path-t063.md 224
 path-t064.md 137
