@@ -1788,13 +1788,20 @@ fn print_held(what: &str, make: &dyn Fn() -> Input) {
     use crate::format::Format;
     const HELD: &str = "RSSIG_FIGURE_INPUT";
     let Ok(at) = std::env::var(HELD) else {
-        let at = std::env::temp_dir().join(format!("rssig-held-{}", std::process::id()));
+        let keep = std::env::var_os("RSSIG_FIGURE_KEEP");
+        let at = match &keep {
+            Some(directory) => std::path::Path::new(directory).join(what),
+            None => std::env::temp_dir().join(format!("rssig-held-{}", std::process::id())),
+        };
         // A run that was killed left its input, and this process has its number.
-        if at.exists() {
+        if keep.is_none() && at.exists() {
             std::fs::remove_dir_all(&at).unwrap();
         }
         std::fs::create_dir(&at).unwrap();
-        let input = make();
+        let mut input = make();
+        if input.roots.is_empty() {
+            input.roots.push(root());
+        }
         std::fs::write(at.join("file"), &input.file).unwrap();
         if input.any {
             std::fs::write(at.join("any"), "").unwrap();
@@ -1821,6 +1828,9 @@ fn print_held(what: &str, make: &dyn Fn() -> Input) {
             for (n, der) in held.iter().enumerate() {
                 std::fs::write(at.join(format!("{n}.{kind}")), der).unwrap();
             }
+        }
+        if keep.is_some() {
+            return;
         }
         let arguments: Vec<String> = std::env::args().skip(1).collect();
         let run = std::process::Command::new(std::env::current_exe().unwrap())
@@ -1852,10 +1862,6 @@ fn print_held(what: &str, make: &dyn Fn() -> Input) {
     while let Ok(der) = read(&format!("{}.root", store.root_count())) {
         store.add_roots(&der).unwrap();
         roots += der.len();
-    }
-    if roots == 0 {
-        store.add_roots(&root()).unwrap();
-        roots = root().len();
     }
     let mut crls = 0;
     while let Ok(crl) = read(&format!("{}.crl", store.crl_count())) {
@@ -1990,7 +1996,9 @@ fn print_held(what: &str, make: &dyn Fn() -> Input) {
 /// `(ulimit -v 9000000; cargo test --release --locked -p rssig-engine --lib held_memory_figures -- --ignored --nocapture)`
 ///
 /// `RSSIG_FIGURE_ONLY=<text>` prints only the rows whose input contains the
-/// text, as `(f)` does for those of LIMIT-T056.
+/// text, as `(f)` does for those of LIMIT-T056. `RSSIG_FIGURE_KEEP=<directory>`
+/// verifies nothing: it writes each row's input to a directory of the row's
+/// name there, for a product build to be timed on (LIMIT-T057).
 #[cfg(feature = "path-differential")]
 #[test]
 #[ignore = "measures; run by hand in a release build"]

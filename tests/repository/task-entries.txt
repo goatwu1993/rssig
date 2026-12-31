@@ -1,7 +1,6 @@
 # The open entries of TODO.md longer than three lines when the check came
 # (DOC-T034): the ID and its lines. The list only shrinks: `make pr-check`
 # fails when a line is added or raised.
-LIMIT-T057 4
 LIMIT-T065 4
 LIMIT-T031 11
 LIMIT-T032 8
