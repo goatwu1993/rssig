@@ -100,8 +100,11 @@ A signer certificate whose ExtendedKeyUsage contains Microsoft lifetime signing
   print it: where it changes the time a path is judged at, the signature has
   `time.from` `validation_time` beside a `timestamp`.
 
-These conservative rules do not claim Windows equivalence, including
-WinVerifyTrust flags that change timestamp or lifetime-signing treatment.
+Microsoft documents that such a signer's own certificate must not have expired;
+where rssig goes further is in [TIME-001](time.md#time-001-a-lifetime-signing-signer-is-validated-at-the-validation-time)
+and [TIME-002](time.md#time-002-a-lifetime-signers-chain-must-be-valid-at-the-signing-time).
+rssig has no equivalent of the WinVerifyTrust flags that change timestamp or
+lifetime-signing treatment.
 
 ## Fractional time boundaries
 

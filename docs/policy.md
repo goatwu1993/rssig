@@ -75,7 +75,8 @@ on the command line, until presets bundle them** (POLICY-T011).
   revocation run, so their Sources compare OpenSSL 3a3f1356 and bc-java
   e03fee0b, read from clones made outside the repository for POLICY-T002.
   POLICY-007 also cites OpenJDK de43d6c5, not as a reference but for the
-  `PKIXParameters` default that Bouncy Castle's validator reads.
+  `PKIXParameters` default that Bouncy Castle's validator reads, and
+  Microsoft and RFC 3161 for the revocation check of a TSA's chain.
 
 ## Order
 
@@ -282,6 +283,15 @@ line puts in the store is `TRUST-`'s.
     calls), as rssig's default does; only
     OpenSSL's default checks no revocation. The references differ, so the
     entry rests on the written argument below.
+  - The TSA's chain is checked for revocation as the signer's is, which departs
+    from Microsoft, [*Windows Authenticode Portable Executable Signature
+    Format*](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+    v1.0 (March 21, 2008), "Timestamp Processing": "Revocation
+    checking is turned off by default for checking the validity of the
+    timestamping certificate." The reason is RFC 3161 section 2.2
+    ([rfc3161.txt](rfc/rfc3161.txt)): "since the TSA's certificate may have been
+    revoked, the status of the certificate SHOULD be checked". It rejects more;
+    what a listing of the TSA's own certificate does is TIME-017's.
   - Written argument: each mode that checks less is the caller's explicit
     choice, so a caller who names none gets every check, and a missing
     revocation source is an error rather than a silent downgrade.

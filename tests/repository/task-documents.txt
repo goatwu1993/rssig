@@ -66,5 +66,4 @@ test-t029.md 196
 test-t036.md 166
 test-t063.md 594
 test-t064.md 334
-time-t013.md 3444
 tsa-t015.md 142
