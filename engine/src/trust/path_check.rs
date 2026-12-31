@@ -187,7 +187,8 @@ impl PathState {
                 Stage::Revocation,
                 format_args!(
                     "certificate {certificate} is listed by {listings} authenticated CRL(s) that \
-                     do not decide (not current, superseded or out of scope); not counted"
+                     do not decide (not current, superseded, out of scope, or listing it as \
+                     another CA's or removed by a delta CRL); not counted"
                 ),
             );
         };

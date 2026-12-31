@@ -86379,6 +86379,252 @@
       }
     },
     {
+      "id": "crl-016-delta-remove-from-crl-entry-beside-good-crl-does-not-revoke",
+      "input": "good-pe64.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-root-delta-remove-from-crl.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-016-delta-remove-from-crl-entry-marked-critical-beside-good-crl-revokes",
+      "input": "good-pe64.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-root-delta-remove-from-crl-critical.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-016-delta-remove-from-crl-entry-beside-revoking-crl-revokes",
+      "input": "good-pe64.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/revoked.crl",
+        "--crl",
+        "fixtures/crl-root-delta-remove-from-crl.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-016-delta-remove-from-crl-entry-alone-is-no-usable-crl",
+      "input": "good-pe64.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-delta-remove-from-crl.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "delta_crl"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-016-indirect-entry-of-another-ca-beside-good-crl-does-not-revoke",
+      "input": "good-pe64.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-root-indirect-signer-entry-of-another-ca.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-016-indirect-entry-of-its-own-ca-beside-good-crl-revokes",
+      "input": "good-pe64.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-root-indirect-entry-of-its-own-ca.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-016-indirect-entry-of-another-ca-alone-is-no-usable-crl",
+      "input": "good-pe64.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-indirect-signer-entry-of-another-ca.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "indirect_crl"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-016-delta-remove-from-crl-entry-of-a-timestamped-signer-beside-good-crl-does-not-revoke",
+      "input": "time-expired-timestamped.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-root-delta-remove-from-crl-timestamped-signer.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-016-remove-from-crl-entry-for-another-serial-releases-nothing",
       "input": "good-pe64.exe",
       "decision": "CRL-016",
@@ -86518,16 +86764,12 @@
         "1800000000"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "certificate_revoked",
-                "stage": "revocation"
-              }
+              "ok": true
             }
           ]
         }
@@ -86550,16 +86792,12 @@
         "1800000000"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "certificate_revoked",
-                "stage": "revocation"
-              }
+              "ok": true
             }
           ]
         }

@@ -2355,7 +2355,8 @@ compromise, whatever its CRL's scope; every covering one is in a usable CRL;
 no CRL of the issuer's name that cannot be authenticated lists the
 certificate, but for another CA's (CRL-018); and no current refused body claims
 the issuer (CRL-061). A signer the chosen CRL releases (CRL-016) needs no
-discount unless a CRL of other bytes counts against it. That no other CRL is
+discount unless a CRL of other bytes counts against it, and neither does a listing
+that CRL-016 does not count beside a chosen CRL that omits the signer. That no other CRL is
 usable beside a release is not checked, nor is any CRL rssig did not choose
 for any other certificate (CRL-T144).
 

@@ -35,7 +35,7 @@
 //! ([`crate::RevocationCrosscheckCounts`]).
 use super::issuer_key::{IssuerKey, Spki};
 use super::listed_points::Reading;
-use super::loaded_crl::{LoadedCrl, PointName, listed_after_signing, lists_releasing};
+use super::loaded_crl::{LoadedCrl, PointName, listed_after_signing, lists_apart, lists_releasing};
 use super::loading::RefusedCrls;
 use super::path::AcceptedPath;
 use super::revocation::{ChosenCrl, SignedAt, claims_issuer};
@@ -1161,9 +1161,14 @@ fn confirm_discount(
     let scope = certificate.scope();
     let coverage = |crl: &LoadedCrl| scope.coverage(&certificate, crl, end_entity).own;
     let released = lists_releasing(chosen, serial);
+    // CRL-016: what does not count beside a CRL of the issuer's own key that
+    // does not list the certificate.
+    let apart =
+        |crl: &LoadedCrl| own(chosen) && !has_entry(chosen, serial) && lists_apart(crl, serial);
     let discounted = listing.iter().any(|crl| {
         authenticated(crl)
             && current(crl)
+            && !apart(crl)
             && coverage(crl).covers
             && (issued(crl) >= issued(chosen) || own(crl) && !own(chosen))
             && !(released && crl.same_bytes(chosen))
@@ -1184,7 +1189,7 @@ fn confirm_discount(
             }
             continue;
         }
-        if !current(crl) {
+        if !current(crl) || apart(crl) {
             continue;
         }
         let coverage = coverage(crl);

@@ -7,7 +7,8 @@
 //! partition naming its point or its issuer so is matched there. The reader
 //! here is asked only for a value `crate::set_order::extension_value` fails to
 //! read: what that reads is read as before. A name that is no Unicode text
-//! (PATH-T069) comes here too, and is refused here as well.
+//! (PATH-T069) comes here too, and is refused here as well. A CRL entry's
+//! certificateIssuer is read here alone (CRL-016).
 //!
 //! A name is read when OpenSSL reads it, and then compared as CRL-010 says,
 //! after OpenSSL's `GENERAL_NAME_cmp` (`crypto/x509/v3_genn.c:99-164`): a
@@ -80,8 +81,9 @@ pub(super) fn issuer_alt_names<N: FromIterator<PointName>>(
     general_names(extension.extn_value.as_bytes())
 }
 
-/// The names of a GeneralNames, the value of an issuerAltName.
-fn general_names<N: FromIterator<PointName>>(value: &[u8]) -> Option<N> {
+/// The names of a GeneralNames, the value of an issuerAltName or of a CRL
+/// entry's certificateIssuer.
+pub(super) fn general_names<N: FromIterator<PointName>>(value: &[u8]) -> Option<N> {
     names(one(value, 0x30).ok()?.body)
 }
 
@@ -282,7 +284,7 @@ fn object_identifier(body: &[u8]) -> bool {
 /// Fuzzing and tests only: panics unless this reader gives the names
 /// x509-cert gives, for each value of `der` that both read, taken as an
 /// issuingDistributionPoint and as a GeneralNames, and for each such extension
-/// of a certificate or CRL `der` decodes as. How many both read.
+/// of a certificate, CRL or CRL entry that `der` holds. How many both read.
 #[cfg(any(test, feature = "fuzzing"))]
 pub(crate) fn check(der: &[u8]) -> usize {
     use super::loaded_crl::point_names;
@@ -361,8 +363,14 @@ pub(crate) fn check(der: &[u8]) -> usize {
     let certificate = crate::oid::certificate_from_der(der).ok();
     let crl = crate::oid::crl_from_der(der).ok();
     let of_certificate = certificate.and_then(|certificate| certificate.tbs_certificate.extensions);
-    let of_crl = crl.and_then(|crl| crl.tbs_cert_list.crl_extensions);
-    for extension in of_certificate.iter().chain(&of_crl).flatten() {
+    let (of_crl, entries) = crl
+        .map(|crl| crl.tbs_cert_list)
+        .map(|tbs| (tbs.crl_extensions, tbs.revoked_certificates))
+        .unwrap_or_default();
+    let of_entries = entries.iter().flatten();
+    let of_entries = of_entries.flat_map(|entry| &entry.crl_entry_extensions);
+    let lists = of_certificate.iter().chain(&of_crl).chain(of_entries);
+    for extension in lists.flatten() {
         value(extension.extn_value.as_bytes());
     }
     both

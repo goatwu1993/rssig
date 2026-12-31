@@ -122,6 +122,10 @@ pub(super) struct CrlContent {
     /// however many path searches ask (LIMIT-T038).
     pub(super) signatures:
         core::cell::RefCell<alloc::collections::BTreeMap<[u8; 32], Option<bool>>>,
+    /// Whether the CRL is refused for being a delta or an indirect CRL and for
+    /// nothing else, so that what its entries say can be told
+    /// ([`lists_apart`]).
+    entries_read: bool,
     /// The digest of `signed` under each digest algorithm, by
     /// [`crate::crypto::Hash::index`], computed the first time a check needs
     /// it: a check under another key verifies over it (LIMIT-T038, as
@@ -137,6 +141,10 @@ const ISSUING_DISTRIBUTION_POINT: ::der::asn1::ObjectIdentifier =
 /// The cRLNumber CRL extension (RFC 5280 section 5.2.3).
 const CRL_NUMBER: ::der::asn1::ObjectIdentifier =
     ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.20");
+
+/// The deltaCRLIndicator CRL extension (RFC 5280 section 5.2.4).
+const DELTA_CRL_INDICATOR: ::der::asn1::ObjectIdentifier =
+    ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.27");
 
 /// CRL-052 test inputs: marks the CRL's one cRLNumber critical. Shared by the
 /// unit tests and the fixture generator so both build the same shape.
@@ -187,6 +195,12 @@ struct EntryIndex {
     /// Whether any entry of the CRL, whatever its serial, has a critical
     /// extension (`lists_releasing`, `listed_after_signing`).
     critical_extension: bool,
+    /// The same, certificateIssuer apart (`lists_apart`).
+    critical_beside_issuer: bool,
+    /// The position of each entry that has a certificateIssuer, in the CRL's
+    /// order: an entry without one takes that of the last before it
+    /// (RFC 5280, section 5.3.3).
+    naming_issuer: Vec<usize>,
 }
 
 impl EntryIndex {
@@ -199,16 +213,23 @@ impl EntryIndex {
             let serial = |at: usize| entries[at].serial_number.as_bytes();
             serial(a).cmp(serial(b))
         });
-        Self {
+        let mut index = Self {
             by_serial,
-            critical_extension: entries.iter().any(|entry| {
-                entry
-                    .crl_entry_extensions
-                    .iter()
-                    .flatten()
-                    .any(|extension| extension.critical)
-            }),
+            critical_extension: false,
+            critical_beside_issuer: false,
+            naming_issuer: Vec::new(),
+        };
+        for (at, entry) in entries.iter().enumerate() {
+            for extension in entry.crl_entry_extensions.iter().flatten() {
+                let issuer = extension.extn_id == CERTIFICATE_ISSUER;
+                index.critical_extension |= extension.critical;
+                index.critical_beside_issuer |= extension.critical && !issuer;
+                if issuer {
+                    index.naming_issuer.push(at);
+                }
+            }
         }
+        index
     }
 }
 
@@ -220,6 +241,9 @@ struct Listing {
     /// Whether every entry carries reasonCode removeFromCRL
     /// (`lists_releasing`, CRL-016).
     releases: bool,
+    /// Whether no entry revokes a certificate of the CRL's own issuer
+    /// (`lists_apart`, CRL-016).
+    apart: bool,
     /// What `listed_after_signing` compares with a signing time; `None` when
     /// some entry revokes whatever that time is.
     dated: Option<DatedListing>,
@@ -300,6 +324,8 @@ pub(super) enum IssuingPoint {
     Read {
         only_user_certs: bool,
         only_ca_certs: bool,
+        /// indirectCRL.
+        indirect: bool,
         /// The names of its distributionPoint, if it has one.
         named: Option<ScopeNames>,
     },
@@ -382,6 +408,7 @@ impl IssuingPoint {
         Self::Read {
             only_user_certs: point.only_contains_user_certs,
             only_ca_certs: point.only_contains_ca_certs,
+            indirect: point.indirect_crl,
             named,
         }
     }
@@ -531,10 +558,77 @@ impl CrlContent {
         let issued = self.tbs.this_update.to_unix_duration().as_secs();
         let listing = Listing {
             releases: self.entries_at(place).all(removed_from_crl),
+            apart: self.entries_read && self.none_revokes_its_own(place),
             dated: DatedListing::of(self.entries_at(place), issued),
         };
         self.listings.borrow_mut().insert(place, listing);
         Some(listing)
+    }
+
+    /// Whether each entry at `place` names another CA than the CRL's issuer,
+    /// or takes the certificate off a delta CRL's base, in a CRL whose entries
+    /// are read (`entries_read`) and carry nothing critical but
+    /// certificateIssuer.
+    fn none_revokes_its_own(&self, place: usize) -> bool {
+        let (entries, index) = self.indexed_entries();
+        // A critical cRLNumber and a malformed authorityKeyIdentifier are
+        // defects of their own (CRL-052, CRL-005).
+        if index.critical_beside_issuer
+            || self.scope().critical_number
+            || self.authority_key.is_err()
+        {
+            return false;
+        }
+        let delta = (self.tbs.crl_extensions.iter().flatten())
+            .any(|extension| extension.extn_id == DELTA_CRL_INDICATOR);
+        let indirect = matches!(
+            self.scope().point,
+            IssuingPoint::Read { indirect: true, .. }
+        );
+        // Only an indirect CRL's entry may name an issuer.
+        if !indirect && !index.naming_issuer.is_empty() {
+            return false;
+        }
+        // The entries of one serial stand in the CRL's order, so those of one
+        // named issuer follow each other, and its names are read once.
+        let mut last: Option<(usize, bool)> = None;
+        let listed = self.entries_at(place).count();
+        index.by_serial[place..place + listed].iter().all(|&at| {
+            if delta && removed_from_crl(&entries[at]) {
+                return true;
+            }
+            let before = index.naming_issuer.partition_point(|&naming| naming <= at);
+            let Some(naming) = before.checked_sub(1).map(|i| index.naming_issuer[i]) else {
+                return false;
+            };
+            match last {
+                Some((held, other)) if held == naming => other,
+                _ => {
+                    let other = self.names_another_ca(&entries[naming]);
+                    last = Some((naming, other));
+                    other
+                }
+            }
+        })
+    }
+
+    /// Whether the certificateIssuer of `entry`, which has a directoryName
+    /// ([`names_an_issuer`]), has none that is the CRL's issuer, as CRL-041
+    /// compares names or OpenSSL. A certificate the CRL is judged for has that
+    /// issuer by OpenSSL's comparison at least, which finds equal whatever
+    /// CRL-041's does.
+    fn names_another_ca(&self, entry: &RevokedCert) -> bool {
+        #[cfg(test)]
+        counts::add(&counts::CRL_ENTRY_ISSUERS_READ, 1);
+        entry
+            .crl_entry_extensions
+            .iter()
+            .flatten()
+            .find(|extension| extension.extn_id == CERTIFICATE_ISSUER)
+            .and_then(|e| super::written_names::general_names(e.extn_value.as_bytes()))
+            .is_some_and(|names: ScopeNames| {
+                !names.names(&self.issuer) && !names.openssl_names(&self.issuer)
+            })
     }
 
     /// Whether any entry of the CRL, whatever its serial, has a critical
@@ -649,6 +743,11 @@ impl LoadedCrl {
         counts::add(&counts::LOADS, 1);
         let crl = crate::oid::crl_from_der(bytes).map_err(crate::compat_error)?;
         let reading = rssig_crl::read(&crl, bytes);
+        let entries_read = rssig_crl::entries_are_read(&crl, bytes, &reading)
+            && (crl.tbs_cert_list.revoked_certificates.iter().flatten())
+                .flat_map(|entry| entry.crl_entry_extensions.iter().flatten())
+                .filter(|extension| extension.extn_id == CERTIFICATE_ISSUER)
+                .all(names_an_issuer);
         let signed = crate::der::one(bytes, 0x30)
             .and_then(|outer| outer.children())
             .map_err(crate::compat_error)?
@@ -711,6 +810,7 @@ impl LoadedCrl {
         Ok(Self(Rc::new(CrlContent {
             bytes: bytes.to_vec(),
             reading,
+            entries_read,
             signed,
             algorithm_accepted,
             algorithm: crl.signature_algorithm.oid,
@@ -1055,13 +1155,33 @@ const REASON_CODE: ::der::asn1::ObjectIdentifier =
 /// counts (CRL-016, a departure that rejects more). OpenSSL
 /// fails a CRL with a critical entry extension as unhandled (3a3f1356
 /// `x_crl.c:198-201`, then `cert_crl`) unless it is certificateIssuer, which
-/// it matches per entry and rssig does not (CRL-T076); Bouncy Castle checks
-/// only the matched entry. Failing closed, the listing then revokes. webpki and
+/// no usable CRL has (CRL-056); Bouncy Castle checks only the matched entry. Failing closed, the listing then revokes. webpki and
 /// BoringSSL revoke on any entry. Used where a usable CRL decides alone
 /// (CRL-016), and by the test-only cross-check.
 pub(super) fn lists_releasing(crl: &CrlContent, serial: &[u8]) -> bool {
     !crl.has_critical_entry_extension()
         && crl.listing(serial).is_some_and(|listing| listing.releases)
+}
+
+/// Whether the CRL lists `serial` and no entry for it revokes a certificate of
+/// the CRL's own issuer: each is a delta CRL's removeFromCRL, or an indirect
+/// CRL's entry of another CA (RFC 5280, section 5.3.3), and nothing else is
+/// wrong with the CRL. Such a CRL is never usable, so it clears nothing; what
+/// it lists does not count beside one that is (CRL-016).
+pub(super) fn lists_apart(crl: &CrlContent, serial: &[u8]) -> bool {
+    crl.entries_read && crl.listing(serial).is_some_and(|listing| listing.apart)
+}
+
+/// Whether the names of a certificateIssuer read and one is a directoryName,
+/// the form a CA's name has.
+fn names_an_issuer(issuer: &x509_cert::ext::Extension) -> bool {
+    super::written_names::general_names(issuer.extn_value.as_bytes()).is_some_and(
+        |names: Vec<PointName>| {
+            names
+                .iter()
+                .any(|name| matches!(name, PointName::Directory(_)))
+        },
+    )
 }
 
 /// Whether `entry` carries reasonCode removeFromCRL (8).
@@ -1079,6 +1199,10 @@ fn removed_from_crl(entry: &RevokedCert) -> bool {
 pub(super) fn lists_revoking(crl: &CrlContent, serial: &[u8]) -> bool {
     crl.lists(serial) && !lists_releasing(crl, serial)
 }
+
+/// The certificateIssuer CRL entry extension (RFC 5280, 5.3.3).
+const CERTIFICATE_ISSUER: ::der::asn1::ObjectIdentifier =
+    ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.29");
 
 /// The invalidityDate CRL entry extension (RFC 5280, 5.3.2).
 const INVALIDITY_DATE: ::der::asn1::ObjectIdentifier =

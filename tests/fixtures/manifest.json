@@ -18999,6 +18999,64 @@
       ]
     },
     {
+      "file": "crl-root-delta-remove-from-crl.crl",
+      "sha256": "5283f831fe1693f6093005e1b29f4e3070097c2b86abbe3f3bcae25359bf2a3a",
+      "bytes": 237,
+      "description": "CRL-T076: Correctly signed, current root delta CRL (critical deltaCRLIndicator, BaseCRLNumber 1; thisUpdate 50 seconds before the pinned time, newer than good.crl) whose one entry lists serial 2, the test signer, with reasonCode removeFromCRL (8): beside good.crl it does not revoke, alone it is invalid_crl. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-delta-remove-from-crl-entry-beside-good-crl-does-not-revoke",
+        "crl-016-delta-remove-from-crl-entry-beside-revoking-crl-revokes",
+        "crl-016-delta-remove-from-crl-entry-alone-is-no-usable-crl"
+      ]
+    },
+    {
+      "file": "crl-root-delta-remove-from-crl-timestamped-signer.crl",
+      "sha256": "35fbcc6a59278965a1b73852111d9c050b1d8b5e4402fa10c04f01dae2fb96af",
+      "bytes": 240,
+      "description": "CRL-T076: crl-root-delta-remove-from-crl.crl with the timestamped signer's serial 0x386 in place of serial 2: beside a good full CRL it does not revoke. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-delta-remove-from-crl-entry-of-a-timestamped-signer-beside-good-crl-does-not-revoke"
+      ]
+    },
+    {
+      "file": "crl-root-delta-remove-from-crl-critical.crl",
+      "sha256": "db1340c7ca6fadfd186cfd5d3e06fe0d7afa58d3a1356e641a87d8c2cb23fa0f",
+      "bytes": 241,
+      "description": "CRL-T076: crl-root-delta-remove-from-crl.crl with its entry's reasonCode marked critical: beside good.crl it revokes. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-delta-remove-from-crl-entry-marked-critical-beside-good-crl-revokes"
+      ]
+    },
+    {
+      "file": "crl-root-indirect-signer-entry-of-another-ca.crl",
+      "sha256": "851a9eb66cee1c9963558ace26a589b155f5106bd3a9cbe7d03c3ce468a8ef25",
+      "bytes": 294,
+      "description": "CRL-T076: Correctly signed, current root CRL with an issuingDistributionPoint of indirectCRL TRUE, newer than good.crl, whose entry for serial 9 has a critical certificateIssuer naming CN=rssig other CA and whose next entry, for serial 2, has none, so it is that CA's too (RFC 5280, section 5.3.3): beside good.crl it does not revoke the test signer, alone it is invalid_crl. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-indirect-entry-of-another-ca-beside-good-crl-does-not-revoke",
+        "crl-016-indirect-entry-of-another-ca-alone-is-no-usable-crl"
+      ]
+    },
+    {
+      "file": "crl-root-indirect-entry-of-its-own-ca.crl",
+      "sha256": "fe100f4ea4f429bd917e8f1de6c69e2e6bf920b31bdfe6b6b9f3138a4bb62b29",
+      "bytes": 341,
+      "description": "CRL-T076: crl-root-indirect-signer-entry-of-another-ca.crl with a certificateIssuer naming the test root on the entry for serial 2, the test signer: beside good.crl it revokes. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-016-indirect-entry-of-its-own-ca-beside-good-crl-revokes"
+      ]
+    },
+    {
       "file": "crl-root-remove-from-crl.crl",
       "sha256": "5aafa75931dd33eb5fcc1e766ff216b4c13b0f86bf77c497b6d9e76da7120e81",
       "bytes": 223,
@@ -26199,7 +26257,7 @@
       "file": "crl-root-delta-removing-signer.crl",
       "sha256": "41307c6c36beb058301a69a47c828481a4566c2a3e315995a20d93de5bb4eda0",
       "bytes": 239,
-      "description": "CRL-016, CRL-T076: a current delta CRL of root.der whose one entry is removeFromCRL for the signer of good-crl-discovery.exe. Deterministic public test keys.",
+      "description": "CRL-016: a current delta CRL of root.der whose one entry is removeFromCRL for the signer of good-crl-discovery.exe. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -26210,7 +26268,7 @@
       "file": "crl-root-indirect-entry-of-another-ca.crl",
       "sha256": "6a3e80003d211a92303ce25806ef748ab5ea5c69ec3725ecb44d886fa6cd520c",
       "bytes": 274,
-      "description": "CRL-016, CRL-T076: a current indirect CRL of root.der whose one entry has the serial of good-crl-discovery.exe's signer and, in certificateIssuer, another CA. Deterministic public test keys.",
+      "description": "CRL-016: a current indirect CRL of root.der whose one entry has the serial of good-crl-discovery.exe's signer and, in certificateIssuer, another CA. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [

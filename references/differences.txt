@@ -62,6 +62,7 @@ crl-010-universal-string-issuer-partition-alone-decides accept accept revocation
 crl-010-x400-address-partition-alone-decides accept accept revocation CRL-010
 crl-014-dp-crl-issuer-full-crl accept accept revocation CRL-014
 crl-014-leaf-crl-dp-mixed-full-crl accept revocation accept CRL-066
+crl-016-delta-remove-from-crl-entry-of-a-timestamped-signer-beside-good-crl-does-not-revoke accept accept revocation TIME-003 TIME-007
 crl-017-ca-crl-sign-fallback accept revocation accept CRL-017
 crl-017-cross-revoked-path-beside-covered-path-verifies accept revocation accept CRL-017
 crl-017-fetch-completes-the-path-without-a-crl-beside-a-revoked-path accept revocation accept CRL-017
@@ -336,8 +337,8 @@ crl-010-x400-address-partition-listing-beside-full-crl-revokes certificate_revok
 crl-012-root-crl-malformed-aki invalid_crl accept accept CRL-005
 crl-016-bad-released-beside-a-crl-of-another-key certificate_revoked accept accept CRL-016
 crl-016-competing-crls-good-first-revoked certificate_revoked accept accept CRL-016
-crl-016-delta-crl-removing-the-signer-beside-a-full-crl certificate_revoked accept accept CRL-016 CRL-T076
-crl-016-indirect-entry-of-another-ca-beside-a-full-crl certificate_revoked accept accept CRL-016 CRL-T076
+crl-016-delta-remove-from-crl-entry-marked-critical-beside-good-crl-revokes certificate_revoked accept accept CRL-016
+crl-016-indirect-entry-of-another-ca-alone-is-no-usable-crl invalid_crl accept accept CRL-016 CRL-056
 crl-016-remove-from-crl-listing-beside-an-older-crl-without-next-update-revokes certificate_revoked accept accept CRL-016
 crl-016-remove-from-crl-listing-beside-good-crl-revokes certificate_revoked accept accept CRL-016
 crl-016-remove-from-crl-listing-beside-revoking-crl-revokes certificate_revoked accept accept CRL-016
@@ -574,6 +575,7 @@ crl-012-next-update-exact crl_expired accept revocation CRL-T154
 crl-012-this-update-one-second-ahead crl_not_yet_valid revocation accept CRL-T154
 crl-013-partition-with-a-name-not-utf8-decides-nothing invalid_crl revocation accept CRL-013
 crl-016-competing-crls-revoked-first-revoked certificate_revoked revocation accept CRL-016
+crl-016-indirect-entry-of-its-own-ca-beside-good-crl-revokes certificate_revoked revocation accept CRL-016
 crl-016-no-next-update-crl-revocation-beside-older-clearing-crl-revokes certificate_revoked revocation accept CRL-016
 crl-016-no-next-update-crl-revocation-beside-older-crl-revokes certificate_revoked revocation accept CRL-016
 crl-016-remove-from-crl-listing-beside-a-critical-entry-revokes certificate_revoked revocation accept CRL-016

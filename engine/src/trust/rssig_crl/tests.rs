@@ -217,12 +217,46 @@ fn a_crl_without_next_update_that_does_not_reencode_is_not_judged() {
 #[test]
 fn a_stand_in_that_does_not_encode_is_not_judged() {
     assert_eq!(
-        stand_in_verdict(Err(::der::ErrorKind::Overflow.into())),
+        stand_in_verdict(Err(::der::ErrorKind::Overflow.into()), verdict),
         CrlReading::NotJudged(Unjudged::StandInDoesNotEncode)
     );
     let mut dated = base();
     dated.tbs_cert_list.next_update = Some(dated.tbs_cert_list.this_update);
-    assert_eq!(stand_in_verdict(dated.to_der()), CrlReading::Admitted);
+    assert_eq!(
+        stand_in_verdict(dated.to_der(), verdict),
+        CrlReading::Admitted
+    );
+}
+
+/// CRL-016: only a CRL refused as delta or indirect is read again, and its
+/// issuingDistributionPoint is held to its fields' order (CRL-067) and its
+/// extensions to one each (CRL-060) as in the first reading.
+#[test]
+fn the_entries_of_a_delta_or_indirect_crl_are_read_if_nothing_else_is_wrong() {
+    let delta = ce(27, Some(&[0xff]), &[0x02, 0x01, 0x01]);
+    let point = |fields: &[u8]| ce(28, Some(&[0xff]), &tlv(0x30, fields));
+    let unknown = ce(46, None, &[0x05, 0x00]);
+    for (extensions, read_again) in [
+        (vec![CRL_NUMBER, &delta], true),
+        (vec![CRL_NUMBER, &point(&[0x84, 1, 0xff])], true),
+        (vec![CRL_NUMBER, &delta, &point(&[0x81, 1, 0xff])], true),
+        (vec![CRL_NUMBER], false),
+        (vec![CRL_NUMBER, &point(&[0x81, 1, 0xff])], false),
+        (vec![CRL_NUMBER, &delta, &unknown, &unknown], false),
+        (
+            vec![CRL_NUMBER, &point(&[0x84, 1, 0xff, 0x81, 1, 0])],
+            false,
+        ),
+    ] {
+        let bytes = extended(&extensions).der();
+        let crl = crate::oid::crl_from_der(&bytes).unwrap();
+        let reading = read(&crl, &bytes);
+        assert_eq!(
+            entries_are_read(&crl, &bytes, &reading),
+            read_again,
+            "{reading:?}"
+        );
+    }
 }
 
 /// CRL-T094: a real CRL reaches the stand-in that does not encode, one of a

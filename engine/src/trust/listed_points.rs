@@ -617,6 +617,7 @@ impl CertificateScope {
             IssuingPoint::Read {
                 only_user_certs,
                 only_ca_certs,
+                indirect: _,
                 named: Some(names),
             } => {
                 let role = *only_ca_certs && end_entity || *only_user_certs && !end_entity;
@@ -973,6 +974,7 @@ impl Coverage {
             IssuingPoint::Read {
                 only_user_certs,
                 only_ca_certs,
+                indirect: _,
                 named,
             } => (*only_user_certs, *only_ca_certs, named),
         };

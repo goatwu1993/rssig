@@ -26,6 +26,8 @@ std::thread_local! {
     pub(super) static CRL_ENTRIES_INDEXED: Cell<usize> = const { Cell::new(0) };
     /// CRL entries whose serial a lookup read (LIMIT-T041).
     pub(super) static CRL_ENTRIES_READ: Cell<usize> = const { Cell::new(0) };
+    /// certificateIssuers of CRL entries read to tell another CA (CRL-016).
+    pub(super) static CRL_ENTRY_ISSUERS_READ: Cell<usize> = const { Cell::new(0) };
     /// CRLs hashed whole for the SHA-256 a result names (LIMIT-T044).
     pub(super) static CRL_HASHES: Cell<usize> = const { Cell::new(0) };
     /// Names of a CRL made for a failure (LIMIT-T045).
@@ -121,6 +123,10 @@ pub(super) fn crl_entry_work() -> (usize, usize) {
         CRL_ENTRIES_INDEXED.with(Cell::take),
         CRL_ENTRIES_READ.with(Cell::take),
     )
+}
+/// The certificateIssuers read since the last call, which it resets.
+pub(super) fn crl_entry_issuers_read() -> usize {
+    CRL_ENTRY_ISSUERS_READ.take()
 }
 /// Since the last call, which resets them (LIMIT-T044): the CRLs hashed
 /// whole for a result, a report made from a CRL's DER included, and the

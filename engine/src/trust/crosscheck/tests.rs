@@ -117,6 +117,8 @@ struct Crl {
     /// Whether the cRLNumber is critical, which makes the CRL unusable
     /// (CRL-052).
     critical_number: bool,
+    /// Whether it is a delta CRL.
+    delta: bool,
     /// An authorityKeyIdentifier value in place of none.
     authority_key: Option<Vec<u8>>,
     /// Whether the signature algorithm is one rssig cannot verify
@@ -144,6 +146,13 @@ fn crl(issuer: &str, key: &SigningKey, content: Crl) -> LoadedCrl {
         critical: content.critical_number,
         extn_value: OctetString::new([2, 1, 1]).unwrap(),
     }];
+    if content.delta {
+        extensions.push(Extension {
+            extn_id: ObjectIdentifier::new_unwrap("2.5.29.27"),
+            critical: true,
+            extn_value: OctetString::new([2, 1, 1]).unwrap(),
+        });
+    }
     if let Some(value) = content.authority_key {
         extensions.push(Extension {
             extn_id: ObjectIdentifier::new_unwrap("2.5.29.35"),
@@ -1403,6 +1412,36 @@ fn a_discount_beside_a_listing_that_does_not_qualify_is_caught() {
     case.crls[2] = crl("CA", &key(2), for_users);
     let point = tlv(0xa0, &tlv(0xa0, &uri("mine.crl")));
     case.signer = with_points(&case.signer, tlv(0x30, &tlv(0x30, &point)), &key(2));
+    not_discounted(&case, why);
+}
+
+/// CRL-016: a delta CRL's removeFromCRL entry needs no discount beside a chosen
+/// CRL of the issuer's own key that does not list the signer, and is caught
+/// beside one that lists it, or that another key signed.
+#[test]
+fn a_removal_by_a_delta_crl_is_caught_but_beside_a_crl_that_omits_the_signer() {
+    let why = "a CRL that covers it lists it otherwise";
+    let removal = || Crl {
+        delta: true,
+        released: vec![30],
+        issued: Some(NOW - 50),
+        ..current()
+    };
+    not_discounted(&beside(crl("CA", &key(2), removal())), why);
+    let mut case = chain(current(), current());
+    case.signed_at = Some(NOW - 300);
+    case.crls.push(crl("CA", &key(2), removal()));
+    assert_eq!(case.confirm(false), None);
+    let listing = Crl {
+        revoked: vec![30],
+        released: Vec::new(),
+        ..removal()
+    };
+    case.crls[2] = crl("CA", &key(2), listing);
+    not_discounted(&case, why);
+    let mut case = by_another_key(current(), &key(4));
+    case.signed_at = Some(NOW - 1_000);
+    case.crls.push(crl("CA", &key(2), removal()));
     not_discounted(&case, why);
 }
 

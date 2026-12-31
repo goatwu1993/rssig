@@ -43,6 +43,7 @@ fn a_crl_holds_one_decoded_name_at_a_time() {
             only_user_certs: true,
             only_ca_certs: false,
             named: Some(named),
+            indirect: false,
         } = &crl.scope().point
         else {
             panic!("the point is read")

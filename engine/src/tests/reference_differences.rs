@@ -714,7 +714,7 @@ pub(super) fn write(out: &mut Generated) {
                 ..clean.clone()
             },
         ),
-        // CRL-016, CRL-T076: entries that revoke in no reference.
+        // CRL-016: entries that revoke in no reference, nor beside a full CRL here.
         (
             "crl-root-delta-removing-signer.crl",
             Crl {
