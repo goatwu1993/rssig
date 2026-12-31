@@ -400,7 +400,7 @@ if-ready TEST-T074
 if-ready BUILD-T071
 if-ready TSA-T018
 if-ready CRL-T155
-if-ready ALG-T017
+out ALG-T017
 if-ready TEST-T076
 if-ready CRL-T156
 if-ready CRL-T157
@@ -419,7 +419,14 @@ if-ready BUILD-T074
 if-ready CRL-T160
 if-ready CRL-T161
 required TEST-T079
-if-ready LIMIT-T087
+out LIMIT-T087
 if-ready TEST-T080
 if-ready PATH-T086
 required LIMIT-T088
+if-ready CRL-T162
+if-ready PATH-T087
+if-ready PATH-T088
+if-ready TEST-T081
+if-ready TEST-T082
+if-ready DOC-T073
+if-ready BUILD-T075
