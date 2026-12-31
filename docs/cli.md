@@ -241,14 +241,15 @@ open, and a reader ignores a `code` it does not know.
 | `revocation_not_checked` | a file | Revocation was not checked (`policy.revocation` is `none`; POLICY-008, POLICY-011). | none |
 | `unsigned_settings` | an RDP file | The file has settings its signature does not cover, which `rdp.unsigned_settings` lists. | none |
 | `catalog_not_verified` | a package | The package's code-integrity catalog was not verified: `appx.code_integrity_catalog.signature_verified` is `false`. | none |
-| `decided_without_next_update` | a signature | A CRL without nextUpdate decided a certificate's revocation status. Such a CRL claims no expiry, so it is current however old it is ([CRL-002](crl.md#crl-002-a-crl-without-nextupdate-is-current)). | `path` (`signer` or `timestamp`: which path of the signature the certificate is on), `certificate_sha256` (as `path` names the certificate), `crl_sha256` |
+| `decided_without_next_update` | a signature | A CRL without nextUpdate decided a certificate's revocation status. Such a CRL claims no expiry, so it is current however old it is ([CRL-002](crl.md#crl-002-a-crl-without-nextupdate-is-current)). | `path` (`signer` or `timestamp`: which path of the signature the certificate is on, or relied on it), `certificate_sha256` (as `path` names the certificate), `crl_sha256`, `crl_signer_sha256` (only when the certificate is on the own path of a CRL signer whose CRL decided a status on `path`, [CRL-007](crl.md#crl-007-a-crl-may-be-signed-by-any-certified-key-of-the-certificates-issuer): that signer's certificate) |
 | `revoked_after_signing` | a signature | A CRL lists a certificate that was accepted: a timestamped signer listed after the signing time for a reason that states no compromise ([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid), [TIME-016](time.md#time-016-an-accepted-result-names-the-newest-listing-time-015-discounted)), or a TSA listed after its token's time ([TIME-017](time.md#time-017-a-tsa-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-stays-valid)). | `path`, `certificate_sha256`, `crl_sha256`, `revocation_time`, `invalidity_time` (when the listing has an invalidityDate), `reason` (`unspecified`, `affiliation_changed`, `superseded` or `cessation_of_operation`) |
 
 The order is fixed. A file's warnings come in the order of the first four
 rows. A signature's are those of its signer's path and then those of its
 timestamp's path; of each path the `decided_without_next_update` entries come
 before the `revoked_after_signing` ones, each kind in the order of the path's
-certificates. A failed signature's `warnings` is empty, and a rejected file's
+certificates, and the entries with a `crl_signer_sha256` after the others of
+their kind, one signer after another. A failed signature's `warnings` is empty, and a rejected file's
 holds the policy's two only. A bundle's own do not repeat its members': each
 member's answer, in `appx.bundle_packages`, has its own `warnings`.
 
@@ -283,7 +284,8 @@ the certificates and CRLs the file or the trust store holds. Outside `file`,
 JSON is at most 1 KiB, and 1 KiB for each
 signature, and 8 KiB for each certificate it names: a `signer` and each
 element of a `path`, a timestamp's included. The 8 KiB holds a subject of
-1,024 octets of DER as text and the warnings about the certificate; a longer
+1,024 octets of DER as text and the warnings about the certificate, and
+together they hold those about the paths of CRL signers; a longer
 subject is left out, and `subject_length` gives its length (`path-list`
 below). The specification runner holds every accepted result of a case to
 this bound (`check_answer_size` in `tests/spec.rs`). `rdp` and `appx` grow

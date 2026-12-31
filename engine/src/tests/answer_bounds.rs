@@ -44,7 +44,8 @@ fn largest_warning() -> String {
 /// in hex) and an attribute with no short name. With the two warnings a
 /// path's certificate can have, the name is within the 8 KiB that
 /// `tests/spec.rs` allows each certificate an answer names
-/// (`check_answer_size`).
+/// (`check_answer_size`). Those of a CRL signer's own path are counted in
+/// `the_warnings_of_crl_signers_paths_fit_the_allowance_of_the_names`.
 #[test]
 fn a_name_at_the_cut_and_its_warnings_fit_the_allowance_of_a_name() {
     const UTF8: u8 = 0x0c;
@@ -195,6 +196,7 @@ fn warnings_come_in_the_documented_order() {
             .map(|certificate| DecidedWithoutNextUpdate {
                 certificate_sha256: certificate.into(),
                 crl_sha256: String::new(),
+                crl_signer_sha256: None,
             })
             .into();
     }

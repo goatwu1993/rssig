@@ -599,6 +599,8 @@ pub struct CertificatePath {
 pub(crate) struct DecidedWithoutNextUpdate {
     pub(crate) certificate_sha256: String,
     pub(crate) crl_sha256: String,
+    /// The CRL signer whose own path the certificate is on (CRL-007).
+    pub(crate) crl_signer_sha256: Option<String>,
 }
 
 /// A CRL listing that did not revoke a certificate (TIME-015, TIME-017),
@@ -675,6 +677,7 @@ impl CertificatePath {
                 path,
                 certificate_sha256: decided.certificate_sha256.clone(),
                 crl_sha256: decided.crl_sha256.clone(),
+                crl_signer_sha256: decided.crl_signer_sha256.clone(),
             });
         }
         for listing in &self.revoked_after_signing {

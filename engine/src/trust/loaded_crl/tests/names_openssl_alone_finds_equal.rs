@@ -1223,6 +1223,65 @@ fn a_signer_openssls_reading_alone_rejects_fails_the_file() {
     }
 }
 
+/// CRL-002: what a CRL signer's own path relied on is reported by the reading
+/// that judged it last, as that of the file's path is: a superseded listing of
+/// the signer, in a CRL that only OpenSSL finds to be its issuer's.
+#[test]
+fn a_crl_signers_path_is_reported_by_the_reading_that_judged_it_last() {
+    struct Ignored(std::sync::Mutex<Vec<String>>);
+    impl crate::log::Logger for Ignored {
+        fn log(&self, record: &crate::log::Record<'_>) {
+            let message = alloc::format!("{}", record.message);
+            if message.contains("not counted") {
+                self.0.lock().unwrap().push(message);
+            }
+        }
+    }
+    let exact = acme(UTF8);
+    let (_, leaf, _) = chain_under(&exact, 1, &[]);
+    let [b, b_loose] = [UTF8, PRINTABLE].map(|tag| name(&[&[(tag, b"B_")]]));
+    let root = forge::Cert {
+        subject: b.clone(),
+        issuer: b.clone(),
+        ..forge::Cert::ca("R", 3, "R", 3)
+    };
+    let certificates = [2, 5].map(|key| {
+        let cert = forge::Cert {
+            subject: exact.clone(),
+            issuer: b.clone(),
+            ..forge::Cert::ca("X", key, "R", 3)
+        };
+        DecodedCertificate::decode(&cert.der()).unwrap()
+    });
+    let signer = certificates[1].scope().sha256(&certificates[1]);
+    let superseded = crl_under(&b_loose, 3, vec![], |crl| {
+        crl.this_update = at(AT - 70);
+        listing(&certificates[1], AT - 80, 1)(crl);
+    });
+    let crls = [
+        crl_under(&b, 3, vec![], |_| {}),
+        superseded,
+        crl_under(&exact, 5, vec![names_key(5)], |_| {}),
+    ];
+    let store = store(&root.der(), &[&crls[0], &crls[1], &crls[2]]);
+    let on =
+        alloc::format!("certificate {signer} on the path of CRL signer {signer} is listed by 1");
+    for last in [false, true] {
+        let log = Ignored(std::sync::Mutex::default());
+        let budget = Budget::with_logger(Some(&log));
+        if last {
+            budget.trust.judge_last();
+        }
+        crls_read_whole_once::searched(&store, &leaf, &certificates, None, &budget).unwrap();
+        let logged = log.0.into_inner().unwrap();
+        assert_eq!(logged.len(), usize::from(last), "{logged:?}");
+        assert!(
+            logged.iter().all(|said| said.starts_with(&on)),
+            "{logged:?}"
+        );
+    }
+}
+
 /// So does the key of a certificate above the issuer on the path, or of its
 /// root, that has the issuer's name only so: no path is searched for it.
 #[test]

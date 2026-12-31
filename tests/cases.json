@@ -71345,6 +71345,58 @@
       }
     },
     {
+      "id": "crl-002-the-crl-that-decides-for-a-crl-signer-is-named",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-002",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root-no-next-update.crl",
+        "--crl",
+        "fixtures/crl-signer-separate.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "warnings": [
+                    {
+                      "code": "decided_without_next_update",
+                      "path": "signer",
+                      "certificate_sha256": "f6cb317116c2892ee417e45925e65c10e657c4f75ff8cebca3d3b1b1cc880ba6",
+                      "crl_sha256": "18f6a3b651addea38f1907ad35ab96443a906c8b17c28d2ba67bb99615546054"
+                    },
+                    {
+                      "code": "decided_without_next_update",
+                      "path": "signer",
+                      "certificate_sha256": "ff55ee3a8442ffd148d11ab60f2ecccf0dc1a91dc22a0c252a321b34aec260f6",
+                      "crl_sha256": "18f6a3b651addea38f1907ad35ab96443a906c8b17c28d2ba67bb99615546054",
+                      "crl_signer_sha256": "ff55ee3a8442ffd148d11ab60f2ecccf0dc1a91dc22a0c252a321b34aec260f6"
+                    }
+                  ]
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-002-fetch-no-next-update-crl-clears-the-certificate",
       "input": "good-crl-discovery.exe",
       "decision": "CRL-002",

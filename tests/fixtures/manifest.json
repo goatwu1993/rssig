@@ -24007,6 +24007,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "crl-002-the-crl-that-decides-for-a-crl-signer-is-named",
         "crl-007-good-separate-crl-signer",
         "crl-007-good-separate-crl-signer-named-by-issuer-and-serial",
         "crl-007-bad-listed-by-a-separate-crl-signer",
@@ -24103,6 +24104,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "crl-002-the-crl-that-decides-for-a-crl-signer-is-named",
         "crl-007-good-separate-crl-signer",
         "crl-007-good-separate-crl-signer-named-by-issuer-and-serial",
         "crl-007-bad-listed-by-a-separate-crl-signer",
@@ -24192,6 +24194,22 @@
       ]
     },
     {
+      "file": "crl-signer-root-no-next-update.crl",
+      "sha256": "18f6a3b651addea38f1907ad35ab96443a906c8b17c28d2ba67bb99615546054",
+      "bytes": 206,
+      "description": "CRL-T152: empty CRL of the root of good-crl-signers.exe without nextUpdate, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-002-the-crl-that-decides-for-a-crl-signer-is-named"
+      ]
+    },
+    {
       "file": "crl-signer-other-root.crl",
       "sha256": "f2e5925cc5cb87e89cbbe81dc7f5911247bb730612eedf27d873f9fa9a0a9413",
       "bytes": 232,
@@ -24220,6 +24238,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "crl-002-the-crl-that-decides-for-a-crl-signer-is-named",
         "crl-007-good-separate-crl-signer",
         "crl-007-bad-own-listing-beside-a-newer-crl-of-another-key",
         "crl-007-bad-own-listing-in-an-unusable-crl-beside-a-newer-crl-of-another-key",

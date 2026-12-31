@@ -69,6 +69,8 @@ enum Form {
     CriticalNumber,
     /// A full CRL that lists what it lists for reason removeFromCRL.
     Releases,
+    /// A full CRL without nextUpdate (CRL-002).
+    NoNextUpdate,
 }
 
 /// A CRL named as `signer`'s subject, signed by `signer_key`, issued at
@@ -128,7 +130,7 @@ fn crl(
         signature: algorithm.clone(),
         issuer: signer.tbs_certificate.subject.clone(),
         this_update: tm(issued),
-        next_update: Some(tm(NOW + 1000)),
+        next_update: (!matches!(form, Form::NoNextUpdate)).then(|| tm(NOW + 1000)),
         revoked_certificates: (!entries.is_empty()).then_some(entries),
         crl_extensions: Some(extensions),
     };
@@ -272,6 +274,12 @@ pub(super) fn write(out: &mut Generated) {
         let bytes = crl(signer, signer_key, Names::Key, fresh, listed, Form::Full);
         put(&mut files, format!("crl-signer-{label}.crl"), bytes);
     }
+    // The root's, which decides for the issuer and for its CRL signers.
+    put(
+        &mut files,
+        "crl-signer-root-no-next-update.crl",
+        crl(&root, &root_key, Names::Key, fresh, &[], Form::NoNextUpdate),
+    );
     for (label, names) in [
         ("separate-by-serial", Names::IssuerAndSerial),
         ("separate-not-named", Names::Nothing),

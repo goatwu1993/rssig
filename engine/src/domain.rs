@@ -2003,12 +2003,18 @@ pub enum Warning {
     /// A CRL without nextUpdate decided a certificate's status. Such a CRL
     /// claims no expiry, so it is current however old it is (CRL-002).
     DecidedWithoutNextUpdate {
-        /// The path the certificate is on.
+        /// The path the certificate is on, or whose status relied on
+        /// `crl_signer_sha256`.
         path: WarnedPath,
         /// SHA-256 of the certificate's DER, as `path` names it.
         certificate_sha256: String,
         /// SHA-256 of the deciding CRL's DER.
         crl_sha256: String,
+        /// For a certificate on the own path of a CRL signer whose CRL decided
+        /// a status on `path` (CRL-007), whether or not it is on `path` too:
+        /// SHA-256 of that signer's DER.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        crl_signer_sha256: Option<String>,
     },
     /// A CRL lists a certificate that was accepted: a timestamped signer
     /// listed after the signing time for a reason that states no compromise

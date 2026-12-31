@@ -490,10 +490,6 @@ that.
   another certified key of the issuer signed (CRL-T092) counts only when that key's certificate has a status on a path
   of its own. With `--fetch-crls` rssig asks for the CRLs of the accepted path's certificates only, so where the store
   lacks one that path needs, the status stays `revocation_unknown`. Count its requests in CRL-039's limits.
-- [ ] **CRL-T152** feat: Report what the status of a CRL signer relied on.
-  `decided_without_next_update` names nothing for the certificates of a CRL signer's own path (CRL-T092),
-  where a CRL without nextUpdate may have decided, and what is logged of the accepted path (a listing that did not count or was
-  released) is not logged of that one. CRL-002 names the chain only; no verdict depends on it (PR #395 review).
 
 - [ ] **CRL-T158** fix: Decide whether CRL-061, CRL-008 and CRL-053 compare names as OpenSSL does (owner decision).
   They use CRL-041 alone, so a name only OpenSSL finds equal misses a body that did not load (CRL-061), two issuers of

@@ -1308,6 +1308,168 @@ fn a_crl_signer_that_another_signers_crl_lists_signs_nothing() {
     assert!(used(released(), listing("R", 6, AT - 40, None), &unrelated));
 }
 
+/// `listing` of nothing, without nextUpdate.
+fn undated(issuer: &str, key: u8, this_update: u64) -> Vec<u8> {
+    crl(issuer, key, |tbs| {
+        tbs.this_update = at(this_update);
+        tbs.next_update = None;
+    })
+}
+
+/// CRL-002: what the own path of a CRL signer relied on is named after what the
+/// certificate's path did, with the signer: once where its CRL decided two
+/// statuses, and not at all for a signer whose CRL decided none.
+#[test]
+fn a_crl_without_next_update_on_a_crl_signers_path_is_named_with_the_signer() {
+    let signer = Cert::ca("X", SIGNER, "P", 7);
+    let above = Cert::ca("P", 7, "R", ROOT);
+    let named = |certificates: &[&Cert], crls: &[Vec<u8>]| {
+        let path = verified_among(certificates, crls, &Budget::default()).unwrap();
+        path.decided_without_next_update
+    };
+    let decided = |certificate: &Cert, crl: &[u8], signer: Option<&Cert>| {
+        crate::result::DecidedWithoutNextUpdate {
+            certificate_sha256: sha256(&certificate.der()),
+            crl_sha256: sha256(crl),
+            crl_signer_sha256: signer.map(|signer| sha256(&signer.der())),
+        }
+    };
+    let of_p = undated("P", 7, AT - 50);
+    let of_root = undated("R", ROOT, AT - 10);
+    // The signer's CRL decides for the leaf and, `X` being issued by another
+    // key of its own name, for its issuer.
+    let issuer = Cert::ca("X", CA, "X", 9);
+    let top = numbered(Cert::ca("X", 9, "R", ROOT), 90);
+    let of_signer = listing("X", SIGNER, AT - 50, None);
+    let crls = [of_signer.clone(), of_p.clone(), of_root.clone()];
+    assert_eq!(
+        named(&[&issuer, &top, &signer, &above], &crls),
+        [
+            decided(&top, &of_root, None),
+            decided(&signer, &of_p, Some(&signer)),
+            decided(&above, &of_root, Some(&signer)),
+        ]
+    );
+    // A CRL signer whose CRL is older than another's decided nothing.
+    let issuer = Cert::ca("X", CA, "R", ROOT);
+    let newer = Cert::ca("X", 5, "R", ROOT);
+    let crls = [of_signer.clone(), listing("X", 5, AT - 20, None), of_p];
+    let certificates = [&issuer, &signer, &above, &newer];
+    assert_eq!(named(&certificates, &crls), []);
+    let of_signer = listing("X", SIGNER, AT - 10, None);
+    let crls = [of_signer, crls[1].clone(), crls[2].clone()];
+    assert_eq!(
+        named(&certificates, &crls),
+        [decided(&signer, &crls[2], Some(&signer))]
+    );
+    // One on both paths is named for each.
+    let issuer = Cert::ca("X", CA, "P", 7);
+    let crls = [crls[0].clone(), of_root.clone(), listing("P", 7, AT, None)];
+    assert_eq!(
+        named(&[&issuer, &above, &signer], &crls),
+        [
+            decided(&above, &of_root, None),
+            decided(&above, &of_root, Some(&signer)),
+        ]
+    );
+}
+
+/// LIMIT-007: what an answer says of the own paths of a path's CRL signers fits
+/// in what the 8 KiB for each certificate it names (`check_answer_size`,
+/// `tests/spec.rs`) leave beside the longest names, 6 KiB each
+/// (`a_name_at_the_cut_and_its_warnings_fit_the_allowance_of_a_name`), and the
+/// path's own warnings: at a path of any length, each certificate decided by
+/// another signer, whose path is as long as one may be.
+#[test]
+fn the_warnings_of_crl_signers_paths_fit_the_allowance_of_the_names() {
+    use crate::domain::{DatedRevocationReason, NamedCertificate, WarnedPath, Warning};
+    // With the comma after it in its list.
+    fn written(value: &impl serde::Serialize) -> usize {
+        serde_json::to_string(value).unwrap().len() + 1
+    }
+    let digest = || "f".repeat(64);
+    let path = WarnedPath::Timestamp;
+    let decided = |signer| {
+        written(&Warning::DecidedWithoutNextUpdate {
+            path,
+            certificate_sha256: digest(),
+            crl_sha256: digest(),
+            crl_signer_sha256: signer,
+        })
+    };
+    let listed = written(&Warning::RevokedAfterSigning {
+        path,
+        certificate_sha256: digest(),
+        crl_sha256: digest(),
+        revocation_time: u64::MAX,
+        invalidity_time: Some(u64::MAX),
+        reason: DatedRevocationReason::CessationOfOperation,
+    });
+    let named = written(&NamedCertificate {
+        sha256: digest(),
+        subject: Some("n".repeat(6 * 1024 - 2).into()),
+        subject_length: None,
+    });
+    // The certificates below the root, each with a status.
+    let longest = crate::trust::rssig_path::MAX_INTERMEDIATES + 1;
+    for below in 1..=longest {
+        // The path's, its root's and the `signer`.
+        let names = below + 2;
+        let own = below * decided(None) + listed;
+        let of_signers = below * longest * decided(Some(digest()));
+        let whole = names * named + own + of_signers;
+        assert!(whole <= names * 8192, "{below}: {whole} octets");
+    }
+}
+
+/// CRL-016: a listing of a CRL signer that does not count, and one that its
+/// issuer's CRL releases, are logged as those of the certificate's path are,
+/// with the signer, and only where the signer's CRL decided.
+#[test]
+fn a_listing_on_a_crl_signers_path_that_does_not_revoke_is_logged() {
+    #[derive(Default)]
+    struct Warned(std::sync::Mutex<Vec<alloc::string::String>>);
+    impl crate::log::Logger for Warned {
+        fn log(&self, record: &crate::log::Record<'_>) {
+            if record.level == crate::log::Level::Warn {
+                let message = alloc::format!("{}", record.message);
+                self.0.lock().unwrap().push(message);
+            }
+        }
+    }
+    let signer = Cert::ca("X", SIGNER, "P", 7);
+    let certificates = [
+        &Cert::ca("X", CA, "R", ROOT),
+        &signer,
+        &Cert::ca("P", 7, "R", ROOT),
+    ];
+    let warned = |by: u8, of_p: &[Vec<u8>]| {
+        let log = Warned::default();
+        let budget = Budget::with_logger(Some(&log));
+        let crls = [&[listing("X", by, AT - 50, None)], of_p].concat();
+        verified_among(&certificates, &crls, &budget).unwrap();
+        log.0.into_inner().unwrap()
+    };
+    let superseded = [
+        listing("P", 7, AT - 40, Some(SIGNER)),
+        listing("P", 7, AT - 20, None),
+    ];
+    let released = [releasing("P", 7, AT - 20, SIGNER)];
+    let digest = sha256(&signer.der());
+    let on = alloc::format!("certificate {digest} on the path of CRL signer {digest} is listed ");
+    for (of_p, said) in [
+        (&superseded[..], "by 1 authenticated CRL(s)"),
+        (&released, "only with reasonCode removeFromCRL"),
+    ] {
+        let warned_of = warned(SIGNER, of_p);
+        assert_eq!(warned_of.len(), 1, "{warned_of:?}");
+        let expected = alloc::format!("{on}{said}");
+        assert!(warned_of[0].starts_with(&expected), "{warned_of:?}");
+        // The issuer's own CRL decides: no signer was relied on.
+        assert_eq!(warned(CA, of_p), [""; 0]);
+    }
+}
+
 /// The signer's own CRL is not another signer's: beside a CRL that only
 /// releases the signer it does not count against it, so what it lists of the
 /// leaf does.

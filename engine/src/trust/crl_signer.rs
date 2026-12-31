@@ -34,7 +34,8 @@ use super::path::{Decisive, PathBuilder, PathRejection, SearchFailure};
 use super::path_check::{PathEvaluator, policy_error, revocation_rejection};
 use super::policy::PolicyFailure;
 use super::revocation::{
-    AnotherKey, CrlKeys, Position, SignatureCheck, ambiguous_issuer_keys, names_signer,
+    AnotherKey, CertificateEvidence, CrlKeys, Outcome, Position, SignatureCheck,
+    ambiguous_issuer_keys, names_signer,
 };
 use super::{Builder, rssig_path};
 use crate::crypto::ALGORITHMS;
@@ -42,7 +43,7 @@ use crate::report::DecodedCertificate;
 use crate::verify::budget::Counter;
 #[cfg(test)]
 use crate::verify::budget::Tally;
-use alloc::{boxed::Box, collections::BTreeMap, rc::Rc, vec::Vec};
+use alloc::{boxed::Box, collections::BTreeMap, rc::Rc, string::String, vec::Vec};
 use core::cell::{Cell, OnceCell, RefCell};
 use rustls_pki_types::CertificateDer;
 
@@ -123,13 +124,58 @@ fn place(at: usize) -> u32 {
 /// path may have, if one is excluded.
 type Sought = (usize, usize, Option<Vec<u8>>);
 
+/// What the status of each certificate of a CRL signer's own path relied on,
+/// for the result that relies on the signer (CRL-002, CRL-016).
+pub(super) struct SignerPath {
+    /// The signer's SHA-256.
+    pub(super) signer: String,
+    /// In path order, the signer's first.
+    pub(super) statuses: Vec<GoodStatus>,
+}
+
+/// What a certificate's good status relied on.
+#[derive(PartialEq, Eq)]
+pub(super) struct GoodStatus {
+    pub(super) sha256: String,
+    /// The index of the CRL that decided it.
+    pub(super) crl: usize,
+    /// [`CertificateEvidence::released`].
+    pub(super) released: bool,
+    /// [`CertificateEvidence::ignored_listings`].
+    pub(super) ignored_listings: usize,
+}
+
+impl SignerPath {
+    /// That of the path whose certificates have `evidence`, each of them good.
+    fn of(evidence: Vec<CertificateEvidence>) -> Self {
+        let good = |on: CertificateEvidence| match on.outcome {
+            Outcome::Good(crl) => Some(GoodStatus {
+                sha256: on.sha256,
+                crl,
+                released: on.released,
+                ignored_listings: on.ignored_listings,
+            }),
+            _ => None,
+        };
+        let statuses: Vec<_> = evidence.into_iter().filter_map(good).collect();
+        Self {
+            signer: statuses
+                .first()
+                .map(|first| first.sha256.clone())
+                .unwrap_or_default(),
+            statuses,
+        }
+    }
+}
+
 /// Whether an embedded certificate may sign CRLs for the issuer it names, on
 /// a path to one configured root.
 #[derive(Clone)]
 enum Standing {
     /// It may, with the keys (`key_value`) of the certificates on its path,
-    /// its own included, and what rejects that path by OpenSSL's reading alone.
-    Certified(Rc<Vec<Vec<u8>>>, Option<PathRejection>),
+    /// its own included, what rejects that path by OpenSSL's reading alone, and
+    /// what it relied on.
+    Certified(Rc<Vec<Vec<u8>>>, Option<PathRejection>, Rc<SignerPath>),
     /// No path that was looked for certifies it: whether on one of them it, or
     /// a certificate above it, is revoked, and whether one passes every other
     /// check and only lacks a status.
@@ -267,6 +313,7 @@ impl PathKeys<'_, '_, '_> {
                 return AnotherKey::Certified {
                     key: Rc::clone(key),
                     openssl_only: names == Reading::OpenSsl,
+                    own_path: None,
                 };
             }
         }
@@ -444,17 +491,18 @@ impl PathEvaluator<'_, '_> {
                     standing
                 });
                 match standing {
-                    Standing::Certified(path, _) if path.iter().any(|on| on == own) => continue,
+                    Standing::Certified(path, ..) if path.iter().any(|on| on == own) => continue,
                     // Final, as for the path of the file's own signer: no
                     // other path is looked for.
-                    Standing::Certified(_, Some(rejected)) if reading == Reading::OpenSsl => {
+                    Standing::Certified(_, Some(rejected), _) if reading == Reading::OpenSsl => {
                         any_revoked |= rejected == PathRejection::Revoked;
                         any_without_status |= rejected != PathRejection::Revoked;
                     }
-                    Standing::Certified(..) => {
+                    Standing::Certified(_, _, own_path) => {
                         return AnotherKey::Certified {
                             key: Rc::clone(key),
                             openssl_only: names == Reading::OpenSsl,
+                            own_path: Some(own_path),
                         };
                     }
                     Standing::Refused { revoked, no_status } => {
@@ -520,14 +568,16 @@ impl PathEvaluator<'_, '_> {
                 if keys.iter().any(|key| Some(key.as_slice()) == apart_from) {
                     return Err(PathRejection::Unreadable);
                 }
-                let otherwise =
+                let (otherwise, relied) =
                     self.check_crl_signer(&certificates, anchor_roots, &policy_steps)?;
-                accepted.replace(Some((keys, otherwise)));
+                accepted.replace(Some((keys, otherwise, relied)));
                 Ok(())
             },
         );
         match (found, accepted.into_inner()) {
-            (Ok(_), Some((keys, otherwise))) => Standing::Certified(Rc::new(keys), otherwise),
+            (Ok(_), Some((keys, otherwise, relied))) => {
+                Standing::Certified(Rc::new(keys), otherwise, Rc::new(relied))
+            }
             (Err(failure), _) if failure.decisive == Decisive::SearchLimit => {
                 let mut unfinished = self.crl_signers.unfinished.borrow_mut();
                 unfinished.get_or_insert(failure);
@@ -566,13 +616,14 @@ impl PathEvaluator<'_, '_> {
     /// path (`check`), with the CRL signer's own extensions judged as an
     /// issuer's are, but none that rests on what the file's signer signs: its
     /// extKeyUsage and its signing time. Of a path that passes, what rejects it
-    /// by OpenSSL's reading of the names alone.
+    /// by OpenSSL's reading of the names alone, and what it relied on, by that
+    /// reading where it is judged by it and passes.
     fn check_crl_signer(
         &self,
         certificates: &[DecodedCertificate],
         anchor_roots: &[usize],
         policy_steps: &Cell<usize>,
-    ) -> Result<Option<PathRejection>, PathRejection> {
+    ) -> Result<(Option<PathRejection>, SignerPath), PathRejection> {
         self.check_extensions(certificates)?;
         let failure = self.path_check_failure(certificates, None, None, policy_steps)?;
         if let Some(failure) = failure {
@@ -594,16 +645,16 @@ impl PathEvaluator<'_, '_> {
             if ambiguous_issuer_keys(&chosen) {
                 return Err(PathRejection::RevocationUnknown);
             }
-            Ok(())
+            Ok(SignerPath::of(evidence))
         };
-        judge(Reading::Own)?;
-        Ok(
-            if self.reads_otherwise.get() && self.budget.trust.judges_last() {
-                judge(Reading::OpenSsl).err()
-            } else {
-                None
-            },
-        )
+        let own = judge(Reading::Own)?;
+        if self.reads_otherwise.get() && self.budget.trust.judges_last() {
+            return Ok(match judge(Reading::OpenSsl) {
+                Ok(relied) => (None, relied),
+                Err(rejection) => (Some(rejection), own),
+            });
+        }
+        Ok((None, own))
     }
 }
 

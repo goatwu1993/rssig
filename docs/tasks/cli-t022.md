@@ -9,7 +9,7 @@ goal: Each fact that qualifies an accepted signature and that only a log record 
 facts:
   - fact: a listing that was not counted, and a release by removeFromCRL, are log records only
     source: "`warn_ignored_listings`, `engine/src/trust/path_check.rs`; CRL-016"
-    reason: each would be a signature's warning, with the certificate
+    reason: each would be a signature's warning, with the certificate and, on a CRL signer's own path, the signer
   - fact: a weak algorithm permitted is a log record only
     source: "`logged`, `engine/src/verify/mod.rs`; ALG-001"
     reason: to settle whether the warning marks the permission or a digest accepted through it, and whether it is the file's or the signature's
