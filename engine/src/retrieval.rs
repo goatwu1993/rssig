@@ -1655,8 +1655,11 @@ fn retrieve_capped(
                 ..*options
             };
             crate::verify::judged_last(verified, bytes, &options, format, budget).map_err(|e| {
-                let code = ErrorCode::InvalidCertificate;
-                VerificationError::from_internal(e, code, Stage::Certificate)
+                VerificationError::from_internal(
+                    e,
+                    crate::verify::TOP_LEVEL.0,
+                    crate::verify::TOP_LEVEL.1,
+                )
             })
         });
         // Evidence is still missing because the source stopped: say so, so
@@ -1843,7 +1846,11 @@ fn authenticate(
         .trust
         .before_requests(|| verify_inner_budget(bytes, &options, format, budget))
         .map_err(|e| {
-            VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
+            VerificationError::from_internal(
+                e,
+                crate::verify::TOP_LEVEL.0,
+                crate::verify::TOP_LEVEL.1,
+            )
         });
     let failed = match verification {
         Ok(verification) => first_set_aside(verification),
@@ -1897,7 +1904,7 @@ fn verify_with(
         ..*options
     };
     verify_inner_budget(bytes, &options, format, budget).map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
+        VerificationError::from_internal(e, crate::verify::TOP_LEVEL.0, crate::verify::TOP_LEVEL.1)
     })
 }
 

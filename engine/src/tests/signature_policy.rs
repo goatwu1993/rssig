@@ -749,12 +749,11 @@ fn each_policy_signature_fails_only_by_its_own_fault() {
     );
 }
 
-/// POLICY-013 through `verify_signature`: an untyped integrity error fails
-/// the file under `any` too. The PE's headers (4608 bytes) exceed the 4096-byte
-/// page, so the primary's page hashes fail with an untyped error, while its
-/// nested signature, which has no page hashes, would verify.
+/// PE-002, POLICY-013: page hashes of headers (4608 bytes) over the 4096-byte
+/// page are the container's failure, which fails the file under `any` too,
+/// though the nested signature, which has no page hashes, would verify.
 #[test]
-fn an_untyped_integrity_error_fails_the_file_under_any() {
+fn page_hashes_of_headers_over_a_page_fail_the_file_under_any() {
     let mut base = vec![0u8; 4608 + 512];
     base[..2].copy_from_slice(b"MZ");
     base[0x3c..0x40].copy_from_slice(&128u32.to_le_bytes());
@@ -798,8 +797,8 @@ fn an_untyped_integrity_error_fails_the_file_under_any() {
     for policy in [All, Any] {
         let error = crate::verify::verify_pe(&file, &options(policy)).unwrap_err();
         assert_eq!(
-            error.error().code,
-            ErrorCode::InvalidCertificate,
+            (error.error().code, error.error().stage),
+            (ErrorCode::InvalidPe, crate::domain::Stage::PageHashes),
             "{policy:?}"
         );
         assert!(error.signatures().is_empty(), "{policy:?}");

@@ -104,8 +104,8 @@ The result is its error, without a partial report. `parse` reads:
   hold a TSTInfo, and a countersignature with its signed signingTime, at most one
   and of one value.
 
-The error is `malformed_cms` at `cms`, but for a certificate over a limit
-(PATH-041) and a PE payload that is not a DER object and zero bytes (PE-004).
+The error is `malformed_cms` at `cms`, but for a limit passed (PATH-041,
+LIMIT-008) and a PE payload that is not a DER object and zero bytes (PE-004).
 Data after the CMS object fails other formats too, but for CAB-005's padding.
 
 - **Status:** Observed

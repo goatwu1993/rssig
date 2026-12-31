@@ -35,9 +35,10 @@ pub(super) fn verify_container(
 /// The code and stage an untyped internal error takes at the boundary that
 /// converts this verification's errors: `verify_*`, `Verifier` and CRL
 /// retrieval use [`TOP_LEVEL`]; a bundle member is converted as
-/// `invalid_appx` at `appx` (`appx::verify_bundle`).
-pub(super) type Untyped = (ErrorCode, Stage);
-pub(super) const TOP_LEVEL: Untyped = (ErrorCode::InvalidCertificate, Stage::Certificate);
+/// `invalid_appx` at `appx` (`appx::verify_bundle`). An error without a code says
+/// nothing of the file, so the top level gives it none of the file's codes.
+pub(crate) type Untyped = (ErrorCode, Stage);
+pub(crate) const TOP_LEVEL: Untyped = (ErrorCode::InternalError, Stage::Input);
 
 pub(super) fn verify_container_budget(
     bytes: &[u8],
@@ -790,25 +791,24 @@ mod tests {
     }
 
     /// POLICY-013: an error with no typed layer fails the file under `any`,
-    /// even though it converts to `invalid_certificate`, a code that a typed
-    /// failure would have set aside.
+    /// even where the walk's fallback is a code that a typed failure has set
+    /// aside. At the top level the fallback is `internal_error`.
     #[test]
     fn an_untyped_error_is_never_set_aside() {
-        let mut walk = Walk::new(SignaturePolicy::Any, TOP_LEVEL);
-        walk.start_primary();
-        let error = walk
-            .failed(
-                0,
-                None,
-                anyhow::anyhow!("PE headers exceed page size"),
-                false,
-            )
-            .unwrap_err();
-        let error = VerificationError::from_internal(error, TOP_LEVEL.0, TOP_LEVEL.1);
-        assert_eq!(error.code, ErrorCode::InvalidCertificate);
-        assert!(error.signatures.is_none());
-        let typed = VerificationError::new(TOP_LEVEL.0, TOP_LEVEL.1, "typed");
-        walk.failed(0, None, typed.into(), false).unwrap();
+        let own = (ErrorCode::InvalidCertificate, Stage::Certificate);
+        assert!(own_failure(own.0));
+        for fallback in [own, TOP_LEVEL] {
+            let mut walk = Walk::new(SignaturePolicy::Any, fallback);
+            walk.start_primary();
+            let untyped = anyhow::anyhow!("an invariant does not hold");
+            let error = walk.failed(0, None, untyped, false).unwrap_err();
+            let error = VerificationError::from_internal(error, ErrorCode::ReadFailed, Stage::Cms);
+            assert_eq!((error.code, error.stage), fallback);
+            assert!(error.signatures.is_none());
+            let typed = VerificationError::new(own.0, own.1, "typed");
+            walk.failed(0, None, typed.into(), false).unwrap();
+        }
+        assert_eq!(TOP_LEVEL, (ErrorCode::InternalError, Stage::Input));
     }
 
     /// POLICY-003: an outcome's error never carries outcomes of its own, even

@@ -76,6 +76,8 @@ pub enum TrustLoadErrorKind {
 pub enum TrustLoadErrorCode {
     EmptyInput,
     InvalidEncoding,
+    /// A root over a limit of its own (PATH-041), which is not decoded.
+    LimitExceeded,
     UnsupportedAnchor,
     NativeEnumeration,
 }
@@ -126,6 +128,8 @@ impl core::fmt::Display for TrustLoadError {
             (C::InvalidEncoding, K::Roots) => "invalid root encoding",
             (C::InvalidEncoding, K::Crl) => "invalid CRL encoding",
             (C::InvalidEncoding, K::SystemRoots) => "invalid system root encoding",
+            (C::LimitExceeded, K::SystemRoots) => "system root over a limit",
+            (C::LimitExceeded, _) => "root over a limit",
             (C::UnsupportedAnchor, _) => "unsupported trust anchor",
             (C::NativeEnumeration, _) => "system root enumeration failed",
         })?;

@@ -36698,7 +36698,13 @@
           "results": [
             {
               "error": {
-                "code": "malformed_cms",
+                "code": "resource_limit_exceeded",
+                "details": {
+                  "limit": 8,
+                  "requested": 1,
+                  "resource": "inspection_depth",
+                  "used": 8
+                },
                 "message": "CMS inspection work/depth limit exceeded",
                 "stage": "cms"
               }
@@ -36744,7 +36750,13 @@
           "results": [
             {
               "error": {
-                "code": "malformed_cms",
+                "code": "resource_limit_exceeded",
+                "details": {
+                  "limit": 64,
+                  "requested": 1,
+                  "resource": "inspection_objects",
+                  "used": 64
+                },
                 "message": "CMS inspection work/depth limit exceeded",
                 "stage": "cms"
               }
@@ -36786,7 +36798,13 @@
           "results": [
             {
               "error": {
-                "code": "malformed_cms",
+                "code": "resource_limit_exceeded",
+                "details": {
+                  "limit": 64,
+                  "requested": 1,
+                  "resource": "inspection_objects",
+                  "used": 64
+                },
                 "message": "CMS inspection work/depth limit exceeded",
                 "stage": "cms"
               }
@@ -36832,7 +36850,13 @@
           "results": [
             {
               "error": {
-                "code": "malformed_cms",
+                "code": "resource_limit_exceeded",
+                "details": {
+                  "limit": 65536,
+                  "requested": 1,
+                  "resource": "inspection_der_nodes",
+                  "used": 65536
+                },
                 "message": "CMS inspection work/depth limit exceeded",
                 "stage": "cms"
               }
@@ -36878,7 +36902,13 @@
           "results": [
             {
               "error": {
-                "code": "malformed_cms",
+                "code": "resource_limit_exceeded",
+                "details": {
+                  "limit": 97,
+                  "requested": 1,
+                  "resource": "inspection_der_levels",
+                  "used": 97
+                },
                 "message": "CMS inspection work/depth limit exceeded",
                 "stage": "cms"
               }

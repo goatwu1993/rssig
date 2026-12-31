@@ -1139,11 +1139,6 @@ that.
   closed stdout before any constructor (musl's start code, the macOS kernel),
   which no in-process probe sees: decide whether that is a documented boundary
   or needs a launcher check. From CLI-T019.
-- [ ] **CLI-T002** fix: Make remaining failure classifications precise. Audit
-  generic anyhow conversions for unsupported structures, invalid certificates,
-  root/CRL loading, timestamps, and exhausted limits. Preserve stable code/stage,
-  structured context, and causes. Test conversion from every parser error kind
-  and avoid requiring consumers to match prose.
 - [ ] **CLI-T008** test: Guard that no code hands anyhow a boxed typed error.
   Detail in [cli-t008.md](docs/tasks/cli-t008.md).
 - [ ] **CLI-T012** fix: Say which code decides where a caller strips a parser error's layer.

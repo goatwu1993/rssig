@@ -379,8 +379,8 @@ each with its `tag` and `der`*. All DER and
 imprint bytes use lowercase hex. `verification_performed` remains false.
 The CLI gives each input file one default budget for its one top-level
 signature (a PE certificate table holds one entry, PE-008). A failure of that
-budget serializes as `malformed_cms` at `cms`
-([LIMIT-008](limit.md#limit-008-parse-inspects-nested-cms-within-its-own-budget-of-depth-objects-bytes-and-nodes));
+budget serializes as `resource_limit_exceeded` at `cms`, with the bound in
+`details` ([LIMIT-008](limit.md#limit-008-parse-inspects-nested-cms-within-its-own-budget-of-depth-objects-bytes-and-nodes));
 a certificate over a limit of its own is `resource_limit_exceeded` at `cms`, as
 in verification ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)). Malformed signer bodies or
 recognized children fail the whole file. Library callers can still use
@@ -1155,11 +1155,24 @@ Every explicit DER/PEM load is atomic, rejects empty/malformed input and
 unsupported anchor conversion, preserves exact DER, and deduplicates identical
 artifacts. Root and CRL PEM bundles are supported. Native enumeration errors,
 including partial results, reject the whole load. `TrustLoadError::code()` exposes
-`TrustLoadErrorCode::{EmptyInput,InvalidEncoding,UnsupportedAnchor,NativeEnumeration}`;
+`TrustLoadErrorCode::{EmptyInput,InvalidEncoding,LimitExceeded,UnsupportedAnchor,NativeEnumeration}`;
 `entry_index()` identifies the one-based failing entry when applicable.
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### Four failures have a code that says what failed
+
+No verdict changes (CLI-T002). Match the new code where you matched the old:
+
+| Failure | Was | Is |
+|---|---|---|
+| an inspection past a bound of LIMIT-008 (`inspect`, `parse`) | `malformed_cms` at `cms` | `resource_limit_exceeded` at `cms`, with `details.resource`, `limit`, `used` and `requested` |
+| page hashes of a PE whose headers exceed a page, or whose offset passes 32 bits | `invalid_certificate` at `certificate` | `invalid_pe` at `page_hashes` |
+| an internal error no step gave a code | `invalid_certificate` at `certificate` | `internal_error` at `input` |
+| a configured or system root over a limit of PATH-041 | `TrustLoadErrorCode::InvalidEncoding` | `TrustLoadErrorCode::LimitExceeded` |
+
+`parse::ErrorKind` is unchanged.
 
 #### More certificate paths are accepted, as OpenSSL's default and Bouncy Castle accept them
 
@@ -2259,8 +2272,8 @@ or in a timestamp token's, with `details.resource` `certificate_name_bytes` or
 `SignaturePolicy::Any` the file fails with it. `parse::SignedData::parse` fails
 with `parse::ErrorKind::MalformedCms`, as for any certificate that does not
 decode, and `x509::Certificate::from_der` with its one `x509::DecodeError`. `TrustStore::add_roots` and `from_system_roots` refused such a root
-already; the code is now `TrustLoadErrorCode::InvalidEncoding` where it was
-`UnsupportedAnchor`. CRLs, and names in extensions, are read as before.
+already, with `TrustLoadErrorCode::UnsupportedAnchor`; the code is now
+`TrustLoadErrorCode::LimitExceeded` (CLI-T002). CRLs, and names in extensions, are read as before.
 
 #### A distribution point with neither a name nor a CRL issuer fails the path
 

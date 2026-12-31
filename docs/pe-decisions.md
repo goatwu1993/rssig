@@ -146,9 +146,9 @@ zero-padded; a final entry gives the end offset with a zero digest. The page
 size is 8192 for Itanium and Alpha machines and 4096 otherwise; the committed
 fixtures cover only 4096 (machine 0x8664), and no case yet pins 8192
 (PE-T003). A mismatch is `page_hash_mismatch` at `page_hashes`. Headers larger
-than one page cannot be page-hashed and are rejected, currently with the
-untagged fallback `invalid_certificate` at `certificate`; no case pins that
-error yet, and PE-T003 tags it before adding one. An image without page hashes
+than one page cannot be page-hashed and are rejected, `invalid_pe` at
+`page_hashes`; no case pins that error yet (PE-T003), only the test
+`page_hashes_of_headers_over_a_page_fail_the_file_under_any`. An image without page hashes
 is checked by PE-001 alone.
 
 - **Status:** Decided

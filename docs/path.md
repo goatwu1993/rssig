@@ -2396,7 +2396,8 @@ that PATH-034 or PATH-040 would refuse too reports the limit. Their refusal is
 A certificate that `x509-cert` decodes and whose two names rssig cannot walk to the last value is
 refused as `certificate_fields` too, with the elements it has as `used`; none is
 known. The library's `parse::SignedData::parse` fails with
-`parse::ErrorKind::MalformedCms`, as the parser has no `resource_limit_exceeded`, and
+`parse::ErrorKind::MalformedCms`, as no parser
+kind is a certificate's limit, and
 `x509::Certificate::from_der` with its one `x509::DecodeError`, whose cause is the
 limit; `x509::Crl::from_der` has none.
 
@@ -2420,7 +2421,7 @@ name, two files that such a CRL revokes verified (2026-12-23, LIMIT-T056).
 A configured or system root over either limit was refused before this entry too:
 the path builder reads none over 65,534 octets (PATH-011, PATH-016) and none with
 other fields after its key (PATH-017). It now does not decode
-(`TrustLoadErrorCode::InvalidEncoding`, where it was `UnsupportedAnchor`).
+(`TrustLoadErrorCode::LimitExceeded`).
 
 The entry is here and not in the `LIMIT-` index, though its code is
 `resource_limit_exceeded`: it says how any certificate is read, on a path or not,

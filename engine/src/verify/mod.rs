@@ -32,7 +32,7 @@ use crate::{
 };
 use anyhow::Result;
 use authenticode::verify_container;
-pub(crate) use authenticode::{log_signer, primary_signer_failure};
+pub(crate) use authenticode::{TOP_LEVEL, log_signer, primary_signer_failure};
 use budget::Budget;
 use container::Container;
 
@@ -255,7 +255,7 @@ pub(crate) fn logged(
 /// carried there and the mode it was judged in.
 pub(crate) fn rejected(error: anyhow::Error, options: &VerifyOptions<'_>, rdp: bool) -> Rejection {
     Rejection::new(
-        VerificationError::from_internal(error, ErrorCode::InvalidCertificate, Stage::Certificate),
+        VerificationError::from_internal(error, TOP_LEVEL.0, TOP_LEVEL.1),
         Policy::of(options, rdp),
     )
 }
@@ -498,12 +498,7 @@ pub(crate) fn verify_inner_budget(
     };
     with_crls(
         authenticode::verify_container_budget(
-            bytes,
-            options,
-            format,
-            container,
-            budget,
-            authenticode::TOP_LEVEL,
+            bytes, options, format, container, budget, TOP_LEVEL,
         )?,
         options,
         budget,

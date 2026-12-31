@@ -53,15 +53,40 @@ impl InspectionBudget {
         }
     }
     fn charge(&mut self, bytes: &[u8], depth: usize) -> Result<()> {
-        limit(depth <= self.limits.max_depth.min(8))?;
-        limit(self.objects < self.limits.max_objects)?;
+        let deepest = self.limits.max_depth.min(8);
+        limit(
+            depth <= deepest,
+            InspectionStop::one("inspection_depth", deepest),
+        )?;
+        let objects = self.limits.max_objects;
+        limit(
+            self.objects < objects,
+            InspectionStop::one("inspection_objects", objects),
+        )?;
         self.objects += 1;
-        limit(bytes.len() <= self.limits.max_bytes.saturating_sub(self.bytes))?;
+        let most = self.limits.max_bytes;
+        limit(
+            bytes.len() <= most.saturating_sub(self.bytes),
+            InspectionStop {
+                resource: "inspection_bytes",
+                limit: most,
+                used: self.bytes,
+                requested: bytes.len(),
+            },
+        )?;
         self.bytes += bytes.len();
         self.scan(der::take(&mut &*bytes)?, 0)
     }
     fn scan(&mut self, node: Node<'_>, depth: usize) -> Result<()> {
-        limit(depth <= 96 && self.nodes < self.limits.max_der_nodes)?;
+        limit(
+            depth < DER_LEVELS,
+            InspectionStop::one("inspection_der_levels", DER_LEVELS),
+        )?;
+        let nodes = self.limits.max_der_nodes;
+        limit(
+            self.nodes < nodes,
+            InspectionStop::one("inspection_der_nodes", nodes),
+        )?;
         self.nodes += 1;
         if node.tag & 0x20 != 0 {
             let mut rest = node.body;
@@ -72,13 +97,42 @@ impl InspectionBudget {
         Ok(())
     }
 }
-fn limit(ok: bool) -> Result<()> {
+
+/// The levels of DER one object may hold, its root among them (LIMIT-008).
+const DER_LEVELS: usize = 97;
+
+/// The bound of an [`InspectionBudget`] that ended an inspection, in the
+/// members a refusal's `details` have. It is an entry of the error's chain,
+/// as `pe::DuplicateEntry` is.
+#[derive(Debug)]
+#[cfg_attr(not(feature = "verify-core"), allow(dead_code))]
+pub(crate) struct InspectionStop {
+    pub(crate) resource: &'static str,
+    pub(crate) limit: usize,
+    pub(crate) used: usize,
+    pub(crate) requested: usize,
+}
+impl InspectionStop {
+    /// A bound that is counted one at a time and used up.
+    fn one(resource: &'static str, limit: usize) -> Self {
+        Self {
+            resource,
+            limit,
+            used: limit,
+            requested: 1,
+        }
+    }
+}
+impl core::fmt::Display for InspectionStop {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("CMS inspection work/depth limit exceeded")
+    }
+}
+impl core::error::Error for InspectionStop {}
+
+fn limit(ok: bool, stop: InspectionStop) -> Result<()> {
     if !ok {
-        return Err(Error::new(
-            ErrorKind::InspectionLimit,
-            anyhow::anyhow!("CMS inspection work/depth limit exceeded"),
-        )
-        .into());
+        return Err(Error::new(ErrorKind::InspectionLimit, stop.into()).into());
     }
     Ok(())
 }
@@ -411,6 +465,65 @@ mod tests {
             ),
             (8, 64, 16 * 1024 * 1024, 65536)
         );
+    }
+
+    /// LIMIT-008: each bound names itself, what was used and what was asked.
+    #[cfg(feature = "verify-core")]
+    #[test]
+    fn each_inspection_bound_names_itself_and_its_figures() {
+        use crate::domain::{ErrorCode, Stage, VerificationError};
+        let bounded = |change: fn(&mut InspectionLimits)| {
+            let mut limits = InspectionLimits::default();
+            change(&mut limits);
+            InspectionBudget::new(limits)
+        };
+        let three = nested(3);
+        for (mut budget, bytes, depth, expected) in [
+            (bounded(|_| ()), &three, 9, ("inspection_depth", 8, 8, 1)),
+            (
+                bounded(|limits| limits.max_objects = 1),
+                &three,
+                0,
+                ("inspection_objects", 1, 1, 1),
+            ),
+            (
+                bounded(|limits| limits.max_bytes = 7),
+                &three,
+                0,
+                ("inspection_bytes", 7, 6, 6),
+            ),
+            (
+                bounded(|limits| limits.max_der_nodes = 4),
+                &three,
+                0,
+                ("inspection_der_nodes", 4, 4, 1),
+            ),
+            (
+                bounded(|_| ()),
+                &nested(98),
+                0,
+                ("inspection_der_levels", 97, 97, 1),
+            ),
+        ] {
+            // The first charge of six bytes, one object and three nodes fits.
+            budget.charge(&three, 0).unwrap();
+            let error = budget.charge(bytes, depth).unwrap_err();
+            let error = VerificationError::from(Error::new(ErrorKind::MalformedCms, error));
+            assert_eq!(
+                (error.code, error.stage),
+                (ErrorCode::ResourceLimitExceeded, Stage::Cms)
+            );
+            let (resource, limit, used, requested) = expected;
+            assert_eq!(
+                serde_json::to_value(error.details()).unwrap(),
+                serde_json::json!({
+                    "resource": resource,
+                    "limit": limit,
+                    "used": used,
+                    "requested": requested,
+                })
+            );
+        }
     }
 
     /// LIMIT-008: one object holds the root and at most 96 levels of DER

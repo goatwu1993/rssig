@@ -371,13 +371,13 @@ fn a_certificate_of_many_fields_hides_no_name() {
     }
 }
 
-/// A root over a limit does not decode: `InvalidEncoding`, configured or the
+/// A root over a limit does not decode: `LimitExceeded`, configured or the
 /// system's, not `UnsupportedAnchor`, as a root is that decodes and that the path
 /// builder cannot read, such as one over 65,534 octets (PATH-016) or with other
 /// fields after its key (PATH-017).
 #[test]
 fn a_root_over_a_limit_does_not_decode() {
-    use crate::TrustLoadErrorCode::{InvalidEncoding, UnsupportedAnchor};
+    use crate::TrustLoadErrorCode::{InvalidEncoding, LimitExceeded, UnsupportedAnchor};
     let named = |octets| {
         let mut root = Cert::ca("R", 3, "R", 3);
         (root.issuer, root.subject) = (name_of(octets), name_of(octets));
@@ -386,17 +386,14 @@ fn a_root_over_a_limit_does_not_decode() {
     let root = Cert::ca("R", 3, "R", 3).der();
     for (what, der, code) in [
         ("a name at the cap", named(NAME), UnsupportedAnchor),
-        ("a name over it", named(NAME + 1), InvalidEncoding),
+        ("a name over it", named(NAME + 1), LimitExceeded),
         (
             "16,384 fields",
             with_fields(&root, ONE_OVER - 1),
             UnsupportedAnchor,
         ),
-        (
-            "16,385 fields",
-            with_fields(&root, ONE_OVER),
-            InvalidEncoding,
-        ),
+        ("16,385 fields", with_fields(&root, ONE_OVER), LimitExceeded),
+        ("no certificate", vec![0x30, 0], InvalidEncoding),
     ] {
         let configured = TrustStore::default().add_roots(&der).unwrap_err();
         assert_eq!(configured.code(), code, "{what}");

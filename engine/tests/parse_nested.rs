@@ -324,7 +324,11 @@ fn every_format_inspects(cms: &[u8], read: bool, what: &str) {
             }
             Err(error) => {
                 assert!(!read, "{format} refuses {what}: {error:?}");
-                assert_eq!(error.code, ErrorCode::MalformedCms, "{format}, {what}");
+                assert_eq!(
+                    error.code,
+                    ErrorCode::ResourceLimitExceeded,
+                    "{format}, {what}"
+                );
                 assert_eq!(
                     error.message, "CMS inspection work/depth limit exceeded",
                     "{format}, {what}"
