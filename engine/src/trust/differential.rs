@@ -1344,7 +1344,7 @@ fn compare_results(
 /// The rejection a verdict code stands for in [`compare_raw`]: `0` passes;
 /// `1` to `10` are each one of rssig's rejections (`UndecodableRoot`, which
 /// ranks as `3` does, has none); other values cycle. The
-/// four that carry a certificate (`6` to `8` and `10`) take `certificate`,
+/// five that carry a certificate (`3`, `6` to `8` and `10`) take `certificate`,
 /// the first input certificate x509-cert decodes that has no date before 1970
 /// (the failure a validity rejection ranks as reads its validity, and webpki
 /// offers no path with such a date, PATH-020); with none they are
@@ -1356,7 +1356,6 @@ fn verdict(code: u8, certificate: Option<&DecodedCertificate>) -> Result<(), Pat
         0 => Ok(()),
         1 => Err(PathRejection::Unreadable),
         2 => Err(PathRejection::AnchorWithoutRoot),
-        3 => Err(PathRejection::LacksCertSign),
         4 => Err(PathRejection::Revoked),
         5 => Err(PathRejection::RevocationUnknown),
         9 => Err(PathRejection::Policy(
@@ -1365,6 +1364,7 @@ fn verdict(code: u8, certificate: Option<&DecodedCertificate>) -> Result<(), Pat
         )),
         code => Err(match (code, certificate()) {
             (_, None) => PathRejection::Unreadable,
+            (3, Some(certificate)) => PathRejection::LacksCertSign(certificate),
             (6, Some(certificate)) => PathRejection::ExtensionDefect(
                 certificate,
                 super::ExtensionDefect::Repeated(::der::asn1::ObjectIdentifier::new_unwrap(

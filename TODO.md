@@ -201,10 +201,6 @@ that.
   and the path SCT fixtures are described as a good signer plus one critical
   extension; add tests like `the_repeated_eku_rdp_signer_differs_only_by_the_appended_copy`
   that strip it and compare with the pair (found in PR #124).
-- [ ] **PATH-T007** fix: Report the keyCertSign rejection per candidate path. The agent decides and tells (AGENTS.md, "Ask the owner first": diagnostics, requests or a reindex; PR #143).
-  `path_error` asks whether any candidate's rejection is `LacksCertSign`
-  (once a shared flag), so a later unknown-issuer failure is reported as
-  `invalid_key_usage`. This changes PATH-035's rule.
 - [ ] **PATH-T083** fix: Follow the references' defaults in PATH-023, PATH-036 and PATH-039 (owner decision).
   Each refuses what OpenSSL's default and Bouncy Castle mostly accept. On PATH-046 the owner said "do what openssl and
   bc do( previous decision can be wrong" (PR #514): list each reference's default per rule, and ask, as it accepts more.

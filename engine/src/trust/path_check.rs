@@ -515,7 +515,9 @@ impl PathEvaluator<'_, '_> {
                     at,
                 }
             }
-            PathCheckFailure::LacksCertSign => PathRejection::LacksCertSign,
+            PathCheckFailure::LacksCertSign(cert) => {
+                PathRejection::LacksCertSign(Box::new(cert.clone()))
+            }
             PathCheckFailure::Policy(failure, at) => {
                 let rejection = policy_rejection(path_certificates, failure, at);
                 self.budget.log.debug(
@@ -936,20 +938,27 @@ pub(super) fn path_error(
     } else {
         viable
     };
+    // PATH-035: the first path rejected for a CA without keyCertSign, when no
+    // candidate failed for a reason the builder ranks.
     let lacks_cert_sign = failure
         .rejections
         .iter()
-        .any(|r| matches!(r, PathRejection::LacksCertSign));
+        .find_map(|r| match r {
+            PathRejection::LacksCertSign(cert) => Some(cert),
+            _ => None,
+        })
+        .filter(|_| failure.decisive == Decisive::UnknownIssuer);
     let mut error = if let Some(error) = revocation_error {
         error
-    } else if lacks_cert_sign && failure.decisive == Decisive::UnknownIssuer {
-        // PATH-035: some path was rejected for a CA without keyCertSign,
-        // and no candidate failed for a reason the builder ranks. Asked of
-        // every rejected path, not per path (PATH-T007).
+    } else if let Some(cert) = lacks_cert_sign {
         VerificationError::new(
             ErrorCode::InvalidKeyUsage,
             Stage::CertificateChain,
             "intermediate certificate KeyUsage lacks keyCertSign",
+        )
+        .detail(
+            "certificate_sha256",
+            crate::domain::hex(&crate::crypto::Hash::Sha256.digest(cert.der())),
         )
     } else if let Some(PathRejection::ChainCarriesEku(cert)) = decisive {
         // PATH-007: the signer has no extKeyUsage, and a certificate on
@@ -1009,7 +1018,7 @@ pub(super) enum PathCheckFailure<'c> {
     /// second of a fractional signing time.
     ExpiredAtFraction(&'c DecodedCertificate, u64),
     /// A CA certificate whose KeyUsage lacks keyCertSign.
-    LacksCertSign,
+    LacksCertSign(&'c DecodedCertificate),
     /// PATH-027 to PATH-029: the path's certificate policies, and the index
     /// in `path_certificates` of the certificate the failure names.
     Policy(PolicyFailure, Option<usize>),
@@ -1034,7 +1043,7 @@ fn path_check_failure<'c>(
     policy_inputs: &PolicyInputs<'_>,
     policy_steps: &core::cell::Cell<usize>,
 ) -> core::result::Result<Option<PathCheckFailure<'c>>, PathRejection> {
-    let mut lacks_cert_sign = false;
+    let mut lacks_cert_sign = None;
     for cert in &path_certificates[1..] {
         if let Some(at) = issued_after(cert, lifetime_signed_at) {
             return Ok(Some(PathCheckFailure::IssuedAfterSigning(cert, at)));
@@ -1046,13 +1055,13 @@ fn path_check_failure<'c>(
             && !ku.key_cert_sign()
         {
             if lifetime_signed_at.is_none() {
-                return Ok(Some(PathCheckFailure::LacksCertSign));
+                return Ok(Some(PathCheckFailure::LacksCertSign(cert)));
             }
-            lacks_cert_sign = true;
+            lacks_cert_sign = lacks_cert_sign.or(Some(cert));
         }
     }
-    if lacks_cert_sign {
-        return Ok(Some(PathCheckFailure::LacksCertSign));
+    if let Some(cert) = lacks_cert_sign {
+        return Ok(Some(PathCheckFailure::LacksCertSign(cert)));
     }
     // The path's policies before the fractional expiry, so that a path
     // rejected for that expiry passed every other path check, as TIME-014

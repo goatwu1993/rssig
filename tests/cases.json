@@ -52550,7 +52550,10 @@
               "ok": false,
               "error": {
                 "code": "invalid_key_usage",
-                "stage": "certificate_chain"
+                "stage": "certificate_chain",
+                "details": {
+                  "certificate_sha256": "43ad8968b2c78e1dbb474cd3274f12298f6c57fe679f5197f5076f0d11036eb4"
+                }
               }
             }
           ]
@@ -52589,7 +52592,10 @@
               "ok": false,
               "error": {
                 "code": "invalid_key_usage",
-                "stage": "certificate_chain"
+                "stage": "certificate_chain",
+                "details": {
+                  "certificate_sha256": "43ad8968b2c78e1dbb474cd3274f12298f6c57fe679f5197f5076f0d11036eb4"
+                }
               }
             }
           ]

@@ -136,8 +136,8 @@ pub(super) enum PathRejection {
         certificate: Box<DecodedCertificate>,
         at: u64,
     },
-    /// PATH-008: a CA certificate whose KeyUsage lacks keyCertSign.
-    LacksCertSign,
+    /// PATH-008: this CA certificate's KeyUsage lacks keyCertSign.
+    LacksCertSign(Box<DecodedCertificate>),
     /// PATH-007: the signer carries no extKeyUsage, so the path is accepted
     /// only when no other certificate on it carries one, the configured
     /// root included; `certificate` is the first that does.
