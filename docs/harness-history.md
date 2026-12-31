@@ -658,6 +658,27 @@ DOC-T070. It replaces the table of version 26.
   for code that was right.
 - Not measured: what a reviewer at high effort would have found in them.
 
+### 28: the mutants run beside the review; an entry need not list what it leaves out (2026-12-31)
+
+DOC-T071.
+
+- What a session does differently: it starts `make mutants` together with the
+  reviewer, where the run had to end first, and judges both together, so that
+  one push holds the fixes of both (review-loop, "Each review"). No review ends while the run
+  goes on. A condition inside `ensure!` or `matches!` is still broken by hand
+  before the review, since that changes the checkout the reviewer reads.
+- A decision entry says what rssig does and need not list everything it leaves
+  out; a departure is still stated
+  ([Length and shape](decisions.md#length-and-shape)).
+- Owner, 2026-12-31: typed "ok for both" to the coordinating session, which had
+  named the bad side of each: a missing test the run finds may cost one more
+  review, and a gap nobody wrote down is easier to miss.
+- Why: the sessions of PATH-T081, before its first review, and of CLI-T002 (PR #543),
+  before its second, reported that they waited for the run. Reviews of entries asked for lists of
+  what is not judged, and no rule said when such a list is whole; MSI-T001 and
+  CLI-T001 fill two indexes.
+- Not measured: how much longer the run and the review take on one machine.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known

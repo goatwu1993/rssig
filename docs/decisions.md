@@ -180,6 +180,10 @@ command-line option in backticks alone that a case ID ends with
 
 ### Length and shape
 
+An entry says what rssig does; it need not list everything it leaves out. It
+still says where its rule departs from Microsoft's documentation, OpenSSL or
+Bouncy Castle.
+
 An entry holds its rule, who decided it, its reason with the source, and its
 tests, in at most 250 words, "Decided by" and "Unit tests" not counted: a
 trial trim of PATH-013, among the longest, put its rule, decider and reasons

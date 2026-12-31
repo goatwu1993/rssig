@@ -223,7 +223,7 @@ check-coverage-tools:
 	}
 
 # BUILD-T035: cargo-mutants over the functions the branch changes since it left
-# MUTANTS_BASE, before a review (docs/testing.md, "Mutants of the
+# MUTANTS_BASE, beside a review (docs/testing.md, "Mutants of the
 # changed functions"). MUTANTS_FILE names whole files to take instead, such as
 # engine/src/parse/cab.rs, and MUTANTS_FLAGS more of cargo-mutants' options, such as
 # `--shard 0/4`.
