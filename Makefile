@@ -332,7 +332,9 @@ build: ## Build the binary
 FUZZ_SECONDS ?= 30
 # Targets at a time. Each may take a core and the memory FUZZ_FLAGS allows.
 FUZZ_JOBS ?= 1
-FUZZ_FLAGS ?= -max_len=131072 -timeout=10 -rss_limit_mb=2048
+# Seconds of the clock an input may take before it is a finding.
+FUZZ_TIMEOUT ?= 10
+FUZZ_FLAGS ?= -max_len=131072 -timeout=$(FUZZ_TIMEOUT) -rss_limit_mb=2048
 # `rustup run` works whichever cargo is first on PATH, including Homebrew's.
 FUZZ_CARGO ?= rustup run nightly cargo
 # Name the host target: a prebuilt (musl) cargo-fuzz otherwise defaults to a

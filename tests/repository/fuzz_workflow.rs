@@ -219,7 +219,12 @@ fn problems(workflow: &str, document: &str) -> Vec<String> {
     hold(
         "the job's `env`",
         &job["env"],
-        &["CARGO_TERM_COLOR", "FUZZ_JOBS", "FUZZ_SECONDS"],
+        &[
+            "CARGO_TERM_COLOR",
+            "FUZZ_JOBS",
+            "FUZZ_SECONDS",
+            "FUZZ_TIMEOUT",
+        ],
     );
     if parsed["name"].as_str() != Some("Fuzz") {
         found.push("the workflow is not named \"Fuzz\"".to_owned());
@@ -628,7 +633,7 @@ fn a_broken_fuzz_workflow_is_reported() {
 /// name, from the corpus of the target that failed alone, and an input that was
 /// slow and did not fail stays. The shrink that follows would keep an input that
 /// leaks, and can keep one that takes little more than the timeout, which libFuzzer reads
-/// off a timer every six seconds.
+/// off a timer that rings about twice in the timeout.
 #[cfg(unix)]
 #[test]
 fn the_inputs_that_failed_leave_the_corpus_of_their_target() {
@@ -858,6 +863,44 @@ fn the_corpus_and_the_targets_are_ready_before_a_target_runs() {
         let built = at("build", &|command| command.contains(" fuzz build "));
         let run = at("run", &|command| command.contains("each-target.sh"));
         assert!(seeded < run && built < run, "{rule}: {commands:?}");
+    }
+}
+
+/// libFuzzer's limit on an input is of the clock. On the job's machine four targets
+/// at a time about double what an input takes (docs/fuzzing.md, "Continuous
+/// integration"), so the job gives twice the ten seconds of a target that runs alone.
+#[cfg(unix)]
+#[test]
+fn an_input_has_twice_the_time_where_four_targets_share_the_machine() {
+    let (workflow, _) = committed();
+    let env = &YamlLoader::load_from_str(&workflow).unwrap()[0]["jobs"]["fuzz"]["env"];
+    let (jobs, timeout) = (&env["FUZZ_JOBS"], &env["FUZZ_TIMEOUT"]);
+    assert_eq!((jobs.as_i64(), timeout.as_i64()), (Some(4), Some(20)));
+    // As the job gives them, in the environment, and as a session without them.
+    for (given, jobs, seconds) in [(true, "4", "20"), (false, "1", "10")] {
+        for rule in ["fuzz", "fuzz-cmin"] {
+            let mut make = std::process::Command::new("make");
+            make.args(["-n", "-s", "--no-print-directory", "FUZZ_HOST=host", rule])
+                .current_dir(env!("CARGO_MANIFEST_DIR"));
+            for name in ["MAKEFLAGS", "FUZZ_FLAGS", "FUZZ_JOBS", "FUZZ_TIMEOUT"] {
+                make.env_remove(name);
+            }
+            if given {
+                make.env("FUZZ_JOBS", jobs).env("FUZZ_TIMEOUT", seconds);
+            }
+            let output = make.output().expect("make runs");
+            let commands = String::from_utf8(output.stdout).unwrap();
+            let words: Vec<&str> = commands.split_whitespace().collect();
+            let limits: Vec<&&str> = words
+                .iter()
+                .filter(|word| word.starts_with("-timeout"))
+                .collect();
+            assert_eq!(limits, [&format!("-timeout={seconds}")], "{rule}");
+            let script = words
+                .iter()
+                .position(|word| word.ends_with("each-target.sh"));
+            assert_eq!(words[script.expect("the script") + 1], jobs, "{rule}");
+        }
     }
 }
 

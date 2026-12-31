@@ -148,7 +148,7 @@ copies files: it never executes, opens, or installs a fixture.
 
 `fuzz/seed-exclude.txt` lists fixtures the script keeps out of every corpus: one
 fixture file name per line, then the reason. A fixture belongs there when one
-input exceeds the 10 second per-input timeout under the fuzz build's sanitizers
+input, in a target that runs alone, exceeds the 10 second per-input timeout under the fuzz build's sanitizers
 though its work is bounded (BUILD-T025), or when it is longer than the 128 KiB
 maximum input, which libFuzzer would cut short
 (`every_seed_fixture_over_the_fuzz_input_limit_is_excluded` fails when such a
@@ -170,7 +170,8 @@ alone) first. The script fails when
 exist or has no reason, or when a seed fixture over the maximum input is not
 listed.
 
-Default limits are a 128 KiB maximum input, a 10 second per-input timeout, and
+Default limits are a 128 KiB maximum input, a 10 second per-input timeout
+(`FUZZ_TIMEOUT`; 20 in the [fuzz job](#continuous-integration)), and
 a 2 GiB memory limit. Every committed seed is within the 128 KiB input limit:
 a fixture over it is listed in `fuzz/seed-exclude.txt`, as libFuzzer would cut
 it short.
@@ -185,6 +186,16 @@ time (`FUZZ_JOBS`), so all targets share one build:
 | Schedule on `main` every six hours, at 02:13, 08:13, 14:13 and 20:13 UTC | 60 seconds | Restored, minimized, saved |
 | Weekly schedule on `main`, Mondays 03:17 UTC | 900 seconds, or the most a manual run may ask for if less | Restored, minimized, saved |
 | Manual dispatch | `seconds` input, at most 16,200 divided by the rounds of four targets (`the_rounds_of_targets_share_270_minutes`): 270 minutes of fuzzing, leaving 75 of the 345-minute job for the build, cache and minimization | Restored, minimized, saved |
+
+Four at a time are not four times the work on GitHub's machine. In run 53044165671
+(2026-12-31) a target made about half the runs a second it made alone in run
+52997869833 (the median of 26 targets is 53%), and loading a corpus, where that took over five
+seconds in the earlier run, took 1.6 to 2.1 times as long. Against run 53012014275, on a faster machine, it is 38%, and 2.4 to
+3.1 times. libFuzzer's limit on an input is of the clock, so the job allows 20
+seconds, about the work of 10 in a target that runs alone on the slower machine
+(`an_input_has_twice_the_time_where_four_targets_share_the_machine`). With 10,
+`verify_trusted` timed out in that run on the seed `limit-rdp-signers-64.rdp`, whose
+work is bounded: 3.5 seconds on an idle machine, 26 ms in `rssig verify`.
 
 The six-hourly and weekly durations shrink to that most when they would exceed
 it, so adding targets never fails those runs; a larger manual `seconds` input is refused.
@@ -234,7 +245,7 @@ unless it is cancelled (owner, 2026-12-24, "Shrink and save (Recommended)",
 BUILD-T047, PR #406). It first deletes each input that failed (each
 file of `fuzz/artifacts/<target>/` but a `slow-unit-` one, which failed nothing)
 from that target's corpus, by its bytes, since the shrink alone keeps an input
-that leaks and can keep one a few seconds over the timeout (it kept a planted one
+that leaks and can keep one over it by little more than half the timeout (it kept a planted one
 of each, 2026-12-24, cargo-fuzz 0.13.2). It then shrinks the
 corpus and saves it as a passing run does. The shrink drops every other input
 that crashes, runs out of memory or is seen to hang in it, unless that target's
@@ -396,6 +407,7 @@ shows that nothing crashed.
 | 2026-11-18 | 6 minutes each for `verify_trusted`, `trust_loading`, and the revised `verify_binary`, same host, about 0.8 million executions in total | No panics, timeouts, or memory-limit failures. |
 | 2026-12-08 | 12 minutes of `match_tsa_name` (TSA-T005), 4 cores, Linux x86-64, about 2.0 million executions from its first 13 seeds (before the `edge-empty-field` seed, and with subjectAltName values unframed); coverage grew from 2,319 to 3,646 edges and the corpus to 1,294 inputs | No panics, timeouts, or memory-limit failures in the engine or its properties. An earlier run found a panic in the target's own harness on an empty `tsa` field, fixed before merge (`an_empty_tsa_field_is_malformed_in_the_target`). |
 | 2026-12-09 | 5 minutes of `match_tsa_name` after its subjectAltName values were framed as `extnValue` OCTET STRINGs, same host, about 0.25 million executions from its 14 seeds; coverage grew from 2,386 to 3,371 edges | No panics, timeouts, or memory-limit failures. |
+| 2026-12-31 | Run 53044165671: 300 seconds per target, all 27, four at a time, GitHub's machine, 45 minutes in all | `verify_trusted` timed out while it loaded its corpus and was not fuzzed: the machine's load, no defect of the engine (BUILD-T079). No panics or memory-limit failures. |
 
 Short runs find shallow bugs only. An absence of findings here is not evidence
 that deeper states are safe.

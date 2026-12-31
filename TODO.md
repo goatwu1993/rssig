@@ -92,7 +92,7 @@ that.
 | `TEST` | `TEST-T085` | TEST-T084 test: Run OpenSSL and Bouncy Castle on what the cases hold, and list each difference |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T075` | DOC-T074 docs: Close the gaps the cold-start audit before 0.5.0 found (owner decision) |
-| `BUILD` | `BUILD-T079` | BUILD-T078 build: Release 0.5.0, where each difference from OpenSSL and Bouncy Castle is settled |
+| `BUILD` | `BUILD-T080` | BUILD-T079 build: Give a fuzz input twice the time where four targets share the machine |
 
 ## P0 — Verification correctness and bounded work
 
