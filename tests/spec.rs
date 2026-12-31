@@ -2083,7 +2083,6 @@ const LONGER_ENTRIES: &[&str] = &[
     "CRL-017",
     "CRL-020",
     "CRL-027",
-    "CRL-028",
     "CRL-033",
     "CRL-037",
     "CRL-039",
@@ -4740,7 +4739,7 @@ fn specification_an_unrequested_url_answer_is_defended_by_the_request_expectatio
     let prefix = Path::new(&suite.fixtures);
     for id in [
         "crl-018-forged-local-asks-nothing",
-        "crl-035-no-next-update-local-asks-nothing",
+        "crl-002-no-next-update-local-asks-nothing",
     ] {
         let case = suite.cases.iter_mut().find(|c| c.id == id).unwrap();
         // The answer is mapped, nothing is requested, and the case says so.

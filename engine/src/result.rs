@@ -565,7 +565,7 @@ impl VerifiedSignature {
     }
 
     /// What qualifies this signature: of its path, then of its
-    /// timestamp's, a status a CRL without nextUpdate decided (CRL-002)
+    /// timestamp's, a status a CRL without nextUpdate decided (CRL-069)
     /// and a listing that did not count (TIME-016, TIME-017).
     pub fn warnings(&self) -> Vec<Warning> {
         let mut warnings = Vec::new();
@@ -594,7 +594,7 @@ pub struct CertificatePath {
 }
 
 /// A certificate whose revocation status a CRL without nextUpdate decided
-/// (CRL-002), as a path holds it for its warning.
+/// (CRL-069), as a path holds it for its warning.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DecidedWithoutNextUpdate {
     pub(crate) certificate_sha256: String,

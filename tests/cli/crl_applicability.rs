@@ -111,7 +111,7 @@ fn crl_unrelated_issuer_crls_are_excluded_whatever_their_fault() {
     }
 }
 
-/// CRL-002 (CRL-T098): a chain issuer's CRL without nextUpdate claims no
+/// CRL-002, CRL-069 (CRL-T098): a chain issuer's CRL without nextUpdate claims no
 /// expiry, so it is current and clears the certificates it covers, as in
 /// OpenSSL, BoringSSL and Bouncy Castle. The signature warns of each
 /// certificate whose status such a CRL decided, with that CRL
@@ -2250,12 +2250,12 @@ fn crl_016_a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() 
     );
 }
 
-/// CRL-016, CRL-028 (CRL-T078, CRL-T098): a CRL without nextUpdate is usable,
+/// CRL-016, CRL-002 (CRL-T078, CRL-T098): a CRL without nextUpdate is usable,
 /// so alone its listing that releases as CRL-016 defines releases the signer,
 /// as the same CRL with nextUpdate would; a critical removeFromCRL does not
 /// release, so it revokes.
 #[test]
-fn crl_028_a_remove_from_crl_listing_without_next_update_releases_unless_critical() {
+fn crl_016_a_remove_from_crl_listing_without_next_update_releases_unless_critical() {
     let signer = vec![2u8];
     for (name, critical) in [
         ("crl-root-no-next-update-remove-from-crl.crl", false),
@@ -3017,11 +3017,11 @@ fn crl_007_a_crl_of_another_certified_key_of_the_issuer_decides() {
     }
 }
 
-/// CRL-002: the root's CRL without nextUpdate decides for the signer's issuer
+/// CRL-069: the root's CRL without nextUpdate decides for the signer's issuer
 /// and for the CRL signer, which is on no path the result names: its warning
 /// names the signer too, and the other does not.
 #[test]
-fn crl_002_a_crl_that_decides_for_a_crl_signer_is_named_with_the_signer() {
+fn crl_069_a_crl_that_decides_for_a_crl_signer_is_named_with_the_signer() {
     let crls = [
         "crl-signer-root-no-next-update.crl",
         "crl-signer-separate.crl",

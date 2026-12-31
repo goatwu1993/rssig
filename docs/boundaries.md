@@ -191,7 +191,7 @@ to replace it, however old it is, unless another key of the issuer signed it
 plain HTTP, so an old CRL of this shape replayed by an on-path attacker is
 current too; a signature's `decided_without_next_update` warning names each
 certificate whose status such a CRL decided, those of a CRL signer's own path
-included, and the CRL.
+included, and the CRL (CRL-069).
 A CRL that has other extensions but no cRLNumber is usable like one with it,
 as OpenSSL, Bouncy Castle and webpki use it, though RFC 5280 section 5.2.3
 requires its issuer to include the extension: rssig never uses the number's

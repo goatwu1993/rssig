@@ -255,7 +255,7 @@ certificate that counts (in any current, covering, authenticated CRL, one that
 another certified key of the issuer signed included, [CRL-007](crl.md#crl-007-a-crl-may-be-signed-by-any-certified-key-of-the-certificates-issuer),
 whatever its age) qualifies and each such CRL is itself usable; then those
 CRLs are read as not listing the certificate, and the deciding CRL is chosen
-as before (CRL-004, CRL-059) and clears it, unless another key signed it and
+as before (CRL-016, CRL-059) and clears it, unless another key signed it and
 CRL-007 keeps it from clearing. Any other listing keeps them all
 counting, an older keyCompromise listing or one in a CRL the reader rejects
 included, so the certificate is revoked as before TIME-015; so is a listing
@@ -768,6 +768,6 @@ warning when no listing is named.
     for a TSA in TSA-T013): a
     verdict that rests on a revocation being dated after the timestamp must
     say so, so a user can see the listing and its dates and reason, as
-    `decided_without_next_update` names a CRL without nextUpdate (CRL-002).
+    `decided_without_next_update` names a CRL without nextUpdate (CRL-069).
   - No reference reports it: Bouncy Castle's `CertStatus` keeps no
     revocation it does not count, and OpenSSL has no such rule.

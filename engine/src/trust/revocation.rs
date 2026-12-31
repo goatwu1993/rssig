@@ -191,7 +191,7 @@ pub(super) struct CertificateEvidence {
     /// (CRL-007).
     pub(super) by_another_key: Vec<(usize, Rc<IssuerKey>)>,
     /// On a good status, what the own path of the embedded certificate that
-    /// signed the deciding CRL relied on, if one did (CRL-002, CRL-007).
+    /// signed the deciding CRL relied on, if one did (CRL-069, CRL-007).
     pub(super) crl_signer: Option<Rc<SignerPath>>,
     /// On a good status, the most specific reason a CRL could not be used, and
     /// that CRL: the outcome where the deciding CRL, another key's, is not
@@ -632,7 +632,7 @@ pub(super) fn evaluate_crls(
         // Only the usable CRL that alone decides releases such an entry
         // (below, CRL-016). Without a usable CRL, a listing is no definite
         // revocation: the CRL's defect is reported, and replaceable ones are
-        // asked about (CRL-028, CRL-052).
+        // asked about (CRL-016, CRL-052).
         if current && covers && lists {
             counting_listings.push((index, this_update));
         }
@@ -756,7 +756,7 @@ pub(super) fn evaluate_crls(
         }
         // A missing nextUpdate is no defect (CRL-002): to OpenSSL, BoringSSL
         // and Bouncy Castle such a CRL never expires, so it is usable here
-        // and, as they would, nothing is asked to replace it (CRL-035).
+        // and, as they would, nothing is asked to replace it.
         if crl
             .tbs
             .next_update

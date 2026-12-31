@@ -1231,7 +1231,7 @@ fn a_signer_openssls_reading_alone_rejects_fails_the_file() {
     }
 }
 
-/// CRL-002: what a CRL signer's own path relied on is reported by the reading
+/// CRL-069: what a CRL signer's own path relied on is reported by the reading
 /// that judged it last, as that of the file's path is: a superseded listing of
 /// the signer, in a CRL that only OpenSSL finds to be its issuer's.
 #[test]

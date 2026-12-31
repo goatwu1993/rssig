@@ -892,14 +892,6 @@ that.
   tests on `evaluate_crls` (`engine/src/trust/revocation.rs`); the cRLSign, delta,
   removeFromCRL, not-yet-valid, malformed-AKI and unreadable-point variants
   have no fixture or spec case.
-- [ ] **CRL-T099** refactor: Merge CRL-004 and CRL-028 into the entries that now decide them.
-  Since CRL-T098 a CRL without nextUpdate is current (CRL-002), so CRL-004 is
-  CRL-016's rule for one more current CRL and CRL-028's outcomes are CRL-016's
-  and CRL-052's; CRL-028 and CRL-035 now pin acceptance from the diagnostics tiers, and
-  CRL-002 also holds the agent's diagnostics rule for
-  `decided_without_next_update`, which belongs in its own Observed entry (CRL-059, CRL-T101, now holds which CRL the member names on a tie). A
-  reindex, the agent's call unless it changes the rule of a Decided entry that
-  pins acceptance (AGENTS.md, "Ask the owner first").
 - [ ] **CRL-T108** docs: Say, and guard, why equally ranked `unknown_status` failures need no content order. `unknown_status` keeps the first of equally ranked failures across certificates or paths; CRL-T102 judged that order to come from the certificate and path, not from `--crl`, but named no test that fails when it does. Add one (the same failures with the `--crl` arguments reversed) or order them by content as CRL-059 does (found while doing CRL-T102, PR #214).
 - [ ] **CRL-T105** fix: Compare a CRL's extnIDs as OIDs, not as the octets of their encoding.
   The reader's repeat check (CRL-060) takes `55 1d 14` and `55 1d 80 14`, which

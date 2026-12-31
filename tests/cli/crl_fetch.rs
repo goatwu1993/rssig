@@ -2468,7 +2468,7 @@ fn crl_fetch_refreshes_a_replaceable_supplied_crl_and_not_a_forged_one() {
     }
 }
 
-/// CRL-002, CRL-035 (CRL-T098): a CRL without nextUpdate is current, so a
+/// CRL-002, CRL-069 (CRL-T098): a CRL without nextUpdate is current, so a
 /// supplied one that covers the certificate decides and no source is asked,
 /// as OpenSSL, BoringSSL and Bouncy Castle use it and do not look again; and
 /// one a source returns decides as a supplied one would. Either way a
@@ -2751,7 +2751,7 @@ fn crl_052_a_source_replaces_a_crl_with_a_critical_crl_number_that_lists_the_sig
             .flatten()
             .any(|entry| entry.serial_number.as_bytes() == [2])
     };
-    // With or without nextUpdate (CRL-028), the listing does not revoke alone.
+    // With or without nextUpdate (CRL-016), the listing does not revoke alone.
     for crl in [
         "crl-root-critical-crl-number-revoked.crl",
         "crl-root-critical-crl-number-no-next-update-revoked.crl",

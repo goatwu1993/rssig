@@ -1471,7 +1471,7 @@ fn undated(issuer: &str, key: u8, this_update: u64) -> Vec<u8> {
     })
 }
 
-/// CRL-002: what the own path of a CRL signer relied on is named after what the
+/// CRL-069: what the own path of a CRL signer relied on is named after what the
 /// certificate's path did, with the signer: once where its CRL decided two
 /// statuses, and not at all for a signer whose CRL decided none.
 #[test]
