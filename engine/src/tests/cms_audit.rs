@@ -2464,3 +2464,122 @@ fn a_damaged_tsa_root_sets_a_signature_aside_before_its_path() {
     assert_eq!(both.signatures.len(), 2);
     assert!(both.signatures.iter().all(crate::Signature::is_verified));
 }
+
+/// CMS-005: a messageDigest attribute with a second value, correctly signed, is
+/// a SignerInfo defect and not a digest mismatch, though one value matches.
+#[test]
+fn a_second_message_digest_value_is_an_invalid_signature() {
+    use crate::domain::{ErrorCode, Stage};
+    let id = identity();
+    let two_values = |signer: &[u8]| {
+        let nodes = der::one(signer, 0x30).unwrap().children().unwrap();
+        let mut attrs: Vec<Vec<u8>> = Vec::new();
+        for attribute in nodes[3].children().unwrap() {
+            let fields = attribute.children().unwrap();
+            if der::oid(fields[0], MESSAGE_DIGEST) {
+                let mut values = [fields[1].body.to_vec(), tlv(4, &[0; 32])];
+                values.sort();
+                attrs.push(attr(MESSAGE_DIGEST, values.concat()));
+            } else {
+                attrs.push(attribute.full.to_vec());
+            }
+        }
+        attrs.sort();
+        let signature: Signature = id.key.sign(&tlv(0x31, &attrs.concat()));
+        let mut parts: Vec<Vec<u8>> = nodes.iter().map(|n| n.full.to_vec()).collect();
+        parts[3] = tlv(0xa0, &attrs.concat());
+        parts[5] = tlv(4, signature.to_der().as_bytes());
+        seq(&parts)
+    };
+    let options = opts(None, false);
+    assert!(crate::verify::verify_pe(&pe_signer(<[u8]>::to_vec), &options).is_ok());
+    let rejection = crate::verify::verify_pe(&pe_signer(two_values), &options).unwrap_err();
+    let error = rejection.error();
+    assert_eq!(
+        (error.code, error.stage),
+        (ErrorCode::InvalidSignature, Stage::Cms)
+    );
+}
+
+/// CMS-024: each format's reader refuses a content that is an
+/// SpcIndirectDataContent by its shape and not by its type. The control has
+/// the type and gets past that check, though it is a PE file's.
+#[test]
+fn only_an_indirect_data_content_is_an_authenticode_signature() {
+    use crate::wsh::Kind;
+    let content = image_content(&base_pe(true), true, None);
+    let der = signed_with(crypto::Hash::Sha256, content);
+    let mut signed = cms::SignedData::parse(&der).unwrap();
+    let errors = |signed: &cms::SignedData<'_>| {
+        let mut results = vec![
+            ("not an Authenticode signature", signed.image_digest().err()),
+            (
+                "not a CAB Authenticode signature",
+                signed.cab_digest().err(),
+            ),
+            (
+                "not a PowerShell Authenticode signature",
+                signed.script_digest().err(),
+            ),
+            (
+                "not a NAVX Authenticode signature",
+                signed.navx_digest().err(),
+            ),
+            (
+                "not a WSH Authenticode signature",
+                signed.wsh_digest(Kind::JScript).err(),
+            ),
+            (
+                "not an MSI Authenticode signature",
+                signed.package_digest().err(),
+            ),
+        ];
+        #[cfg(feature = "appx")]
+        results.push((
+            "not an MSIX/AppX Authenticode signature",
+            signed.appx_digest().err(),
+        ));
+        results
+            .into_iter()
+            .map(|(message, error)| (message, error.map(|error| error.to_string())))
+            .collect::<Vec<_>>()
+    };
+    for (message, error) in errors(&signed) {
+        assert_ne!(error.as_deref(), Some(message));
+    }
+    signed.content_type = cms::DATA;
+    for (message, error) in errors(&signed) {
+        assert_eq!(error.as_deref(), Some(message));
+    }
+}
+
+/// CMS-025: the test publisher signs no SpcSpOpusInfo, and its signature
+/// verifies with a timestamp, a nested signature and an unknown attribute
+/// beside each other.
+#[test]
+fn an_authenticode_signer_needs_no_opus_info_and_may_hold_several_unsigned_attributes() {
+    let opus_info = oid(&[43, 6, 1, 4, 1, 130, 55, 2, 1, 12]);
+    let id = identity();
+    let tsa = tsa_identity();
+    let base = base_pe(true);
+    let content = image_content(&base, true, None);
+    let body = der::one(&content, 0x30).unwrap().body;
+    let plain = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
+    let parent = der::one(&plain, 0x30).unwrap().children().unwrap()[5].body;
+    let time = attr(SIGNING_TIME, utc_time(NOW));
+    let counter = signer_info(&tsa, parent, None, vec![time], vec![]);
+    let unsigned = vec![
+        attr(cms::COUNTERSIGN, counter),
+        nested_signature(vec![]),
+        attr(UNKNOWN, vec![5, 0]),
+    ];
+    let signer = signer_info(id, body, Some(cms::INDIRECT), vec![], unsigned);
+    let certificates = vec![tsa.cert.to_der().unwrap()];
+    let signature = signed_data_extra(id, content.clone(), cms::INDIRECT, signer, certificates);
+    let bytes = attach(base, &signature, true);
+    assert!(!bytes.windows(opus_info.len()).any(|part| part == opus_info));
+    let trust = trust();
+    let report = crate::verify::verify_pe(&bytes, &opts(Some(&trust), false)).unwrap();
+    let timestamped: Vec<_> = report.verified().map(|s| s.timestamp().is_some()).collect();
+    assert_eq!(timestamped, [true, false]);
+}

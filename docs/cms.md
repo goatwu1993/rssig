@@ -65,6 +65,8 @@ Observed ones. A new entry takes the next free number.
 | [CMS-021](#cms-021-only-an-rdp-signer-may-lack-signed-attributes) | Only an RDP signer may lack signed attributes | Observed | acceptance |
 | [CMS-022](#cms-022-a-signingtime-attribute-holds-one-value) | A signingTime attribute holds one value | Observed | acceptance |
 | [CMS-023](#cms-023-an-ess-or-cmsalgorithmprotect-attribute-is-signed-occurs-once-and-names-the-signers-algorithms) | An ESS or cmsAlgorithmProtect attribute is signed, occurs once and names the signer's algorithms | Decided | acceptance |
+| [CMS-024](#cms-024-an-authenticode-signature-signs-an-spcindirectdatacontent) | An Authenticode signature signs an SpcIndirectDataContent | Observed | acceptance |
+| [CMS-025](#cms-025-an-authenticode-signer-needs-no-spcspopusinfo-and-may-hold-several-unsigned-attributes) | An Authenticode signer needs no SpcSpOpusInfo and may hold several unsigned attributes | Observed | acceptance |
 
 ## Tier 1: fail-open
 
@@ -79,7 +81,7 @@ re-encoded), in every format: PE, MSI and MSP, CAB, NAVX, PowerShell and
 PowerShell XML, WSH, RDP, and MSIX/AppX packages and bundle members.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #37 (CMS-T001)
+- **Decided by:** references agree, PR #37 (CMS-T001)
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5652 sections 5.4 and 5.6: the signature is computed over the DER
@@ -108,11 +110,26 @@ parameters fail first, as the generic error ALG-005 describes)
 ([ALG-005](alg.md#alg-005-a-signature-is-rsa-pkcs1-v15-or-ecdsa-with-the-signers-own-digest-and-any-other-is-unsupported)).
 
 - **Status:** Decided
-- **Decided by:** written choice, PR #37 (CMS-T001)
+- **Decided by:** written choice, PR #37 (CMS-T001), stricter than both references
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5758 section 3.2: the ECDSA with SHA-2 identifiers MUST omit the
     parameters field; RFC 5753 for ECDSA in CMS.
+  - RFC 5754 section 3.2, of RSA with SHA-2: "the parameters MUST be NULL.
+    Implementations MUST accept the parameters being absent". **Departure:** RFC
+    3370 section 3.2 has only NULL for rsaEncryption and sha1WithRSAEncryption;
+    rssig takes absent there too, as both references do.
+  - OpenSSL accepts more: its CMS verifier refuses an identifier of another key
+    type with an RSA key alone (`crypto/cms/cms_rsa.c:253-277`,
+    `crypto/cms/cms_sd.c:238-275`) and reads neither its digest nor these
+    parameters; its PKCS#7 verifier never reads it
+    (`crypto/pkcs7/pk7_doit.c:1056-1165`).
+  - Bouncy Castle verifies with the algorithm it names, so another key type
+    fails, but compares no digest and reads only RSASSA-PSS parameters
+    (`cms/SignerInformationVerifier.java:37-44`,
+    `operator/jcajce/OperatorHelper.java:442-492`).
+  - Written argument: an identifier that contradicts the key or digest leaves
+    unclear what was signed.
   - [cms-security.md](cms-security.md), row "Signature parameters".
 
 ### CMS-003: The signer certificate is matched by exact issuer and serial
@@ -132,10 +149,17 @@ countersignatures and RDP signatures.
   - RFC 5652 section 5.3: `sid` identifies the signer's certificate.
   - [cms-security.md](cms-security.md), row "SignerInfo version and
     identity" and "Signer certificate selection".
-  - References agree: OpenSSL `crypto/cms/cms_smime.c:408-413` (`CMS_verify`,
-    `CMS_R_SIGNER_CERTIFICATE_NOT_FOUND`) fails when no certificate matches;
-    Bouncy Castle `cms/SignerInformation.java:85-97` reads the same `sid`
-    and leaves certificate lookup to the caller's store.
+  - No match: OpenSSL `crypto/cms/cms_smime.c:408-413` (`CMS_verify`,
+    `CMS_R_SIGNER_CERTIFICATE_NOT_FOUND`) fails too; Bouncy Castle
+    `cms/SignerInformation.java:85-97` reads the same `sid` and leaves
+    certificate lookup to the caller's store.
+  - **Departure:** both references compare the issuer as a name, not by its
+    bytes, so another letter case or string type matches: OpenSSL
+    `crypto/cms/cms_lib.c:711-718` with `crypto/x509/x509_cmp.c:293-323`
+    (`X509_NAME_cmp`), Bouncy Castle
+    `cert/selector/X509CertificateHolderSelector.java:119-125` with
+    `asn1/x500/X500Name.java:265-293`. rssig refuses such a signer. The owner
+    chose OpenSSL's comparison (PR #375), which CMS-T015 brings.
 
 ### CMS-004: Distinct certificates matching the signer identifier are rejected
 
@@ -180,12 +204,14 @@ fails (PATH-032, PATH-T047). (Embedded duplicates do not supply trust: PATH-001.
 ### CMS-005: The messageDigest attribute must match the content
 
 Exactly one signed messageDigest value is required and must equal the
-computed digest of the encapsulated content; otherwise the result is
-`content_digest_mismatch` at `cms`. A countersignature's digest of the
-parent signature is TSA-001.
+computed digest of the encapsulated content; another value is
+`content_digest_mismatch` at `cms`, while no attribute, a repeated one
+(CMS-009) or a second value in it is `invalid_signature` there, or
+`invalid_timestamp` at `timestamp` in a timestamp's signer. A
+countersignature's digest of the parent signature is TSA-001's.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #37 (CMS-T001)
+- **Decided by:** references agree, PR #37 (CMS-T001)
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5652 sections 5.4 and 11.2.
@@ -193,6 +219,10 @@ parent signature is TSA-001.
   - References agree: OpenSSL `crypto/cms/cms_sd.c:1426-1474`
     (`CMS_SignerInfo_verify_content`) and Bouncy Castle
     `cms/SignerInformation.java:555-576` (`CMSSignerDigestMismatchException`).
+- **Unit tests:**
+  `signed_attributes_without_content_type_or_message_digest_are_refused` and
+  `a_second_message_digest_value_is_an_invalid_signature` in
+  `engine/src/tests/cms_audit.rs`.
 
 ### CMS-006: The signed contentType must match the encapsulated content
 
@@ -442,14 +472,26 @@ missing signer certificate; inside a timestamp token these are
 TSA-002.
 
 - **Status:** Decided
-- **Decided by:** written choice, PR #37 (CMS-T001)
+- **Decided by:** references agree, PR #37 (CMS-T001), that such a choice
+  supplies no signer; OpenSSL followed on an unknown tag; written choice, the
+  same PR, on a malformed choice
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5652 section 10.2.2 (CertificateChoices). The OIDs inside an opaque
     choice are read as DER OIDs by CMS-016.
-  - OpenSSL followed: `crypto/cms/cms_sd.c:923-927`
-    (`CMS_set1_signers_certs`) skips every choice that is not an X.509
-    certificate when it looks for the signer.
+  - Both references look for the signer among the X.509 certificates alone:
+    OpenSSL `crypto/cms/cms_sd.c:921-931` (`CMS_set1_signers_certs`), Bouncy
+    Castle `cms/CMSSignedHelper.java:295-315` (`getCertificates`).
+  - Another choice beside the signer's certificate: OpenSSL's CMS decoder and
+    Bouncy Castle take it. **Departure:** OpenSSL reads Authenticode signatures
+    and tokens with its PKCS#7 API (CMS-019), which decodes X.509 certificates
+    alone (`crypto/pkcs7/pk7_asn1.c:134`), so rssig accepts more there; the
+    RFC allows the choice, and it supplies nothing.
+  - An unknown tag: OpenSSL cannot decode the SignedData
+    (`crypto/cms/cms_asn1.c:28-29`); Bouncy Castle passes over it.
+  - A malformed choice: a written choice, stricter than both. OpenSSL reads the
+    fields of `[3]` alone, its otherCert optional (`:23-29`); Bouncy Castle
+    reads none.
   - [cms-security.md](cms-security.md): opaque certificate and revocation
     choices do not become trust anchors or CRL evidence.
 
@@ -467,8 +509,15 @@ default `all` it does, even when the primary one verifies
 - **Decided by:** owner, PR #72 (POLICY-T001)
 - **Pins:** acceptance
 - **Sources:**
-  - Microsoft Authenticode PE format (SpcNestedSignature, OID
-    1.3.6.1.4.1.311.2.4.1).
+  - Microsoft documents that a file holds nested signatures, not the attribute
+    or its OID (1.3.6.1.4.1.311.2.4.1), which the Windows-format references
+    below give:
+    [SignerSignEx2](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signersignex2)
+    (updated 2021-01-07) signs "allowing multiple nested signatures", its flag
+    `SIG_APPEND` "The signature will be nested";
+    [SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)
+    (updated 2026-11-20), `/as`: "Appends this signature." That the 2008
+    Authenticode specification has no place for one is CMS-025's.
   - Neither OpenSSL nor Bouncy Castle has an equivalent: nested
     Authenticode signatures are an unsigned attribute that generic CMS
     verification ignores.
@@ -492,10 +541,10 @@ bits. An attribute's OID is CMS-011's.
 
 One that is not a DER OID, or that has a wider arc (a valid OID no report could
 write exactly), is `malformed_cms` at `cms`, or `invalid_timestamp` at
-`timestamp` in a token. A valid one is judged on what it names: a digest
-algorithm rssig does not support is `unsupported_algorithm` (ALG-004), and, in
-an Authenticode signature, a content type other than SpcIndirectDataContent is
-`malformed_cms`. One inside an opaque choice names nothing rssig uses and does
+`timestamp` in a token. A valid one is judged on what it names: an
+unsupported digest algorithm is `unsupported_algorithm` (ALG-004), and, in an
+Authenticode signature, a content type other than SpcIndirectDataContent is
+`malformed_cms` (CMS-024). One inside an opaque choice names nothing rssig uses and does
 not fail the file (CMS-012).
 
 Verification reads a SignerInfo's digest and signature algorithm by their
@@ -801,6 +850,63 @@ can pass where this rule refuses a signature or file.
   `a_guarded_attribute_hides_no_other_error` and
   `a_guarded_attribute_leaves_the_crl_source_open_for_a_later_file` in
   `engine/src/tests/cms_audit.rs`.
+
+### CMS-024: An Authenticode signature signs an SpcIndirectDataContent
+
+In every Authenticode format (CMS-017), the encapsulated content type of a
+primary or nested SignedData is SpcIndirectDataContent
+(1.3.6.1.4.1.311.2.1.4). Any other, id-data included, is `malformed_cms` at
+`cms`, however well signed: Microsoft defines no other content for a
+signature embedded in its file. An RDP
+file's is id-data (RDP-006), and a timestamp token's a TSTInfo.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft,
+    [Windows Authenticode Portable Executable Signature Format](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+    (version 1.0, March 21, 2008), "ContentInfo": "contentType must be set to
+    SPC_INDIRECT_DATA_OBJID (1.3.6.1.4.1.311.2.1.4)."
+  - **Departure:** Microsoft says so for PE only. rssig applies it to all, as
+    CMS-017 does.
+  - osslsigncode (`helpers.c:389-392`) and relic
+    (`lib/authenticode/peverify.go:151`, and the same check for each other
+    format it verifies) refuse another type too. jsign also takes id-data, whose
+    content it reads as the file's digest (`SignatureUtils.java:217-230`); no
+    Microsoft document gives a file that form.
+- **Unit tests:** `only_an_indirect_data_content_is_an_authenticode_signature`
+  in `engine/src/tests/cms_audit.rs`.
+
+### CMS-025: An Authenticode signer needs no SpcSpOpusInfo and may hold several unsigned attributes
+
+A primary or nested signature verifies without a signed SpcSpOpusInfo attribute
+(1.3.6.1.4.1.311.2.1.12), and one that is there is an unknown attribute
+(CMS-011). Its SignerInfo may hold more unsigned attributes than a timestamp:
+a nested signature (CMS-013), a timestamp of either kind (TSA-004 allows one)
+and unknown ones.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - **Departure** from Microsoft,
+    [Windows Authenticode Portable Executable Signature Format](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+    (version 1.0, March 21, 2008), "SignerInfo". Of SPC_SP_OPUS_INFO_OBJID: "The
+    follow signed attribute is always present in an Authenticode signature". Of
+    unauthenticatedAttributes: "this set contains only one Attribute object,
+    which contains an Authenticode timestamp."
+  - SpcSpOpusInfo: it holds a program name and a link, which bind nothing and
+    which rssig does not report. osslsigncode (`osslsigncode.c:2755`) and jsign
+    (`SignatureUtils.java:238-242`) read it only to print it, and relic takes a
+    signature without one (`lib/authenticode/peverify.go:186-195`).
+  - Unsigned attributes: Microsoft's own tools write others since. SignTool's
+    `/u` removes "the unauthenticated attributes from the signature e.g. dual
+    signatures and timestamps" (CMS-020), and `/as` appends a signature
+    (CMS-013). Each that rssig acts on is verified by its own rule.
+- **Unit tests:**
+  `an_authenticode_signer_needs_no_opus_info_and_may_hold_several_unsigned_attributes`
+  in `engine/src/tests/cms_audit.rs`.
 
 ## Tier 3: result diagnostics
 
