@@ -50,15 +50,148 @@ pub(super) fn part(name: &str, data: &[u8], deflate: bool) -> Part {
 #[cfg(feature = "path-differential")]
 pub(super) const EMPTY_FIXED: [u8; 5] = [0x02, 0x08, 0x20, 0x80, 0x00];
 /// A stored DEFLATE block that holds nothing.
-#[cfg(feature = "path-differential")]
 pub(super) const EMPTY_STORED: [u8; 5] = [0, 0, 0, 0xff, 0xff];
 /// A deflated part whose stream begins with `octets` octets of empty blocks.
-#[cfg(feature = "path-differential")]
 pub(super) fn part_after(name: &str, data: &[u8], blocks: [u8; 5], octets: usize) -> Part {
     let mut part = part(name, data, true);
     let blocks = blocks.repeat(octets / 5);
     part.sizes[0] += blocks.len();
     part.compressed = [blocks, part.compressed].concat();
+    part
+}
+/// A DEFLATE stream as it is written, bit by bit.
+#[cfg(feature = "path-differential")]
+#[derive(Default)]
+struct Bits {
+    octets: Vec<u8>,
+    held: usize,
+}
+#[cfg(feature = "path-differential")]
+impl Bits {
+    /// The `count` low bits of `value`, the lowest first.
+    fn number(&mut self, value: usize, count: usize) {
+        for bit in 0..count {
+            if self.held == 0 {
+                self.octets.push(0);
+            }
+            *self.octets.last_mut().unwrap() |= ((value >> bit & 1) as u8) << self.held;
+            self.held = (self.held + 1) % 8;
+        }
+    }
+    /// The code `value` of `count` bits, the highest first.
+    fn code(&mut self, value: usize, count: usize) {
+        (0..count)
+            .rev()
+            .for_each(|bit| self.number(value >> bit, 1));
+    }
+    /// A block that holds nothing, of its own codes, one for each of the 286
+    /// lengths and literals and the 30 distances there are, nearly all of 14 or 15
+    /// bits: such codes take the reader the longest to put in its tables.
+    fn empty(&mut self) {
+        // Symbols 0 to 279 share what 280 to 285, of 1 to 6 bits, leave, and
+        // distances 0 to 19 what 20 to 29, of 1 to 10 bits, do.
+        let long = |of: usize, fifteen: usize| {
+            (0..of).map(move |n| 14 + usize::from(n * fifteen % of < fifteen))
+        };
+        let symbols: Vec<usize> = long(280, 48).chain(1..=6).collect();
+        let distances = long(20, 8).chain(1..=10);
+        self.number(0b100, 3);
+        for (value, count) in [(29, 5), (29, 5), (15, 4)] {
+            self.number(value, count);
+        }
+        // The bits of each length's own code: 14 has one, 15 two, 1 to 6 five
+        // and 7 to 10 six.
+        for bits in [0, 0, 0, 0, 6, 6, 6, 5, 6, 5, 0, 5, 0, 5, 0, 5, 1, 5, 2] {
+            self.number(bits, 3);
+        }
+        for length in symbols.iter().copied().chain(distances) {
+            match length {
+                14 => self.code(0, 1),
+                15 => self.code(0b10, 2),
+                1..=6 => self.code(23 + length, 5),
+                _ => self.code(53 + length, 6),
+            }
+        }
+        // The end of the block, symbol 256: canonical codes count from the
+        // shortest on, and by symbol within a length.
+        let own = symbols[256];
+        let of = |length| symbols.iter().filter(move |of| **of == length).count();
+        let first = (1..own).fold(0, |code, length| (code + of(length)) << 1);
+        let before = symbols[..256].iter().filter(|of| **of == own).count();
+        self.code(first + before, own);
+    }
+    /// A block of codes of 8 and 9 bits for all 286 lengths and literals. It holds `zeros` zeros, the first a literal if `first`.
+    fn block(&mut self, zeros: usize, first: bool) {
+        self.number(0b100, 3);
+        for (value, count) in [(29, 5), (29, 5), (8, 4)] {
+            self.number(value, count);
+        }
+        // Lengths 8, 9, 5 and 4 are written in two bits, no other is used.
+        for length in [0, 0, 0, 0, 2, 0, 2, 0, 0, 2, 0, 2] {
+            self.number(length, 3);
+        }
+        (0..286).for_each(|symbol| self.code(3 - usize::from((30..256).contains(&symbol)), 2));
+        (0..30).for_each(|distance| self.code(usize::from(distance >= 2), 2));
+        // The codes of nine bits: 0 to 29 from 452 on, 256 to 285 from 482 on.
+        if first {
+            self.code(452, 9);
+        }
+        let mut left = zeros - usize::from(first);
+        // Runs of one length or nearly, each of 227 to 257 octets.
+        for runs in (1..=left.div_ceil(257)).rev() {
+            let run = left.div_ceil(runs);
+            assert!((227..258).contains(&run));
+            self.code(482 + 28, 9);
+            self.number(run - 227, 5);
+            self.code(0, 4);
+            left -= run;
+        }
+        self.code(482, 9);
+    }
+}
+/// A deflated part of `octets` zeros, of as many blocks as APPX-018 allows,
+/// each of the costliest codes.
+#[cfg(feature = "path-differential")]
+pub(super) fn part_of_most_blocks(name: &str, octets: usize) -> Part {
+    let mut part = part(name, &vec![0; octets], true);
+    part.compressed.clear();
+    for (index, chunk) in part.data.chunks(65536).enumerate() {
+        let mut bits = Bits::default();
+        // Its share of the blocks, less the one that ends it on an octet, and
+        // for the first the 16, less the last block of the stream.
+        let blocks = chunk.len() / 1024 + if index == 0 { 15 } else { 0 } - 1;
+        bits.block(chunk.len(), index == 0);
+        (1..blocks).for_each(|_| bits.empty());
+        bits.number(0, 3);
+        part.sizes[index] = bits.octets.len() + 4;
+        part.compressed.extend(bits.octets);
+        part.compressed.extend([0, 0, 255, 255]);
+    }
+    part.compressed.extend([3, 0]);
+    part
+}
+/// `data` deflated as [`part`] does, each 64 KiB of it after its share of the
+/// costliest blocks that APPX-018 leaves.
+#[cfg(feature = "path-differential")]
+pub(super) fn part_after_most_blocks(name: &str, data: &[u8]) -> Part {
+    let mut part = part(name, data, true);
+    let written = core::mem::take(&mut part.compressed);
+    let mut rest = &written[..];
+    for (index, chunk) in data.chunks(65536).enumerate() {
+        // Less the flush after them, the block of the data and its flush, and for
+        // the first the last block of the stream.
+        let blocks = chunk.len() / 1024 + if index == 0 { 15 } else { 0 };
+        let mut bits = Bits::default();
+        (3..blocks).for_each(|_| bits.empty());
+        bits.number(0, 3);
+        let (deflated, after) = rest.split_at(part.sizes[index]);
+        rest = after;
+        part.sizes[index] += bits.octets.len() + 4;
+        part.compressed.extend(bits.octets);
+        part.compressed.extend([0, 0, 255, 255]);
+        part.compressed.extend(deflated);
+    }
+    part.compressed.extend(rest);
     part
 }
 fn word(b: &mut Vec<u8>, v: u16) {
@@ -633,6 +766,15 @@ pub(super) fn parts(fault: &str, hash: crypto::Hash) -> Vec<Part> {
         let filler = "=".repeat(XML_SLOTS - own.count() - 1 + over);
         let text = filled_xml(&p[1].data, "Package", "", &format!("<!--{filler}-->"));
         p[1] = part(MANIFEST, text.as_bytes(), true);
+    }
+    // APPX-018: as many DEFLATE blocks as the limit leaves the payload, or one
+    // more. The encoder writes three: the data, its flush and the end.
+    if let Some(over) = ["deflate-blocks", "deflate-blocks-over"]
+        .iter()
+        .position(|of| fault == *of)
+    {
+        let octets = (13 + over) * EMPTY_STORED.len();
+        p[0] = part_after("data.bin", &payload, EMPTY_STORED, octets);
     }
     if fault == "catalog" {
         p.push(part(
@@ -1302,6 +1444,7 @@ pub(super) fn write(out: &mut Generated) {
         "xml-namespaces",
         "xml-long-names",
         "markup",
+        "deflate-blocks",
     ] {
         out.put(
             format!("good-appx-{fault}.msix"),
@@ -1349,6 +1492,7 @@ pub(super) fn write(out: &mut Generated) {
         "xml-namespaces-over",
         "xml-long-names-over",
         "markup-over",
+        "deflate-blocks-over",
     ] {
         out.put(
             format!("bad-appx-{fault}.msix"),

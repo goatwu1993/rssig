@@ -1087,6 +1087,7 @@ dependencies = [
  "der",
  "digest",
  "flate2",
+ "miniz_oxide",
  "p256",
  "p384",
  "rand",

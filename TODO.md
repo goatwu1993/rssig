@@ -104,9 +104,6 @@ that.
 - [ ] **LIMIT-T075** fix: Settle the error of a CRL signer's search at a limit before a ninth try (owner decision).
   It is `crl_signers`, fatal under `any`, by LIMIT-011's words but by no test. The search's own limit accepts more
   there. Detail in [limit-t075.md](docs/tasks/limit-t075.md).
-- [ ] **LIMIT-T088** fix: Refuse or read once a package's deflated entries of blocks that hold nothing.
-  One of 1 MiB takes 10 to 13 s in a bundle's row of `held_memory_figures`, and 128 MiB would take minutes. Detail in
-  [limit-t088.md](docs/tasks/limit-t088.md). Found by LIMIT-T060.
 - [ ] **LIMIT-T083** fix: Decide where a CRL signer's depth limit need not fail a file (owner decision).
   LIMIT-011 fails it also where the path not followed cannot count, or another certificate of the key is good.
   The six cases are in [limit-t083.md](docs/tasks/limit-t083.md). Found by the reviews of PR #489.

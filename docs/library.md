@@ -2239,6 +2239,18 @@ read, it fails as before with `ErrorCode::CertificateChainInvalid`, its `details
 passed over, so what then rejects the file, such as `ambiguous_issuer_keys`, a work
 limit or a CRL its request brings, does so though a later path is valid.
 
+#### A package entry of too many DEFLATE blocks for its size is refused
+
+`parse::Appx::parse`, each of its methods that reads a part, and `read` and `check_compressed_blocks`
+of `parse::AppxPart` refuse a deflated entry of more than 16 DEFLATE blocks and one for each 1,024
+octets it expands to ([APPX-018](appx-decisions.md#appx-018-an-entry-of-too-many-deflate-blocks-for-its-size-is-refused), LIMIT-T088), with
+`ErrorKind::InvalidAppx` and the message
+`ZIP entry has too many DEFLATE blocks for its size: <name>`. Verification reports `invalid_appx` at
+`appx`, or at `block_map` for a payload part but the manifest. No type changes. Before, a bundle of 1 MiB could take
+10 s. `check_compressed_blocks` now expands the whole entry first, so it holds that much memory while it does,
+and refuses each stream that `read` refuses for its DEFLATE, with the message of `read`: before, one of another
+length than declared had a message about the block sizes, and a match that reaches before the first octet passed.
+
 #### XML for which the parser would reserve over 288 MiB is refused
 
 The functions of the next note refuse a document of more than 4,194,304 `<` and `=`

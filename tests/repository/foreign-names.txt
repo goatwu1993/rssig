@@ -3,6 +3,10 @@
 # ending in `*` takes every name that starts so. A line no document gives
 # fails the test.
 
+# zlib and libdeflate
+lit_bufsize
+MIN_BLOCK_LENGTH
+
 # OpenSSL
 ASN1_*
 B_ASN1_*

@@ -91,6 +91,7 @@ Observed ones. A new entry takes the next free number.
 | [APPX-014](#appx-014-a-bundles-signature-parts-expand-to-at-most-4-mib-together) | A bundle's signature parts expand to at most 4 MiB together | Observed | acceptance |
 | [APPX-015](#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused) | XML whose namespaces and attributes cost too much to read is refused | Observed | acceptance |
 | [APPX-017](#appx-017-xml-for-which-the-parser-would-reserve-over-288-mib-is-refused) | XML for which the parser would reserve over 288 MiB is refused | Observed | acceptance |
+| [APPX-018](#appx-018-an-entry-of-too-many-deflate-blocks-for-its-size-is-refused) | An entry of too many DEFLATE blocks for its size is refused | Observed | acceptance |
 | [APPX-016](#appx-016-a-package-without-appxsignaturep7x-is-unsigned) | A package without AppxSignature.p7x is unsigned | Observed | diagnostics |
 
 ## Tier 1: fail-open
@@ -612,6 +613,31 @@ a message of its own, and this limit is asked first.
     passes it only when half its octets are those two.
 - **Unit tests:** `a_document_is_read_up_to_its_slots` and
   `what_the_parser_reserves_is_bounded` in `engine/src/parse/xml.rs`.
+
+### APPX-018: An entry of too many DEFLATE blocks for its size is refused
+
+A DEFLATE entry may have 16 blocks and one more for each whole 1,024 octets it
+expands to, the last block and those that hold nothing counted. One over that is
+refused at the block that passes it, with the failure of any other bad stream in
+the entry (APPX-008): `invalid_appx` at `appx`, or at `block_map` for a payload
+part but the manifest.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - No Microsoft page read limits the blocks of a stream.
+  - osslsigncode 04c9aa7e (`appx.c:2138-2188`), jsign cf5d2ce (`ZipFile.java:95-96`) and relic
+    02c54d58 (`lib/signappx/verify.go:167-183`) inflate with no such limit.
+  - Written argument: the decoder builds its tables again for each block of codes, 2 to 9 µs, and an empty one
+    takes 10 bits, so a bundle of 1 MiB took 10 s and a package of 128 MiB would take minutes. The figure is
+    rssig's own, within [a stated time](parser-bounds.md#the-other-formats). Compressors stay far under
+    it: libdeflate 01c8a30 ends a block after 5,000 octets at least (`MIN_BLOCK_LENGTH`), zlib
+    3a4e515 after 16,383 symbols by default (`lit_bufsize`), and a package's flush comes once each 64 KiB. A flush
+    adds an empty block to the one it ends, so a long stream flushed more often than about each 2,048 octets is refused.
+- **Unit tests:** `an_entry_is_read_up_to_its_blocks` and
+  `an_entry_of_too_many_blocks_is_not_read_to_its_end` in
+  `engine/src/parse/appx/zip.rs`.
 
 ## Tier 3: result diagnostics
 

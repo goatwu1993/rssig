@@ -74,7 +74,9 @@ signature (which a bundle shares with its packages, [Bundles](#bundles)), 4,096 
 attributes may take at most 1,048,576 comparisons and 16 for each octet
 ([APPX-015](appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)),
 and which may hold at most 4,194,304 `<` and `=` together
-([APPX-017](appx-decisions.md#appx-017-xml-for-which-the-parser-would-reserve-over-288-mib-is-refused)). Decompression must
+([APPX-017](appx-decisions.md#appx-017-xml-for-which-the-parser-would-reserve-over-288-mib-is-refused)). A deflated entry
+may have 16 DEFLATE blocks and one for each 1,024 octets it expands to
+([APPX-018](appx-decisions.md#appx-018-an-entry-of-too-many-deflate-blocks-for-its-size-is-refused)). Decompression must
 consume exactly the compressed bytes and emit exactly the declared byte count;
 truncation, expansion beyond bounds, trailing compressed streams, and CRC errors
 are rejected.
@@ -476,7 +478,7 @@ generator consumes that committed package, so run `regenerate_cli_fixtures`
 again whenever it is signed afresh; normal tests only read committed files.
 External signing tools are never required for normal builds, verification, or
 Cargo tests. The new runtime dependencies are pure Rust `flate2` with only the
-`rust_backend` (miniz_oxide), `crc32fast`, and `roxmltree`. Resolved-feature review
+`rust_backend` (miniz_oxide, which rssig also calls itself to count DEFLATE blocks), `crc32fast`, and `roxmltree`. Resolved-feature review
 confirms no zlib/native compression or forbidden crypto backends; webpki retains
 only its existing `std`/`alloc` features and RustCrypto adapter.
 

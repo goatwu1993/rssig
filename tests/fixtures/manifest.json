@@ -24922,6 +24922,30 @@
       ]
     },
     {
+      "file": "good-appx-deflate-blocks.msix",
+      "sha256": "be134a999bdae03a60a009a6bb2ec0719645f204b5dfdf3bd652ea91039ec2f7",
+      "bytes": 3010,
+      "description": "Synthetic signed package whose payload of 4 octets is a DEFLATE stream of 16 blocks, 14 of them empty stored ones and one the empty last, the most the limit of APPX-018 allows. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "appx-018-deflate-blocks"
+      ]
+    },
+    {
+      "file": "bad-appx-deflate-blocks-over.msix",
+      "sha256": "1befc531f16eac89c15815ea5548882ecff1c8175e8bfa27f374886cb30e990e",
+      "bytes": 3015,
+      "description": "The same package with one empty block more, which the limit of APPX-018 refuses. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "paired_good": "good-appx-deflate-blocks.msix",
+      "license": "Apache-2.0",
+      "cases": [
+        "appx-018-deflate-blocks-over",
+        "appx-018-deflate-blocks-over-integrity-only"
+      ]
+    },
+    {
       "file": "good-appx-xml-long-names.msix",
       "sha256": "286f7571eaf6bbd4d97e282399f2ee401986ebac1a08ae2ffcffc52d64a50ad8",
       "bytes": 3253,
