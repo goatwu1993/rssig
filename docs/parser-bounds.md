@@ -24,7 +24,7 @@ Fuzz targets for these parsers are described in [fuzzing](fuzzing.md).
 The [bound](verification-budgets.md#what-a-verification-holds-and-takes) on the memory of a verification is of its signatures, certificates and CRLs.
 What reading a file's own structure holds is outside it: structure is what the same file holds with one
 short certificate and no CRL. Known so far, for integrity-only files
-that verify (rows (g) to (i) of `held_memory_figures`, `engine/src/tests/held_memory.rs`):
+that verify (rows (g) to (i) and (n) of `held_memory_figures`, `engine/src/tests/held_memory.rs`):
 
 | Structure | Holds |
 | --- | --- |
@@ -32,7 +32,69 @@ that verify (rows (g) to (i) of `held_memory_figures`, `engine/src/tests/held_me
 | MSIX/AppX XML (content types, manifest, bundle manifest, block map) | Up to 40 times as it expands and 24 MiB, whatever namespaces and attributes it has, and each reading takes at most 0.4 s for each MiB and 10 ms in a release build ([the bound](#what-reading-xml-costs)). The most measured of a package with its XML as it expands: 15.9 times in the committed rows of 8 MB (row (g), 16 attributes an element), and 18.7 for one package's XML in the second judgement of LIMIT-T056 (`docs/tasks/limit-t056.md` at commit `019386d`). Short text is held to the 24 MiB more than to the 40 times: 5 MB for 112 KB, of 28 MB allowed ([the figures](#what-reading-xml-costs)). A bundle reads one package at a time; each part is read up to twice ([readings](#what-reading-xml-costs), APPX-T015). |
 | WSF XML | The same, read once, before a signature is read. What the parser reserves for each `<` and `=` is not in either bound, as it is mostly never used: it has [its own](#what-the-parser-reserves). |
 | MSI/MSP directory | Up to 40 times the file and 24 MiB, and reading and hashing the entries takes at most 1 s and 1 s for each MiB of the file, for each digest algorithm the signatures name, in a release build, a measurement no test pins. The directory is listed in one walk, and no entry is looked up by its path but the two of the signature. The names are [held to few collisions](#names-that-collide). The chains of the streams [are in the time](#following-the-chains-of-an-msi). rssig keeps no entry's path, but `cfb` copies the parent's path for each entry of a left spine, so the limits of 100,000 entries and of 32 storages one in another are what hold the memory. Most measured in the committed rows (row (i), 2026-12-30): 31.2 times the file, for 10,000 streams in one spine, and 4.8 to 7.4 s of 13.2 (four runs on a 4-core container, 2026-12-30), for 99,000 streams of which 2,150 names each pass over the others (row `Passing`). |
-| CAB, NAVX, RDP, PE, PowerShell, WSH text; a package of many entries or with a code-integrity catalog | Not measured (LIMIT-T060). |
+| Every other | [Below](#the-other-formats). |
+
+## The other formats
+
+What a file that verifies for its integrity only, with one short certificate, holds and takes:
+
+> **Memory.** At most 24 MiB and, times the octets of the file: 2 for a NAVX file, 3 for a CAB, 5 for a PE,
+> 6 for PowerShell, VBScript and JScript text and 20 for RDP. A WSF file, all of it XML, has the 40 times
+> [above](#what-reading-a-structure-holds). A package or bundle holds at most 4 times its
+> octets, its signature and XML counted as they expand (the file's octets where that is less), with its largest
+> entry, a code-integrity catalog too, and 24 MiB.
+>
+> **Time.** In a release build, at most 1 s, and 0.05 s for each MiB of the file, a package's counted as its
+> entries expand, for each digest algorithm its signatures name; a package or bundle takes 16 s more for each MiB of its
+> deflated entries, as they are in the file.
+
+The PE of the bound may have as many signatures as LIMIT-003 leaves, each with the hash of every page. XML
+filled by namespaces or attributes is held to the 40 times and the time [above](#what-reading-a-structure-holds) instead. Format detection
+runs before and [has its own figures](verification-budgets.md#format-detection). No test pins the time.
+
+Each multiple is of the copies the parser makes: a script is decoded, and a Windows Script Host one copied again
+without its signature; a WSF's scripts are blanked in one more copy, and the XML parser holds up to four copies of a text that
+has a reference or a lone carriage return, as it joins what follows; an RDP file's text is held as decoded, with its line
+ends changed, by setting and as signed.
+Text of UTF-16 holds the most, as a character of two octets there takes three once decoded.
+
+A deflated entry can be nearly all blocks that hold nothing. One of fixed codes takes 10 bits, and the reader builds
+its tables again for each: about 3 s for each MiB each time the entry is inflated. That is at most four times,
+as for the manifest of a bundle or of a package in one, so a small file can take minutes. LIMIT-T088 is to stop that.
+
+The rows (n) (`engine/src/tests/held_memory/structure.rs`) are the costliest structure found for each, and assert the memory. By
+
+`(ulimit -v 9000000; RSSIG_FIGURE_ONLY="(n)" cargo test --release --locked -p rssig-engine --lib held_memory_figures -- --ignored --nocapture)`
+
+one run on 2026-12-31 on four cores, MB of 2^20 octets:
+
+| Row | File | Holds | Allowed | Time | Allowed |
+|---|---|---|---|---|---|
+| a NAVX of 128 MB | 128 MB | 132 MB | 279 MB | 0.20 s | 7.4 s |
+| a CAB of 65,535 folders and 65,535 files | 2.2 MB | 6 MB | 30 MB | 0.00 s | 1.1 s |
+| a CAB of 14,900,000 data blocks | 128 MB | 132 MB | 407 MB | 0.24 s | 7.4 s |
+| a PE of 65,535 sections | 2.6 MB | 8 MB | 36 MB | 0.01 s | 1.1 s |
+| a PE of 64 signatures of page hashes | 125 MB | 311 MB | 649 MB | 0.50 s | 7.3 s |
+| a PowerShell script in UTF-8 | 128 MB | 260 MB | 791 MB | 1.65 s | 7.4 s |
+| a PowerShell script of what nearly is a marker | 128 MB | 260 MB | 791 MB | 1.53 s | 7.4 s |
+| a PowerShell script of three digest algorithms | 128 MB | 260 MB | 791 MB | 3.97 s | 22.2 s |
+| a PowerShell script in UTF-16 | 128 MB | 450 MB | 791 MB | 1.53 s | 7.4 s |
+| PowerShell XML in UTF-16 | 128 MB | 450 MB | 791 MB | 1.54 s | 7.4 s |
+| a JScript in ASCII | 64 MB | 194 MB | 407 MB | 1.10 s | 4.2 s |
+| a VBScript in UTF-16 | 64 MB | 259 MB | 407 MB | 1.09 s | 4.2 s |
+| a WSF of one script in UTF-16 | 64 MB | 259 MB | 2583 MB | 1.29 s | 4.2 s |
+| a WSF of text the XML parser joins in UTF-16 | 64 MB | 643 MB | 2583 MB | 1.77 s | 4.2 s |
+| an RDP of one signed setting in ASCII | 16 MB | 147 MB | 343 MB | 0.26 s | 1.8 s |
+| an RDP of one signed setting in UTF-16 | 16 MB | 163 MB | 343 MB | 0.24 s | 1.8 s |
+| an RDP of 4,093 unsigned settings in UTF-16 | 16 MB | 91 MB | 342 MB | 0.12 s | 1.8 s |
+| a package of 4,091 entries of 62 KB | 714 KB | 7 MB | 28 MB | 0.35 s | 18.8 s |
+| a package of 4,091 empty entries of names of 1,900 octets | 15 MB | 49 MB | 114 MB | 0.10 s | 2.6 s |
+| a package of 2,000 empty entries of 16,300 extra fields | 125 MB | 253 MB | 522 MB | 2.66 s | 7.3 s |
+| a package of 1 MB of empty DEFLATE blocks | 1 MB | 6 MB | 28 MB | 5.20 s | 17.0 s |
+| a bundle of a package of 1 MB of empty DEFLATE blocks in its manifest | 1 MB | 6 MB | 28 MB | 10.15 s | 17.0 s |
+| a package of 100 MB of empty stored DEFLATE blocks in its manifest | 100 MB | 104 MB | 424 MB | 1.25 s | 1601 s |
+| a package of a catalog of 8 MB | 12 KB | 13 MB | 32 MB | 0.02 s | 1.6 s |
+| a package of a catalog of 8 MB beside a payload of 60 MB | 90 KB | 64 MB | 84 MB | 0.11 s | 5.8 s |
 
 ## Names that collide
 
@@ -84,7 +146,7 @@ namespace names and lengths of local names at random. At 13 ns the steps of a Mi
 218 ms and the plain text of a `.wsf` 35, 253 in all. The time was first stated as 0.25 s, when a step was taken to cost 4 ns, and
 that is over it; at 0.4 s a step may take about 21 ns, and the slowest measured take about 60 percent, one sample of 70. A `.wsf` of 64 MiB may take
 25.6 s, where before the limit a package of 7 KB took 36. It leaves out what the parser reserves for each `<` and `=`
-([below](#what-the-parser-reserves)), more than one reading, a package's other structure (LIMIT-T060) and a debug build.
+([below](#what-the-parser-reserves)), more than one reading, a package's other structure ([below](#the-other-formats)) and a debug build.
 
 **Readings** in one verification. Content types, block map and a package's manifest: once for each digest
 algorithm of the file's signatures, of which a second ends in `invalid_appx`, so twice at most

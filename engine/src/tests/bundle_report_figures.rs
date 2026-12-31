@@ -620,6 +620,10 @@ pub(super) fn finish(
         digests.extend(tag);
         digests.extend(hash.digest(bytes));
     }
+    if let Some(catalog) = p.iter().find(|part| part.name == appx_fixtures::CI) {
+        digests.extend(b"AXCI");
+        digests.extend(hash.digest(&catalog.data));
+    }
     let blob = [b"PKCX".to_vec(), sign(content(hash, &digests, bundle))].concat();
     p.push(part(SIG, &blob, true));
     (zip(&p, false, false).0, blob.len())

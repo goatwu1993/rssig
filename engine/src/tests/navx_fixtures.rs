@@ -10,6 +10,9 @@ fn base() -> Vec<u8> {
     b
 }
 fn content(hash: crypto::Hash, fault: &str) -> Vec<u8> {
+    content_of(&base(), hash, fault)
+}
+fn content_of(file: &[u8], hash: crypto::Hash, fault: &str) -> Vec<u8> {
     let mut sip = vec![
         vec![2, 1, 1],
         tlv(
@@ -62,14 +65,17 @@ fn content(hash: crypto::Hash, fault: &str) -> Vec<u8> {
     let ty = if fault == "sip-type" { 25 } else { 30 };
     seq(&[
         seq(&[oid(&[43, 6, 1, 4, 1, 130, 55, 2, 1, ty]), seq(&sip)]),
-        seq(&[alg, tlv(4, &hash.digest(&base()))]),
+        seq(&[alg, tlv(4, &hash.digest(file))]),
     ])
 }
 fn attach(cms: &[u8]) -> Vec<u8> {
-    let mut b = base();
+    attach_to(base(), cms)
+}
+fn attach_to(mut b: Vec<u8>, cms: &[u8]) -> Vec<u8> {
+    let end = b.len() as u32;
     b.extend(b"NXSB");
     b.extend(cms);
-    b.extend(44u32.to_le_bytes());
+    b.extend(end.to_le_bytes());
     b.extend(b"NXSB");
     b
 }
@@ -77,6 +83,15 @@ fn attach(cms: &[u8]) -> Vec<u8> {
 /// content.
 pub(super) fn signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
     attach(&cms(&content(crypto::Hash::Sha256, "")))
+}
+/// A NAVX file of `payload`, signed as [`signed_by`] says.
+#[cfg(feature = "path-differential")]
+pub(super) fn signed_of(payload: &[u8], cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    let mut file = base()[..40].to_vec();
+    file[28..32].copy_from_slice(&(payload.len() as u32).to_le_bytes());
+    file.extend(payload);
+    let signature = cms(&content_of(&file, crypto::Hash::Sha256, ""));
+    attach_to(file, &signature)
 }
 pub(super) fn write(out: &mut Generated) {
     out.put("unsigned.navx", base());

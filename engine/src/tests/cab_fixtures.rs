@@ -22,7 +22,9 @@ pub(super) fn base() -> Vec<u8> {
     b
 }
 fn content(hash: crypto::Hash) -> Vec<u8> {
-    let b = base();
+    content_of(&base(), hash)
+}
+fn content_of(b: &[u8], hash: crypto::Hash) -> Vec<u8> {
     let input = [&b[..4], &b[8..34], &[0; 4], &b[60..]].concat();
     let algorithm = match hash {
         crypto::Hash::Sha1 => seq(&[oid(&[43, 14, 3, 2, 26]), vec![5, 0]]),
@@ -42,12 +44,22 @@ fn content(hash: crypto::Hash) -> Vec<u8> {
     ])
 }
 fn attach(signature: &[u8]) -> Vec<u8> {
-    let mut b = base();
-    let len = (signature.len() + 7) & !7;
+    attach_to(base(), signature)
+}
+fn attach_to(mut b: Vec<u8>, signature: &[u8]) -> Vec<u8> {
+    let (end, len) = (b.len(), signature.len());
+    let len = (len + 7) & !7;
     b[48..52].copy_from_slice(&(len as u32).to_le_bytes());
     b.extend(signature);
-    b.resize(98 + len, 0);
+    b.resize(end + len, 0);
     b
+}
+/// The unsigned cabinet `cabinet`, laid out as [`base`] is, signed by the
+/// SignedData `cms` builds over its SHA-256 content.
+#[cfg(feature = "path-differential")]
+pub(super) fn signed_of(cabinet: Vec<u8>, cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    let signature = cms(&content_of(&cabinet, crypto::Hash::Sha256));
+    attach_to(cabinet, &signature)
 }
 /// The CAB signed by the SignedData `cms` builds over its SHA-256 content.
 pub(super) fn signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {

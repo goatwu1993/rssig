@@ -11,6 +11,8 @@ use x509_cert::ext::Extension;
 mod failures;
 #[cfg(feature = "path-differential")]
 mod names;
+#[cfg(feature = "path-differential")]
+mod structure;
 
 /// The least octets one element of a report's lists takes in a certificate,
 /// by kind: what makes a report longest for its certificate.
@@ -895,6 +897,26 @@ fn long_names_in_an_msi(shape: Shape) -> Input {
     }
 }
 
+/// (f) [`unused`] of `count` certificates in an MSI, or in a PowerShell script:
+/// the signature is copied out of either.
+#[cfg(feature = "path-differential")]
+fn unused_elsewhere(script: bool, count: usize, shape: Shape) -> Input {
+    let der = Cert::leaf("signer", 1, "R", 3).der();
+    let mut held = vec![der.clone()];
+    held.extend((0..count).map(|n| filled(shape, &format!("{n}"), ROOM)));
+    let id = identity_of(&Signs { der, key: 1 });
+    let sign =
+        |content: &[u8]| failure_certificates::signed_over(&id, content.to_vec(), &held, vec![]);
+    Input {
+        file: match script {
+            true => powershell_fixtures::signed_by(&sign),
+            false => msi_fixtures::signed_by(&sign),
+        },
+        crls: vec![full_crl(&forge::name("R"), 3)],
+        ..Input::default()
+    }
+}
+
 /// (f) An integrity-only MSI of one signature and its PKCS#9 countersignature, each of
 /// a signer of its own whose subject is as long as rssig reads: two certificates
 /// that a verification needs decoded at once.
@@ -941,6 +963,8 @@ fn long_countersigner_in_an_msi(shape: Shape) -> Input {
 enum Filling {
     /// Its issuer's name, in this shape.
     Issuer(Shape),
+    /// Its issuer's name, the one directoryName of this kind.
+    IssuerOf(Named),
     /// Entries of a one-octet serial and nothing else.
     Entries,
     /// Entries with a reasonCode.
@@ -1055,6 +1079,13 @@ fn stored(count: usize, octets: usize, filling: Filling) -> Input {
                 Filling::Issuer(shape) => {
                     let issuer = long_name(shape, &format!("{n}"), octets);
                     crate::trust::crl_under(&issuer, 5, vec![number], |_| {})
+                }
+                Filling::IssuerOf(named) => {
+                    // `[0]` names, `[4]` a directoryName, the Name.
+                    let names = named.value(octets);
+                    let directory = der::one(&names, 0xa0).unwrap().body;
+                    let issuer = der::one(directory, 0xa4).unwrap().body;
+                    crate::trust::crl_under(issuer, 5, vec![number], |_| {})
                 }
                 Filling::Entries => crate::trust::crl_under(&short, 3, vec![number], |tbs| {
                     tbs.revoked_certificates = Some(entries(22, None));
@@ -1741,7 +1772,7 @@ fn format_of(file: &[u8]) -> crate::format::Format {
     } else if file.starts_with(b"<job") {
         Format::Wsh(crate::parse::wsh::Kind::Wsf)
     } else {
-        Format::Rdp
+        crate::format::detect(file, None).unwrap()
     }
 }
 
@@ -1944,7 +1975,8 @@ fn print_held(what: &str, make: &dyn Fn() -> Input) {
         String::from_utf8(times).unwrap().parse().unwrap()
     });
     // A package's signature is counted as it expands.
-    let counted = file.len() - expands.stored + expands.parts + roots;
+    // One that expands to less than it is counts as the file holds it.
+    let counted = file.len().max(file.len() - expands.stored + expands.parts) + roots;
     let mut bound = times * counted + 50 * crls + (24 << 20) + expands.largest;
     if included {
         // CLI-T021: seven fifths of each certificate and CRL held as PEM
@@ -2076,6 +2108,12 @@ fn held_memory_figures() {
         (3, 8_000_000, Filling::Issuer(Shape::Cns)),
         (1, 8_000_000, Filling::Issuer(Shape::Pairs)),
         (3, 8_000_000, Filling::Issuer(Shape::Pairs)),
+        (62, ROOM, Filling::Issuer(Shape::Attributes)),
+        (1, 8_000_000, Filling::Issuer(Shape::Attributes)),
+        (3, 8_000_000, Filling::Issuer(Shape::Attributes)),
+        (3, 8_000_000, Filling::Issuer(Shape::EmptyCns)),
+        (1, 8_000_000, Filling::IssuerOf(Named::Misordered)),
+        (3, 8_000_000, Filling::IssuerOf(Named::Misordered)),
         (3, 8_000_000, Filling::Entries),
         (3, 8_000_000, Filling::Reasons),
         (3, 8_000_000, Filling::Extensions),
@@ -2146,6 +2184,13 @@ fn held_memory_figures() {
             format!("(f) an MSI of 1 unused of two names of 1 MB, {shape:?}"),
             Box::new(move || long_names_in_an_msi(shape)),
         ));
+        // As many as the 16 MiB a script's signature may take as text hold.
+        for (what, script) in [("an MSI", false), ("a PowerShell script", true)] {
+            inputs.push((
+                format!("(f) {what} of 180 unused, {shape:?}"),
+                Box::new(move || unused_elsewhere(script, 180, shape)),
+            ));
+        }
         inputs.push((
             format!("(f) an MSI of a signer and a countersigner of 1 MB, {shape:?}"),
             Box::new(move || long_countersigner_in_an_msi(shape)),
@@ -2362,6 +2407,8 @@ fn held_memory_figures() {
     }
     // (l) Certificates filled by what judging their extensions reads (LIMIT-T061).
     inputs.extend(names::rows());
+    // (n) The structure of each other format (docs/parser-bounds.md).
+    inputs.extend(structure::rows());
     // (m) Signatures whose tokens carry certificates no path uses, of which a
     // result keeps the decoding: many signatures of a few each, and one of
     // many (LIMIT-T043).

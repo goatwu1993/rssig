@@ -306,6 +306,10 @@ for the costliest filling is in `docs/tasks/limit-t056.md` at commit `019386d`):
 | (d) a CRL of 7.6 MB filled by one directoryName of its issuingDistributionPoint, its first RDN out of order | 286 MB | 405 MB | 1.2 s of 30 |
 | (f) an MSI of one unused certificate of two names of 1 MB | 79 MB | 105 MB | 0.3 s of 3 |
 
+In one run on 2026-12-31, an MSI and a script of 180 unused certificates held at
+most 43 % of the bound, and a CRL's issuer of other fillings (empty names, RDNs of
+40 attributes, one out of order) at most 63 %.
+
 The rows (l) (`engine/src/tests/held_memory/names.rs`) are of a certificate's
 extensions, and each says how its file ends. Each row prints its figure with
 
