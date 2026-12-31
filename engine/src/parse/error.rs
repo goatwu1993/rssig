@@ -137,6 +137,14 @@ impl Error {
             .map(|e| e.index)
     }
 
+    /// The bound that ended an inspection (LIMIT-008), found in the chain as
+    /// `rdp_scope_entry` finds its entry. It caused this error only when
+    /// `kind()` is `InspectionLimit`; a conversion gives it as `details`.
+    #[cfg(feature = "verify-core")]
+    pub(crate) fn inspection_stop(&self) -> Option<&super::nested::InspectionStop> {
+        self.caused_by()
+    }
+
     /// The first `T` in this error's chain, a `T` that has no source. A nested
     /// parser error is asked for its own, since its `source()` passes over the
     /// first cause when it prints that cause itself.

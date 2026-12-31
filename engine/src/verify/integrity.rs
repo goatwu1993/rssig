@@ -267,7 +267,12 @@ fn bind(
         let computed = kept(&mut digests.pages[hash.index()], convert, || {
             #[cfg(test)]
             counts::PAGES.with(|count| count.set(count.get() + 1));
-            pe.page_hashes(hash)
+            // The image cannot be page-hashed (PE-002).
+            tagged(
+                pe.page_hashes(hash),
+                ErrorCode::InvalidPe,
+                Stage::PageHashes,
+            )
         })?;
         if computed != expected {
             return Err(VerificationError::new(

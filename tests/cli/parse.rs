@@ -533,7 +533,8 @@ fn recursive_parse_fails_closed_at_the_default_depth_limit() {
     let (exit, json) = invoke(&["parse-nested-depth9.der"], &["--format", "cms"]);
     assert_eq!(exit, 1);
     let error = &json["results"][0]["error"];
-    assert_eq!(error["code"], "malformed_cms");
+    assert_eq!(error["code"], "resource_limit_exceeded");
+    assert_eq!(error["details"]["resource"], "inspection_depth");
     assert_eq!(error["stage"], "cms");
     assert!(
         error["message"]

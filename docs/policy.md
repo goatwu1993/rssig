@@ -559,7 +559,7 @@ placed as a signature's own, fails the file.
 - **Unit tests:** `container_and_limit_codes_are_never_a_signatures_own_failure`
   and `an_untyped_error_is_never_set_aside` in
   `engine/src/verify/authenticode.rs`;
-  `an_untyped_integrity_error_fails_the_file_under_any` and
+  `page_hashes_of_headers_over_a_page_fail_the_file_under_any` and
   `set_aside_signers_are_charged_to_the_reports_budget` in
   `engine/src/tests/signature_policy.rs`;
   `only_the_parse_command_uses_the_cms_inspector` in `tests/repository.rs`.

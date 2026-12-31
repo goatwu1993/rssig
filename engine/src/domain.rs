@@ -699,7 +699,7 @@ impl VerificationError {
     /// which the repository check
     /// `no_code_attaches_a_typed_error_as_an_anyhow_context` keeps true.
     pub(crate) fn from_internal(error: anyhow::Error, code: ErrorCode, stage: Stage) -> Self {
-        Self::from_chain(&error, code, stage, Vec::new(), None, None)
+        Self::from_chain(&error, code, stage, Vec::new(), |result| result)
     }
 
     /// `causes` holds the messages of the entries above `error`. They come
@@ -707,16 +707,14 @@ impl VerificationError {
     /// message when none did (a `VerificationError` has no source, so it ends
     /// the chain), or a parser error's own. The summary of the parser error
     /// that decides is not a cause, as when it is converted directly.
-    /// `scope` is an unsupported RDP signscope parser error's `details.scope`,
-    /// and `entry` a duplicate WIN_CERTIFICATE's `details.entry` (PE-008),
-    /// each added only when its own kind decides.
+    /// `detail` adds the `details` of a parser error's own kind, and runs only
+    /// when that kind decides.
     fn from_chain(
         error: &anyhow::Error,
         code: ErrorCode,
         stage: Stage,
         mut causes: Vec<String>,
-        scope: Option<&str>,
-        entry: Option<usize>,
+        detail: impl FnOnce(Self) -> Self,
     ) -> Self {
         // Apart from `causes`: `error` is not the source of the entry above it,
         // the parser error is, so nothing of that entry is cut for it.
@@ -727,10 +725,7 @@ impl VerificationError {
             // No typed layer: `typed_chain` left every entry's message in `own`.
             let mut result = Self::new(code, stage, own.join(": "));
             result.causes = own;
-            if let Some(scope) = scope {
-                result = result.detail("scope", crate::quoted::text(scope));
-            }
-            result.detail_if_some("entry", entry)
+            detail(result)
         };
         causes.append(&mut result.causes);
         result.causes = causes;
@@ -859,17 +854,30 @@ impl VerificationError {
                 ErrorCode::DuplicateCertificateEntry,
                 Stage::CertificateTable,
             ),
-            ErrorKind::MalformedCms | ErrorKind::InspectionLimit => {
-                (ErrorCode::MalformedCms, Stage::Cms)
-            }
+            ErrorKind::MalformedCms => (ErrorCode::MalformedCms, Stage::Cms),
+            ErrorKind::InspectionLimit => (ErrorCode::ResourceLimitExceeded, Stage::Cms),
         };
-        let scope = (error.kind() == ErrorKind::UnsupportedRdpScope)
-            .then(|| error.rdp_scope_entry())
-            .flatten();
-        let entry = (error.kind() == ErrorKind::DuplicateCertificateEntry)
-            .then(|| error.duplicate_certificate_entry())
-            .flatten();
-        Self::from_chain(&error.inner, code, stage, causes, scope, entry)
+        Self::from_chain(&error.inner, code, stage, causes, |result| {
+            match error.kind() {
+                ErrorKind::UnsupportedRdpScope => {
+                    result.detail_if_some("scope", error.rdp_scope_entry().map(crate::quoted::text))
+                }
+                // PE-008.
+                ErrorKind::DuplicateCertificateEntry => {
+                    result.detail_if_some("entry", error.duplicate_certificate_entry())
+                }
+                // LIMIT-008.
+                ErrorKind::InspectionLimit => match error.inspection_stop() {
+                    Some(stop) => result
+                        .detail("resource", stop.resource)
+                        .detail("limit", stop.limit)
+                        .detail("used", stop.used)
+                        .detail("requested", stop.requested),
+                    None => result,
+                },
+                _ => result,
+            }
+        })
     }
 }
 
@@ -3343,6 +3351,69 @@ mod tests {
         ));
         assert_eq!(error.code, ErrorCode::InvalidCertificateTable);
         assert!(!error.details.contains_key("entry"), "{:?}", error.details);
+    }
+
+    // One list generates an exhaustive match and the rows, so a new
+    // `ErrorKind` does not compile until its code and stage are given here.
+    macro_rules! conversions {
+        ($($kind:ident => $code:ident, $stage:ident;)*) => {
+            #[allow(dead_code)]
+            fn every_kind(kind: ErrorKind) {
+                match kind {
+                    $(ErrorKind::$kind => {})*
+                }
+            }
+            const CONVERSIONS: &[(ErrorKind, ErrorCode, Stage)] =
+                &[$((ErrorKind::$kind, ErrorCode::$code, Stage::$stage)),*];
+        };
+    }
+    conversions! {
+        InvalidMsi => InvalidMsi, Msi;
+        UnsignedMsi => Unsigned, Msi;
+        InvalidAppx => InvalidAppx, Appx;
+        UnsupportedAppx => UnsupportedAppx, Appx;
+        UnsignedAppx => Unsigned, Appx;
+        InvalidPe => InvalidPe, Pe;
+        InvalidPowershell => InvalidPowershell, Powershell;
+        UnsignedPowershell => Unsigned, Powershell;
+        InvalidWsh => InvalidWsh, Wsh;
+        UnsignedWsh => Unsigned, Wsh;
+        UnsupportedWsfXml => InvalidWsh, Wsh;
+        InvalidRdp => InvalidRdp, Rdp;
+        UnsignedRdp => Unsigned, Rdp;
+        UnsupportedRdpScope => UnsupportedRdpScope, Rdp;
+        Unsigned => Unsigned, Pe;
+        InvalidCab => InvalidCab, Cab;
+        UnsignedCab => Unsigned, Cab;
+        InvalidNavx => InvalidNavx, Navx;
+        UnsignedNavx => Unsigned, Navx;
+        InvalidCertificateTable => InvalidCertificateTable, CertificateTable;
+        DuplicateCertificateEntry => DuplicateCertificateEntry, CertificateTable;
+        MalformedCms => MalformedCms, Cms;
+        InspectionLimit => ResourceLimitExceeded, Cms;
+    }
+
+    /// CLI-T002: every parser error kind's code and stage, converted directly
+    /// and by a caller whose default is another code, with its causes kept.
+    #[test]
+    fn every_parser_error_kind_converts_to_its_code_and_stage() {
+        for (kind, code, stage) in CONVERSIONS {
+            let error = || Error::new(*kind, anyhow::anyhow!("leaf").context("above"));
+            let internal = VerificationError::from_internal(
+                anyhow::Error::from(error()),
+                ErrorCode::ReadFailed,
+                Stage::Input,
+            );
+            for converted in [VerificationError::from(error()), internal] {
+                assert_eq!(
+                    (converted.code, converted.stage),
+                    (*code, *stage),
+                    "{kind:?}"
+                );
+                assert_eq!(converted.causes, ["above", "leaf"], "{kind:?}");
+                assert!(converted.details.is_empty(), "{kind:?}");
+            }
+        }
     }
 
     /// A parser error's `kind()` names the code it converts to, wherever the

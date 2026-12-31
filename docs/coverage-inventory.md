@@ -49,8 +49,9 @@ does not read a `warnings` list for codes. The invariant group `warnings`
 names a case for each.
 Current gaps are explicit:
 
-- `invalid_certificate`: no declarative code
-  assertions. Add narrowly isolated reachable verification cases; malformed CLI
+- `invalid_certificate`: no declarative code assertions. The library's
+  `crl_distribution_points` gives it to a malformed cRLDistributionPoints, which
+  the unit tests of `engine/src/retrieval.rs` assert; malformed CLI
   trust-file configuration errors do not substitute for engine failures.
 - `configuration`: library configuration errors (a feature compiled out, CRL
   retrieval without trust); CLI configuration/argument diagnostics

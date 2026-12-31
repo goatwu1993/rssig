@@ -6,6 +6,7 @@ use super::{
     CanonicalName, TrustLoadError, TrustLoadErrorCode as Code, TrustLoadErrorKind as Kind,
     TrustStore,
 };
+use crate::parse::CertificateError;
 use alloc::{collections::BTreeMap, format, rc::Rc, sync::Arc, vec, vec::Vec};
 use anyhow::ensure;
 use rustls_pki_types::CertificateDer;
@@ -605,12 +606,15 @@ fn validate(bytes: &[u8], kind: Kind, index: usize) -> Result<(), TrustLoadError
     let parsed = match kind {
         Kind::Crl => crate::oid::crl_from_der(bytes)
             .map(|_| ())
-            .map_err(crate::compat_error),
+            .map_err(|e| (Code::InvalidEncoding, crate::compat_error(e))),
         _ => crate::oid::certificate_from_der(bytes)
             .map(|_| ())
-            .map_err(anyhow::Error::from),
+            .map_err(|e| match e {
+                CertificateError::Limit(_) => (Code::LimitExceeded, e.into()),
+                CertificateError::Der(_) => (Code::InvalidEncoding, e.into()),
+            }),
     };
-    parsed.map_err(|e| TrustLoadError::new(kind, Code::InvalidEncoding, Some(index), Some(e)))?;
+    parsed.map_err(|(code, e)| TrustLoadError::new(kind, code, Some(index), Some(e)))?;
     if kind != Kind::Crl {
         // The anchor rssig's path builder reads (PATH-011): a root it cannot
         // read is refused here, so no verification with the store fails on
