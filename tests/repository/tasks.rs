@@ -942,13 +942,14 @@ fn tree_under(top: &Path, build: &Path, tracked: Option<&BTreeSet<PathBuf>>) -> 
             let file_type = entry.file_type().unwrap();
             // A directory the scan leaves out, followed through a link too.
             // Build output is `target` at the top and in the detached fuzz,
-            // limbo and pkits crates; a directory of that name elsewhere is
-            // read.
+            // limbo, pkits and references crates; a directory of that name
+            // elsewhere is read.
             let skipped_dir = name == ".git"
                 || path == top.join("target")
                 || path == top.join("fuzz/target")
                 || path == top.join("limbo/target")
                 || path == top.join("pkits/target")
+                || path == top.join("references/target")
                 || path.canonicalize().is_ok_and(|p| p == build)
                 || path.join(".git").exists()
                 || path == top.join("docs/tasks");
@@ -1222,8 +1223,8 @@ fn the_tree_scan_reports_links_and_skips_other_checkouts() {
     std::os::unix::fs::symlink("user@host.1234:5678", top.join("docs/.#crl.md")).unwrap();
     std::fs::create_dir_all(top.join("_build/tmp")).unwrap();
     std::fs::write(top.join("_build/tmp/notes.md"), "XYZ-T999").unwrap();
-    // `target` is build output only at the top and in the fuzz, limbo and
-    // pkits crates.
+    // `target` is build output only at the top and in the fuzz, limbo,
+    // pkits and references crates.
     std::fs::create_dir_all(top.join("docs/target")).unwrap();
     std::fs::write(top.join("docs/target/plan.md"), "XYZ-T002").unwrap();
     std::fs::create_dir_all(top.join("fuzz/target")).unwrap();
@@ -1232,6 +1233,8 @@ fn the_tree_scan_reports_links_and_skips_other_checkouts() {
     std::fs::write(top.join("limbo/target/built.md"), "XYZ-T999").unwrap();
     std::fs::create_dir_all(top.join("pkits/target")).unwrap();
     std::fs::write(top.join("pkits/target/built.md"), "XYZ-T999").unwrap();
+    std::fs::create_dir_all(top.join("references/target")).unwrap();
+    std::fs::write(top.join("references/target/built.md"), "XYZ-T999").unwrap();
     // The build directory named through a link still names `_build`.
     let aliases = top.with_extension("aliases");
     let _remove_aliases = crate::Scratch::new(&aliases);

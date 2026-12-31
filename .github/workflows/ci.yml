@@ -58,6 +58,8 @@ jobs:
         run: make limbo-lint
       - name: Check pkits/
         run: make pkits-lint
+      - name: Check references/
+        run: make references-lint
       - name: Check formatting and Clippy
         run: make lint-workspace
       - name: Check which code decodes or encodes a name

@@ -63,7 +63,8 @@ fn taken<'a>(tree: &'a str, list: &[&str]) -> Vec<&'a str> {
 /// feature of rustls-webpki that nothing enables, so the tree is read and not
 /// the lockfile. That `schannel` is in the whole tree shows that every target
 /// was read, and `clap` in the short one that it is not empty. The harnesses
-/// with a lockfile of their own (`fuzz/`, `limbo/`, `pkits/`) are not read.
+/// with a lockfile of their own (`fuzz/`, `limbo/`, `pkits/`, `references/`) are
+/// not read.
 #[test]
 fn no_build_of_the_workspace_compiles_foreign_crypto() {
     let tree = |more: &[&str]| {

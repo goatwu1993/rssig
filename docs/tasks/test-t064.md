@@ -37,9 +37,8 @@ For a change to CRL or path handling:
 It is a separate maintenance step: never inside `cargo test` or the product,
 and OpenSSL is no dependency of either package (docs/architecture.md, "Constraints").
 
-Its session decides how inputs are generated and replayed, which OpenSSL build
-is run and how its version is recorded (docs/decisions.md, "Reference
-sources", says the clones are read, never built: the task says where its
-binary comes from, or changes that sentence), and how its verdict is matched with
+The OpenSSL is the one `references/run.sh` builds at the pinned commit
+([Reference harness](../testing.md#reference-harness)). Its session decides how
+inputs are generated and replayed, and how its verdict is matched with
 rssig's. Naming the run in the `review-loop` skill's "Before a review" adds a
 command and changes neither who decides, the review nor what merges.

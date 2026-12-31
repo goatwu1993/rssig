@@ -43,7 +43,9 @@ name.
 
 - Commit no copy of a document whose licence forbids it.
 - A rule that departs from what Microsoft documents says so and why.
-- A reference is read and cited, never built, linked or run by rssig.
+- A reference is read and cited, and never linked, built or run by rssig or its
+  ordinary tests. `make references` runs two of them, apart
+  ([testing](testing.md#reference-harness)).
 
 ## Pinned expectations
 
@@ -225,7 +227,8 @@ inside `cargo test` or the product.
 
 OpenSSL, Bouncy Castle, BoringSSL, osslsigncode, jsign and relic are read
 from Git clones at the repository root, which `.gitignore` ignores and the
-workspace excludes. They are read, never built or linked into rssig. Fetch
+workspace excludes. They are read, never linked into rssig;
+`make references` builds the first two outside their clones. Fetch
 the ones an entry needs, from the repository root:
 
 | Directory | Repository | Commit checked out |

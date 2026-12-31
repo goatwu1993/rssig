@@ -234,6 +234,9 @@ token's time is [TIME-017](#time-017-a-tsa-revoked-after-its-tokens-time-for-a-r
 - **Pins:** acceptance
 - **Sources:**
   - docs/architecture.md, "Constraints": fail closed for unknown revocation status; CRL-001.
+  - The references differ on a certificate that has expired since: OpenSSL uses a current CRL for it, as rssig does.
+    Bouncy Castle e03fee0b sets aside a CRL whose thisUpdate is not before the certificate's notAfter
+    (`pkix/.../PKIXCRLUtil.java:71`), so such a signer has no status there (run, `make references`).
 
 ### TIME-015: A signer revoked after its timestamp for a reason that states no compromise stays valid
 

@@ -29,10 +29,10 @@ unset CDPATH
 export LC_ALL=C
 cd "$(dirname "$0")/.."
 
-# Every folder a job builds in. The actions save and restore the same four;
+# Every folder a job builds in. The actions save and restore the same ones;
 # `target` holds those of `cargo llvm-cov` and scripts/lint-doc-tests.sh too.
-folders=(target fuzz/target limbo/target pkits/target)
-lockfiles=(Cargo.lock fuzz/Cargo.lock limbo/Cargo.lock pkits/Cargo.lock)
+folders=(target fuzz/target limbo/target pkits/target references/target)
+lockfiles=(Cargo.lock fuzz/Cargo.lock limbo/Cargo.lock pkits/Cargo.lock references/Cargo.lock)
 
 inputs() {
   echo "image ${ImageOS:-unknown}"

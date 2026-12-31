@@ -300,16 +300,18 @@ fn break_conditions_selects_the_run() {
 /// The note `make quick` ends with (BUILD-T060).
 const TOOLCHAIN_NOTE: &str = "CARGO=\"echo\" scripts/toolchain-check.sh";
 
-/// The commands `make quick` must keep: formatting of the four crates,
+/// The commands `make quick` must keep: formatting of the five crates,
 /// lockfile drift, the repository tests, Clippy and the toolchain note.
-const QUICK_NEEDS: [&str; 10] = [
+const QUICK_NEEDS: [&str; 12] = [
     "echo fmt --check",
     "echo fmt --check --manifest-path fuzz/Cargo.toml",
     "echo fmt --check --manifest-path limbo/Cargo.toml",
     "echo fmt --check --manifest-path pkits/Cargo.toml",
+    "echo fmt --check --manifest-path references/Cargo.toml",
     "./fuzz/check.sh",
     "scripts/lockfile-drift.sh limbo",
     "scripts/lockfile-drift.sh pkits",
+    "scripts/lockfile-drift.sh references",
     "echo test --locked --test repository",
     "echo clippy --all-targets --locked -- -D warnings",
     TOOLCHAIN_NOTE,

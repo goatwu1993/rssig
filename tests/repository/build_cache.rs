@@ -253,7 +253,7 @@ runs:
 
 /// What a cache holds of Cargo's home, and the build folders.
 const DOWNLOADS: &str = "~/.cargo/registry/index ~/.cargo/registry/cache ~/.cargo/git/db";
-const FOLDERS: &str = "target fuzz/target limbo/target pkits/target";
+const FOLDERS: &str = "target fuzz/target limbo/target pkits/target references/target";
 /// The commit of the cache action.
 const PIN: &str = "0057852bfaa89a56745cba8c7296529d2fc39830";
 
@@ -478,7 +478,7 @@ fn a_cache_is_whole_stripped_and_restored_by_its_exact_name_alone() {
             [restores, saves]
         );
     }
-    let script = broken(&script, "folders=(", " pkits/target)", ")");
+    let script = broken(&script, "folders=(", " references/target)", ")");
     let fuzz = broken(
         &fuzz,
         "Restore the acc",
@@ -810,6 +810,8 @@ mod the_script {
             "limbo/Cargo.lock",
             "pkits/Cargo.toml",
             "pkits/Cargo.lock",
+            "references/Cargo.toml",
+            "references/Cargo.lock",
             "Makefile",
             super::CI,
             super::RESTORE,
@@ -920,6 +922,8 @@ mod the_script {
             "limbo/Cargo.lock",
             "pkits/Cargo.toml",
             "pkits/Cargo.lock",
+            "references/Cargo.toml",
+            "references/Cargo.lock",
             "Makefile",
             "scripts/build-cache.sh",
             "scripts/lint-doc-tests.sh",
@@ -1000,6 +1004,7 @@ mod the_script {
             "fuzz/target/debug",
             "limbo/target/debug",
             "pkits/target/debug",
+            "references/target/debug",
         ] {
             let profile = dir.join(profile);
             // The crate of the second has another name than its package.
@@ -1012,6 +1017,7 @@ mod the_script {
                 ("rssig-fuzz", "parse_cms"),
                 ("rssig-limbo", "rssig_limbo"),
                 ("rssig-pkits", "rssig_pkits"),
+                ("rssig-references", "rssig_references"),
                 // In no lockfile: a package not known is not kept.
                 ("unlisted", "unlisted"),
             ] {
@@ -1049,10 +1055,16 @@ mod the_script {
     }
 
     fn built_files(dir: &Path) -> Vec<PathBuf> {
-        let mut all: Vec<PathBuf> = ["target", "fuzz/target", "limbo/target", "pkits/target"]
-            .iter()
-            .flat_map(|folder| files(&dir.join(folder)))
-            .collect();
+        let mut all: Vec<PathBuf> = [
+            "target",
+            "fuzz/target",
+            "limbo/target",
+            "pkits/target",
+            "references/target",
+        ]
+        .iter()
+        .flat_map(|folder| files(&dir.join(folder)))
+        .collect();
         all.sort();
         all
     }

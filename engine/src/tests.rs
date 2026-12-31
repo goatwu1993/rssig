@@ -31,6 +31,7 @@ mod powershell_fixtures;
 mod psxml_fixtures;
 mod quoted_values;
 mod rdp_fixtures;
+mod reference_differences;
 mod rsa_key_sizes;
 mod set_aside_figures;
 mod set_order;
@@ -1168,6 +1169,7 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
     ),
     ("universal_names::write", universal_names::write),
     ("issuer_names::write", issuer_names::write),
+    ("reference_differences::write", reference_differences::write),
     (
         "path_limit_certificates::write",
         path_limit_certificates::write,

@@ -19,6 +19,8 @@ required BUILD-T079
 required CAT-T001
 required CMS-T015
 required CMS-T018
+required CRL-T066
+required CRL-T067
 required CRL-T076
 required CRL-T077
 required CRL-T096
@@ -26,9 +28,12 @@ required CRL-T105
 required CRL-T122
 required CRL-T137
 required CRL-T153
+required CRL-T154
 required CRL-T159
+required CRL-T163
 required PATH-T012
 required PATH-T050
+required PATH-T084
 required PATH-T085
 required PATH-T087
 required TEST-T084

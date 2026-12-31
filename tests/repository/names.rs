@@ -27,13 +27,14 @@ const SELF: &str = "tests/repository/names.rs";
 
 /// Where the tree's code is: what a name a document gives is looked for in,
 /// Markdown, the fixtures and [`FOREIGN`] aside.
-const CODE: [&str; 10] = [
+const CODE: [&str; 11] = [
     "engine/",
     "src/",
     "tests/",
     "fuzz/",
     "limbo/",
     "pkits/",
+    "references/",
     "scripts/",
     ".github/",
     "Makefile",

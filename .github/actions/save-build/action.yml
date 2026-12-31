@@ -38,4 +38,5 @@ runs:
           fuzz/target
           limbo/target
           pkits/target
+          references/target
         key: ${{ inputs.key }}

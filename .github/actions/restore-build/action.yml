@@ -48,6 +48,7 @@ runs:
           fuzz/target
           limbo/target
           pkits/target
+          references/target
         key: ${{ steps.key.outputs.key }}
     # A restore that broke off is removed. A whole one is stripped again, so
     # that this job compiles the repository's own code whatever was saved.

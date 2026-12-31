@@ -2481,8 +2481,8 @@ const EXCLUDED_INDEXES: &[(&str, &str)] = &[
 /// Acceptance entries of [`EXCLUDED_INDEXES`] whose check needs no
 /// certificate path (POLICY-009): of `TIME-`, that a timestamp is not after
 /// the validation time; of `PATH-`, how an embedded certificate is read
-/// (PATH-033, PATH-034, PATH-040, which also refuses a TSTInfo `tsa` name, and
-/// PATH-041); of
+/// (PATH-033, PATH-034, PATH-040, which also refuses a TSTInfo `tsa` name,
+/// PATH-041 and PATH-048); of
 /// `POLICY-`, the signature policy and that verifying again gives the same
 /// result.
 const PATH_FREE_ENTRIES: &[&str] = &[
@@ -2491,6 +2491,7 @@ const PATH_FREE_ENTRIES: &[&str] = &[
     "PATH-034",
     "PATH-040",
     "PATH-041",
+    "PATH-048",
     "POLICY-001",
     "POLICY-002",
     "POLICY-010",
@@ -2879,6 +2880,11 @@ const REJECTED_ELSEWHERE: &[(&str, &str)] = &[
         "crl-011-fetch-invalid-nested-signature-requests-nothing",
         "CRL-011 says nothing is fetched for an input that cannot verify; this \
          file fails a nested signature's CMS check (CMS-001) in every mode",
+    ),
+    (
+        "path-016-bad-leaf-length-padded",
+        "PATH-016 is the path builder's reading; this file's certificate has a \
+         length that no part of its CMS may have, so it fails in every mode",
     ),
 ];
 

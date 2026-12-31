@@ -17,7 +17,7 @@ CA's alike (rsa 0.9.10 `src/key.rs:168-174`, checked at `:505-530`):
 
 [ALG-006](../alg.md#alg-006-an-rsa-key-is-accepted-whether-or-not-its-modulus-length-is-a-multiple-of-8) and
 [boundaries.md](../boundaries.md) state these limits as today's behavior; no
-entry decides them and no case pins them.
+entry decides them.
 
 ## The references
 
