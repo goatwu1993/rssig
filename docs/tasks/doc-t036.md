@@ -19,7 +19,7 @@ In the `coordinate-release` skill, unless another place is named:
   decided without asking.
 - **Order.** How the plan's order, priority and "waited for" rank is not said.
 - **The release gate.** The release task is taken when the exit criteria
-  hold, and one criterion needs steps that task itself adds.
+  hold, and one of them, that the checklist passes, is met by that task alone.
 - **After the release's pull request.** Its merge removes the release task, so
   section 1 finds no open milestone, while
   steps 3 and 4 of the [release checklist](../release.md#release-checklist),
@@ -43,9 +43,6 @@ BUILD-T054. In text that change did not make:
 - **Answers not yet built.** [harness-history.md](../harness-history.md#answered-not-yet-on-main)
   lists owner answers whose rule no skill or AGENTS.md holds yet, and nothing
   says whether they bind before their task lands.
-- **What the release document holds.** The skill, section 2, says no list of
-  tasks and no count. [build-t027.md](build-t027.md) has both, and counts in it
-  are stale.
 - **"Picking it up".** That section of
   [harness-history.md](../harness-history.md#picking-it-up) speaks to a
   coordinator, and neither the skill nor AGENTS.md sends one there.

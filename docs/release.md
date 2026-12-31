@@ -2,8 +2,8 @@
 
 What a release of rssig supports and ships, and how one is made. rssig is
 pre-release (0.x) and unpublished:
-nothing is on crates.io, and the tagged releases, 0.2.0 (BUILD-T007) and
-0.3.0, are tagged on GitHub only, with source and no binaries. Nothing here claims Windows
+nothing is on crates.io, and the releases, 0.2.0 (BUILD-T007), 0.3.0 and
+0.4.0, are tagged on GitHub only, with source and no binaries. Nothing here claims Windows
 policy parity ([boundaries](boundaries.md)).
 
 ## Supported toolchain
@@ -20,9 +20,9 @@ It was measured, not estimated, on 2026-12-01 against the committed
 | 1.89.0 | passes | passes (both packages) | builds with no features, `xml` and `verify-core`; `cargo test -p rssig-engine --no-default-features --features verify-core` passes |
 | 1.88.0 | fails: `uuid@1.29.0 requires rustc 1.89.0` | not reached | not reached |
 
-The 1.89.0 row was measured again for 0.3.0 on 2026-12-15, on x86_64 Linux at
-`main` e5c802f with the release changes: every cell passes as above, the
-`thumbv7em-none-eabi` builds included.
+The 1.89.0 row was measured again for 0.3.0 on 2026-12-15 (`main` e5c802f) and
+for 0.4.0 on 2026-12-31 (`main` e60023a4), on x86_64 Linux with the release's
+changes: every cell passes as above, the `thumbv7em-none-eabi` builds included.
 
 1.88 is not only refused by the declaration: with `--ignore-rust-version`,
 `uuid` 1.29 (through `cfb`, the engine's `msi` feature) fails to compile there
@@ -190,7 +190,7 @@ rssig follows Cargo's semver rules for 0.x versions and nothing more:
   until 1.0 a consumer pins the exact version it was written against.
   Supported versions and vulnerability reporting are in
   [SECURITY.md](../SECURITY.md) (DOC-T008, PR #145).
-- 0.2.0 (BUILD-T007) and 0.3.0 are tagged on GitHub only, with no binaries; binaries
+- 0.2.0 (BUILD-T007), 0.3.0 and 0.4.0 are tagged on GitHub only, with no binaries; binaries
   (BUILD-T009) and publishing to crates.io are later decisions. Install one with
   `cargo install --locked --git https://github.com/goatwu1993/rssig --tag v<version> rssig`.
 
@@ -245,6 +245,10 @@ of it.
    `cargo +1.89.0 test --locked`, the engine's `thumbv7em-none-eabi` builds
    with no features, `xml` and `verify-core`, and
    `cargo +1.89.0 test --locked -p rssig-engine --no-default-features --features verify-core`.
+   Then verify the real signed files of
+   [Runs over real signed files](#runs-over-real-signed-files) with its commands
+   and add the result to its list. A file that verified for the last release and
+   does not now is a finding, handled before the merge.
    CI runs the tests and `make lint` again on the bot's pull request, once its
    runs are approved.
 3. **macOS run.** Start the `Rust verification` workflow by hand on the head of
@@ -284,7 +288,7 @@ of it.
    These commands assume GNU tar and coreutils; on macOS use `gtar` (Homebrew
    `gnu-tar`) and `shasum -a 256`, which writes the same format.
    Attach the archives and `SHA256SUMS` to the GitHub release.
-7. **Crates.** Only once publishing is decided (not for 0.2.0 or 0.3.0):
+7. **Crates.** Only once publishing is decided (not for 0.2.0, 0.3.0 or 0.4.0):
    `cargo publish -p rssig-engine`, then `-p rssig`. Before the first publish, add `repository` and `documentation`
    to both manifests (`cargo package` warns that they are missing).
 
@@ -342,6 +346,32 @@ proprietary) with `--fetch-crls`.
   without `--allow-sha1`; with it and `--allow-countersignature-content-type`
   it is `certificate_chain_invalid`, since its chain carries SHA-1 signatures
   (POLICY-T011).
+- 0.4.0, on 2026-12-31, with the same roots: the same 49 of the 50 and both
+  `.winmd` files, and the same results for `System.Numerics.Vectors.dll`.
+
+```sh
+v=1.0.4370.26 p=microsoft.web.webview2
+curl -fsSO "https://api.nuget.org/v3-flatcontainer/$p/$v/$p.$v.nupkg"
+unzip -q "$p.$v.nupkg" -d webview2
+for f in MicrosoftRootCert MicRooCerAut_2010-06-23 MicRooCerAut2011_2011_03_22; do
+  curl -fsSO "http://crl.microsoft.com/pki/certs/$f.crt"
+  openssl x509 -inform DER -in "$f.crt" -noout -fingerprint -sha256 | tr -d : | tr A-F a-f
+  openssl x509 -inform DER -in "$f.crt" >> microsoft-roots.pem
+done
+find webview2 -type f \( -name '*.dll' -o -name '*.exe' -o -name '*.winmd' \) -print0 |
+  xargs -0 rssig verify --no-system-roots --roots microsoft-roots.pem --fetch-crls
+```
+
+The package's SHA-256 is
+`1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4`; two of its
+`.dll` and `.exe` files are not signed. The roots come over HTTP: compare the SHA-256 of
+each before use.
+
+| Root | SHA-256 |
+| --- | --- |
+| 2001 | `885de64c340e3ea70658f01e1145f957fcda27aabeea1ab9faa9fdb0102d4077` |
+| 2010 | `df545bf919a2439c36983b54cdfc903dfa4f37d3996d8d84b4c31eec6f3c163e` |
+| 2011 | `847df6a78497943f27fc72eb93f9a637320a02b561d0a91b09e87a7807ed7c61` |
 
 ## Proposed CI jobs
 

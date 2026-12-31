@@ -16,4 +16,4 @@ or a Cargo-enforced boundary is wanted over LIB-T032's boundary test. The
 builder must stay `no_std + alloc` ([release targets](../release.md#targets):
 `verify-core` is type-checked for `thumbv7em-none-eabi`).
 
-Until the owner answers, the workspace keeps its two packages.
+The owner's answer on 2026-12-15 was "not yet": two packages stay.
