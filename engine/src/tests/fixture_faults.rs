@@ -171,6 +171,11 @@ fn set_extension(cert: &mut Certificate, oid: &str, value: Vec<u8>) {
 }
 
 fn bad_timestamp_signature(legacy: bool) -> Vec<u8> {
+    with_timestamp_signer(legacy, corrupt_signature)
+}
+
+/// A timestamped PE whose timestamp's SignerInfo is what `edit` makes of it.
+pub(super) fn with_timestamp_signer(legacy: bool, edit: fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
     let good = timestamped_pe(legacy, false, false, NOW);
     let pe = pe::Pe::parse(&good).unwrap();
     let cms = pe.certificate().unwrap();
@@ -182,14 +187,11 @@ fn bad_timestamp_signature(legacy: bool) -> Vec<u8> {
         let values = parts(unsigned[0].full);
         let token = der::one(&values[1], 0x31).unwrap().body;
         let token = if legacy {
-            corrupt_signature(token)
+            edit(token)
         } else {
             edit_cms(token, |token_sd| {
                 let index = token_sd.len() - 1;
-                token_sd[index] = tlv(
-                    0x31,
-                    &corrupt_signature(der::one(&token_sd[index], 0x31).unwrap().body),
-                );
+                token_sd[index] = tlv(0x31, &edit(der::one(&token_sd[index], 0x31).unwrap().body));
             })
         };
         fields[6] = tlv(

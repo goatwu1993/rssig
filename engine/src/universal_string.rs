@@ -181,6 +181,18 @@ fn walk(der: &[u8], kind: Kind, mut visit: impl FnMut(Node<'_>, bool)) -> Option
     Some(())
 }
 
+/// Whether the identifier octet of each attribute value of the Name `der` is
+/// one of `tags`; false for what is no Name.
+#[cfg(feature = "verify-core")]
+pub(crate) fn name_holds_only(der: &[u8], tags: &[u8]) -> bool {
+    let mut only = true;
+    walk(der, Kind::Name, |value, _| {
+        only &= tags.contains(&value.tag)
+    })
+    .is_some()
+        && only
+}
+
 /// The identifier octet of a UTF8String.
 pub(crate) const UTF8_STRING: u8 = 0x0c;
 

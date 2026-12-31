@@ -487,7 +487,7 @@ pub(super) fn write(out: &mut Generated) {
     // CMS-003: the signer's issuer as a PrintableString, in the SignerInfo.
     let printable = common_name(0x13, b"rssig test root");
     out.put(
-        "bad-cms-signer-issuer-printable.exe",
+        "good-cms-signer-issuer-printable.exe",
         pe_naming(&plain, &printable, &[]),
     );
     // PATH-048: the signer's subject, one attribute twice in its RDN.

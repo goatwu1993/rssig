@@ -1,5 +1,7 @@
 use crate::domain::{ErrorCode, Stage, VerificationError};
+use crate::parse::CertificateLimit;
 use crate::report::DecodedCertificate;
+use crate::trust::NameDigest;
 use crate::{
     crypto::{self, Hash},
     der::{self, Node},
@@ -722,16 +724,14 @@ fn verify_signer_inner<'a, 'c>(
     let mut selected: Option<&DecodedCertificate> = None;
     let mut matching_certificates = 0usize;
     let mut ambiguous = false;
+    // The issuer as a name (CMS-003). One longer than a certificate's may be
+    // (PATH-041) is no certificate's, and is not read.
+    let issuer = (sid[0].full.len() <= CertificateLimit::NAME_OCTETS)
+        .then(|| NameDigest::of_signer(sid[0].full));
     for candidate in certificates {
-        if crate::universal_string::name_der(&candidate.tbs_certificate.issuer)
-            .map_err(crate::compat_error)?
-            != sid[0].full
-            || candidate
-                .tbs_certificate
-                .serial_number
-                .to_der()
-                .map_err(crate::compat_error)?
-                != sid[1].full
+        let serial = candidate.tbs_certificate.serial_number.to_der();
+        if serial.map_err(crate::compat_error)? != sid[1].full
+            || Some(candidate.scope().signer_issuer_digest(candidate)?) != issuer.as_ref()
         {
             continue;
         }

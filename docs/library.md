@@ -1168,6 +1168,15 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A signer's issuer is matched as a name
+
+A SignerInfo that spells its certificate's issuer in another letter case, spacing,
+text type or order inside an RDN verifies
+([CMS-003](cms.md#cms-003-the-signer-certificate-is-matched-by-issuer-name-and-exact-serial)).
+It was `invalid_signature`, or `invalid_timestamp` in a timestamp. A file with two
+distinct certificates of the signer's serial whose issuers differ only so is
+`ambiguous_signer_certificate`, where one of them was selected.
+
 #### A PowerShell script signed as Windows-1252 text verifies
 
 A `.ps1`, `.psm1` or `.psd1` without a byte order mark also verifies when its

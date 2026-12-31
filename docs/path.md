@@ -2433,8 +2433,9 @@ fails the file, included (LIMIT-004).
 
 Only a certificate has these limits, and a name in an extension that rssig reads
 itself where `x509-cert` does not (`written_names.rs`, CRL-010) the 1 MiB. A CRL's
-issuer, an issuerAndSerialNumber, a TSTInfo `tsa` name and any other in an
-extension have none, where OpenSSL caps every name. What the cap is for, the memory of a name
+issuer, a TSTInfo `tsa` name and any other in an
+extension have none, where OpenSSL caps every name; an issuerAndSerialNumber's
+over it matches no certificate (CMS-003). What the cap is for, the memory of a name
 held decoded and reported, a certificate's names take; and a CRL that did not
 load, or a compared name that did not decode, would be gone on without. A
 CRL's issuer or distribution point padded with white space is the same name

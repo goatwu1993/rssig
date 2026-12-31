@@ -730,7 +730,7 @@
         "path-027-good-leaf-maps-any-policy",
         "path-013-bad-leaf-san-x400-address",
         "crl-010-point-of-some-reasons-then-of-all-partition-decides",
-        "cms-003-bad-signer-issuer-in-another-string-type",
+        "cms-003-signer-issuer-in-another-string-type",
         "path-048-bad-leaf-name-attribute-repeated",
         "path-006-good-ca-critical-eku",
         "path-006-good-ca-critical-crldp",
@@ -10409,6 +10409,138 @@
       "generator": "engine/src/tests/signer_selection.rs::regenerate_cms_signer_fixtures",
       "cases": [
         "cms-004-good-signer-reordered"
+      ]
+    },
+    {
+      "file": "good-cms-signer-issuer-case.exe",
+      "sha256": "20b097999b5c56d9f454cb4ef66f62aa71938f64494c7a754bab1eae24ee1f5a",
+      "bytes": 1816,
+      "description": "CMS-003: a signer issued by root.der's key, named in the SignerInfo by its issuer's text in another ASCII case. Deterministic public test keys.",
+      "generator": "engine/src/tests/signer_selection.rs::regenerate_cms_signer_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-003-signer-issuer-in-another-case"
+      ]
+    },
+    {
+      "file": "good-cms-signer-issuer-spaces.exe",
+      "sha256": "ceef141b857e1b8a9ec012443fada8ad20f0a96e1fd3ce2398753c70cd2a5037",
+      "bytes": 1824,
+      "description": "CMS-003: a signer issued by root.der's key, named in the SignerInfo by its issuer's text with leading, trailing and repeated spaces. Deterministic public test keys.",
+      "generator": "engine/src/tests/signer_selection.rs::regenerate_cms_signer_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-003-signer-issuer-with-other-spaces"
+      ]
+    },
+    {
+      "file": "good-cms-signer-issuer-set-order.exe",
+      "sha256": "eb81991712c598cf26c4090738d44488bc49134712028de711a017a50c04151d",
+      "bytes": 1848,
+      "description": "CMS-003: a signer issued by root.der's key, named in the SignerInfo by its issuer, one RDN of two attributes, out of DER order; the certificate has it in order. Deterministic public test keys.",
+      "generator": "engine/src/tests/signer_selection.rs::regenerate_cms_signer_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-003-signer-issuer-in-another-set-order"
+      ]
+    },
+    {
+      "file": "good-cms-signer-issuer-set-order-both.exe",
+      "sha256": "ba6eeb908e1d1aa02771c02ae497e93a0a8dba09160955c768aa6cab11b9ada5",
+      "bytes": 1848,
+      "description": "CMS-003: a signer issued by root.der's key, named in the SignerInfo by the octets of its issuer, one RDN of two attributes out of DER order. Deterministic public test keys.",
+      "generator": "engine/src/tests/signer_selection.rs::regenerate_cms_signer_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-003-signer-issuer-out-of-set-order-in-both"
+      ]
+    },
+    {
+      "file": "good-cms-timestamp-signer-issuer-case.exe",
+      "sha256": "f39972319f2a1ae3353c5d3f90107b272c41bb40b92a5df2007b6b74ccedd7fb",
+      "bytes": 3824,
+      "description": "CMS-003: good-rfc3161.exe whose token's SignerInfo names the TSA certificate's issuer in another ASCII case. Deterministic public test keys.",
+      "generator": "engine/src/tests/signer_selection.rs::regenerate_cms_signer_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-003-timestamp-signer-issuer-in-another-case"
+      ]
+    },
+    {
+      "file": "good-cms-countersigner-issuer-case.exe",
+      "sha256": "0823e1fafdfd8407368f4a68607bd771b215602777879c204ed21180032ed088",
+      "bytes": 2832,
+      "description": "CMS-003: good-countersignature.exe whose countersignature names the TSA certificate's issuer in another ASCII case. Deterministic public test keys.",
+      "generator": "engine/src/tests/signer_selection.rs::regenerate_cms_signer_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-003-countersigner-issuer-in-another-case"
+      ]
+    },
+    {
+      "file": "good-cms-rdp-signer-issuer-case.rdp",
+      "sha256": "261f6d07787565ddfd72e78ad9567627be91b0449d49669f30357aca73bc4ca6",
+      "bytes": 1494,
+      "description": "CMS-003: good.rdp whose SignerInfo names the signer's issuer in another ASCII case; never open in a client. Deterministic public test keys.",
+      "generator": "engine/src/tests/signer_selection.rs::regenerate_cms_signer_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-003-rdp-signer-issuer-in-another-case"
+      ]
+    },
+    {
+      "file": "bad-cms-signer-issuer-non-ascii-case.exe",
+      "sha256": "c48228c828db3ed6eb95e55f29b6e09a6b77731ca43f443ed49be703f6280d62",
+      "bytes": 1800,
+      "description": "CMS-003: a signer issued by root.der's key, named in the SignerInfo by its issuer's text with a non-ASCII letter in another case. Deterministic public test keys.",
+      "generator": "engine/src/tests/signer_selection.rs::regenerate_cms_signer_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-003-bad-signer-issuer-in-another-non-ascii-case"
+      ]
+    },
+    {
+      "file": "bad-cms-signer-issuer-rdn-order.exe",
+      "sha256": "b6bc7258f71dc634fd9cc57df53cb9d38a0f39ccd37ac59bbb54a56b3e74f506",
+      "bytes": 1824,
+      "description": "CMS-003: a signer issued by root.der's key, named in the SignerInfo by its issuer's two RDNs in the other order. Deterministic public test keys.",
+      "generator": "engine/src/tests/signer_selection.rs::regenerate_cms_signer_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-003-bad-signer-issuer-in-another-rdn-order"
+      ]
+    },
+    {
+      "file": "bad-cms-signer-issuer-visible-string.exe",
+      "sha256": "44aec55878e884a9307235621c843329cfa54eea93cb05590546d7eebb5e249d",
+      "bytes": 1816,
+      "description": "CMS-003: a signer issued by root.der's key, named in the SignerInfo by its issuer's text as a VisibleString; the certificate has a UTF8String. Deterministic public test keys.",
+      "generator": "engine/src/tests/signer_selection.rs::regenerate_cms_signer_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-003-bad-signer-issuer-as-a-visible-string"
+      ]
+    },
+    {
+      "file": "bad-cms-signer-issuer-twice-first.exe",
+      "sha256": "d03945f885ee22aa782a840fdf6325c4d667d3c6e744acab25fa14e491a73e56",
+      "bytes": 2232,
+      "description": "CMS-004: two certificates of the signer's serial and key, whose issuers differ in ASCII case, the one the SignerInfo does not copy first. Deterministic public test keys.",
+      "generator": "engine/src/tests/signer_selection.rs::regenerate_cms_signer_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-004-bad-signer-issuer-spelled-twice-first"
+      ]
+    },
+    {
+      "file": "bad-cms-signer-issuer-twice-last.exe",
+      "sha256": "da8472ccc6e22c4ba05bdee9e685decfcab6527c6b0c4b24e85cba0193fabef9",
+      "bytes": 2232,
+      "description": "CMS-004: bad-cms-signer-issuer-twice-first.exe with its certificates in the other order. Deterministic public test keys.",
+      "generator": "engine/src/tests/signer_selection.rs::regenerate_cms_signer_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cms-004-bad-signer-issuer-spelled-twice-last"
       ]
     },
     {
@@ -25805,14 +25937,14 @@
       ]
     },
     {
-      "file": "bad-cms-signer-issuer-printable.exe",
+      "file": "good-cms-signer-issuer-printable.exe",
       "sha256": "efab22ae41cd1e5dec5aa7533ae2b59821a8a369d82b4dab89197a495878deb4",
       "bytes": 1744,
       "description": "CMS-003: a signer that root.der issued, named in the SignerInfo by the same issuer text as a PrintableString; the certificate has a UTF8String. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "cms-003-bad-signer-issuer-in-another-string-type"
+        "cms-003-signer-issuer-in-another-string-type"
       ]
     },
     {

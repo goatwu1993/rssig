@@ -222,6 +222,9 @@
         "cms-004-bad-signer-key-first",
         "cms-004-bad-signer-key-last",
         "cms-004-bad-signer-policy-first",
+        "cms-003-signer-issuer-in-another-case",
+        "cms-003-bad-signer-issuer-in-another-non-ascii-case",
+        "cms-004-bad-signer-issuer-spelled-twice-first",
         "cms-003-bad-signer-missing"
       ]
     },

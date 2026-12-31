@@ -3,8 +3,9 @@
 //! issuer on a path (PATH-037), to match a CRL's issuer to a certificate's
 //! issuer (CRL-041) and two path issuers' names (CRL-008), to tell whether a
 //! certificate is self-issued (PATH-004, PATH-027) or within a directoryName
-//! constraint (PATH-022), and to match a timestamp's TSTInfo `tsa`
-//! directoryName to its TSA certificate's names (TSA-006).
+//! constraint (PATH-022), to match a timestamp's TSTInfo `tsa`
+//! directoryName to its TSA certificate's names (TSA-006), and to find a
+//! signer's certificate ([`NameDigest::of_signer`], CMS-003).
 //!
 //! Two names match when they have the same RDNs in the same order, an RDN's
 //! attributes match as a multiset, and two attributes match when their types
@@ -290,9 +291,39 @@ impl NameDigest {
             read.and_then(|()| prepare(der, own_value, true, &mut |part| prepared.update(part)));
         let digest = match written {
             Some(_) => prepared,
-            None => Sha256::new_with_prefix([1]).chain_update(der),
+            None => return Self::of_octets(der),
         };
         Self(digest.finalize().into())
+    }
+
+    /// The digest of a name that matches its own octets alone.
+    fn of_octets(der: &[u8]) -> Self {
+        let octets = Sha256::new_with_prefix([1]).chain_update(der);
+        Self(octets.finalize().into())
+    }
+
+    /// [`Self::of`] the issuer a SignerInfo or its signer's certificate names
+    /// (CMS-003), but that a name with a value of a type OpenSSL refuses, as
+    /// a VisibleString, matches its own octets alone: of a certificate's, those
+    /// `name_der` gives, each RDN in DER order.
+    pub(crate) fn of_signer(der: &[u8]) -> Self {
+        /// Those of `B_ASN1_PRINTABLE` (`include/openssl/asn1.h.in:498`), but
+        /// for the reserved and rare ones it calls unknown.
+        const READ: [u8; 9] = [
+            BIT_STRING,
+            UTF8_STRING,
+            0x12, // NumericString
+            PRINTABLE_STRING,
+            TELETEX_STRING,
+            IA5_STRING,
+            UNIVERSAL_STRING,
+            BMP_STRING,
+            0x30, // SEQUENCE
+        ];
+        if crate::universal_string::name_holds_only(der, &READ) {
+            return Self::of(der);
+        }
+        Self::of_octets(der)
     }
 }
 

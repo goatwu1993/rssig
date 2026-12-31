@@ -44,7 +44,7 @@ Observed ones. A new entry takes the next free number.
 |---|---|---|---|
 | [CMS-001](#cms-001-the-signers-signature-must-verify-with-the-signer-certificates-key) | The signer's signature must verify with the signer certificate's key | Decided | acceptance |
 | [CMS-002](#cms-002-the-signature-algorithm-must-agree-with-the-signer-key-and-take-no-forbidden-parameters) | The signature algorithm must agree with the signer key and take no forbidden parameters | Decided | acceptance |
-| [CMS-003](#cms-003-the-signer-certificate-is-matched-by-exact-issuer-and-serial) | The signer certificate is matched by exact issuer and serial | Decided | acceptance |
+| [CMS-003](#cms-003-the-signer-certificate-is-matched-by-issuer-name-and-exact-serial) | The signer certificate is matched by issuer name and exact serial | Decided | acceptance |
 | [CMS-004](#cms-004-distinct-certificates-matching-the-signer-identifier-are-rejected) | Distinct certificates matching the signer identifier are rejected | Decided | acceptance |
 | [CMS-005](#cms-005-the-messagedigest-attribute-must-match-the-content) | The messageDigest attribute must match the content | Decided | acceptance |
 | [CMS-006](#cms-006-the-signed-contenttype-must-match-the-encapsulated-content) | The signed contentType must match the encapsulated content | Decided | acceptance |
@@ -133,18 +133,26 @@ parameters fail first, as the generic error ALG-005 describes)
     unclear what was signed.
   - [cms-security.md](cms-security.md), row "Signature parameters".
 
-### CMS-003: The signer certificate is matched by exact issuer and serial
+### CMS-003: The signer certificate is matched by issuer name and exact serial
 
 The signer is identified by IssuerAndSerialNumber (SignerInfo version 1),
-compared with the embedded candidates by canonical DER issuer and serial. A
-SignerInfo whose issuer or serial matches no embedded certificate, or a
+compared with the embedded candidates: the serial by its bytes, the issuer as a
+name, by the comparison of PATH-037 and CRL-041. Letter case, spacing, text type
+and the order inside an RDN do not count; a non-ASCII letter's case and the order
+of the RDNs do. An issuer with a value of a type OpenSSL refuses in a name, such
+as VisibleString, or calls unknown (`B_ASN1_UNKNOWN`), matches only the bytes of the certificate's issuer with each
+RDN in DER order; one over 1 MiB, as OpenSSL reads none
+(`crypto/x509/x_name.c:24`), matches nothing. A SignerInfo whose issuer or serial matches no embedded certificate, or a
 SignedData without the signer certificate, is `invalid_signature` at `cms`.
 A subjectKeyIdentifier identity is inspectable but not supported for
 verification. The same rule applies to RFC 3161 tokens, PKCS#9
 countersignatures and RDP signatures.
 
 - **Status:** Decided
-- **Decided by:** written choice, PR #37 (CMS-T001) and PR #38 (CMS-T002)
+- **Decided by:** owner, PR #375 ("Match like OpenSSL (Recommended)", 2026-12-23,
+  offered as "Accepts more: other letter case, spacing, text type, or order inside
+  a multi-value part"); the rest written choice, PR #37 (CMS-T001) and PR #38
+  (CMS-T002)
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5652 section 5.3: `sid` identifies the signer's certificate.
@@ -152,20 +160,24 @@ countersignatures and RDP signatures.
     identity" and "Signer certificate selection".
   - No match: OpenSSL `crypto/cms/cms_smime.c:408-413` (`CMS_verify`,
     `CMS_R_SIGNER_CERTIFICATE_NOT_FOUND`) fails too; Bouncy Castle
-    `cms/SignerInformation.java:85-97` reads the same `sid` and leaves
-    certificate lookup to the caller's store.
-  - **Departure:** both references compare the issuer as a name, not by its
-    bytes, so another letter case or string type matches: OpenSSL
-    `crypto/cms/cms_lib.c:711-718` with `crypto/x509/x509_cmp.c:293-323`
-    (`X509_NAME_cmp`), Bouncy Castle
+    `cms/SignerInformation.java:85-97` leaves the lookup to the caller.
+  - Both compare the issuer as a name: OpenSSL `crypto/cms/cms_lib.c:711-718`
+    with `crypto/x509/x509_cmp.c:293-323` (`X509_NAME_cmp`), Bouncy Castle
     `cert/selector/X509CertificateHolderSelector.java:119-125` with
-    `asn1/x500/X500Name.java:265-293`. rssig refuses such a signer. The owner
-    chose OpenSSL's comparison (PR #375), which CMS-T015 brings.
+    `asn1/x500/X500Name.java:265-293`.
+  - **Departure:** Bouncy Castle also matches a VisibleString, and RDNs in
+    another order. OpenSSL reads no name with a value outside `B_ASN1_PRINTABLE`
+    (`include/openssl/asn1.h.in:498`, `crypto/asn1/tasn_dec.c:275`), where rssig
+    still matches those bytes.
+- **Unit tests:** `a_signers_issuer_openssl_does_not_read_matches_its_octets_alone`
+  and `a_signers_issuer_is_read_within_its_bound_and_a_certificates_once` in
+  `engine/src/tests/signer_selection.rs`.
 
 ### CMS-004: Distinct certificates matching the signer identifier are rejected
 
 When more than one distinct embedded certificate matches the signer's issuer
-and serial, verification fails with `ambiguous_signer_certificate` at `cms`
+and serial (CMS-003), two whose issuers differ only in spelling included,
+verification fails with `ambiguous_signer_certificate` at `cms`
 before the signature or any path is checked, in either order and even when
 the candidates share the public key or one of them is trusted. Byte-identical
 duplicates are one candidate, and certificate order never changes the result
@@ -176,7 +188,9 @@ path builder verifies, so a signer whose issuer signed only the larger copy
 fails (PATH-032, PATH-T047). (Embedded duplicates do not supply trust: PATH-001.)
 
 - **Status:** Decided
-- **Decided by:** written choice, PR #38 (CMS-T002)
+- **Decided by:** written choice, PR #38 (CMS-T002); owner, PR #375 (2026-12-23:
+  "two certificates with one serial and issuers differing only in spelling fail as
+  ambiguous")
 - **Pins:** acceptance
 - **Sources:**
   - [cms-security.md](cms-security.md#signer-certificate-selection-cms-t002).
