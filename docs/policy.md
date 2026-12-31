@@ -622,7 +622,11 @@ error is the `error` of the signature it stopped. Either result names the
 signature policy in `policy.signatures`, as every result of a verification
 does. An error from a bundle member comes with the member's own signatures;
 the file's error adds `details.bundle_package`,
-which the errors in the list, as the member reported them, do not. Under
+which the errors in the list, as the member reported them, do not. The
+`appx_publisher_mismatch` of a package that does not bind to its bundle
+(POLICY-002) is no signature's failure, but comes with the bundle's own
+signatures, all checked by then; it names the package in `details.file_name`
+and has no `details.bundle_package`. Under
 `--fetch-crls`, an error rewritten as `crl_fetch_aborted` keeps the list, and
 so does the failure that ends retrieval before any request (CRL-011), which
 under `any` is the first signature that failed in file order.
@@ -635,6 +639,9 @@ under `any` is the first signature that failed in file order.
     so no outcome can be listed for it; a fatal error is no signature's
     failure. Once a nested signature has verified, the primary's failure no
     longer decides the file, so the fatal error is reported.
+  - Written choice (POLICY-T008): a binding compares the signatures that
+    verified, so its failure says which those are. CRL retrieval does not read
+    that list, so what is asked and accepted is as without it (POLICY-T016).
 - **Note:** PR #294 (PE-T005) made a second PE certificate-table entry
   PE-008's fatal `duplicate_certificate_entry`, so a PE file has one primary.
   The case whose failing primary was the first of two entries was removed with
@@ -649,7 +656,9 @@ under `any` is the first signature that failed in file order.
   and `a_fatal_error_after_a_verified_primary_is_the_files_error` in
   `engine/src/verify/authenticode.rs`;
   `a_fatal_error_after_a_verified_nested_signature_is_the_files_error` in
-  `engine/src/tests/signature_policy.rs`.
+  `engine/src/tests/signature_policy.rs`;
+  `a_bundles_signatures_beside_a_binding_mismatch_ask_about_nothing` in
+  `engine/src/retrieval.rs`.
 
 ### POLICY-005: A result reports whether the TSA EKU had to be critical
 

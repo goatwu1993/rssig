@@ -341,7 +341,8 @@ pub struct VerificationError {
     details: BTreeMap<String, Value>,
     pub causes: Vec<String>,
     /// Every signature checked before verification stopped, when this
-    /// error is a signature's failure (POLICY-004), on its way to the
+    /// error is a signature's failure, or a bundle's own when a package does
+    /// not bind to it (POLICY-004), on its way to the
     /// [`crate::Rejection`] that gives them: never written, and absent from
     /// an error a caller holds.
     #[serde(skip)]
@@ -421,6 +422,10 @@ pub(crate) struct Carried {
     /// Whether the check before the first CRL request, without revocation,
     /// failed with it (CRL-011).
     before_requests: bool,
+    /// Whether it says that a package does not bind to its bundle, so that the
+    /// signatures beside it are the bundle's and it is none of theirs
+    /// (POLICY-004).
+    of_binding: bool,
 }
 
 /// Each list as its count: the octets are the certificates'.
@@ -432,6 +437,7 @@ impl fmt::Debug for Carried {
             .field("affected", &self.affected.is_some())
             .field("lifetime_signing", &self.lifetime_signing)
             .field("before_requests", &self.before_requests)
+            .field("of_binding", &self.of_binding)
             .finish()
     }
 }
@@ -575,6 +581,23 @@ impl VerificationError {
         self.carried
             .as_ref()
             .is_some_and(|carried| carried.before_requests)
+    }
+    /// Say that a package does not bind to its bundle, whose checked
+    /// `signatures` these are (POLICY-004).
+    #[cfg(feature = "appx")]
+    pub(crate) fn of_binding(mut self, signatures: Vec<crate::result::Signature>) -> Self {
+        self.carry().of_binding = true;
+        self.signatures = Some(signatures);
+        self
+    }
+    /// The failures of the signatures listed beside this error, where it is
+    /// one of theirs: what CRL retrieval reads of the list. None where a
+    /// package does not bind to its bundle: no signature's failure is that.
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn signature_failures(&self) -> impl Iterator<Item = &Self> {
+        let binding = self.carried.as_ref().is_some_and(|c| c.of_binding);
+        let listed = self.signatures.iter().flatten().filter(move |_| !binding);
+        listed.filter_map(|signature| signature.result().err())
     }
     fn carry(&mut self) -> &mut Carried {
         Arc::make_mut(self.carried.get_or_insert_default())
@@ -2172,8 +2195,9 @@ pub struct RejectedAnswer {
     /// file's own (POLICY-003).
     pub error: VerificationError,
     pub policy: Policy,
-    /// Every signature checked before verification stopped; absent when
-    /// the error is no signature's (POLICY-004).
+    /// Every signature checked before verification stopped, or a bundle's own
+    /// when a package does not bind to it; absent when the error is another
+    /// that is no signature's (POLICY-004).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signatures: Option<Vec<SignatureAnswer>>,
     /// What qualifies the file's answer, empty or not.
@@ -2372,8 +2396,9 @@ pub struct FileFailure {
     /// unreadable file, a refused option, a host limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policy: Option<Policy>,
-    /// Every signature checked before verification stopped; absent when
-    /// the error is no signature's (POLICY-004).
+    /// Every signature checked before verification stopped, or a bundle's own
+    /// when a package does not bind to it; absent when the error is another
+    /// that is no signature's (POLICY-004).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signatures: Option<Vec<SignatureAnswer>>,
     /// What qualifies the file's answer, empty or not.

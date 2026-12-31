@@ -76,7 +76,7 @@ change.
 3. **An absent list is an empty list**, unless its documentation gives
    absence another meaning: `signatures` of a rejected file's result is absent
    when its `error` is no signature's, a fatal error or one raised before any
-   signature was checked ([POLICY-004](policy.md#policy-004-a-signatures-failure-comes-with-the-signatures-checked-so-far-and-a-fatal-error-with-none)),
+   signature was checked, but not when a package does not bind to its bundle ([POLICY-004](policy.md#policy-004-a-signatures-failure-comes-with-the-signatures-checked-so-far-and-a-fatal-error-with-none)),
    `warnings` of a verified signature in a rejected file's list is absent
    because such an entry says nothing to rely on, and `appx.bundle_packages`
    is absent when the package is not a bundle. The lists omitted when empty
