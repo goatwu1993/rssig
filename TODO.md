@@ -75,7 +75,7 @@ that.
 | `CMS` | `CMS-T026` | CMS-T025 test: Give the specification's cases paths that do not name the checkout |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T086` | LIMIT-T085 fix: Bound what an MSI's names cost where their hashes collide |
+| `LIMIT` | `LIMIT-T087` | LIMIT-T086 test: State the memory bound and the figures of the rows (k) and (l) by what they hold now |
 | `POLICY` | `POLICY-T017` | POLICY-T016 fix: Decide if a CRL source is asked where a bundle's binding lacks just a CRL (owner decision) |
 | `CLI` | `CLI-T024` | CLI-T023 fix: Print one prose member on an error, not `message` and `detail` both |
 | `INSPECT` | `INSPECT-T009` | INSPECT-T008 feat: Name the certificate that signed in each signer `parse` prints |
@@ -125,13 +125,12 @@ that.
 - [ ] **LIMIT-T063** test: Count what an answer asked for certificates and CRLs allocates, which peak memory hides.
   A second copy made while a PEM is written, or of a token's certificates when a result takes them, would pass today's
   tests; [limit-t063.md](docs/tasks/limit-t063.md) has what is pinned, what to count and what stands in the way.
-- [ ] **LIMIT-T066** test: Give the row of `held_memory_figures` for a signer and a countersigner of 1 MB a margin over a process's spread.
-  The row "(f) an MSI of a signer and a countersigner of 1 MB, Pairs" holds nearly all its bound allows, and a run can end over it.
-  Find what the row holds beside its input, and fit the row or restate its bound so that it passes whatever else the machine does;
-  [limit-t066.md](docs/tasks/limit-t066.md) has the runs.
 - [ ] **LIMIT-T069** test: Measure what a verification holds with a CRL source over many requests.
   No committed row shows the memory bound where a source returns CRLs of another key over many requests (CRL-T092):
   [limit-t069.md](docs/tasks/limit-t069.md).
+- [ ] **LIMIT-T086** test: State the memory bound and the figures of the rows (k) and (l) by what they hold now.
+  Since LIMIT-T043 no row of `held_memory_figures` holds over 76 % of its bound, so a rise by a fifth would pass:
+  [limit-t086.md](docs/tasks/limit-t086.md). Waits for LIMIT-T069.
 - [ ] **LIMIT-T065** fix: Name a path's certificates by the digests their reports hold, so that none is hashed again without revocation.
   A `path` names each certificate by its object's digest, which is the one the verification makes of it once
   (`DecodedCertificate::object`), with revocation checked or not. Left: a test that counts the digests made without revocation;

@@ -1,7 +1,8 @@
 //! What a whole verification holds, on the costliest files and stores found
 //! (LIMIT-T049): the inputs, `held_memory_figures`, which prints what each
-//! holds and fails for one over the memory bound of
-//! `docs/verification-budgets.md`, and the tests of what keeps them under it.
+//! holds and fails for one that comes within a twentieth of what it holds of
+//! the memory bound of `docs/verification-budgets.md`, and the tests of what
+//! keeps them under it.
 use super::*;
 use crate::trust::path_forge::{self as forge, Cert, tlv};
 use rdp_fixtures::{frame, objects_held, one_object, signer as rdp_signer};
@@ -23,7 +24,7 @@ pub(super) enum Shape {
     /// RDNs of `CN=` with one letter: 12 octets.
     Cns,
     /// RDNs of two attributes, each an OU of one letter in a VisibleString: 22
-    /// octets, the filling found to hold the most for its octets (LIMIT-T056).
+    /// octets, the filling found to hold the most in many certificates (LIMIT-T056).
     Pairs,
     /// RDNs of 40 attributes each, of three-octet types and two-octet values: 11
     /// octets an attribute.
@@ -1773,7 +1774,8 @@ fn xml_share(file: &[u8]) -> f64 {
 /// `docs/verification-budgets.md` allows, and for a package what its structure may
 /// hold too; for a document at the limit of APPX-015, its share of that limit; and what
 /// refused it. A file that verifies
-/// fails the test if it holds more, as one at the limit of
+/// fails the test if it holds more, or less by under a twentieth of what it
+/// holds (LIMIT-T066), as one at the limit of
 /// APPX-015 does even if it is refused, and so does a row that
 /// neither verifies nor is refused as its input says it
 /// is, or whose process ends any other way, as one out of memory does. A file whose signatures
@@ -1975,9 +1977,13 @@ fn print_held(what: &str, make: &dyn Fn() -> Input) {
     }
     // A document at the limit of APPX-015 is read whole, whatever refuses it after.
     let asserted = verifies || ends.is_some() || at_the_limit;
+    // The peak of a row near its bound varies by about 2 % between runs: one
+    // nearer it than a twentieth of what it holds could pass in one run and
+    // fail in the next (LIMIT-T066).
+    let margin = peak / 20;
     assert!(
-        !asserted || peak <= bound,
-        "{what} holds {peak} octets of {bound}"
+        !asserted || peak + margin <= bound,
+        "{what} holds {peak} octets, and {margin} of margin, of {bound}"
     );
 }
 
