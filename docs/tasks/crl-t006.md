@@ -15,8 +15,7 @@ unsupported features are checked, and entry extensions are ignored. A delta
 CRL entry with reason `removeFromCRL` (a hold lifted), or an indirect CRL
 entry whose `certificateIssuer` names another CA with the same serial,
 therefore rejects as `certificate_revoked` a certificate the full CRL
-leaves good. This fails closed. Decide it with real delta support and pin it
-with a full-plus-delta `removeFromCRL` fixture.
+leaves good. This fails closed; CRL-T076 changes it.
 Decided in PR #60 for stale full CRLs: a listing counts only from a CRL
 that is current at the validation time, as in OpenSSL and Bouncy Castle,
 so a released `certificateHold` in an expired CRL no longer revokes
@@ -25,8 +24,8 @@ current delta or indirect CRL's entries, and the listing in a current CRL
 with a malformed authorityKeyIdentifier
 (`crl-005-malformed-aki-crl-revocation-beside-good-crl-revokes`): OpenSSL,
 both Bouncy Castle paths and BoringSSL were compared and do not agree
-(CRL-005's sources); the owner decided to keep counting it, so only delta and
-indirect entries are open. Original notes follow.
+(CRL-005's sources); the owner decided to keep counting it. The delta and
+indirect entries are CRL-T076's. Original notes follow.
 Deliberately
 kept fail-closed in PR #46. An applicable CRL that webpki cannot use (delta,
 indirect, unknown critical extension) rejects the request even when another

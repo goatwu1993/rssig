@@ -1,0 +1,41 @@
+# The tasks of the 0.5.0 milestone, one line a task.
+#
+# `required <ID>` is what the release waits for, `if-ready <ID>` may land and
+# gates nothing, and `release <ID>` names the release's own task, which counts
+# as required. A task is done when TODO.md holds no open entry for it, so no
+# count is written here: `make status` prints done / total. A PR that opens a
+# follow-up to a task listed here adds the follow-up's line, of the class the
+# take-task skill, section 6, gives it. A line stands alone, so two such PRs
+# merge by union (.gitattributes). A line is never deleted while the
+# milestone is open: a task taken out has its line changed to `out <ID>`,
+# which is counted and listed nowhere. A union merge that brings an old line
+# back then lists the task twice, and the repository test fails.
+release BUILD-T078
+required ALG-T009
+required ALG-T012
+required BUILD-T019
+required BUILD-T077
+required CAT-T001
+required CMS-T015
+required CMS-T018
+required CRL-T076
+required CRL-T077
+required CRL-T096
+required CRL-T105
+required CRL-T122
+required CRL-T137
+required CRL-T153
+required CRL-T159
+required PATH-T012
+required PATH-T050
+required PATH-T085
+required PATH-T087
+required TEST-T084
+if-ready ALG-T003
+if-ready ALG-T017
+if-ready CRL-T079
+if-ready CRL-T141
+if-ready LIMIT-T035
+if-ready PATH-T047
+if-ready TSA-T006
+if-ready DOC-T074
