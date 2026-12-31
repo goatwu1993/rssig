@@ -994,16 +994,8 @@ that.
 - [ ] **TIME-T019** docs: Take the counts out of docs/validation-time.md.
   Its "Evidence and maintenance" section counts fixtures, CRLs, cases and named tests by hand,
   and the counts no longer match the tree. Found in review of TIME-T018.
-- [ ] **TIME-T013** docs: Correct the TIME- and TSA- entries' sources and departures the decision audit found.
-  Eleven findings, two of them tracked as TIME-T012 and TSA-T012: Microsoft
-  documents uncited (lifetime signing, the TSA EKU, the binding), choices
-  where the references differ left unrecorded (TIME-003, TSA-003, TSA-004,
-  TIME-004), and "written choice" where the RFC or Microsoft states the rule.
-  It also records that rssig revocation-checks the TSA chain, which
-  Windows does not by default. No verdict changes. Detail in [time-t013.md](docs/tasks/time-t013.md).
 - [ ] **TIME-T021** docs: Trim the TIME entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
-  TIME-T013 corrects some of their sources; either may go first, and the second takes what is left.
 
 ### PATH
 
@@ -1064,10 +1056,6 @@ that.
   before a matching one; add fixtures, cases and CLI tests asserting
   `invalid_timestamp` at `timestamp` without `details.reason` (found in
   PR #153).
-- [ ] **TSA-T010** docs: Re-cite TSA-010's OpenSSL and Bouncy Castle lines at
-  the commits `docs/decisions.md` names (OpenSSL 3a3f1356, bc-java e03fee0b).
-  The entry cites OpenSSL 3.3.2 and bcpkix 1.84, the releases whose sources
-  were readable when it was written (found in PR #200).
 - [ ] **TSA-T016** feat: Report the digest algorithms of a timestamp.
   A signature's `timestamp` and the library's `Timestamp` name neither the
   messageImprint's digest nor its signer's, so a result does not show that
@@ -1075,7 +1063,6 @@ that.
   is in `digest_algorithm`. Adds members and changes no verdict (found in ALG-T010).
 - [ ] **TSA-T017** docs: Trim the TSA entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
-  TIME-T013 corrects some of their sources; either may go first, and the second takes what is left.
 
 ### TRUST
 

@@ -1274,7 +1274,7 @@ there. It issues nothing: an issuer must be a CA (PATH-003).
   - For a timestamp's signer the two differ: OpenSSL's timestamp verifier always
     asks for the timestamping purpose (`crypto/ts/ts_rsp_verify.c:211`), which
     refuses it (`v3_purp.c:1145-1147`), and Bouncy Castle does not. rssig accepts
-    it; TIME-T013 has the TSA's KeyUsage to decide.
+    it ([TSA-003](tsa.md#tsa-003-the-tsa-certificate-needs-an-exclusive-timestamping-eku-critical-only-on-request)).
 
 ### PATH-047: A subjectAltName's criticality is not judged, nor its dNSName text without a constraint
 

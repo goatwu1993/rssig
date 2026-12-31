@@ -48,11 +48,23 @@ PKCS#9 countersignature's message digest must match them
 the image or content hashes, in every format.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #42 (TSA-T001)
+- **Decided by:** Microsoft documents, for a countersignature; RFC 3161
+  Appendix A, for a token; PR #42 (TSA-T001)
 - **Pins:** acceptance
 - **Sources:**
-  - RFC 3161 section 2.4.2 (messageImprint) and the Authenticode convention
-    of timestamping the signature value.
+  - Microsoft, [*Windows Authenticode Portable Executable Signature
+    Format*](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+    v1.0 (March 21, 2008), "Authenticode Timestamp": the
+    countersignature's Message Digest "is set to the hash value of the
+    SignerInfo structure's encryptedDigest value."
+  - Microsoft, [Time Stamping Authenticode
+    Signatures](https://learn.microsoft.com/en-us/windows/win32/seccrypto/time-stamping-authenticode-signatures)
+    (2026-07-16): "The object that is signed in the countersignature is the
+    original signature (that is, the EncryptedDigest of the original
+    SignerInfo)."
+  - RFC 3161 Appendix A ([rfc3161.txt](rfc/rfc3161.txt)): "The value of
+    messageImprint field within TimeStampToken shall be a hash of the value of
+    signature field within SignerInfo".
   - RFC 5652 section 11.4: a countersignature's message-digest covers the
     signature value of the signerInfo it countersigns.
 
@@ -112,8 +124,15 @@ rssig required the critical bit by default too.
     rejects a non-critical ExtendedKeyUsage ("must have an ExtendedKeyUsage
     extension marked as critical") and `:188-191` one not solely
     timeStamping, called from `TimeStampToken.java:410`
-    (`TimeStampToken.validate`). Both reject what the default accepts, and
-    both accept what the policy accepts.
+    (`TimeStampToken.validate`). Both reject a non-critical one, which the
+    default accepts, and both accept the ExtendedKeyUsage the policy accepts.
+  - Microsoft, [*Windows Authenticode Portable Executable Signature
+    Format*](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+    v1.0 (March 21, 2008), "Timestamp Processing": the TSA certificate
+    "contains the following EKU: szOID_PKIX_KP_TIMESTAMP_SIGNING". That it
+    contains no other is RFC 3161's rule for a token's signer. Holding a
+    countersignature's to it too is rssig's choice, which rejects more: a key
+    that may sign something else is no better evidence of time in the older form.
   - Microsoft documents no rule on the critical bit of a TSA certificate's
     EKU. Its own timestamp service issued TSA certificates whose EKU holds
     only timeStamping and is not critical: "Microsoft Time-Stamp Service", OU
@@ -131,7 +150,20 @@ rssig required the critical bit by default too.
     still requires timeStamping alone, so a non-critical EKU restricts the
     key exactly as a critical one does here; rejecting it would reject
     timestamps Windows accepts and gain nothing for rssig's own decision.
-  - RFC 5280 section 4.2.1.3 for digitalSignature.
+  - KeyUsage: written choice, as the references differ and RFC 3161 has no rule.
+    OpenSSL (`crypto/x509/v3_purp.c:1145-1147`) wants digitalSignature,
+    nonRepudiation or both, and no other bit; Bouncy Castle's
+    `TSPUtil.validateCertificate` (`TSPUtil.java:166-192`) reads no KeyUsage.
+    RFC 5280 section 4.2.1.3 gives both bits for signatures on data, and
+    section 4.2.1.12 lists for timeStamping "Key usage bits that may be
+    consistent: digitalSignature and/or nonRepudiation". rssig asks
+    what it asks of every signer (PATH-008), digitalSignature. So it accepts
+    another bit beside it, which OpenSSL refuses as not consistent: that bit takes nothing from
+    digitalSignature, and the ExtendedKeyUsage already keeps the key to
+    timestamps. It refuses nonRepudiation alone, which the RFC lists and both accept: the
+    stricter choice, kept the same for every signer.
+- **Unit tests:** `a_key_usage_of_non_repudiation_alone_is_refused`
+  (`engine/src/trust/tests/signer_key_usage.rs`).
 
 ### TSA-004: A signer has at most one timestamp
 
@@ -153,6 +185,11 @@ for example).
 - **Sources:**
   - Written argument: with more than one candidate time, any selection rule
     lets an attacker who can add an unsigned attribute pick the time used.
+  - So rssig rejects what RFC 5652 section 11.4
+    ([rfc5652.txt](rfc/rfc5652.txt)) permits: "A countersignature attribute can
+    have multiple attribute values", and the unsigned attributes "may include
+    multiple instances of the countersignature attribute." It does not say which
+    time then counts.
 - **Note:** the attributes counted are those among the unsigned ones. An
   RFC 3161 one among the signed ones is not read
   ([CMS-020](cms.md#cms-020-a-nested-signature-or-timestamp-among-the-signed-attributes-is-not-read)),
@@ -438,11 +475,9 @@ token carries its time in TSTInfo genTime (TSA-005) and needs no signingTime.
     `getCounterSignatures` reads a countersignature as an ordinary
     SignerInformation. For both a missing signingTime is acceptable because a
     signed message has no need of one; a timestamp has no other time, which is
-    why rssig requires it. These lines are those of OpenSSL 3.3.2
-    (`crypto/cms/cms_att.c:52-54` and `:227-256`, `crypto/cms/cms_sd.c:907`) and
-    bcpkix 1.84 (`cms/SignerInformation.java:633-646`, `:661-720` and
-    `:260-300`), not of the commits `decisions.md` names; TSA-T010 re-cites
-    them there.
+    why rssig requires it. OpenSSL: `crypto/cms/cms_att.c:46`, `:213-243` and
+    `:254-273`, called at `crypto/cms/cms_sd.c:1320`. Bouncy Castle:
+    `cms/SignerInformation.java:650-662`, `:678-732` and `:277`.
 - **Note:** The rule is already enforced at `engine/src/verify/timestamp.rs`
   (`countersignature lacks signingTime`); the entry and its cases pin it. The
   difference from the references is a rejection of what they accept, so

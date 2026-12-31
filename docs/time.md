@@ -60,14 +60,25 @@ applies in the shared trust path: primary and nested signatures, every
 format, and RDP signers.
 
 - **Status:** Decided
-- **Decided by:** written choice, PR #43 (TIME-T001)
+- **Decided by:** Microsoft documents, for an Authenticode signer's own
+  certificate; written choice, PR #43 (TIME-T001), for its intermediates and
+  for RDP signers
 - **Pins:** acceptance
 - **Sources:**
-  - The purpose of the lifetime-signing EKU: a signature it marks does not
-    outlive the signer certificate, whatever its timestamp.
-  - Written argument in [validation
-    time](validation-time.md#lifetime-signing); no Windows equivalence is
-    claimed.
+  - Microsoft, [*Windows Authenticode Portable Executable Signature
+    Format*](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+    v1.0 (March 21, 2008), "Timestamp Processing with Lifetime
+    Signing Semantics": with the lifetime signer OID beside the code signing
+    one, "the signature becomes invalid when the publisher's signing
+    certificate expires, even if the signature is timestamped."
+  - Microsoft, [WINTRUST_DATA
+    structure](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-wintrust_data)
+    (2018-12-05): `WTD_LIFETIME_SIGNING_FLAG` asks the same for any signer.
+    rssig has no such option.
+  - Written argument: both name the signing certificate alone. The timestamp
+    does not extend this signer's validity, so its whole path is judged as
+    an untimestamped one's is (TIME-006), which rejects more. An RDP signer's
+    EKU states the same wish, whatever usage stands beside it.
 
 ### TIME-002: A lifetime signer's chain must be valid at the signing time
 
@@ -78,10 +89,20 @@ signing time (the inclusive boundary of TIME-006). The result is
 the signing time").
 
 - **Status:** Decided
-- **Decided by:** written choice, PR #43 (TIME-T001); the boundary pairs were
-  added in review after a `>=` mutation passed the suite
+- **Decided by:** written choice, PR #43 (TIME-T001), which for the signer's
+  own certificate is RFC 3161 Appendix B's bound
 - **Pins:** acceptance
 - **Sources:**
+  - Microsoft, [*Windows Authenticode Portable Executable Signature
+    Format*](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+    v1.0 (March 21, 2008), "Timestamp Processing": a timestamp made
+    "During the validity period of the signing certificate" extends the
+    signature's lifetime, but not a lifetime signer's. Neither there nor for a
+    lifetime signer does it say that one made before that period fails a signer
+    valid now, so rssig rejects more than it documents.
+  - RFC 3161 Appendix B step 4 ([rfc3161.txt](rfc/rfc3161.txt)), an example of
+    use: "The date/time indicated by the TSA MUST be within the validity period
+    of the signer's certificate." It does not name the intermediates.
   - Written argument: a timestamp must not claim a signature predates its
     certificate. This is a consistency check on an unsigned attribute, not a
     trust boundary: removing the timestamp leaves an untimestamped signature
@@ -97,16 +118,30 @@ the signer's notBefore is `certificate_not_yet_valid`, the same consistency
 check as for a lifetime signer (TIME-002).
 
 - **Status:** Decided
-- **Decided by:** written argument (Authenticode timestamp semantics); the
-  notBefore check is a written choice, PR #43 (TIME-T001), kept as a decision in
-  TIME-T002
+- **Decided by:** Microsoft documents, for a signer expired since; written
+  choice, PR #43 (TIME-T001), for the notBefore check, the intermediates and
+  the TSA chain
 - **Pins:** acceptance
 - **Sources:**
-  - RFC 3161 sections 1 and 2: a time-stamp token proves that a datum existed
-    at a particular time.
-  - [validation time](validation-time.md) table, "Signer chain, timestamped".
-  - Written argument: the notBefore check is the same consistency check as
-    TIME-002.
+  - Microsoft, [*Windows Authenticode Portable Executable Signature
+    Format*](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+    v1.0 (March 21, 2008), "Timestamp Processing": a timestamp made
+    "During the validity period of the signing certificate" extends the
+    signature's lifetime "indefinitely".
+  - The notBefore check is TIME-002's, with its sources and its departure.
+  - The intermediates: written argument. The lifetime would otherwise end
+    with the first CA to expire. rssig accepts more here than `CERT_CHAIN_TIMESTAMP_TIME` of
+    Microsoft's CertGetCertificateChain (TIME-015 cites it), which checks CA
+    certificates at the current time, and rejects a CA issued after the signing
+    time, which that flag lets pass; no page read says that WinVerifyTrust
+    sets it.
+  - The TSA chain: the references differ. OpenSSL sets no time for it
+    (`ts_verify_cert`, `crypto/ts/ts_rsp_verify.c:196-221`), so by default an
+    expired TSA certificate fails. Bouncy Castle checks the TSA certificate,
+    and no path, at genTime (`tsp/TimeStampToken.java:412`) or at a
+    countersignature's signingTime (`cms/SignerInformation.java:650-662`).
+    rssig follows Bouncy Castle's instant for the whole chain, or a timestamp
+    would stop extending a signature once its TSA expired.
 
 ### TIME-004: A timestamp after the validation time is rejected
 
@@ -122,6 +157,11 @@ signingTime has one is `invalid_timestamp`
 - **Sources:**
   - A timestamp from the future cannot be evidence of when the signature
     existed; the validation time is the latest instant rssig can vouch for.
+  - rssig rejects more than both references, which never compare the two times:
+    OpenSSL's `int_ts_RESP_verify_token` (`crypto/ts/ts_rsp_verify.c:324-380`)
+    does not read genTime, and Bouncy Castle's `TimeStampToken.validate`
+    (`tsp/TimeStampToken.java:352-441`) compares it with the TSA certificate's
+    validity alone.
 
 ### TIME-005: A fractional timestamp is compared exactly with validity
 
@@ -373,7 +413,8 @@ accepts more than Bouncy Castle, which keeps unspecified revoking, and than
 TIME-015, which keeps it revoking for a signer: the owner chose RFC 3161's
 reasons for the TSA, whose rule RFC 3161 section 4 states, and kept TIME-015
 for the signer, whose rule it does not. It departs from Microsoft, which does
-not check the TSA certificate's revocation by default (TIME-T013), by
+not check the TSA certificate's revocation by default
+([POLICY-007](policy.md#policy-007-without-an-option-verification-builds-a-path-to-a-configured-root-and-checks-revocation)), by
 rejecting more. The token's time is its genTime (or signingTime) alone: the
 TSTInfo accuracy, which bounds how far the token's real time may lie from
 genTime (RFC 3161 section 2.4.2), is not read, as TIME-015 does not read it
@@ -415,9 +456,8 @@ TSA, is TIME-T016 (owner decision).
     https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx
     (read 2026-12-15), Timestamp Processing: "Revocation checking is turned
     off by default for checking the validity of the timestamping
-    certificate." By default Windows accepts a token whatever the TSA
-    certificate's revocation; rssig checks it, as RFC 3161 section 2.2
-    asks, and rejects more.
+    certificate." rssig checks it, as RFC 3161 section 2.2 asks, and
+    rejects more.
   - Bouncy Castle `pkix/src/main/java/org/bouncycastle/tsp/TimeStampToken.java:410-414`:
     `validate` checks the TSA certificate's EKU (`TSPUtil.validateCertificate`)
     and its validity at genTime, and no revocation. Its PKIX validator, run
