@@ -72,6 +72,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-045](#path-045-a-unique-identifier-in-a-certificate-or-root-is-read-and-ignored) | A unique identifier in a certificate or root is read and ignored | Decided | acceptance |
 | [PATH-046](#path-046-a-signer-that-asserts-keycertsign-and-is-not-a-ca-verifies) | A signer that asserts keyCertSign and is not a CA verifies | Decided | acceptance |
 | [PATH-047](#path-047-a-subjectaltnames-criticality-is-not-judged-nor-its-dnsname-text-without-a-constraint) | A subjectAltName's criticality is not judged, nor its dNSName text without a constraint | Decided | acceptance |
+| [PATH-048](#path-048-a-certificate-or-crl-with-an-rdn-that-repeats-an-attribute-is-refused) | A certificate or CRL with an RDN that repeats an attribute is refused | Observed | acceptance |
 
 ## Tier 1: fail-open
 
@@ -1402,6 +1403,28 @@ address's is, fails the path.
     only compare the text, so under an excluded name alone they accept it.
 - **Unit tests:** `a_dns_name_with_an_underscore_or_an_address_is_read_under_a_constraint`
   in `engine/src/trust/rssig_path/tests.rs`.
+
+### PATH-048: A certificate or CRL with an RDN that repeats an attribute is refused
+
+A certificate whose issuer or subject, or a CRL whose issuer, holds an RDN with
+the same attribute twice, its type and its value the same octet for octet, is
+refused as it is decoded, whatever the order of the RDN's attributes. Two values
+of one type are no repeat.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - `der` 0.7.10, which x509-cert decodes a name with, refuses a SET OF with two
+    equal members (`src/asn1/set_of.rs`, `ErrorKind::SetDuplicate`).
+  - rssig rejects more than both references, which keep every member: OpenSSL
+    3a3f1356 pushes each one it reads (`crypto/asn1/tasn_dec.c:662-692`), and
+    Bouncy Castle e03fee0b makes the set of all it reads
+    (`ASN1InputStream.java:215-216`, `DLSet.java:70-96`).
+  - Written argument: reading such a name accepts more, so it is the owner's to
+    decide. TSA-006 has the same refusal for a TSTInfo `tsa` name.
+- **Unit tests:** `what_is_put_in_order_decodes_as_what_was_written` in
+  `engine/src/tests/set_order.rs`.
 
 ### PATH-018: An extension is read with an explicit FALSE as not critical
 
@@ -3537,7 +3560,7 @@ UTF8String) are now accepted, as PKITS expects
     OpenSSL's canonical form (`crypto/x509/x_name.c:316-372`), so to OpenSSL a
     name holding one is the name without it; to rssig it is an RDN, so such a
     name matches only a name with the same empty RDNs: rssig rejects more, on a
-    path as above.
+    path as above. An RDN that repeats an attribute is refused: PATH-048.
 - **Unit tests:** `names_that_do_not_encode_are_not_the_same`,
   `a_certificate_whose_names_differ_only_in_ascii_case_is_self_issued` and
   `crl_008_compares_issuer_names_as_crl_041_matches_them`

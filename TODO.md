@@ -70,7 +70,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T162` | CRL-T161 fix: Decide if an RDP usage with an irreplaceable CRL still hides one without (owner decision) |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
-| `PATH` | `PATH-T086` | PATH-T085 fix: Decide whether a configured root that repeats an extension fails its paths |
+| `PATH` | `PATH-T087` | PATH-T086 test: Pin that an embedded certificate whose RDN repeats an attribute is refused without a path too |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
 | `CMS` | `CMS-T026` | CMS-T025 test: Give the specification's cases paths that do not name the checkout |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
@@ -234,9 +234,9 @@ that.
   PATH-033, PATH-034 and PATH-037 sit after Observed entries in tier 3. A reindex PR renumbers them,
   their cases, fixtures and tests; a reindex is the agent's call, decided and reported (AGENTS.md,
   "Ask the owner first"). Found in PR #319's review (round 4).
-- [ ] **PATH-T072** docs: Record that a certificate or CRL whose RDN repeats an attribute is refused.
-  `der` refuses it (`SetDuplicate`); OpenSSL 3a3f1356 pushes every member (`crypto/asn1/tasn_dec.c:662-692`) and Bouncy Castle e03fee0b keeps them (`ASN1InputStream.java:215-216`, `DLSet.java:70-96`).
-  TSA-006 records this for a `tsa` name, PATH-037's departures do not. Reading one would accept more: ask first. Guarded by `what_is_put_in_order_decodes_as_what_was_written`. Found in LIMIT-T051.
+- [ ] **PATH-T086** test: Pin that an embedded certificate whose RDN repeats an attribute is refused without a path too.
+  PATH-048 has no case. Add an integrity-only one, list the entry in `PATH_FREE_ENTRIES` (`tests/spec.rs`) and
+  POLICY-009's Note, and repeat an attribute in the subject alone in its unit test. Found in PATH-T072.
 
 ### TIME
 
