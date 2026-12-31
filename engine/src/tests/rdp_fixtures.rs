@@ -64,7 +64,7 @@ pub(super) fn signer(
 ) -> Vec<u8> {
     signer_of(canonical(), cert, hash, attributes, signature, rsa)
 }
-fn signer_of(
+pub(super) fn signer_of(
     mut to_sign: Vec<u8>,
     cert: &Certificate,
     hash: crypto::Hash,

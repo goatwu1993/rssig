@@ -187,10 +187,25 @@ pub(super) fn signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
 /// The WSF `body` signed by what `cms` makes of its SHA-256 content.
 #[cfg(feature = "path-differential")]
 pub(super) fn wsf_signed_by(body: &str, cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
-    let at = position(body, Style::Wsf);
-    let signature = cms(&content(body, Style::Wsf, crypto::Hash::Sha256, ""));
-    let signed = block(Style::Wsf, &signature);
-    format!("{}{signed}{}", &body[..at], &body[at..]).into_bytes()
+    text_signed_by(crate::parse::wsh::Kind::Wsf, body, cms).into_bytes()
+}
+/// The script `body` of the style `kind`, signed as [`wsf_signed_by`] says.
+#[cfg(feature = "path-differential")]
+pub(super) fn text_signed_by(
+    kind: crate::parse::wsh::Kind,
+    body: &str,
+    cms: &dyn Fn(&[u8]) -> Vec<u8>,
+) -> String {
+    use crate::parse::wsh::Kind;
+    let style = match kind {
+        Kind::VbScript => Style::Vb,
+        Kind::JScript => Style::Js,
+        Kind::Wsf => Style::Wsf,
+    };
+    let at = position(body, style);
+    let signature = cms(&content(body, style, crypto::Hash::Sha256, ""));
+    let signed = block(style, &signature);
+    format!("{}{signed}{}", &body[..at], &body[at..])
 }
 /// The most attributes one element of these fixtures may have, without a
 /// prefix and with `xml`.

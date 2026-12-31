@@ -2,7 +2,7 @@
 use super::*;
 use base64ct::{Base64, Encoding};
 const BODY: &str = "<Types />\r\n";
-fn block(cms: &[u8]) -> String {
+pub(super) fn block(cms: &[u8]) -> String {
     let encoded = Base64::encode_string(cms);
     let mut text = String::from("\r\n<!-- SIG # Begin signature block -->\r\n");
     for chunk in encoded.as_bytes().chunks(64) {

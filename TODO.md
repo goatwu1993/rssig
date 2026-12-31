@@ -75,7 +75,7 @@ that.
 | `CMS` | `CMS-T026` | CMS-T025 test: Give the specification's cases paths that do not name the checkout |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T088` | LIMIT-T087 fix: Decide whether a file's path searches need a bound together (owner decision) |
+| `LIMIT` | `LIMIT-T089` | LIMIT-T088 fix: Refuse or read once a package's deflated entries of blocks that hold nothing |
 | `POLICY` | `POLICY-T017` | POLICY-T016 fix: Decide if a CRL source is asked where a bundle's binding lacks just a CRL (owner decision) |
 | `CLI` | `CLI-T025` | CLI-T024 docs: Say in `--help` that `--include certificates` lists what a set-aside signature's error names |
 | `INSPECT` | `INSPECT-T009` | INSPECT-T008 feat: Name the certificate that signed in each signer `parse` prints |
@@ -107,6 +107,9 @@ that.
 - [ ] **LIMIT-T087** fix: Decide whether a file's path searches need a bound together (owner decision).
   Each has its own (LIMIT-001, LIMIT-011); LIMIT-T027 cut a file's budget. A 55 KB RDP file of 64 signers, each made
   as the one of `rdp_with_signers` is, beside 63 CRLs, 14 KB in all, takes 71 s, 14 s without revocation (LIMIT-T057).
+- [ ] **LIMIT-T088** fix: Refuse or read once a package's deflated entries of blocks that hold nothing.
+  One of 1 MiB takes 10 to 13 s in a bundle's row of `held_memory_figures`, and 128 MiB would take minutes. Detail in
+  [limit-t088.md](docs/tasks/limit-t088.md). Found by LIMIT-T060.
 - [ ] **LIMIT-T083** fix: Decide where a CRL signer's depth limit need not fail a file (owner decision).
   LIMIT-011 fails it also where the path not followed cannot count, or another certificate of the key is good.
   The six cases are in [limit-t083.md](docs/tasks/limit-t083.md). Found by the reviews of PR #489.
@@ -116,8 +119,6 @@ that.
 - [ ] **CLI-T023** fix: Print one prose member on an error, not `message` and `detail` both.
   `message` always equals `detail`, and a rejected file's result prints one sentence up to seven times
   ([cli-t023.md](docs/tasks/cli-t023.md)).
-- [ ] **LIMIT-T060** test: Measure what each format's own structure costs to read and state each bound in parser-bounds.md.
-  LIMIT-T056's bound is of signatures, certificates and CRLs alone. Detail in [limit-t060.md](docs/tasks/limit-t060.md).
 - [ ] **LIMIT-T063** test: Count what an answer asked for certificates and CRLs allocates, which peak memory hides.
   A second copy made while a PEM is written, or of a token's certificates when a result takes them, would pass today's
   tests; [limit-t063.md](docs/tasks/limit-t063.md) has what is pinned, what to count and what stands in the way.

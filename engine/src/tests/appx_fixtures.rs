@@ -7,7 +7,7 @@ pub(super) const BM: &str = "AppxBlockMap.xml";
 pub(super) const SIG: &str = "AppxSignature.p7x";
 const MANIFEST: &str = "AppxManifest.xml";
 pub(super) const BUNDLE_MANIFEST: &str = "AppxMetadata/AppxBundleManifest.xml";
-const CI: &str = "AppxMetadata/CodeIntegrity.cat";
+pub(super) const CI: &str = "AppxMetadata/CodeIntegrity.cat";
 const CONTENT_TYPES: &str = "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"bin\" ContentType=\"application/octet-stream\"/><Default Extension=\"xml\" ContentType=\"application/vnd.ms-appx.manifest+xml\"/><Override PartName=\"/AppxBlockMap.xml\" ContentType=\"application/vnd.ms-appx.blockmap+xml\"/><Override PartName=\"/AppxSignature.p7x\" ContentType=\"application/vnd.ms-appx.signature\"/><Override PartName=\"/AppxMetadata/CodeIntegrity.cat\" ContentType=\"application/vnd.ms-pkiseccat\"/></Types>";
 #[derive(Clone)]
 pub(super) struct Part {
@@ -17,6 +17,8 @@ pub(super) struct Part {
     method: u16,
     sizes: Vec<usize>,
     bad_crc: bool,
+    /// The extra fields of its record in the directory.
+    pub(super) extra: Vec<u8>,
 }
 pub(super) fn part(name: &str, data: &[u8], deflate: bool) -> Part {
     let mut sizes = Vec::new();
@@ -40,7 +42,24 @@ pub(super) fn part(name: &str, data: &[u8], deflate: bool) -> Part {
         method: if deflate { 8 } else { 0 },
         sizes,
         bad_crc: false,
+        extra: vec![],
     }
+}
+/// Four DEFLATE blocks of fixed codes that hold nothing, 10 bits each. The reader
+/// builds the tables of the codes again for each.
+#[cfg(feature = "path-differential")]
+pub(super) const EMPTY_FIXED: [u8; 5] = [0x02, 0x08, 0x20, 0x80, 0x00];
+/// A stored DEFLATE block that holds nothing.
+#[cfg(feature = "path-differential")]
+pub(super) const EMPTY_STORED: [u8; 5] = [0, 0, 0, 0xff, 0xff];
+/// A deflated part whose stream begins with `octets` octets of empty blocks.
+#[cfg(feature = "path-differential")]
+pub(super) fn part_after(name: &str, data: &[u8], blocks: [u8; 5], octets: usize) -> Part {
+    let mut part = part(name, data, true);
+    let blocks = blocks.repeat(octets / 5);
+    part.sizes[0] += blocks.len();
+    part.compressed = [blocks, part.compressed].concat();
+    part
 }
 fn word(b: &mut Vec<u8>, v: u16) {
     b.extend(v.to_le_bytes());
@@ -94,9 +113,11 @@ pub(super) fn zip(parts: &[Part], zip64: bool, descriptor: bool) -> (Vec<u8>, us
         dword(&mut c, p.compressed.len() as u32);
         dword(&mut c, p.data.len() as u32);
         word(&mut c, p.name.len() as u16);
-        c.extend([0; 12]);
+        word(&mut c, p.extra.len() as u16);
+        c.extend([0; 10]);
         dword(&mut c, offset as u32);
         c.extend(p.name.as_bytes());
+        c.extend(&p.extra);
         records.extend(c);
     }
     let cd = b.len();
