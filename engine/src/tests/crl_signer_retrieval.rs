@@ -1,7 +1,7 @@
 //! In which order a CRL source is asked, and what its silence decides, for a
 //! file of several signatures whose certificates only a CRL of another key of
 //! their issuer clears (CRL-007, CRL-T092).
-use super::held_memory::{Signs, authenticode, pe_of};
+use super::held_memory::{Signs, authenticode, pe_of, rdp_info, rdp_of};
 use super::*;
 use crate::domain::{
     ErrorCode,
@@ -2086,4 +2086,160 @@ fn a_full_crl_of_the_compared_name_leaves_the_issuers_other_certificates_to_ask_
         assert_eq!(source.1, asked, "{spelled}");
         assert_eq!(result, expected, "{spelled}");
     }
+}
+
+/// A source with CRLs for one certificate that notes whether each request
+/// was about it.
+struct OnlyFor {
+    certificate: Vec<u8>,
+    crls: Vec<Vec<u8>>,
+    asked: Vec<bool>,
+}
+impl CrlSource for OnlyFor {
+    fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+        let held = request.certificate == &self.certificate[..];
+        self.asked.push(held);
+        let answer = CrlResponse::new();
+        Ok(if held {
+            let crls = self.crls.iter().cloned().map(SourcedCrl::new);
+            crls.fold(answer, CrlResponse::with_crl)
+        } else {
+            answer
+        })
+    }
+}
+
+/// The code `file` fails with, if it does, and what `source` was asked.
+fn asked_for(
+    file: &[u8],
+    store: &TrustStore,
+    signatures: SignaturePolicy,
+    mut source: OnlyFor,
+) -> (Result<(), ErrorCode>, Vec<bool>) {
+    let options = VerifyOptions {
+        signatures,
+        ..opts(Some(store), true)
+    };
+    let result = crate::retrieval::verify_with_crl_source(file, None, &options, &mut source);
+    let result = result.map(drop).map_err(|rejection| rejection.error().code);
+    (result, source.asked)
+}
+
+/// CRL-032: the primary's path is stuck on a forged CRL, and its CA has no
+/// CRL. The source is asked about that CA all the same: its answer lists the
+/// nested signature's signer, which a CRL of the issuer's other key alone
+/// would clear.
+#[test]
+fn an_answer_about_a_stuck_paths_certificate_revokes_another_signature() {
+    let [own, other] = [10, 11].map(|key| Cert::ca("K", key, "R", ROOT).der());
+    let ca = Cert::ca("X", 20, "K", 10).der();
+    let stuck = Cert::leaf("stuck", 30, "X", 20).der();
+    let signer = Cert::leaf("signer", 31, "K", 10).der();
+    let nested = authenticode(
+        &Signs {
+            der: signer.clone(),
+            key: 31,
+        },
+        &[signer, own.clone(), other],
+        &[],
+    );
+    let primary = Signs {
+        der: stuck.clone(),
+        key: 30,
+    };
+    let file = pe_of(&authenticode(
+        &primary,
+        &[stuck, ca.clone(), own],
+        &[nested],
+    ));
+    let mut store = TrustStore::default();
+    store
+        .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
+        .unwrap();
+    let mut forged = crl("X", 20, None);
+    *forged.last_mut().unwrap() ^= 1;
+    for held in [crl("R", ROOT, None), crl("K", 11, None), forged] {
+        store.add_crl(&held).unwrap();
+    }
+    for (listed, result) in [
+        (Some(31), Err(ErrorCode::InvalidCrlSignature)),
+        (None, Ok(())),
+    ] {
+        let source = OnlyFor {
+            certificate: ca.clone(),
+            crls: vec![crl("K", 10, listed)],
+            asked: vec![],
+        };
+        let (found, asked) = asked_for(&file, &store, Any, source);
+        assert_eq!(found, result, "{listed:?}");
+        assert_eq!(asked.first(), Some(&true), "{listed:?}");
+    }
+}
+
+/// CRL-032: the only path is stuck on a forged CRL, and its CA has no CRL. The
+/// source is asked about that CA, and its answer completes the path only where
+/// it holds a good CRL in place of the forged one too.
+#[test]
+fn an_answer_about_a_stuck_paths_certificate_can_replace_the_bad_crl() {
+    let own = Cert::ca("K", 10, "R", ROOT).der();
+    let ca = Cert::ca("X", 20, "K", 10).der();
+    let signer = Cert::leaf("signer", 30, "X", 20).der();
+    let signs = Signs {
+        der: signer.clone(),
+        key: 30,
+    };
+    let file = pe_of(&authenticode(&signs, &[signer, ca.clone(), own], &[]));
+    let mut store = TrustStore::default();
+    store
+        .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
+        .unwrap();
+    let mut forged = crl("X", 20, None);
+    *forged.last_mut().unwrap() ^= 1;
+    for held in [crl("R", ROOT, None), forged] {
+        store.add_crl(&held).unwrap();
+    }
+    let (of_ca, good) = (crl("K", 10, None), crl("X", 20, None));
+    for (crls, result) in [
+        (vec![of_ca.clone()], Err(ErrorCode::InvalidCrlSignature)),
+        (vec![of_ca, good], Ok(())),
+    ] {
+        let source = OnlyFor {
+            certificate: ca.clone(),
+            crls,
+            asked: vec![],
+        };
+        assert_eq!(asked_for(&file, &store, All, source), (result, vec![true]));
+    }
+}
+
+/// CRL-032: an RDP signer's first usage is stuck on a forged CRL, and the
+/// signer has no CRL. The source is asked about it all the same: its answer
+/// completes the second usage.
+#[test]
+fn an_answer_about_a_stuck_usages_certificate_completes_another_usage() {
+    const SERVER_AUTH: &[u8] = &[43, 6, 1, 5, 5, 7, 3, 1];
+    let code_signing = crate::trust::CODE_SIGNING;
+    let issuers = [(3, "A", code_signing), (4, "B", SERVER_AUTH)]
+        .map(|(key, root, usage)| Cert::ca("I", 2, root, key).with(forge::eku(&[usage])).der());
+    let mut signer = Cert::leaf("signer", 1, "I", 2);
+    signer.extensions.as_mut().unwrap()[0] = forge::eku(&[code_signing, SERVER_AUTH]);
+    let signer = signer.der();
+    let [first, second] = issuers;
+    let file = rdp_of(&[signer.clone(), first, second], rdp_info(&signer));
+    let mut store = TrustStore::default();
+    for (root, key) in [("A", 3), ("B", 4)] {
+        store
+            .add_roots(&Cert::ca(root, key, root, key).der())
+            .unwrap();
+    }
+    let mut forged = crl("A", 3, None);
+    *forged.last_mut().unwrap() ^= 1;
+    store.add_crl(&forged).unwrap();
+    store.add_crl(&crl("B", 4, None)).unwrap();
+    let source = OnlyFor {
+        certificate: signer,
+        crls: vec![crl("I", 2, None)],
+        asked: vec![],
+    };
+    assert_eq!(asked_for(&file, &store, All, source), (Ok(()), vec![true]));
 }
