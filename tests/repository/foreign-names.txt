@@ -55,7 +55,6 @@ in_utf8
 internal_verify
 is_unicode_valid
 load_crl
-load_crl_crldp
 nc_dns
 nc_email_eai
 nc_match
@@ -67,7 +66,6 @@ policy_id
 rsa_ossl_public_decrypt
 sanitize_line
 scan_ext_flags
-store_setup_crl_download
 tree_calculate_user_set
 tree_init
 tree_link_any
@@ -88,7 +86,6 @@ CertStatus
 CertificateFactory
 CrlCache
 DataLengthException
-PrincipalUtils
 SignerInformation
 TimeStampToken
 X500Name

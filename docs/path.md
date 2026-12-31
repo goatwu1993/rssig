@@ -1197,7 +1197,6 @@ equal. It is judged where PATH-013 is, and reported the same way:
     each chain certificate so marked: "RFC 5280, 4.2: a given extension MUST NOT
     appear more than once" (`crypto/x509/x509_vfy.c:639-641`,
     `X509_V_ERR_DUPLICATE_EXTENSION`). It agrees with rssig for every extension.
-    3.3 looked only at the extensions it caches.
   - A configured root that repeats one: both refuse it, OpenSSL as it does the rest
     of the chain and Bouncy Castle as it reads any certificate. rssig accepts more,
     as PATH-011 says.
