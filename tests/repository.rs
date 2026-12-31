@@ -12,6 +12,8 @@
 //! YAML is parsed with `yaml-rust2`, a real YAML 1.2 parser, never matched
 //! with a pattern: a file that a pattern accepts can still be invalid YAML.
 
+#[path = "repository/architecture.rs"]
+mod architecture;
 #[cfg(unix)]
 #[path = "repository/break_conditions.rs"]
 mod break_conditions;

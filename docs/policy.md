@@ -47,7 +47,8 @@ repeatable verification.
 The owner's rule of thumb for defaults (2026-12-09, in the Claude conversation): **a file signed
 today by Windows tooling and Microsoft's current PKI verifies with no option;
 a legacy signature needs every option its legacy features require, each named
-on the command line, until presets bundle them** (POLICY-T011).
+on the command line, until presets bundle them** (POLICY-T011;
+[ARCH-006](architecture-decisions.md#arch-006-each-feature-only-legacy-signatures-carry-has-an-option-of-its-own-and-no-default-changes-for-one)).
 
 - "Signed today" means what current signing produces: SHA-256 or stronger
   digests, RFC 3161 timestamps, and the certificate chains, policy extensions

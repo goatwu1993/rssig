@@ -26,10 +26,12 @@ the format of every decision index.
 | `WSH-` | [wsh-decisions.md](wsh-decisions.md) | Windows Script Host scripts |
 | `RDP-` | [rdp-decisions.md](rdp-decisions.md) | RDP signed settings |
 | `APPX-` | [appx-decisions.md](appx-decisions.md) | MSIX/AppX packages and bundles |
+| `ARCH-` | [architecture-decisions.md](architecture-decisions.md) | Why rssig is built and run as it is |
 
 A new subject gets its own prefix and index file directly under `docs/`, and
-a row here. Format indexes are named `<format>-decisions.md` because the
-format's own document already has the plain name.
+a row here. Format indexes are named `<format>-decisions.md`, and the `ARCH-`
+index `architecture-decisions.md`, because a document already has the plain
+name.
 
 ## Sources
 
@@ -77,6 +79,7 @@ The usual error codes are a hint, not the rule.
 | What does the command line accept and report? | `CLI-` | exit codes, `read_failed`, argument errors |
 | What does `parse` report about a file? | `INSPECT-` | `parse` output |
 | How is a file of this format parsed and hashed for signing? | `PE-`, `MSI-`, `CAB-`, `NAVX-`, `PS-`, `WSH-`, `RDP-`, `APPX-` | the format's `invalid_*`, digest-mismatch and `unsigned` codes |
+| Why is rssig built or run this way? | `ARCH-` | none: it decides no result |
 
 A rule that touches two questions goes where its decision is made: the
 precedence between a lifetime-signing failure and a revocation is set by the
@@ -119,7 +122,9 @@ of the rule, and these fields as list items:
 - **Status:** exactly one of
   - `Decided`: argued right. One that pins acceptance changes only with the
     repository owner's approval, recorded in the PR and in "Decided by"; one
-    that pins diagnostics is the agent's call.
+    that pins diagnostics is the agent's call, and so is one that pins
+    architecture, but for what its "Decided by" says the owner decided or
+    AGENTS.md holds.
   - `Observed`: current behavior, pinned so that a change is visible; may
     change when a better result is argued. A new entry is Observed unless
     Microsoft or the references settle it.
@@ -136,9 +141,10 @@ of the rule, and these fields as list items:
   Observed entry. A field starts with one of these, and each owner's answer
   it names (`owner, …` or `owner (…`) has its `PR #N` before the next such answer
   or the next `;` outside brackets (`tests/spec.rs`).
-- **Pins:** exactly one of `acceptance` (verifies or rejects: security) or
-  `diagnostics` (which code, stage, detail or request, or which member an
-  accepted result reports). A rule with both
+- **Pins:** `architecture` in an `ARCH-` entry (how rssig is built; it moves no
+  result), and in any other exactly one of `acceptance` (verifies or rejects:
+  security) or `diagnostics` (which code, stage, detail or request, or which
+  member an accepted result reports). A rule with both
   sides is two entries. An acceptance pin is never loosened without a Decided
   entry.
 - **Sources:** reference locations, RFC sections or the written argument.
@@ -250,6 +256,10 @@ puts it in Cargo's registry, as
 `~/.cargo/registry/src/*/rustls-webpki-0.103.16/`.
 
 ## Cases
+
+An `ARCH-` entry has no case: the unit or repository test its "Unit tests" name
+holds it (`every_entry_keeps_to_its_shape`), and a case that names one is
+refused (`specification_checks_case_decisions`).
 
 A case in `tests/cases.json` names the entry it pins with
 `"decision": "PREFIX-NNN"`, and its ID starts with the lowercase prefix and

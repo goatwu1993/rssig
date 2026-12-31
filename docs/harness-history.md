@@ -695,7 +695,6 @@ changed in its version's section, or in the last one where it raises none.
 | typed "say what change but keep task id in title" | a pull request's title says what changed and keeps the task ID | DOC-T033 | PR #375 |
 | "One file per task (Recommended)" | each open task in a file of its own; the list and the next number are derived from the files, and the milestone file goes | DOC-T044 | PR #383, [its document](tasks/doc-t044.md) |
 | decisions on the development cycle, relayed by a parent session (2026-12-09) | a runner for the checks, with `make check-all`, `make doctor`, a summary and a log for each step; what picks steps from the changed files is read as superseded | BUILD-T022 | PR #233, [its document](tasks/build-t022.md) |
-| on architecture decision records, chose to make them a task (2026-12-10) | an `ARCH-` index of architecture and process decisions; the task's steps change the repository tests and AGENTS.md | DOC-T020 | PR #237, [its document](tasks/doc-t020.md) |
 | answers in the Claude conversation (2026-11-27) | how a decision entry's status and "Decided by" are settled, as the starting point of the 1.0 gate | DOC-T012 | PR #101, [its document](tasks/doc-t012.md) |
 
 ## Offered and not taken

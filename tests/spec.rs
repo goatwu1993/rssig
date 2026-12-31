@@ -93,7 +93,7 @@ fn decided_by_problem(by: &str) -> Option<String> {
 
 /// Reads every decision entry (docs/decisions.md, "Pinned expectations") from the
 /// given documents, each ID with what it pins (`acceptance` or
-/// `diagnostics`): a level-three heading `### PREFIX-NNN: title`
+/// `diagnostics`, and `architecture` for an `ARCH-` entry alone): a level-three heading `### PREFIX-NNN: title`
 /// followed by `- **Status:**`, `- **Decided by:**` and `- **Pins:**` fields
 /// before the next heading, a field going on over indented lines. Status is `Decided` or `Observed`: a dropped entry
 /// leaves its index in a reindex instead of staying as a tombstone
@@ -146,9 +146,15 @@ fn parse_decisions(
             if let Some(problem) = decided_by_problem(&by) {
                 return Err(format!("{name}: {id} \"Decided by\" {problem}"));
             }
-            if !matches!(pins.as_str(), "acceptance" | "diagnostics") {
+            let allowed: &[&str] = if id.starts_with("ARCH-") {
+                &["architecture"]
+            } else {
+                &["acceptance", "diagnostics"]
+            };
+            if !allowed.contains(&pins.as_str()) {
                 return Err(format!(
-                    "{name}: {id} pins must be acceptance or diagnostics, got {pins:?}"
+                    "{name}: {id} pins must be {}, got {pins:?}",
+                    allowed.join(" or ")
                 ));
             }
             if entries.insert(id.to_owned(), pins).is_some() {
@@ -214,9 +220,15 @@ impl Suite {
                     case.id
                 ));
             }
-            if !committed_decisions()?.contains_key(id) {
+            let Some(pins) = committed_decisions()?.get(id) else {
                 return Err(format!(
                     "case {} names decision {id}, which no index under docs/ defines",
+                    case.id
+                ));
+            };
+            if pins == "architecture" {
+                return Err(format!(
+                    "case {} names decision {id}, which a test holds and no case (docs/decisions.md, \"Cases\")",
                     case.id
                 ));
             }
@@ -2464,6 +2476,7 @@ const EXCLUDED_INDEXES: &[(&str, &str)] = &[
          which PATH_FREE_ENTRIES holds",
     ),
     ("INSPECT", "it judges `parse`, which has no mode"),
+    ("ARCH", "it says how rssig is built, and judges no file"),
 ];
 
 /// Acceptance entries of [`EXCLUDED_INDEXES`] whose check needs no
@@ -5524,6 +5537,8 @@ fn specification_checks_case_decisions() {
     validate(&suite).unwrap();
     suite["cases"][0]["decision"] = "CRL-999".into();
     assert!(validate(&suite).unwrap_err().contains("no index"));
+    suite["cases"][0]["decision"] = "ARCH-001".into();
+    assert!(validate(&suite).unwrap_err().contains("no case"));
 }
 
 /// A case's ID starts with its decision's lowercase prefix, its number and a
@@ -5589,6 +5604,14 @@ fn decision_index_rejects_malformed_entries() {
         let err = parse(entry(status, by, pins)).err().unwrap_or_default();
         assert!(err.contains(error), "{status}/{by}/{pins}: {err}");
     }
+    // An `ARCH-` entry pins `architecture`, and no other entry does.
+    let arch = |pins| parse(entry("Decided", "owner, PR #1", pins).replace("CRL-", "ARCH-"));
+    assert_eq!(arch("architecture").unwrap()["ARCH-001"], "architecture");
+    for pins in ["acceptance", "diagnostics"] {
+        assert!(arch(pins).unwrap_err().contains("must be architecture"));
+    }
+    let other = parse(entry("Decided", "owner, PR #1", "architecture"));
+    assert!(other.unwrap_err().contains("acceptance or diagnostics"));
     let mut two = entry("Decided", "owner, PR #1", "acceptance");
     two.push_str(&two.clone());
     assert!(parse(two).unwrap_err().contains("duplicate"));

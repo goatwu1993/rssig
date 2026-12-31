@@ -49,7 +49,7 @@ Without the tool, write this block, which then ends with "Reply with":
 
 ```
 ### Question N: <one sentence>
-Entry or task: <ID> (<Status>, pins <acceptance|diagnostics>). Cases: <IDs>.
+Entry or task: <ID> (<Status>, pins <acceptance|diagnostics|architecture>). Cases: <IDs>.
 
 **Today:** what rssig does, in one or two sentences.
 
