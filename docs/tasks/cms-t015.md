@@ -22,6 +22,6 @@ title and checkbox. Found in CRL-T129.
   PATH-037 and CRL-041 do, wherever a signer is matched: file signatures,
   timestamp tokens, countersignatures and RDP. The serial stays exact. Two
   distinct certificates that then match are `ambiguous_signer_certificate`
-  (CMS-004). It settles F8 of [cms-t012.md](cms-t012.md).
+  (CMS-004). CMS-003's Sources then lose the departure they record.
   [cms-security.md](../cms-security.md) says "exact issuer and serial" and
   links CMS-003 by its title: both change with the rule.

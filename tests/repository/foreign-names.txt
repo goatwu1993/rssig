@@ -34,7 +34,6 @@ asn1_d2i_ex_primitive
 asn1_get_length
 asn1_item_embed_d2i
 by_dir
-canon_enc
 check_ca
 check_issued
 check_key_level
@@ -132,7 +131,6 @@ read_mini_stream
 script_digest_convert
 script_spc_sip_info_get
 verify_additional_hashes
-verify_content_member_digest
 
 # libmspack
 cabd_read_headers
@@ -180,6 +178,7 @@ EnableCertPaddingCheck
 GetSystemInfo
 MaximumCachedCertificates
 NestedSignature
+SIG_APPEND
 SpcNested
 WINTRUST_ACTION_GENERIC_VERIFY_V2
 WINTRUST_SIGNATURE_SETTINGS

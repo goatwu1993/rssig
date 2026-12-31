@@ -326,6 +326,13 @@ the signature before it admits another pair.
     value, and a unique wCertificateType value" (updated 2026-09-10, read
     2026-12-15); revision 0x0100 is "supported only for purposes of verifying
     legacy Authenticode signatures".
+  - Microsoft contradicts itself on dwLength. PE Format: "dwLength =
+    offsetof(WIN_CERTIFICATE, bCertificate) + (size of the variable-length
+    binary array contained within bCertificate)", so the 8 bytes of the header
+    count. The Authenticode PE document (v1.0, 2008-03-21): "dwLength is set to
+    the length of bCertificate." The references settle it: osslsigncode
+    (`pe.c:624`), jsign (`CertificateTableEntry.java:47`) and relic
+    (`peverify.go:97`) each take the header's 8 bytes off.
   - Microsoft Security Advisory
     [2915720](https://learn.microsoft.com/en-us/security-updates/securityadvisories/2014/2915720):
     with the opt-in `EnableCertPaddingCheck`, Windows "will no longer allow

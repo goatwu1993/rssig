@@ -11336,6 +11336,51 @@
       }
     },
     {
+      "id": "cms-024-content-type-integrity-only",
+      "input": "oid-content-type-short.exe",
+      "decision": "CMS-024",
+      "command": [
+        "verify",
+        "--integrity-only"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "detail": "not an Authenticode signature"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-025-good-two-unsigned-attributes-no-opus-info",
+      "input": "good-cms-duplicate-unknown-unsigned.exe",
+      "decision": "CMS-025",
+      "command": [
+        "verify",
+        "--integrity-only"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cms-016-content-type-oid-non-minimal",
       "input": "oid-content-type-non-minimal.exe",
       "decision": "CMS-016",

@@ -867,7 +867,8 @@
       "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
       "cases": [
         "cms-016-content-type-oid-short",
-        "cms-016-parse-content-type-oid-short"
+        "cms-016-parse-content-type-oid-short",
+        "cms-024-content-type-integrity-only"
       ]
     },
     {
@@ -9508,7 +9509,8 @@
       "generator": "engine/src/tests/cms_audit.rs::regenerate_cms_attribute_multiplicity_fixtures",
       "paired_good": "good-cms-structure.exe",
       "cases": [
-        "cms-009-good-unknown-unsigned-duplicate"
+        "cms-009-good-unknown-unsigned-duplicate",
+        "cms-025-good-two-unsigned-attributes-no-opus-info"
       ]
     },
     {

@@ -546,16 +546,6 @@ that.
 
 ### CMS
 
-- [ ] **CMS-T012** docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found.
-  Sixteen findings, nine finished on their own (F2 done as CMS-018 in
-  PR #291, CMS-T009; F1 done as CMS-010's version rule in PR #292, CMS-T010;
-  F3 done as PE-008 in PR #294, PE-T005, which also corrected POLICY-002's
-  and PE-004's Sources; F4 done as CMS-019 in PR #302, CMS-T011; F7 done in CMS-008 in
-  PR #389, CMS-T017; F14 done in CMS-009 in PR #435, CMS-T022; F10 done in
-  LIMIT-001 in PR #445, LIMIT-T027; F5 and F6 done as CMS-023, CMS-T013). The rest: wrong "Decided by" labels,
-  references described wrongly, unrecorded departures (CMS-003, the SpcSpOpusInfo profile) and drifted citations. No verdict
-  changes. F8 now belongs to CMS-T015, and stays here if that has not merged first.
-  Detail in [cms-t012.md](docs/tasks/cms-t012.md).
 - [ ] **CMS-T015** fix: Match a signer's issuer name as OpenSSL compares names.
   Owner decision (PR #375): "Match like OpenSSL (Recommended)" (2026-12-23); it changes CMS-003 and CMS-004 (both Decided).
   Detail in [cms-t015.md](docs/tasks/cms-t015.md).
@@ -570,14 +560,6 @@ that.
 - [ ] **CMS-T019** test: Pin what a nested-signature or timestamp attribute among a timestamp signer's unsigned attributes does.
   rssig reads neither among the unsigned attributes of an RFC 3161 token's signer or a legacy countersignature, and no
   case or entry pins that (CMS-020 covers the signed set). Honouring one there is ask-first. Found in CMS-T014.
-- [ ] **CMS-T021** test: Pin that a PowerShell, MSIX/AppX or MSI signature of another content type is rejected.
-  Each reader in `engine/src/cms.rs` (`script_digest`, `appx_digest`,
-  `package_digest`) asks for an SpcIndirectDataContent by its type, and no engine, CLI or spec test fails with
-  that check removed. The CAB one has `a_cab_signature_of_another_content_type_is_rejected`
-  (`engine/src/cab.rs`), and the PE one a case. Found in CAB-T001.
-- [ ] **CMS-T023** docs: Say in CMS-005 which code a missing messageDigest has.
-  The entry says `content_digest_mismatch` for every failure; a missing one is `invalid_signature`
-  (`signed_attributes_without_content_type_or_message_digest_are_refused`). A second value too is to be checked. Found in CMS-T022.
 
 ### APPX
 
@@ -1094,7 +1076,6 @@ that.
   Waits for CRL-T141, which decides whether the response bound stays.
 - [ ] **LIMIT-T064** docs: Trim the LIMIT entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
-  CMS-T012 corrects some of their sources; either may go first, and the second takes what is left.
 - [ ] **LIMIT-T071** test: Give the two sets of `held_memory_figures` rows lettered (l) a letter each.
   4 rows of CRL signers' keys (`engine/src/tests/held_memory.rs`, PR #395) and 35 of `held_memory/names.rs` (PR #414): `RSSIG_FIGURE_ONLY="(l)"` prints all 39.
   "The rows (l)" of [verification-budgets.md](docs/verification-budgets.md) says what is true of the 35 alone, and `docs/limit.md` cites one of the 4 as "row (l)".
@@ -1155,7 +1136,6 @@ that.
 
 - [ ] **POLICY-T015** docs: Trim the POLICY entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
-  CMS-T012 corrects some of their sources; either may go first, and the second takes what is left.
 
 ### CLI
 
@@ -1371,7 +1351,6 @@ that.
   Found in PR #294's review.
 - [ ] **PE-T008** docs: Trim the PE entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
-  CMS-T012 corrects some of their sources; either may go first, and the second takes what is left.
 
 ### MSI
 
