@@ -45,7 +45,8 @@ trap 'git -C "$root" worktree remove --force "$base_tree" >/dev/null 2>&1 || tru
 # where it builds, the head's runner, so only the verifier differs.
 rm -rf "$base_tree/tests/fixtures"
 cp -R "$root/tests/fixtures" "$base_tree/tests/fixtures"
-cp "$root/tests/cases.json" "$root/tests/cases.schema.json" "$base_tree/tests/"
+cp "$root/tests/cases.json" "$root/tests/cases.schema.json" \
+  "$root/tests/output.schema.json" "$base_tree/tests/"
 # A base doc the head removed is set aside (a removed decision entry must not
 # reappear), and put back for the base's own runner, which may include it.
 mkdir -p "$work/base-only-docs" && rm -f "$work"/base-only-docs/*.md

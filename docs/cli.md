@@ -35,6 +35,11 @@ The rules of the output:
   structured `details`, and causal diagnostics. Consumers match enum codes,
   never prose. Add declarative spec cases and Rust assertions for serialized domain fields before extending the schema.
 
+[`tests/output.schema.json`](../tests/output.schema.json) states the document
+as a JSON schema: every member of a result, those of `rdp`, `appx`,
+`crl_retrieval` and an error's `details` included, with its type and whether it is
+always written, and most of the rules below on when another is ([how it is held to the code](testing.md#portable-cli-specification)).
+
 ### A file that verifies
 
 `signatures` lists every signature of the file, the failed ones too: under

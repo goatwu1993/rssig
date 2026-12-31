@@ -145,7 +145,8 @@ x509-cert = { workspace = true, features = ["pem"] }
 rustls-pki-types = { workspace = true }
 webpki = { workspace = true }
 # Judges tests/cases.json by tests/cases.schema.json, apart from the runner's
-# own rules (tests/common/case_schema.rs). No product build has it.
+# own rules (tests/common/case_schema.rs), and each case's output by
+# tests/output.schema.json. No product build has it.
 boon = { version = "0.6" }
 # Parses Rust test and generator sources for tests/manifest.rs. Already in the
 # lockfile through serde_derive.
