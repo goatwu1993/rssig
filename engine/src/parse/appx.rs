@@ -727,6 +727,7 @@ impl<'a> Appx<'a> {
             .collect()
     }
 }
+/// The caller has expanded `e`, which bounds its DEFLATE blocks (APPX-018).
 fn compressed_blocks(e: &zip::Entry<'_>, sizes: &[usize]) -> Result<()> {
     use flate2::{Decompress, FlushDecompress, Status};
     let mut stream = Decompress::new(false);
@@ -966,6 +967,7 @@ impl<'a> AppxPart<'a> {
                 sizes.len() == self.entry.size.div_ceil(65536),
                 "block-map block count mismatch"
             );
+            self.entry.inflate()?;
             compressed_blocks(self.entry, sizes)
         })())
     }

@@ -1658,6 +1658,11 @@ const TOO_MANY_SLOTS: &str = "XML has too many < and = characters to read";
 /// `file` is refused for its XML with `message`, trusted and with integrity only,
 /// under either signature policy, and nothing of it is reported.
 fn refused_for_its_xml(file: &str, message: &str) {
+    refused_with(file, "appx", message);
+}
+
+/// As [`refused_for_its_xml`], at `stage`.
+fn refused_with(file: &str, stage: &str, message: &str) {
     for mode in [TRUSTED, INTEGRITY] {
         for policy in ["all", "any"] {
             let out = run_fixture(file, &[mode, &["--signatures", policy]].concat());
@@ -1666,7 +1671,7 @@ fn refused_for_its_xml(file: &str, message: &str) {
                 1,
                 "invalid_appx",
                 "Invalid MSIX/AppX package",
-                Some("appx"),
+                Some(stage),
                 None,
             );
             let result = &out.json["results"][0];
@@ -1699,6 +1704,17 @@ fn appx_015_the_namespaces_above_elements_that_declare_one_are_limited() {
 fn appx_017_the_less_than_and_equals_signs_of_a_part_are_limited() {
     expect_appx(&run_fixture("good-appx-markup.msix", TRUSTED));
     refused_for_its_xml("bad-appx-markup-over.msix", TOO_MANY_SLOTS);
+}
+
+/// APPX-018: a payload of the most DEFLATE blocks its size allows is read, and
+/// one of one more is not.
+#[test]
+fn appx_018_the_deflate_blocks_of_an_entry_are_limited() {
+    for mode in [TRUSTED, INTEGRITY] {
+        expect_appx(&run_fixture("good-appx-deflate-blocks.msix", mode));
+    }
+    let message = "ZIP entry has too many DEFLATE blocks for its size: data.bin";
+    refused_with("bad-appx-deflate-blocks-over.msix", "block_map", message);
 }
 
 /// APPX-015: two attributes of one local name are told apart by the names of

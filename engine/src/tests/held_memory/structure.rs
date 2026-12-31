@@ -208,6 +208,31 @@ fn package_of(mut all: Vec<appx_fixtures::Part>, catalog: usize) -> Vec<u8> {
 /// The most entries a package may have beside its five other parts.
 const ENTRIES: usize = 4_096 - 5;
 
+/// A bundle of packages of as many entries as one may have, all but five of one
+/// octet and as many DEFLATE blocks as that may have. One package more is over
+/// what a bundle and its packages may declare together.
+fn bundle_of_entries() -> Vec<u8> {
+    let part = |n| appx_fixtures::part_of_most_blocks(&format!("{n}.bin"), 1);
+    let child = package((0..ENTRIES).map(part).collect(), 0);
+    bundle_report_figures::bundle_of(&child, 55, &|content| sign(&content)).0
+}
+
+/// A bundle of as many packages as may expand together, each with a manifest of
+/// 8 MiB of `filler` and as many DEFLATE blocks as that may have: a manifest is
+/// expanded the most times of any part.
+fn bundle_of_manifests(filler: &str) -> Vec<u8> {
+    let mut all = appx_fixtures::parts("", crypto::Hash::Sha256);
+    let manifest = all.iter_mut().find(|part| part.name == "AppxManifest.xml");
+    let manifest = manifest.unwrap();
+    let filler = filler.repeat(((8 << 20) - 2048) / filler.len());
+    let text = appx_fixtures::filled_xml(&manifest.data, "Package", "", &filler);
+    *manifest = appx_fixtures::part_after_most_blocks(&manifest.name, text.as_bytes());
+    let child = package_of(all, 0);
+    // The room is for what else a package and the bundle hold.
+    let members = ((256 << 20) - (1 << 16)) / (child.len() + (8 << 20) + 12_000);
+    bundle_report_figures::bundle_of(&child, members, &|content| sign(&content)).0
+}
+
 /// The rows (n): what each file is, how many times its octets it may hold
 /// beside 24 MiB, and what makes it.
 pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
@@ -371,26 +396,37 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
             }),
         ),
         (
-            "a package of 1 MB of empty DEFLATE blocks",
+            "a package of 250 MB of the most DEFLATE blocks",
             4,
             Box::new(|| {
-                let blocks = appx_fixtures::EMPTY_FIXED;
-                let part = appx_fixtures::part_after("payload.bin", b"x", blocks, 1 << 20);
-                package(vec![part], 0)
+                let name = |n| format!("{n}.bin");
+                let part = |n| appx_fixtures::part_of_most_blocks(&name(n), 50 << 20);
+                package((0..5).map(part).collect(), 0)
             }),
         ),
         (
-            "a bundle of a package of 1 MB of empty DEFLATE blocks in its manifest",
+            "a package of 4,091 entries of 1 KB of the most DEFLATE blocks",
             4,
             Box::new(|| {
-                let child = package_of_blocks(appx_fixtures::EMPTY_FIXED, 1 << 20);
-                bundle_report_figures::bundle_of(&child, 1, &|content| sign(&content)).0
+                let name = |n| format!("{n}.bin");
+                let part = |n| appx_fixtures::part_of_most_blocks(&name(n), 1 << 10);
+                package((0..ENTRIES).map(part).collect(), 0)
             }),
         ),
         (
-            "a package of 100 MB of empty stored DEFLATE blocks in its manifest",
+            "a bundle of 55 packages of 4,096 entries of the most DEFLATE blocks",
             4,
-            Box::new(|| package_of_blocks(appx_fixtures::EMPTY_STORED, 100 << 20)),
+            Box::new(bundle_of_entries),
+        ),
+        (
+            "a bundle of 8 MB manifests of references and the most DEFLATE blocks",
+            4,
+            Box::new(|| bundle_of_manifests("&#65;")),
+        ),
+        (
+            "a bundle of 8 MB manifests of carriage returns and the most DEFLATE blocks",
+            4,
+            Box::new(|| bundle_of_manifests("\r")),
         ),
         (
             "a package of a catalog of 8 MB",
@@ -403,10 +439,44 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
             Box::new(move || package(vec![part("payload.bin".into(), 60 << 20)], 8 << 20)),
         ),
     ];
-    rows.into_iter()
-        .map(|(what, times, make)| {
+    // Over the limit of APPX-018.
+    let refused: Vec<(&str, &str, Made)> = vec![
+        (
+            "a package of 1 MB of empty DEFLATE blocks",
+            "payload.bin",
+            Box::new(|| {
+                let blocks = appx_fixtures::EMPTY_FIXED;
+                let part = appx_fixtures::part_after("payload.bin", b"x", blocks, 1 << 20);
+                package(vec![part], 0)
+            }),
+        ),
+        (
+            "a bundle of a package of 1 MB of empty DEFLATE blocks in its manifest",
+            "AppxManifest.xml",
+            Box::new(|| {
+                let child = package_of_blocks(appx_fixtures::EMPTY_FIXED, 1 << 20);
+                bundle_report_figures::bundle_of(&child, 1, &|content| sign(&content)).0
+            }),
+        ),
+        (
+            "a package of 100 MB of empty stored DEFLATE blocks in its manifest",
+            "AppxManifest.xml",
+            Box::new(|| package_of_blocks(appx_fixtures::EMPTY_STORED, 100 << 20)),
+        ),
+    ];
+    let rows = rows
+        .into_iter()
+        .map(|(what, times, make)| (what, times, None, make));
+    let refused = refused.into_iter().map(|(what, entry, make)| {
+        let message = "ZIP entry has too many DEFLATE blocks for its size";
+        let by: &str = format!("InvalidAppx \"{message}: {entry}\"").leak();
+        (what, 4, Some(by), make)
+    });
+    rows.chain(refused)
+        .map(|(what, times, refused, make)| {
             let input = move || Input {
                 times: Some(times),
+                refused,
                 ..integrity_of(make())
             };
             (

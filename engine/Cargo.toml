@@ -29,7 +29,7 @@ std = ["anyhow/std", "der/std", "x509-cert/std", "roxmltree?/std", "serde?/std",
 xml = ["dep:roxmltree"]
 # Structural host adapters, independent of verification and reports.
 msi = ["std", "dep:cfb"]
-appx = ["std", "xml", "dep:flate2", "dep:crc32fast"]
+appx = ["std", "xml", "dep:flate2", "dep:miniz_oxide", "dep:crc32fast"]
 verify = ["verify-core", "msi", "appx"]
 verify-core = [
     "xml",
@@ -117,6 +117,9 @@ workspace = true
 [dependencies]
 url = { workspace = true, optional = true }
 flate2 = { version = "1", optional = true, default-features = false, features = ["rust_backend"] }
+# What flate2 inflates with, used itself where rssig counts a stream's blocks
+# (APPX-018), which flate2 does not show.
+miniz_oxide = { version = "0.9", optional = true, default-features = false, features = ["with-alloc", "block-boundary"] }
 crc32fast = { version = "1", optional = true }
 # Exact: the steps `src/parse/xml.rs` counts before it calls the parser are an
 # upper bound for this version. BUILD-T066 checks them for a later one.

@@ -213,6 +213,33 @@ mod appx {
             child.identity().unwrap();
         }
     }
+
+    /// APPX-018: a caller of the library meets the limit on DEFLATE blocks both where
+    /// a part is read and where its compressed boundaries are checked.
+    #[test]
+    fn a_part_of_too_many_deflate_blocks_is_neither_read_nor_checked() {
+        let of = |name: &str| {
+            let bytes = std::fs::read(format!(
+                "{}/../tests/fixtures/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap();
+            let appx = Appx::parse(&bytes).unwrap();
+            let part = appx.parts().next().unwrap();
+            // All but the two octets that end the stream.
+            let sizes = [part.compressed_bytes().len() - 2];
+            let read = part.read(4).map(drop).map_err(|error| format!("{error:#}"));
+            let checked = part.check_compressed_blocks(&sizes);
+            (read, checked.map_err(|error| format!("{error:#}")))
+        };
+        assert_eq!(of("good-appx-deflate-blocks.msix"), (Ok(()), Ok(())));
+        let refused = Err(
+            "invalid MSIX/AppX package: ZIP entry has too many DEFLATE blocks for its size: data.bin"
+                .to_owned(),
+        );
+        let over = of("bad-appx-deflate-blocks-over.msix");
+        assert_eq!(over, (refused.clone(), refused));
+    }
 }
 
 #[cfg(feature = "verify")]

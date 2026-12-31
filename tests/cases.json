@@ -27173,6 +27173,102 @@
       }
     },
     {
+      "id": "appx-018-deflate-blocks",
+      "decision": "APPX-018",
+      "input": "good-appx-deflate-blocks.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "appx": {
+                "kind": "package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-018-deflate-blocks-over",
+      "decision": "APPX-018",
+      "input": "bad-appx-deflate-blocks-over.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "block_map",
+                "title": "Invalid MSIX/AppX package",
+                "message": "ZIP entry has too many DEFLATE blocks for its size: data.bin"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures"
+        ]
+      }
+    },
+    {
+      "id": "appx-018-deflate-blocks-over-integrity-only",
+      "decision": "APPX-018",
+      "input": "bad-appx-deflate-blocks-over.msix",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "block_map",
+                "title": "Invalid MSIX/AppX package",
+                "message": "ZIP entry has too many DEFLATE blocks for its size: data.bin"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures"
+        ]
+      }
+    },
+    {
       "id": "wsh-010-attributes",
       "decision": "WSH-010",
       "input": "good-wsh-xml-attributes.wsf",

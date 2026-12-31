@@ -12,7 +12,7 @@ Fuzz targets for these parsers are described in [fuzzing](fuzzing.md).
 | CAB | Folder/file counts are u16; table bounds precede allocation and traversal. Block sizes are bounded by remaining cabinet bytes; unpacked totals use u64. Field readers now avoid offset-plus-width overflow, including direct usize::MAX unit tests. |
 | NAVX | Checked header-plus-payload size, minimum wrapper length, exact back-pointer and marker validation. Existing truncation/maximum-size tests retained. |
 | MSI/MSP | Strict CFB dependency reader, which opens, checks and lists the file; the streams hashed are read by rssig from the tables it checked. Sector alignment, bounded storage depth/entry counts, stream length bounded by input, checked aggregate stream lengths before reading. Mutation coverage includes CFB v3/v4 and MSP. Dependency internals are not independently proven by this audit. |
-| ZIP/AppX | Checked slices and u64-to-usize conversions; central-directory equality and count bounds precede allocation. Per-entry/total byte caps bound decompression buffers; exact stream consumption and CRC checked. Verification holds a bundle and its packages together to the one-ZIP total, by checked addition, before each package is verified, and their expanded signature parts to the 4 MiB of one part (APPX-014). Existing overlap/ZIP64/truncation tests retained. |
+| ZIP/AppX | Checked slices and u64-to-usize conversions; central-directory equality and count bounds precede allocation. Per-entry/total byte caps bound decompression buffers, and a cap on a stream's blocks its time ([APPX-018](appx-decisions.md#appx-018-an-entry-of-too-many-deflate-blocks-for-its-size-is-refused)); exact stream consumption and CRC checked. Verification holds a bundle and its packages together to the one-ZIP total, by checked addition, before each package is verified, and their expanded signature parts to the 4 MiB of one part (APPX-014). Existing overlap/ZIP64/truncation tests retained. |
 | PowerShell/XML | Strict text decoding, even UTF-16 byte counts, ordered marker ranges, bounded signature text before base64 allocation. Whole-file decoding is proportional to caller input; host input caps remain LIMIT-T003. |
 | WSH | Input/signature limits, checked marker ordering and UTF-16 position conversion; XML node budget, a limit on what a WSF's namespaces and attributes cost to read, asked before the parser reads it ([WSH-010](wsh-decisions.md#wsh-010-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)), and one before it on what the parser reserves ([WSH-012](wsh-decisions.md#wsh-012-a-wsf-for-which-the-parser-would-reserve-over-288-mib-is-refused)), and DTD prohibition. Existing encoding, truncation, and resource-limit cases retained. |
 | RDP | Input/property budgets precede signature decoding; wrapper length compared by subtraction after a minimum-header check. Existing scope/encoding and maximum-count cases retained. |
@@ -45,8 +45,8 @@ What a file that verifies for its integrity only, with one short certificate, ho
 > entry, a code-integrity catalog too, and 24 MiB.
 >
 > **Time.** In a release build, at most 1 s, and 0.05 s for each MiB of the file, a package's counted as its
-> entries expand, for each digest algorithm its signatures name; a package or bundle takes 16 s more for each MiB of its
-> deflated entries, as they are in the file.
+> entries expand, for each digest algorithm its signatures name; a bundle takes 0.3 ms more for each
+> entry of its packages.
 
 The PE of the bound may have as many signatures as LIMIT-003 leaves, each with the hash of every page. XML
 filled by namespaces or attributes is held to the 40 times and the time [above](#what-reading-a-structure-holds) instead. Format detection
@@ -59,9 +59,12 @@ ends changed, by setting and as signed.
 Text of UTF-16 holds more than UTF-8, as a character of two octets there takes three once decoded, and a PowerShell script in
 Windows-1252 (PS-010) the most, as one octet can take three.
 
-A deflated entry can be nearly all blocks that hold nothing. One of fixed codes takes 10 bits, and the reader builds
-its tables again for each: about 3 s for each MiB each time the entry is inflated. That is at most four times,
-as for the manifest of a bundle or of a package in one, so a small file can take minutes. LIMIT-T088 is to stop that.
+The decoder builds its tables again for each DEFLATE block of codes, even one that holds nothing: 3 µs for one of fixed codes and up to 9 µs for one
+that has every code, each time the entry is inflated, which is up to four times. So an entry has at most 16 blocks and one for each 1,024 octets
+it expands to ([APPX-018](appx-decisions.md#appx-018-an-entry-of-too-many-deflate-blocks-for-its-size-is-refused)). The rows of the most blocks are at that limit, of the codes found to cost the most. An entry
+of one octet may still have the 16. Nothing counts the entries of a bundle's packages together
+([LIMIT-003](limit.md#limit-003-a-verification-examines-at-most-64-signatures-and-timestamps)), so what they take is stated for each entry. A bundle
+of 55 packages of 4,096 such entries is as large as one may be; one of 63, as many as the reports leave, needs cheaper codes.
 
 The rows (n) (`engine/src/tests/held_memory/structure.rs`) are the costliest structure found for each, and assert the memory. By
 
@@ -90,14 +93,16 @@ one run on 2026-12-31 on four cores, MB of 2^20 octets:
 | an RDP of one signed setting in ASCII | 16 MB | 147 MB | 343 MB | 0.26 s | 1.8 s |
 | an RDP of one signed setting in UTF-16 | 16 MB | 163 MB | 343 MB | 0.24 s | 1.8 s |
 | an RDP of 4,093 unsigned settings in UTF-16 | 16 MB | 91 MB | 342 MB | 0.12 s | 1.8 s |
-| a package of 4,091 entries of 62 KB | 714 KB | 7 MB | 28 MB | 0.35 s | 18.8 s |
-| a package of 4,091 empty entries of names of 1,900 octets | 15 MB | 49 MB | 114 MB | 0.10 s | 2.6 s |
+| a package of 4,091 entries of 62 KB | 714 KB | 7 MB | 28 MB | 0.36 s | 13.4 s |
+| a package of 4,091 empty entries of names of 1,900 octets | 15 MB | 49 MB | 114 MB | 0.10 s | 1.8 s |
 | a package of 2,000 empty entries of 16,300 extra fields | 125 MB | 253 MB | 522 MB | 2.66 s | 7.3 s |
-| a package of 1 MB of empty DEFLATE blocks | 1 MB | 6 MB | 28 MB | 5.20 s | 17.0 s |
-| a bundle of a package of 1 MB of empty DEFLATE blocks in its manifest | 1 MB | 6 MB | 28 MB | 10.15 s | 17.0 s |
-| a package of 100 MB of empty stored DEFLATE blocks in its manifest | 100 MB | 104 MB | 424 MB | 1.25 s | 1601 s |
-| a package of a catalog of 8 MB | 12 KB | 13 MB | 32 MB | 0.02 s | 1.6 s |
-| a package of a catalog of 8 MB beside a payload of 60 MB | 90 KB | 64 MB | 84 MB | 0.11 s | 5.8 s |
+| a package of 250 MB of the most DEFLATE blocks | 18 MB | 72 MB | 147 MB | 4.94 s | 13.5 s |
+| a package of 4,091 entries of 1 KB of the most DEFLATE blocks | 4.4 MB | 11 MB | 43 MB | 0.80 s | 1.2 s |
+| a bundle of 55 packages of 4,096 entries of the most DEFLATE blocks | 225 MB | 232 MB | 1026 MB | 50.60 s | 79.8 s |
+| a bundle of 8 MB manifests of references and the most DEFLATE blocks | 15 MB | 31 MB | 985 MB | 10.19 s | 13.0 s |
+| a bundle of 8 MB manifests of carriage returns and the most DEFLATE blocks | 15 MB | 43 MB | 985 MB | 8.88 s | 13.0 s |
+| a package of a catalog of 8 MB | 12 KB | 13 MB | 32 MB | 0.02 s | 1.4 s |
+| a package of a catalog of 8 MB beside a payload of 60 MB | 90 KB | 64 MB | 84 MB | 0.11 s | 4.4 s |
 
 ## Names that collide
 

@@ -108,7 +108,7 @@ Publisher binding, and embedded package verification are supported; see `docs/ap
 for ZIP/compression and bundle limits (a bundle's signatures and its packages' expand
 to at most 4 MiB together, APPX-014). The XML of a signed package, or a signed `.wsf`, whose namespaces
 and attributes cost too much to read is refused (APPX-015, WSH-010), as is one of over
-4,194,304 `<` and `=` together (APPX-017, WSH-012). A manifest Publisher is read by Microsoft's
+4,194,304 `<` and `=` together (APPX-017, WSH-012), and a package entry of too many DEFLATE blocks for its size (APPX-018). A manifest Publisher is read by Microsoft's
 Identity Publisher grammar only (`, ` separators, `"`-quoted values, schema keywords),
 not RFC 4514. A Publisher value may not hold a backslash or a newline (LF), nor
 a carriage return if Windows would quote the value (APPX-T007). Flat/external, stub, and nested bundles are

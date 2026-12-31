@@ -2,12 +2,19 @@
 use crate::parse::{Error, ErrorKind};
 use crate::quoted::in_words;
 use anyhow::{Result, ensure};
-use flate2::{Decompress, FlushDecompress, Status};
+use miniz_oxide::inflate::TINFLStatus;
+use miniz_oxide::inflate::core::{DecompressorOxide, decompress, inflate_flags};
 use std::collections::BTreeSet;
 const MAX_FILE: usize = 64 * 1024 * 1024;
 /// What one ZIP's entries may expand to together, and what a bundle and its
 /// packages may (`verify::appx::verify_bundle`).
 pub(crate) const MAX_TOTAL: usize = 256 * 1024 * 1024;
+/// The most DEFLATE blocks a stream that expands to `size` octets may have
+/// (APPX-018): the decoder builds its tables again for each block of codes, even
+/// one that holds nothing.
+fn most_blocks(size: usize) -> usize {
+    16 + size / 1024
+}
 pub(super) fn slice(b: &[u8], at: usize, len: usize) -> Result<&[u8]> {
     b.get(
         at..at
@@ -87,17 +94,7 @@ impl Entry<'_> {
             );
             self.compressed.to_vec()
         } else {
-            let mut d = Decompress::new(false);
-            let mut out = vec![0; self.size + 1];
-            let status = d.decompress(self.compressed, &mut out, FlushDecompress::Finish)?;
-            ensure!(
-                status == Status::StreamEnd
-                    && d.total_in() == self.compressed.len() as u64
-                    && d.total_out() == self.size as u64,
-                "invalid DEFLATE size, stream termination, or trailing compressed data"
-            );
-            out.truncate(self.size);
-            out
+            self.inflate()?
         };
         ensure!(
             crc32fast::hash(&data) == self.crc,
@@ -105,6 +102,40 @@ impl Entry<'_> {
             in_words(&self.name)
         );
         Ok(data)
+    }
+    /// What the DEFLATE stream expands to, if that is `size` octets, it ends where
+    /// the entry does and it has no more than [`most_blocks`].
+    pub(super) fn inflate(&self) -> Result<Vec<u8>> {
+        const FLAGS: u32 = inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF
+            | inflate_flags::TINFL_FLAG_IGNORE_ADLER32
+            | inflate_flags::TINFL_FLAG_STOP_ON_BLOCK_BOUNDARY;
+        let mut decoder = Box::<DecompressorOxide>::default();
+        let mut out = vec![0; self.size + 1];
+        let (mut read, mut written) = (0, 0);
+        // The decoder stops after each block but the last.
+        let mut blocks = 1;
+        let status = loop {
+            let rest = &self.compressed[read..];
+            let (status, took, gave) = decompress(&mut decoder, rest, &mut out, written, FLAGS);
+            read += took;
+            written += gave;
+            if status != TINFLStatus::BlockBoundary {
+                break status;
+            }
+            blocks += 1;
+            ensure!(
+                blocks <= most_blocks(self.size),
+                "ZIP entry has too many DEFLATE blocks for its size: {}",
+                in_words(&self.name)
+            );
+        };
+        ensure!(status != TINFLStatus::Failed, "deflate decompression error");
+        ensure!(
+            status == TINFLStatus::Done && read == self.compressed.len() && written == self.size,
+            "invalid DEFLATE size, stream termination, or trailing compressed data"
+        );
+        out.truncate(self.size);
+        Ok(out)
     }
 }
 pub(crate) struct Zip<'a> {
@@ -446,8 +477,71 @@ mod tests {
             };
             assert!(entry.read(65536).is_err());
         }
+        // What is no DEFLATE at all: a block of the type that is reserved.
+        let entry = deflated(&[7], 1);
+        let error = entry.read(1).unwrap_err().to_string();
+        assert_eq!(error, "deflate decompression error");
+        // A whole stream of two zeros, declared as one more and as one less.
+        for size in [3, 1] {
+            let entry = deflated(&[1, 2, 0, 253, 255, 0, 0], size);
+            let error = entry.read(size).unwrap_err().to_string();
+            assert!(error.starts_with("invalid DEFLATE size"), "{error}");
+        }
         assert!(original.read(1).is_err());
         assert!(extra_values(&[1, 0, 255, 255]).is_err());
         assert!(extra_values(&[1, 0, 0, 0, 1, 0, 0, 0]).is_err());
+    }
+
+    /// An entry of the DEFLATE stream `compressed`, which declares `size` zeros.
+    fn deflated(compressed: &[u8], size: usize) -> Entry<'_> {
+        Entry {
+            name: "x".into(),
+            offset: 0,
+            lfh_size: 0,
+            compressed,
+            size,
+            method: 8,
+            crc: crc32fast::hash(&vec![0; size]),
+            central: &[],
+        }
+    }
+    /// APPX-018: an entry has at most 16 blocks and one for each 1,024 octets
+    /// it expands to, the last one counted, whatever the blocks before that hold.
+    #[test]
+    fn an_entry_is_read_up_to_its_blocks() {
+        let stored = |last: u8, size: usize| {
+            let size = u16::try_from(size).unwrap();
+            let mut block = vec![last];
+            block.extend(size.to_le_bytes());
+            block.extend((!size).to_le_bytes());
+            block.resize(5 + usize::from(size), 0);
+            block
+        };
+        for (size, most) in [(0, 16), (1023, 16), (1024, 17), (2047, 17), (2048, 18)] {
+            // Empty blocks, or as many of one octet as there are octets.
+            for full in [0, size.min(most - 1)] {
+                let stream = |blocks: usize| {
+                    let mut stream = stored(0, 1).repeat(full);
+                    stream.extend(stored(0, 0).repeat(blocks - 1 - full));
+                    stream.extend(stored(1, size - full));
+                    stream
+                };
+                let read = |blocks| deflated(&stream(blocks), size).read(size);
+                assert_eq!(read(most).unwrap(), vec![0; size]);
+                assert_eq!(
+                    read(most + 1).unwrap_err().to_string(),
+                    "ZIP entry has too many DEFLATE blocks for its size: x"
+                );
+            }
+        }
+    }
+    /// APPX-018: a stream is refused at the first block over the limit, not once
+    /// it is read whole: what follows that block here is no DEFLATE.
+    #[test]
+    fn an_entry_of_too_many_blocks_is_not_read_to_its_end() {
+        let mut stream = [0, 0, 0, 255, 255].repeat(16);
+        stream.push(7);
+        let error = deflated(&stream, 1).read(1).unwrap_err().to_string();
+        assert!(error.contains("too many DEFLATE blocks"), "{error}");
     }
 }
