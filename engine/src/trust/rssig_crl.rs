@@ -200,9 +200,10 @@ impl Rules {
 }
 
 /// The extnIDs of the extensions of one list read so far, to find a repeat
-/// (CRL-060). The ids are compared as the octets of their encoding; a
-/// non-shortest encoding of an OID is another id (CRL-T105). A list of one extension, most entries', allocates
-/// nothing.
+/// (CRL-060). The ids are compared as the octets of their encoding, one for
+/// each OID: `oid::crl_from_der` refuses a CRL with a non-shortest one before
+/// this reader has it (PATH-033). A list of one extension, most entries',
+/// allocates nothing.
 #[derive(Default)]
 struct Seen<'a> {
     first: Option<&'a [u8]>,
