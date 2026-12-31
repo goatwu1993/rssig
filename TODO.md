@@ -888,10 +888,6 @@ that.
   removeFromCRL, not-yet-valid, malformed-AKI and unreadable-point variants
   have no fixture or spec case.
 - [ ] **CRL-T108** docs: Say, and guard, why equally ranked `unknown_status` failures need no content order. `unknown_status` keeps the first of equally ranked failures across certificates or paths; CRL-T102 judged that order to come from the certificate and path, not from `--crl`, but named no test that fails when it does. Add one (the same failures with the `--crl` arguments reversed) or order them by content as CRL-059 does (found while doing CRL-T102, PR #214).
-- [ ] **CRL-T105** fix: Compare a CRL's extnIDs as OIDs, not as the octets of their encoding.
-  The reader's repeat check (CRL-060) takes `55 1d 14` and `55 1d 80 14`, which
-  x509-cert both decodes to 2.5.29.20, for two extensions; OpenSSL and Bouncy
-  Castle reject the second encoding. Found in the review of PR #210.
 - [ ] **CRL-T106** fix: Judge a CRL that repeats authorityKeyIdentifier without reading the first one first.
   `LoadedCrl::load` keeps the first, so a malformed first one is reported
   `malformed_authority_key_identifier`, and one naming another key beside a

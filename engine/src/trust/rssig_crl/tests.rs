@@ -1,7 +1,8 @@
 use super::*;
+use crate::trust::LoadedCrl;
 use crate::trust::crl_reading::{Malformation, Unjudged};
 use ::der::Decode;
-use alloc::{vec, vec::Vec};
+use alloc::{string::ToString, vec, vec::Vec};
 use x509_cert::crl::TbsCertList;
 use x509_cert::ext::Extension;
 
@@ -1424,6 +1425,34 @@ fn a_repeated_extension_is_rejected_in_a_crl_and_in_an_entry() {
     ];
     for (name, der, expected) in cases {
         assert_eq!(verdict(&der), expected, "{name}");
+    }
+}
+
+/// CRL-060: the octets of two extnIDs are compared, so `55 1d 14` and the padded
+/// `55 1d 80 14`, both 2.5.29.20 to x509-cert, are no repeat to the reader. No
+/// CRL with the pair reaches it: loading refuses the padded one (PATH-033), in
+/// the CRL's list and in an entry's, where it reports a repeat of one encoding.
+#[test]
+fn a_crl_with_two_encodings_of_one_extension_id_is_refused_before_the_reader() {
+    let shortest = ce(20, None, &[0x02, 0x01, 0x01]);
+    let padded = private(&[0x55, 0x1d, 0x80, 0x14], None, &[0x02, 0x01, 0x01]);
+    type With = fn(&[&[u8]]) -> Parts;
+    let lists: [(&str, With); 2] = [("CRL", extended), ("entry", with_entry_extensions)];
+    for (list, with) in lists {
+        for pair in [[&shortest[..], &padded[..]], [&padded[..], &shortest[..]]] {
+            let der = with(&pair).der();
+            assert!(CertificateList::from_der(&der).is_ok(), "{list}: x509-cert");
+            assert_eq!(reading(&der), CrlReading::Admitted, "{list}: the reader");
+            let error = LoadedCrl::load(&der).err().expect(list);
+            assert_eq!(error.to_string(), "malformed OID", "{list}");
+        }
+        let repeated = with(&[&shortest, &shortest]).der();
+        assert!(crate::oid::crl_from_der(&repeated).is_ok(), "{list}");
+        assert_eq!(
+            reading(&repeated),
+            malformed("ExtensionValueInvalid"),
+            "{list}"
+        );
     }
 }
 
