@@ -91,7 +91,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T081` | TEST-T080 test: Bring `set_order_figures` to TSA-T014's rule, and find each ignored test that fails |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T071` | DOC-T070 docs: Write and review every change on Opus at low effort |
+| `DOC` | `DOC-T072` | DOC-T071 docs: Run the mutants beside the review and let an entry leave out what rssig does not do |
 | `BUILD` | `BUILD-T075` | BUILD-T074 build: Name the lint passes that `make quick` leaves out for a change of the engine |
 
 ## P0 — Verification correctness and bounded work

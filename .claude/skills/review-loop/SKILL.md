@@ -30,10 +30,9 @@ they are one review and one ledger row, whose Reviewer cell says how many.
 2. The change adds or changes a repository check: `make break-conditions`, and
    each listed change that could alter an outcome gets a test row
    ([testing.md](../../../docs/testing.md), "Breaking each condition of a check").
-3. The change alters a function: `make mutants`, and each missed mutant gets a
-   test or a reason. It does not reach a condition inside `ensure!` or
-   `matches!`: break those by hand
-   ([testing.md](../../../docs/testing.md), "Mutants of the changed functions").
+3. The change alters a function: break by hand each condition inside an
+   `ensure!` or a `matches!` of that function, which `make mutants` does not
+   reach. A break that no test catches gets a test or a reason.
 
 ## Each review
 
@@ -50,11 +49,15 @@ they are one review and one ledger row, whose Reviewer cell says how many.
      the checkout's, whose next test run would read the copy.
    - where it reports: its final answer, to the session that started it. It
      sends no message to any session.
-2. Tell it what is no finding:
+2. The change alters a function: run `make mutants` beside the reviewer, in
+   the background. Each missed mutant gets a test or a reason
+   ([testing.md](../../../docs/testing.md), "Mutants of the changed functions").
+3. Tell the reviewer what is no finding:
    - the description's wording, the attribution lines, line width;
    - a point the ledger judged, without new evidence.
-3. When the head's checks have finished, judge each finding yourself against
-   the code and the cited source. Its severity is a hint.
+4. When the reviewer, the head's checks and the mutation run have all
+   finished, judge each finding yourself against the code and the cited source.
+   Its severity is a hint.
 
 | The finding is | Then |
 |---|---|
@@ -66,10 +69,10 @@ they are one review and one ledger row, whose Reviewer cell says how many.
 | "this is not stated" | name or add the test that shows it, not a sentence |
 | a red check, or a moved verdict that is not explained | valid |
 
-4. Every fix but a wording fix has a test that fails without it.
-5. A fix that states something new: a fresh subagent checks it against the
+5. Every fix but a wording fix has a test that fails without it.
+6. A fix that states something new: a fresh subagent checks it against the
    code or the source.
-6. Add the ledger row, its Found cell naming each kind (real, code nit,
+7. Add the ledger row, its Found cell naming each kind (real, code nit,
    document nit), amend, run the checks (take-task, "The work"), push all
    fixes at once.
 

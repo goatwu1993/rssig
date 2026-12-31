@@ -272,10 +272,10 @@ It does not see (DOC-T049):
 
 `make mutants` (BUILD-T035; `tests/repository/mutants.rs`) runs
 [cargo-mutants](https://mutants.rs) over the functions a branch changes and
-lists each change to them that no test catches. It is for before a
-review, when it takes the place of mutants made by hand, but for what it does
-not see (the list that ends this section): above all a condition inside a macro
-call, such as `ensure!`. The tool is one to install, and nothing else needs it;
+lists each change to them that no test catches. It runs beside a review (the
+`review-loop` skill, "Each review"), where it takes the place of mutants made
+by hand, but for what it does not see (the list that ends this section): above
+all a condition inside a macro call, such as `ensure!`. The tool is one to install, and nothing else needs it;
 the target prints the command when it is missing.
 
 A function is taken whole, with the functions nested in it, when a line of it
