@@ -1037,7 +1037,7 @@ fn set_order_figures() {
                     root_key: id.root_key.clone(),
                     root: id.root.clone(),
                 };
-                // rssig looks a signer up by its issuer as it re-encodes it.
+                // The SignerInfo spells the issuer in DER order (CMS-003).
                 named.cert.tbs_certificate.issuer =
                     x509_cert::name::Name::from_der(&wide_name(count, Order::Der)).unwrap();
                 of_pe(

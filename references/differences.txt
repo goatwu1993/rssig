@@ -40,6 +40,7 @@ tsa-003-rdp-eku-noncritical accept path signature TSA-003
 [rssig accepts, one refuses]
 cli-012-asn1-tag-of-a-bmp-string-crl-issuer accept accept revocation CRL-041
 cli-012-asn1-tag-of-a-teletex-string-crl-issuer accept accept revocation CRL-041
+cms-003-signer-issuer-out-of-set-order-in-both accept accept path CMS-003
 cms-006-good-countersignature-content-type-data accept accept signature CMS-006
 cms-008-good-attribute-order accept accept signature CMS-008
 cms-008-good-attribute-order-integrity-only accept accept signature CMS-008
@@ -189,7 +190,8 @@ cab-005-nonzero-padding-integrity-only malformed_cms accept accept CAB-005
 cli-010-a-body-past-the-retained-crl-cap revocation_unknown accept accept CRL-062
 cli-010-a-certificate-reached-with-the-retained-crls-full revocation_unknown accept accept LIMIT-002
 cms-002-bad-ecdsa-parameters invalid_signature accept accept CMS-002
-cms-003-bad-signer-issuer-in-another-string-type invalid_signature accept accept CMS-003 CMS-T015
+cms-004-bad-signer-issuer-spelled-twice-first ambiguous_signer_certificate accept accept CMS-004
+cms-004-bad-signer-issuer-spelled-twice-last ambiguous_signer_certificate accept accept CMS-004
 cms-004-bad-signer-key-last ambiguous_signer_certificate accept accept CMS-004
 cms-004-bad-signer-policy-first ambiguous_signer_certificate accept accept CMS-004
 cms-004-bad-signer-policy-last ambiguous_signer_certificate accept accept CMS-004
@@ -501,6 +503,8 @@ cli-007-keep-an-inner-conversions-context invalid_signature accept signature CMS
 cli-011-timestamp-in-future-without-a-fraction timestamp_in_future accept signature TIME-004
 cms-002-bad-signature-key-algorithm invalid_signature accept signature CMS-002
 cms-002-msi-bad-signature-key-algorithm invalid_signature accept signature CMS-002
+cms-003-bad-signer-issuer-as-a-visible-string invalid_signature signature accept CMS-003
+cms-003-bad-signer-issuer-in-another-rdn-order invalid_signature signature accept CMS-003
 cms-006-bad-cms-content-type invalid_signature accept signature CMS-006
 cms-006-bad-countersignature-content-type-data-by-default invalid_timestamp accept signature CMS-006
 cms-006-bad-countersignature-content-type-not-oid invalid_timestamp accept signature CMS-006

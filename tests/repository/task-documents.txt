@@ -13,7 +13,6 @@ build-t056.md 163
 build-t057.md 634
 cli-t008.md 140
 cli-t012.md 172
-cms-t015.md 219
 crl-t002.md 163
 crl-t006.md 472
 crl-t007.md 239

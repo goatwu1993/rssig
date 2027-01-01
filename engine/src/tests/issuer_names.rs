@@ -343,8 +343,7 @@ pub(super) fn write(out: &mut Generated) {
     // CRL-008 (CRL-T129): a self-issued key rollover under a name of those
     // two attributes. The root writes it out of DER order; the rollover
     // certificate (the intermediate's key), issued under it byte for byte,
-    // writes its own subject in order, as the signer's issuer does (a signer
-    // whose issuer is out of order is not found: CMS-T015). Each key's CRL
+    // writes its own subject in order, as the signer's issuer does. Each key's CRL
     // names no key and spells its issuer as that key's certificates do.
     out.put(
         "issuer-name-set-order-rollover-root.der",

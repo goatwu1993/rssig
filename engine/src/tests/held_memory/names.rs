@@ -952,7 +952,9 @@ fn rdp_tokens_of_one_tsa_read_its_names_once() {
         (Asked::DnsNames, 1, 750),
     ] {
         let alone = read(asked, 1);
-        assert_eq!(read(asked, 3) - alone, 2 * one, "{asked:?}");
-        assert_eq!(alone, names + one, "{asked:?}");
+        // Each token adds the issuers that its SignerInfo and the one it
+        // stamps name (CMS-003); the two certificates' are read once.
+        assert_eq!(read(asked, 3) - alone, 2 * (one + 2), "{asked:?}");
+        assert_eq!(alone, names + one + 2 + 2, "{asked:?}");
     }
 }

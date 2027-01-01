@@ -528,9 +528,6 @@ that.
 
 ### CMS
 
-- [ ] **CMS-T015** fix: Match a signer's issuer name as OpenSSL compares names.
-  Owner decision (PR #375): "Match like OpenSSL (Recommended)" (2026-12-23); it changes CMS-003 and CMS-004 (both Decided).
-  Detail in [cms-t015.md](docs/tasks/cms-t015.md).
 - [ ] **CMS-T016** fix: Give the right octet in the message for a certificate that does not decode.
   A PE of 218,552 octets reports `at DER byte 432069`, past its end: the position `der` 0.7 gives from inside nested readers is not the octet's
   (it reports 6 for a bad tag at octet 11, 23, 35 and 71 alike). The message's text alone is wrong, no code or verdict. Found in LIMIT-T051.
@@ -907,8 +904,8 @@ that.
   Only its Note says that the CRL must name the issuer byte for byte; the entry is Decided and pins acceptance. No
   behavior changes. Found in the review of PR #523.
 - [ ] **CRL-T163** fix: Decide whether a CRL whose issuer name holds a VisibleString matches (owner decision).
-  CRL-041 reads one as text. OpenSSL refuses any name with one, and Bouncy Castle finds no such CRL for a certificate
-  whose issuer is a UTF8String: there both refuse what rssig accepts. Found by `make references` (TEST-T084).
+  CRL-041 reads one as text, CMS-003 does not. OpenSSL refuses any name with one, and Bouncy Castle finds no such CRL
+  for a UTF8String issuer: there both refuse what rssig accepts. Found by `make references` (TEST-T084).
 - [ ] **CRL-T157** test: Pin that a spent CRL source puts an address whose body is over its room first.
   In `HttpCrlSource::crls` (`src/crl.rs`) no test fails when the `||` between the two size conditions of `known`
   becomes `&&`: it orders addresses and accepts nothing. Found by the mutants of LIMIT-T027.

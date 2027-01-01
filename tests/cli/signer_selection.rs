@@ -66,3 +66,64 @@ fn cms_signer_selection_is_independent_of_certificate_order() {
         "invalid_signature"
     );
 }
+
+/// CMS-003: the signer's issuer is compared as a name, in a file signature, a
+/// timestamp token, a countersignature and RDP; CMS-004: two certificates of
+/// one serial that match so are ambiguous.
+#[test]
+fn a_signers_issuer_is_matched_as_a_name() {
+    let code = |name: &str, root: &str| {
+        let roots = format!("fixtures/{root}");
+        let args = [
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            &roots,
+            "--no-revocation",
+            "--time",
+            "1800000000",
+        ];
+        let out = run_fixture(name, &args);
+        let error = &out.json["results"][0]["error"];
+        assert_eq!(out.exit_code, u8::from(!error.is_null()), "{name}");
+        error["code"].as_str().map(str::to_owned)
+    };
+    for name in [
+        "good-cms-signer-issuer-case.exe",
+        "good-cms-signer-issuer-spaces.exe",
+        "good-cms-signer-issuer-printable.exe",
+        "good-cms-timestamp-signer-issuer-case.exe",
+        "good-cms-countersigner-issuer-case.exe",
+        "good-cms-rdp-signer-issuer-case.rdp",
+    ] {
+        assert_eq!(code(name, "root.der"), None, "{name}");
+    }
+    for name in [
+        "good-cms-signer-issuer-set-order.exe",
+        "good-cms-signer-issuer-set-order-both.exe",
+    ] {
+        let root = "issuer-name-set-order-rollover-root.der";
+        assert_eq!(code(name, root), None, "{name}");
+    }
+    for (name, expected) in [
+        (
+            "bad-cms-signer-issuer-non-ascii-case.exe",
+            "invalid_signature",
+        ),
+        ("bad-cms-signer-issuer-rdn-order.exe", "invalid_signature"),
+        (
+            "bad-cms-signer-issuer-visible-string.exe",
+            "invalid_signature",
+        ),
+        (
+            "bad-cms-signer-issuer-twice-first.exe",
+            "ambiguous_signer_certificate",
+        ),
+        (
+            "bad-cms-signer-issuer-twice-last.exe",
+            "ambiguous_signer_certificate",
+        ),
+    ] {
+        assert_eq!(code(name, "root.der").as_deref(), Some(expected), "{name}");
+    }
+}

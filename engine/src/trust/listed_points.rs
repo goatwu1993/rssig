@@ -159,6 +159,8 @@ pub(crate) struct CertificateScope {
     issuer: OnceCell<Rc<CanonicalName>>,
     /// The issuer's digests, by which it is compared with each CRL's.
     issuer_digests: OnceCell<NameDigests>,
+    /// [`Self::signer_issuer_digest`].
+    signer_issuer_digest: OnceCell<NameDigest>,
     subject: OnceCell<CanonicalName>,
     /// The subject's digest, for one of the many candidates whose name no
     /// path asks for.
@@ -411,6 +413,20 @@ impl CertificateScope {
             super::counts::add(&super::counts::CERT_NAMES_ENCODED, 1);
             Rc::new(read_name(&cert.tbs_certificate.issuer))
         })
+    }
+
+    /// The digest of the certificate's issuer as a SignerInfo's is compared
+    /// with it ([`NameDigest::of_signer`]). The name is not kept for it.
+    pub(crate) fn signer_issuer_digest(&self, cert: &DecodedCertificate) -> Result<&NameDigest> {
+        if let Some(digest) = self.signer_issuer_digest.get() {
+            return Ok(digest);
+        }
+        #[cfg(test)]
+        super::counts::add(&super::counts::CERT_NAMES_ENCODED, 1);
+        let issuer = crate::universal_string::name_der(&cert.tbs_certificate.issuer)
+            .map_err(crate::compat_error)?;
+        let digest = NameDigest::of_signer(&issuer);
+        Ok(self.signer_issuer_digest.get_or_init(|| digest))
     }
 
     /// The certificate's subject, likewise. No certificate that decodes has

@@ -85,7 +85,8 @@ whole, as nothing below is kept for it:
   algorithm its signatures name (LIMIT-T028). Each pass of CRL retrieval does so
   again (LIMIT-T082).
 - The signers of one SignedData share one list of its certificates and one
-  object of each (LIMIT-T037, LIMIT-T039, LIMIT-T049).
+  object of each (LIMIT-T037, LIMIT-T039, LIMIT-T049), and the issuer each
+  certificate is found by (CMS-003).
 - The searches read each root and each CRL once between them (LIMIT-T029), and
   each name, extension and key of a certificate once (LIMIT-T048, LIMIT-T078).
   A path search and those for its CRL signers read the file's certificates once
