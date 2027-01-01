@@ -580,3 +580,67 @@ fn a_long_value_is_a_predicted_difference() {
         assert!(std::panic::catch_unwind(|| compare(der, &malformed)).is_err());
     }
 }
+
+/// CRL-077: a v1 CRL and one without extensions are read by rssig and refused
+/// by webpki, which the differential predicts. webpki reading the CRL otherwise,
+/// or the same CRL made v2 with an extension otherwise than rssig reads it,
+/// panics, and so does a reading by rssig that is not its reader's.
+#[test]
+fn a_crl_without_extensions_is_a_predicted_difference() {
+    let difference = PredictedDifference::WithoutExtensions;
+    let version = CrlReading::Rejected(CrlDefect::Version);
+    let bad_der = CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(Malformation::BadDer));
+    macro_rules! fixture {
+        ($name:literal) => {
+            &include_bytes!(concat!("../../../../tests/fixtures/", $name))[..]
+        };
+    }
+    for (der, ours, theirs) in [
+        (
+            fixture!("crl-root-v1.crl"),
+            CrlReading::Admitted,
+            bad_der.clone(),
+        ),
+        (
+            fixture!("crl-root-v1-version-written.crl"),
+            CrlReading::Admitted,
+            version.clone(),
+        ),
+        (
+            fixture!("crl-root-no-extensions.crl"),
+            CrlReading::Admitted,
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        (
+            fixture!("crl-root-empty-extensions.crl"),
+            CrlReading::Admitted,
+            CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(
+                Malformation::TrailingData("crl_extension"),
+            )),
+        ),
+        (
+            fixture!("crl-root-v1-with-extensions.crl"),
+            version.clone(),
+            bad_der.clone(),
+        ),
+    ] {
+        assert_eq!(super::super::rssig_crl::reading(der), ours);
+        assert_eq!(difference.predicted(der), theirs);
+        compare(der, &ours);
+        let completed = super::super::rssig_crl::completed(der).unwrap();
+        assert!(super::super::rssig_crl::completed(&completed).is_none());
+        let delta = CrlReading::Rejected(CrlDefect::DeltaCrl);
+        let planted = |der: &[u8], planted: CrlReading| {
+            webpki_crl::tests::with_planted(der, planted, || {
+                std::panic::catch_unwind(|| compare(der, &ours))
+            })
+        };
+        assert!(planted(der, delta.clone()).is_err());
+        // What rssig refuses for its version has no reading to compare.
+        let caught = webpki_crl::tests::with_planted(&completed, delta.clone(), || {
+            std::panic::catch_unwind(|| compare(der, &ours))
+        });
+        assert_eq!(caught.is_err(), ours == CrlReading::Admitted);
+        assert!(std::panic::catch_unwind(|| compare(der, &delta)).is_err());
+    }
+}

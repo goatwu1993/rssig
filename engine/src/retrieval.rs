@@ -2621,7 +2621,8 @@ mod tests {
         Some(format!("http://crl.example.invalid/{tag}-{i}.crl"))
     }
     /// A body that is a CRL envelope and nothing else, so no loader reads it:
-    /// a SEQUENCE of tbsCertList (signature algorithm, `issuer`, thisUpdate),
+    /// a SEQUENCE of tbsCertList (signature algorithm, `issuer`, thisUpdate and
+    /// an empty list of extensions, which a v1 CRL may not have, CRL-077),
     /// signatureAlgorithm and signature.
     fn envelope_claiming(issuer: &[u8], this_update: &str) -> SourcedCrl {
         let algorithm = tlv(0x30, &tlv(0x06, &[0x2a, 0x03, 0x04]));
@@ -2629,6 +2630,7 @@ mod tests {
             algorithm.clone(),
             issuer.to_vec(),
             tlv(0x17, this_update.as_bytes()),
+            tlv(0xa0, &[0x30, 0]),
         ]
         .concat();
         SourcedCrl::new(tlv(

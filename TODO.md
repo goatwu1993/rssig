@@ -68,7 +68,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T173` | CRL-T172 fix: Decide if a CRL that lists a serial number over 21 octets is usable (owner decision) |
+| `CRL` | `CRL-T174` | CRL-T173 fix: Keep the CRL differential from panicking on an early invalidityDate and octets after it |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T090` | PATH-T089 fix: Decide whether a VisibleString is read in a `tsa` name or an extension's name (owner decision) |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
@@ -434,12 +434,6 @@ that.
   approval covers it.
 - [ ] **CRL-T110** fix: Ask a source once about a certificate that two paths verify with one signature over both of its encodings.
   Retrieval's `asked` set and the lists' dedup key a certificate by the SHA-256 of the bytes it was given in (CRL-T109). Since PATH-032 copies of one certificate that re-encode alike carry one signature, and each copy is verified over its own bytes, so a copy is reached by a source only if that signature verifies over its bytes. One signature can verify over both encodings: an ECDSA issuer key can be chosen so that one (r, s) verifies over two given messages, or two issuer keys of one name can each verify it (the builder matches an issuer by name, `Search::extend`). Put one copy in each of two paths of one file (nested, or `--signatures any`) and the source is asked twice about one certificate, where CRL-033 asks once per certificate. It needs an issuer certified by a configured root. Key `asked` by the decoded certificate and pin it with a fixture (the single-key construction will do). Without such a key at most one of the copies verifies, as `a_certificate_signature_is_verified_over_the_bytes_the_file_holds` and `an_intermediate_held_twice_is_one_candidate_the_first_copy` pin. Found in PATH-032's review.
-- [ ] **CRL-T137** fix: Decide whether a CRL with absent or empty crlExtensions, a v1 CRL included, is usable (owner decision).
-  The reader rejects them, as webpki does: `malformed_extensions` if absent,
-  `unsupported_or_malformed` (`trailing_data`) if empty, a v1 CRL as
-  `unsupported_or_malformed` (`bad_der`) or `crl_version`. OpenSSL and Bouncy
-  Castle decode the version and crlExtensions as optional.
-  CRL-063 covers a CRL with other extensions only (PR #305 review).
 - [ ] **CRL-T150** feat: Ask a CRL source for the CRLs that a CRL signer's own path lacks (owner decision). A CRL that
   another certified key of the issuer signed (CRL-T092) counts only when that key's certificate has a status on a path
   of its own. With `--fetch-crls` rssig asks for the CRLs of the accepted path's certificates only, so where the store
@@ -861,6 +855,9 @@ that.
 - [ ] **CRL-T162** docs: Say in CRL-033's rule which full CRL ends a round of requests (owner decision).
   Only its Note says that the CRL must name the issuer byte for byte; the entry is Decided and pins acceptance. No
   behavior changes. Found in the review of PR #523.
+- [ ] **CRL-T173** fix: Keep the CRL differential from panicking on an early invalidityDate and octets after it.
+  An entry's invalidityDate before 1970 with an element after its extnValue is `bad_der_time` to webpki and
+  `trailing_data` or `bad_der` to rssig, so `compare_crls` stops. No verdict moves. Found in the review of PR #598.
 - [ ] **CRL-T157** test: Pin that a spent CRL source puts an address whose body is over its room first.
   In `HttpCrlSource::crls` (`src/crl.rs`) no test fails when the `||` between the two size conditions of `known`
   becomes `&&`: it orders addresses and accepts nothing. Found by the mutants of LIMIT-T027.

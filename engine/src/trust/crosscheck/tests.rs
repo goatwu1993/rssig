@@ -3989,3 +3989,58 @@ fn with_long_extension(crl: &LoadedCrl, key: &SigningKey) -> LoadedCrl {
     list.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
     LoadedCrl::load(&list.to_der().unwrap()).unwrap()
 }
+
+/// CRL-077: a certificate decided by a v1 CRL, or by one without extensions, is
+/// predicted, the rest of the path confirmed; one that lists the certificate is
+/// caught, and so is webpki reading the CRL otherwise.
+#[cfg(feature = "std")]
+#[test]
+fn a_crl_without_extensions_is_a_predicted_difference() {
+    use super::super::crl_reading::{CrlDefect, CrlReading};
+    use x509_cert::Version;
+    let plain = |signer: Crl, version: Version| {
+        let mut case = chain(signer, current());
+        case.crls[0] = without_extensions(&case.crls[0], version, &key(2));
+        case
+    };
+    for version in [Version::V1, Version::V2] {
+        let case = plain(current(), version);
+        assert_eq!(
+            counted(&case, false),
+            crate::RevocationCrosscheckCounts {
+                paths: 1,
+                confirmed: 1,
+                without_crl_extensions: 1,
+                ..Default::default()
+            }
+        );
+        for reading in [
+            CrlReading::Admitted,
+            CrlReading::Rejected(CrlDefect::DeltaCrl),
+        ] {
+            let message = webpki_crl::tests::with_planted(&case.crls[0].bytes, reading, || {
+                case.confirm(false).expect("the cross-check catches it")
+            });
+            assert!(message.contains("webpki read as"), "{message}");
+        }
+        let revoked = Crl {
+            revoked: vec![30],
+            ..current()
+        };
+        let message = plain(revoked, version)
+            .confirm(false)
+            .expect("it is caught");
+        assert!(message.contains("lists as revoked"), "{message}");
+    }
+}
+
+/// `crl` of `version` and without extensions, signed by `key`.
+#[cfg(feature = "std")]
+fn without_extensions(crl: &LoadedCrl, version: x509_cert::Version, key: &SigningKey) -> LoadedCrl {
+    let mut list = <x509_cert::crl::CertificateList as Decode>::from_der(&crl.bytes).unwrap();
+    list.tbs_cert_list.version = version;
+    list.tbs_cert_list.crl_extensions = None;
+    let signature: Signature = key.sign(&list.tbs_cert_list.to_der().unwrap());
+    list.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+    LoadedCrl::load(&list.to_der().unwrap()).unwrap()
+}

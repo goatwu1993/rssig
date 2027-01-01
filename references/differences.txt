@@ -363,9 +363,7 @@ crl-046-an-over-cap-body-reports-the-cap-it-hit revocation_unknown accept accept
 crl-049-a-body-past-the-retained-crl-cap-is-recorded-for-the-point-it-left revocation_unknown accept accept CRL-062
 crl-049-an-over-cap-body-is-recorded-for-the-point-it-left revocation_unknown accept accept CRL-045
 crl-053-same-anchor-root-with-malformed-key-usage-forbids-crls invalid_key_usage accept accept CRL-053
-crl-056-crl-without-extensions-refused invalid_crl accept accept CRL-056 CRL-T137
 crl-056-root-indirect-crl-unsupported invalid_crl accept accept CRL-056
-crl-056-v1-crl-refused revocation_unknown accept accept CRL-056 CRL-T137
 crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected certificate_chain_invalid accept accept CRL-008
 crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed certificate_chain_invalid accept accept CRL-008
 crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding certificate_chain_invalid accept accept CRL-008
@@ -386,6 +384,7 @@ crl-062-a-later-over-cap-body-claiming-the-issuer-beside-a-good-crl-leaves-statu
 crl-062-an-over-cap-body-claiming-the-issuer-beside-a-good-crl-leaves-status-unknown revocation_unknown accept accept CRL-062
 crl-072-critical-reason-code-of-the-signer-revokes-and-asks-no-source certificate_revoked accept accept CRL-072
 crl-075-written-out-false-listing-the-signer-revokes-and-asks-no-source certificate_revoked accept accept CRL-075
+crl-077-bad-v1-crl-with-extensions revocation_unknown accept accept CRL-077
 limit-001-a-search-of-more-than-262144-issuers-is-refused certificate_chain_invalid accept accept LIMIT-001
 limit-002-64-fetched-beside-a-supplied-crl-are-not-loaded revocation_unknown accept accept LIMIT-002
 limit-002-65-fetched-crls-are-not-loaded revocation_unknown accept accept LIMIT-002

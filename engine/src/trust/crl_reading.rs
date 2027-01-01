@@ -10,11 +10,8 @@
 //!
 //! rssig's reader admits and rejects exactly the CRLs webpki 0.103.16's
 //! `BorrowedCertRevocationList::from_der` and `to_owned` do (every entry
-//! read), apart from a CRL or entry that repeats an extension (CRL-060) and
-//! an issuingDistributionPoint with a field out of order or repeated
-//! (CRL-067), which webpki reads past, and an issuingDistributionPoint that
-//! names its point relative to the CRL's issuer (CRL-056), a date before 1970
-//! (CRL-071) and a long value (CRL-076), which webpki refuses. It gives each rejection the [`CrlDefect`] webpki's
+//! read), apart from the rules of its own that `rssig_crl.rs` lists
+//! (`Rules::Rssig`). It gives each rejection the [`CrlDefect`] webpki's
 //! error maps to,
 //! and, for [`CrlDefect::UnsupportedOrMalformed`], the [`Malformation`]
 //! webpki's error stands for (such as `bad_der` or
@@ -91,9 +88,9 @@ pub(super) enum CrlDefect {
     /// webpki reports one that names its point relative to the CRL's issuer
     /// so too.
     IssuingDistributionPoint,
-    /// A CRL version other than v2.
+    /// A CRL version other than v1 and v2, or v1 with extensions (CRL-077).
     Version,
-    /// Missing or malformed crlExtensions, or a malformed
+    /// Malformed crlExtensions, or a malformed
     /// issuingDistributionPoint.
     MalformedExtensions,
     /// An issuingDistributionPoint with onlySomeReasons.
@@ -226,8 +223,10 @@ impl CrlDefect {
             Self::IssuingDistributionPoint => {
                 "the CRL's issuingDistributionPoint names no distribution point".into()
             }
-            Self::Version => "the CRL is not version 2".into(),
-            Self::MalformedExtensions => "the CRL's extensions are missing or malformed".into(),
+            Self::Version => {
+                "the CRL's version is neither 1 nor 2, or is 1 and it has extensions".into()
+            }
+            Self::MalformedExtensions => "the CRL's extensions are malformed".into(),
             Self::RevocationReasonsPartitioning => {
                 "the CRL's issuingDistributionPoint has onlySomeReasons".into()
             }
@@ -291,13 +290,13 @@ mod tests {
             (
                 CrlDefect::Version,
                 "crl_version",
-                "unsupported or malformed CRL: the CRL is not version 2",
+                "unsupported or malformed CRL: the CRL's version is neither 1 nor 2, or is 1 and it has extensions",
                 vec![],
             ),
             (
                 CrlDefect::MalformedExtensions,
                 "malformed_extensions",
-                "unsupported or malformed CRL: the CRL's extensions are missing or malformed",
+                "unsupported or malformed CRL: the CRL's extensions are malformed",
                 vec![],
             ),
             (

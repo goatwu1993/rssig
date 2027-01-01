@@ -1035,7 +1035,7 @@ fn a_crl_without_next_update_revokes_only_when_usable() {
         let tbs = with_crl_extension(extension(oid, critical, value));
         assert!(!revokes_without_next_update(&tbs), "{oid} {value:?}");
     }
-    // webpki rejects a v1 CRL.
+    // A v1 CRL with extensions (CRL-077).
     let mut v1 = base.clone();
     v1.version = x509_cert::Version::V1;
     assert!(!revokes_without_next_update(&v1));
@@ -1085,10 +1085,12 @@ fn a_crl_without_next_update_revokes_only_when_usable() {
         .unwrap()
         .push(indirect_entry);
     assert!(!revokes_without_next_update(&other));
-    // No crlExtensions at all, which webpki requires.
+    // No crlExtensions at all, in a v1 CRL too (CRL-077).
     let mut bare = base.clone();
     bare.crl_extensions = None;
-    assert!(!revokes_without_next_update(&bare));
+    assert!(revokes_without_next_update(&bare));
+    bare.version = x509_cert::Version::V1;
+    assert!(revokes_without_next_update(&bare));
     // A tbsCertList signature algorithm that differs from the outer one.
     let mut mismatched = base.clone();
     mismatched.signature.oid =

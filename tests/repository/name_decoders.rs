@@ -127,7 +127,7 @@ const LISTED: [(&str, &str); 34] = [
         "<Certificate as Decode<'_>>::from_der",
     ),
     (
-        "universal_string::decode_crl",
+        "universal_string::decode_versioned_crl",
         "<CertificateList as Decode<'_>>::from_der",
     ),
     (

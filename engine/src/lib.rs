@@ -159,6 +159,9 @@ pub struct RevocationCrosscheckCounts {
     /// Certificates decided by a CRL with a value longer than webpki takes
     /// (CRL-076), read by webpki exactly as predicted.
     pub long_crl_value: usize,
+    /// Certificates decided by a v1 CRL or one without extensions (CRL-077),
+    /// read by webpki exactly as predicted.
+    pub without_crl_extensions: usize,
     /// Certificates decided by a CRL whose issuer matches theirs only under
     /// CRL-041's comparison, where webpki found no CRL, as
     /// predicted.

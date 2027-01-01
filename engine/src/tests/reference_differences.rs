@@ -296,7 +296,8 @@ fn held(certificate: &Certificate) -> Made {
 /// What a current CRL of the test root holds.
 #[derive(Clone)]
 struct Crl {
-    version: bool,
+    /// `None`: left out.
+    version: Option<u8>,
     algorithm: Vec<u8>,
     issuer: Vec<u8>,
     /// How long before the time of the cases thisUpdate is.
@@ -307,8 +308,8 @@ struct Crl {
 impl Crl {
     fn signed(&self, key: &SigningKey) -> Vec<u8> {
         let mut fields = Vec::new();
-        if self.version {
-            fields.push(vec![2, 1, 1]);
+        if let Some(version) = self.version {
+            fields.push(vec![2, 1, version]);
         }
         fields.extend([
             self.algorithm.clone(),
@@ -689,7 +690,7 @@ pub(super) fn write(out: &mut Generated) {
         seq(&[tlv(0x80, der::one(&key_id, 4).unwrap().body)])
     };
     let clean = Crl {
-        version: true,
+        version: Some(1),
         algorithm: ecdsa_with_sha256(),
         issuer: root_name.clone(),
         age: 100,
@@ -780,11 +781,11 @@ pub(super) fn write(out: &mut Generated) {
                 ..clean.clone()
             },
         ),
-        // CRL-056.
+        // CRL-077.
         (
             "crl-root-v1.crl",
             Crl {
-                version: false,
+                version: None,
                 extensions: None,
                 ..clean.clone()
             },
@@ -792,6 +793,46 @@ pub(super) fn write(out: &mut Generated) {
         (
             "crl-root-no-extensions.crl",
             Crl {
+                extensions: None,
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-v1-version-written.crl",
+            Crl {
+                version: Some(0),
+                extensions: None,
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-empty-extensions.crl",
+            Crl {
+                extensions: Some(vec![]),
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-v1-listing-the-signer.crl",
+            Crl {
+                version: None,
+                entries: vec![entry(&listed, &[])],
+                extensions: None,
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-v1-with-extensions.crl",
+            Crl {
+                version: None,
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-v1-with-entry-extensions.crl",
+            Crl {
+                version: None,
+                entries: vec![entry(&[2, 1, 99], &[reason(false, 1)])],
                 extensions: None,
                 ..clean.clone()
             },

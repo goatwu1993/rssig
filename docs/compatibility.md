@@ -250,6 +250,7 @@ and [errors](library.md#an-error-names-a-crl-by-four-fields-and-gives-its-certif
   - validity before 1970 (PATH-020), and a CRL dated before 1970 (CRL-071);
   - a CRL with a value of 65,535 octets or more (CRL-076);
   - a CRL scoped by role that names no distribution point (CRL-006);
+  - a v1 CRL and a CRL without extensions (CRL-077);
   - names inside an email, URI or directory name constraint (PATH-022);
   - an x400Address in a certificate's or timestamp's name (PATH-013, TSA-006), or in a
     CRL's authorityKeyIdentifier (CRL-005);

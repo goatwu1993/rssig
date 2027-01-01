@@ -87994,6 +87994,291 @@
       }
     },
     {
+      "id": "crl-077-good-v1-crl",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-077",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-v1.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-077-good-v1-crl-fetched",
+      "decision": "CRL-077",
+      "input": "good-crl-discovery.exe",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "crl-root-v1.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--fetch-crls",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        },
+        "crl_requests": [
+          "http://crl.example.invalid/test.crl"
+        ]
+      }
+    },
+    {
+      "id": "crl-077-good-v1-crl-with-its-version-written",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-077",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-v1-version-written.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-077-good-crl-without-extensions",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-077",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-no-extensions.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-077-good-crl-with-an-empty-extension-list",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-077",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-empty-extensions.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-077-good-v1-crl-supersedes-an-older-listing",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-077",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-written-out-false-listing-the-signer.crl",
+        "--crl",
+        "fixtures/crl-root-v1.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-077-bad-v1-crl-listing-the-signer",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-077",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-v1-listing-the-signer.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-077-bad-v1-crl-with-extensions",
+      "decision": "CRL-077",
+      "input": "good-crl-discovery.exe",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "crl-root-v1-with-extensions.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--fetch-crls",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "failures": [
+                      {
+                        "url": "http://crl.example.invalid/test.crl",
+                        "code": "invalid_crl",
+                        "stage": "revocation"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": [
+          "http://crl.example.invalid/test.crl"
+        ]
+      }
+    },
+    {
+      "id": "crl-077-bad-v1-crl-with-entry-extensions",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-077",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-v1-with-entry-extensions.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "invalid CRL encoding in trust input entry 1"
+        ]
+      }
+    },
+    {
       "id": "crl-006-role-partition-crl-revocation-beside-full-crl-revokes",
       "input": "good-countersignature.exe",
       "decision": "CRL-006",
@@ -88602,85 +88887,6 @@
                 "stage": "revocation",
                 "details": {
                   "reason": "issuing_distribution_point"
-                }
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "crl-056-v1-crl-refused",
-      "decision": "CRL-056",
-      "input": "good-crl-discovery.exe",
-      "crl_responses": {
-        "http://crl.example.invalid/test.crl": "crl-root-v1.crl"
-      },
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--fetch-crls",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "revocation_unknown",
-                "stage": "revocation",
-                "details": {
-                  "crl_retrieval": {
-                    "failures": [
-                      {
-                        "url": "http://crl.example.invalid/test.crl",
-                        "code": "invalid_crl",
-                        "stage": "revocation"
-                      }
-                    ]
-                  }
-                }
-              }
-            }
-          ]
-        },
-        "crl_requests": [
-          "http://crl.example.invalid/test.crl"
-        ]
-      }
-    },
-    {
-      "id": "crl-056-crl-without-extensions-refused",
-      "input": "good-crl-discovery.exe",
-      "decision": "CRL-056",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--crl",
-        "fixtures/crl-root-no-extensions.crl",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "invalid_crl",
-                "stage": "revocation",
-                "details": {
-                  "reason": "malformed_extensions"
                 }
               }
             }

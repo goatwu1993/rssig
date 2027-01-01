@@ -121,8 +121,7 @@ CRLs are supplied as local PEM/DER files, checked for signature, authority,
 freshness, and revocation across the chain. Which CRLs are usable apart from those
 checks is decided by rssig's own CRL reader, which admits exactly the CRLs
 webpki 0.103.16 does, but for the rules below, its departures from RFC 5280
-included: v2 only, with
-crlExtensions; no delta CRL, indirect CRL, reason-partitioned or
+included: v2, or v1 without extensions; no delta CRL, indirect CRL, reason-partitioned or
 attribute-certificate issuingDistributionPoint, or one that names neither
 a point nor a role; a reasonCode RFC 5280 defines; and no unprocessed critical extension
 ([CRL-056](crl.md#crl-056-a-crl-is-usable-only-if-rssigs-crl-reader-admits-it)).
@@ -150,9 +149,10 @@ and a partition that names its point relative to its issuer, which webpki
 refuses, is used (CRL-056, CRL-010), as is one that names no point and is scoped
 by role ([CRL-006](crl.md#crl-006-a-role-only-partition-counts-for-its-role)), and
 a CRL with a date before 1970
-([CRL-071](crl.md#crl-071-a-crls-dates-are-read-in-any-year)) or a value of 65,535
+([CRL-071](crl.md#crl-071-a-crls-dates-are-read-in-any-year)), a value of 65,535
 octets or more
-([CRL-076](crl.md#crl-076-a-crl-is-usable-however-long-a-value-in-it-is)).
+([CRL-076](crl.md#crl-076-a-crl-is-usable-however-long-a-value-in-it-is)), version
+1 or no extensions ([CRL-077](crl.md#crl-077-a-v1-crl-and-one-without-extensions-are-usable)).
 No product build compiles webpki (CRL-T093). A CRL's issuer matches a
 certificate's, and a TSTInfo `tsa` directoryName the TSA certificate's, by
 OpenSSL's name comparison, the one the path builder uses (PATH-037): string
@@ -204,8 +204,8 @@ as OpenSSL, Bouncy Castle and webpki use it, though RFC 5280 section 5.2.3
 requires its issuer to include the extension: rssig never uses the number's
 value, and it rejects every delta CRL, the one thing the number matches
 ([CRL-063](crl.md#crl-063-a-crl-whose-extensions-leave-out-crlnumber-is-usable)). A CRL with no
-extensions at all (crlExtensions absent or empty), or a v1 CRL, is rejected, though OpenSSL and Bouncy Castle
-decode both the version and the crlExtensions as optional (CRL-T137).
+extensions at all, a v1 CRL included, is usable too
+([CRL-077](crl.md#crl-077-a-v1-crl-and-one-without-extensions-are-usable)).
 A CRL that lists one serial number more than once is usable, as OpenSSL,
 Bouncy Castle and webpki use it; every entry for the certificate's serial is
 read, so entries that differ revoke unless every one releases (CRL-016) or,

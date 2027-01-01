@@ -1247,6 +1247,16 @@ It is now used as any other
 ([CRL-076](crl.md#crl-076-a-crl-is-usable-however-long-a-value-in-it-is)), so a file can
 verify by it, or fail with what it lists. No API changes.
 
+#### A v1 CRL and a CRL without extensions are used
+
+A v1 CRL that leaves its version out did not load as a supplied CRL
+(`--crl` ended with exit 2) and was a failed retrieval as a fetched one; one that
+writes version 0, and a v2 CRL whose crlExtensions are absent or empty, were
+`invalid_crl` at `revocation`. Each is now used as any other
+([CRL-077](crl.md#crl-077-a-v1-crl-and-one-without-extensions-are-usable)), so a file can
+verify by it, or fail with what it lists. A v1 CRL that has extensions is
+refused as before. `x509::Crl::from_der` reads a v1 CRL that leaves its version out.
+
 #### A certificate or CRL with a VisibleString in its issuer or subject is refused
 
 It was read, and the value compared as text. It is now refused

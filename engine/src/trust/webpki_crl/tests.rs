@@ -70,12 +70,12 @@ fn each_webpki_error_keeps_its_reason_and_says_it_in_words() {
         (
             W::UnsupportedCrlVersion,
             "crl_version",
-            "the CRL is not version 2",
+            "the CRL's version is neither 1 nor 2, or is 1 and it has extensions",
         ),
         (
             W::MalformedExtensions,
             "malformed_extensions",
-            "the CRL's extensions are missing or malformed",
+            "the CRL's extensions are malformed",
         ),
         (
             W::UnsupportedRevocationReasonsPartitioning,
