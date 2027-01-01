@@ -116,10 +116,7 @@ fn general_name(name: Node<'_>) -> Option<PointName> {
         }
         // rfc822Name, dNSName and uniformResourceIdentifier: an IA5String.
         0x81 | 0x82 | 0x86 => name.body.is_ascii(),
-        // x400Address, an ORAddress, whose first field is not optional.
-        // OpenSSL does not look into it ("Don't decode this",
-        // `v3_genn.c:36-37`).
-        0xa3 => !name.body.is_empty() && decodes(name),
+        0xa3 => x400_address_decodes(name),
         0xa4 => {
             let written = one(name.body, 0x30).ok()?;
             // OpenSSL reads no longer Name (`x_name.c`, X509_NAME_MAX).
@@ -151,6 +148,14 @@ fn general_name(name: Node<'_>) -> Option<PointName> {
         _ => false,
     };
     read.then(|| PointName::Other(name.full.to_vec()))
+}
+
+/// Whether an x400Address is read: an ORAddress, whose first field is not
+/// optional. OpenSSL does not look into it ("Don't decode this",
+/// `v3_genn.c:36-37`). The one reading of it, in a CRL or a certificate
+/// (`crate::set_order::readable`, PATH-013).
+pub(crate) fn x400_address_decodes(name: Node<'_>) -> bool {
+    !name.body.is_empty() && decodes(name)
 }
 
 /// The one element of an EXPLICIT tag.

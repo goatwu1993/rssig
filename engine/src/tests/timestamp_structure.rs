@@ -1046,14 +1046,14 @@ mod tsa_name {
     }
 
     /// The names PATH-013 finds malformed in a path certificate's
-    /// subjectAltName (an x400Address, which x509-cert does not decode, a
+    /// subjectAltName (an x400Address of no field, a
     /// dNSName that is not IA5 and a directoryName that is no Unicode text,
     /// PATH-T069) are malformed here too, in the `tsa` field and
     /// in the subjectAltName, so integrity-only verification does not accept
     /// what trusted verification rejects; OpenSSL would compare them by bytes.
     #[test]
     fn names_path_013_finds_malformed_are_rejected() {
-        let x400 = tlv(0xa3, &seq(&[tlv(0x61, &[])]));
+        let x400 = tlv(0xa3, &[]);
         let latin = tlv(0x82, b"t\xe9sa.example.invalid");
         let dns = tlv(0x82, b"tsa.example.invalid");
         let not_utf8 = super::super::universal_names::common_name(0x0c, &[b'a', 0xff]);
@@ -1070,6 +1070,22 @@ mod tsa_name {
                 None,
                 "{name:02x?}"
             );
+        }
+    }
+
+    /// TSA-006 (PATH-T012): an x400Address, which x509-cert has no choice for,
+    /// is read in the `tsa` field and in the subjectAltName, and names the TSA
+    /// by its DER alone: not one of other contents, nor an iPAddress of its own.
+    #[test]
+    fn an_x400_address_names_the_tsa_by_its_der() {
+        let country = |name: &[u8]| seq(&[tlv(0x61, &tlv(0x13, name))]);
+        let x400 = tlv(0xa3, &country(b"XX"));
+        let dns = tlv(0x82, b"tsa.example.invalid");
+        let cert = certificate(Some(&[x400.clone(), dns.clone()]));
+        assert!(check(&x400, &cert).is_ok());
+        assert!(check(&dns, &cert).is_ok());
+        for other in [tlv(0xa3, &country(b"YY")), tlv(0x87, &country(b"XX"))] {
+            assert_eq!(reason(check(&other, &cert)).as_deref(), MISMATCH);
         }
     }
 

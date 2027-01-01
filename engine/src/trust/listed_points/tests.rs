@@ -340,8 +340,14 @@ fn lists() -> Vec<Vec<Extension>> {
         ]);
     }
     lists.extend([vec![], vec![listing(&[])]]);
-    // Unreadable: no SEQUENCE, a name x509-cert does not read, twice.
-    let unread = listed(&[full_name(&[tlv(0xa3, &tlv(0x30, &[])), uri("http://b/")])]);
+    // An x400Address beside a URI.
+    let x400 = tlv(0xa3, &tlv(0x30, &[]));
+    lists.push(vec![listing(&[listed(&[full_name(&[
+        x400,
+        uri("http://b/"),
+    ])])])]);
+    // Unreadable: no SEQUENCE, a name that is malformed, twice.
+    let unread = listed(&[full_name(&[tlv(0xa3, &[]), uri("http://b/")])]);
     lists.extend([
         vec![extension("2.5.29.31", &[4, 0])],
         vec![listing(&[unread])],

@@ -581,6 +581,10 @@ a byte above 0x7F does not decode, nor does a directoryName, or a name relative
 to a CRL's issuer, holding a BMPString or UTF8String that is no Unicode text
 (PATH-040).
 
+- An x400Address decodes when it is not empty and is DER at every depth, as
+  CRL-010 reads one in a CRL. rssig checks this itself, as `x509-cert` 0.2 has
+  no such choice. A constraint of that form fails a path only where a name of
+  it is below (PATH-022).
 - A tagged field that stands twice, or after a higher numbered one, is no DER
   of its SEQUENCE, so the value does not decode: the fields of a
   DistributionPoint, of an AuthorityKeyIdentifier and of a NameConstraints,
@@ -730,7 +734,11 @@ to a CRL's issuer, holding a BMPString or UTF8String that is no Unicode text
   rule by the owner's answer of 2026-11-27, "follow OpenSSL", applied in
   PR #108 (PATH-T010); a field repeated or out of order by the owner, PR #380
   (2026-12-23, PATH-T071, in the Claude conversation's question dialog,
-  "Refuse it (Recommended)"); a name that is no Unicode text by the owner,
+  "Refuse it (Recommended)"); an x400Address read, in a configured root too, by
+  the owner, PR #597 (2027-01-01, PATH-T012, in the Claude conversation's
+  question dialog, "Read it everywhere (Recommended)", which named what it
+  accepts more: a partition that names such a point can clear a certificate,
+  and a CRL signer with such a name signs); a name that is no Unicode text by the owner,
   PR #490 (2026-12-25, PATH-T069, in the Claude conversation's question dialog,
   "Refuse it (Recommended)", which named what it accepts more, the two bullets
   on a CRL signer and an intermediate; the whole effect of an unused CRL by the
@@ -826,6 +834,14 @@ to a CRL's issuer, holding a BMPString or UTF8String that is no Unicode text
     `:311-358`) and no other of the eight. rssig rejects more than either, by the owner's answers. Where
     it is judged, after the search and not in it, is the agent's call: the
     search never goes on to a path that accepts a file refused before.
+  - An x400Address: OpenSSL 3a3f1356 reads any SEQUENCE and does not look into
+    it (`crypto/x509/v3_genn.c:36-37`), as BoringSSL 289645a4 does
+    (`crypto/x509/v3_genn.cc:50`), and finds a name of the form under a
+    constraint of the form unsupported (`v3_ncons.c:598-599`). Bouncy Castle
+    e03fee0b reads a SEQUENCE too (`GeneralName.java:199-201`), but fails every
+    path under such a constraint (`PKIXNameConstraintValidator.java`, the
+    `default` of `intersectPermittedSubtree` and `addExcludedSubtree`), where
+    rssig follows OpenSSL.
   - Not followed: OpenSSL decodes an IA5String without checking its
     characters (`crypto/asn1/tasn_dec.c:930-977`, `asn1_ex_c2i` copies the
     bytes), so it accepts a subjectAltName or cRLDistributionPoints name
@@ -840,10 +856,7 @@ to a CRL's issuer, holding a BMPString or UTF8String that is no Unicode text
     authorityKeyIdentifier or cRLDistributionPoints that uses one does not
     decode, where OpenSSL accepts it; nor does an authorityKeyIdentifier whose
     authorityCertSerialNumber is longer than `x509-cert`'s 20-octet serial
-    bound allows. `x509-cert`'s GeneralName has no x400Address [3] choice,
-    so a subjectAltName, nameConstraints, authorityKeyIdentifier or
-    cRLDistributionPoints name that is one does not decode, where OpenSSL
-    reads it (`GEN_X400`); PATH-T012 tracks reading it. Such a certificate
+    bound allows. Such a certificate
     fails the path in rssig and not in OpenSSL; the non-ASCII IA5String case
     and the unit test
     `only_the_extensions_rssig_or_webpki_decode_are_judged` pin this class.
@@ -852,7 +865,8 @@ to a CRL's issuer, holding a BMPString or UTF8String that is no Unicode text
     rssig decodes none of them, so they are unfamiliar extensions (PATH-006);
     a keyUsage without bits decodes and is judged by PATH-008.
 - **Unit tests:** `only_the_extensions_rssig_or_webpki_decode_are_judged` and
-  `an_extension_whose_fields_do_not_ascend_is_malformed` in
+  `an_extension_whose_fields_do_not_ascend_is_malformed` and
+  `an_x400_address_is_read_in_each_extension_that_holds_names` in
   `engine/src/trust/extensions/tests.rs`;
   `a_certificate_extension_is_read_only_with_its_fields_once_and_in_order` and
   `a_general_names_is_read_in_any_order_and_never_with_misordered_fields` in

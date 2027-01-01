@@ -135,10 +135,10 @@ entry for any certificate
 a partition matched only through a point with reasons or a cRLIssuer counts
 its listing but never decides alone, and for a certificate whose
 issuerAltName is malformed or repeated every named partition's listing counts
-and none decides on that name. A name form x509-cert does not decode (such as
-an x400Address or a UniversalString) is matched in a CRL's issuingDistributionPoint
+and none decides on that name. An x400Address is matched in each of
+them (PATH-013). A UniversalString is matched in a CRL's issuingDistributionPoint
 and in an issuerAltName; in a certificate's cRLDistributionPoints it fails the
-path (PATH-013, PATH-T012, PATH-T050). A malformed issuingDistributionPoint is
+path (PATH-013, PATH-T050). A malformed issuingDistributionPoint is
 not read, and what its CRL lists does not count
 ([CRL-013](crl.md#crl-013-a-revocation-in-a-crl-that-does-not-cover-the-certificate-does-not-count)).
 These rules are rssig's own: a CRL, or an entry, that repeats an extension is

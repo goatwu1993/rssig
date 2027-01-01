@@ -140,7 +140,20 @@ fn matches(
         }
     };
     point.distribution_point.as_ref().is_none_or(|name| {
-        let names = Name::all(point_names(name, base.der()), fields, base.der());
+        let mut names = point_names(name, base.der());
+        // An x400Address, decoded as an iPAddress, as it is written.
+        let written = crate::der::take(&mut &fields[..]).unwrap();
+        let written = written.children().unwrap();
+        if let [full] = &written[..]
+            && full.tag == 0xa0
+        {
+            for (name, written) in names.iter_mut().zip(full.children().unwrap()) {
+                if written.tag == 0xa3 {
+                    *name = PointName::Other(written.full.to_vec());
+                }
+            }
+        }
+        let names = Name::all(names, fields, base.der());
         scope.is_none_or(|scope| any_of(scope, &names, reading))
     })
 }

@@ -105,6 +105,7 @@ use signer::SignerRequirements;
 pub(crate) use signer::{AbsentEku, SigningTime, fails_before_any_path, signer_eku_failure};
 #[cfg(test)]
 pub(crate) use webpki_path::webpki_error;
+pub(crate) use written_names::x400_address_decodes;
 
 /// What the test-only CRL differential compared (CRL-T093).
 #[cfg(feature = "crl-differential")]

@@ -240,6 +240,7 @@ fn a_token_needs_a_signing_certificate_that_names_its_signer_first() {
             ("an empty digest", id(&[], &[])),
             ("no name", pair(&[], &[2, 1, 1])),
             ("a NULL for name", pair(&[vec![5, 0]], &[2, 1, 1])),
+            ("an x400Address", pair(&[tlv(0xa3, &seq(&[]))], &[2, 1, 1])),
             ("names of no DER", pair(&[vec![0xff, 0xff]], &[2, 1, 1])),
             ("an empty INTEGER", pair(&dns(), &[2, 0])),
             ("a padded INTEGER", pair(&dns(), &[2, 3, 0, 0, 1])),

@@ -928,7 +928,7 @@
         "path-016-bad-leaf-past-65535-octets",
         "path-016-bad-leaf-length-padded",
         "path-027-good-leaf-maps-any-policy",
-        "path-013-bad-leaf-san-x400-address",
+        "path-013-good-leaf-san-x400-address",
         "crl-010-point-of-some-reasons-then-of-all-partition-decides",
         "cms-003-signer-issuer-in-another-string-type",
         "path-048-bad-leaf-name-attribute-repeated",
@@ -26659,14 +26659,127 @@
       ]
     },
     {
-      "file": "bad-difference-leaf-san-x400-address.exe",
+      "file": "good-difference-leaf-san-x400-address.exe",
       "sha256": "4e685236b67de7a6162a7ff130fa4600dd0fdb1df52cd4ee3a693d8477920486",
       "bytes": 1760,
       "description": "PATH-013: a signer that root.der issued, whose subjectAltName is one x400Address. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "path-013-bad-leaf-san-x400-address"
+        "path-013-good-leaf-san-x400-address",
+        "path-013-good-root-san-x400-address"
+      ]
+    },
+    {
+      "file": "bad-difference-x400-address-under-its-constraint.exe",
+      "sha256": "4c654dd4f760d88dc728608c8457f9fc633cbe158bab9ac9ee505e8ea7b227be",
+      "bytes": 2152,
+      "description": "PATH-022: a signer whose subjectAltName is one x400Address, below an intermediate whose nameConstraints excludes an x400Address. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-022-bad-x400-address-under-its-constraint"
+      ]
+    },
+    {
+      "file": "good-difference-ca-constraint-x400-address.exe",
+      "sha256": "edc9e72ba66089a69be890344adbf0b0994a2cebaeb34b51734bb41cb03e90b8",
+      "bytes": 2128,
+      "description": "PATH-013: a signer without a subjectAltName, below an intermediate whose nameConstraints excludes an x400Address. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-013-good-ca-constraint-x400-address"
+      ]
+    },
+    {
+      "file": "good-difference-leaf-aki-x400-address.exe",
+      "sha256": "dd4633249bd133975d2b45c48fc12c43edcf951562945b1b86243ca9f2dd7b8a",
+      "bytes": 1768,
+      "description": "PATH-013: a signer that root.der issued, whose authorityKeyIdentifier names the issuer by an x400Address and the root's serial number. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-013-good-leaf-aki-x400-address"
+      ]
+    },
+    {
+      "file": "good-crl-point-x400-address.exe",
+      "sha256": "d813f07b41ae4b5c65abfd80cd3a0a3b78de5939c9ffd5b941e89a802cbf21a7",
+      "bytes": 1776,
+      "description": "CRL-010: a signer that root.der issued, with one distribution point, named by an x400Address. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-010-x400-address-point-partition-alone-decides",
+        "crl-010-x400-address-point-partition-alone-revokes",
+        "crl-010-ip-address-partition-for-an-x400-address-point-decides-nothing"
+      ]
+    },
+    {
+      "file": "root-san-x400-address.der",
+      "sha256": "844f7366cac6f76f499560d895fa63fb643ac71663942f57a54ef7a99c3b553b",
+      "bytes": 337,
+      "description": "PATH-013: a root of the name and key of root.der, whose subjectAltName is one x400Address. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-013-good-root-san-x400-address"
+      ]
+    },
+    {
+      "file": "crl-root-point-x400-address.crl",
+      "sha256": "85bbcf196cbb92a4c0627fcc278f2b7115201df30db49db7ed587bb6f61d34a9",
+      "bytes": 212,
+      "description": "CRL-010: a CRL of root.der for the distribution point of good-crl-point-x400-address.exe, listing nothing. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-010-x400-address-point-partition-alone-decides"
+      ]
+    },
+    {
+      "file": "crl-root-point-x400-address-revoked.crl",
+      "sha256": "f6a7e74e6f63673899186927a42c9acd263862f1cd6466122a0dd4207f4120dd",
+      "bytes": 238,
+      "description": "CRL-010: crl-root-point-x400-address.crl, listing the signer of good-crl-point-x400-address.exe. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-010-x400-address-point-partition-alone-revokes"
+      ]
+    },
+    {
+      "file": "crl-root-point-ip-address-of-an-x400-address.crl",
+      "sha256": "91645d6837fe99d6b2aff189ee2ffa73c1a2cfe1700f6f9ed1a9be99e1c46754",
+      "bytes": 212,
+      "description": "CRL-010: a CRL of root.der for a distribution point named by an iPAddress of the contents of the x400Address in good-crl-point-x400-address.exe, listing nothing. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-010-ip-address-partition-for-an-x400-address-point-decides-nothing"
+      ]
+    },
+    {
+      "file": "crl-root-aki-x400-address.crl",
+      "sha256": "ce3518121f67921e6bca03a4380ea1f466840f2b4ce614065655ea737cceea8c",
+      "bytes": 211,
+      "description": "CRL-005: a CRL of root.der whose authorityKeyIdentifier names the issuer by an x400Address and the root's serial number, listing nothing. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-005-aki-x400-address-crl-alone-clears"
+      ]
+    },
+    {
+      "file": "crl-root-aki-x400-address-revoked.crl",
+      "sha256": "7356898596d22c56347cd32638ec1f8dab0336506dfda21d5c0cbc58d0e43b71",
+      "bytes": 234,
+      "description": "CRL-005: crl-root-aki-x400-address.crl, listing the publisher of good-countersignature.exe. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-005-aki-x400-address-crl-alone-revokes"
       ]
     },
     {

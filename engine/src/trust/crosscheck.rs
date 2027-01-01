@@ -34,7 +34,7 @@
 //! It never changes a result: nothing it does is counted or logged. What it compared is counted
 //! ([`crate::RevocationCrosscheckCounts`]).
 use super::issuer_key::{IssuerKey, Spki};
-use super::listed_points::Reading;
+use super::listed_points::{Reading, full_name, points_with_x400_addresses};
 use super::loaded_crl::{LoadedCrl, PointName, listed_after_signing, lists_apart, lists_releasing};
 use super::loading::RefusedCrls;
 use super::path::AcceptedPath;
@@ -530,7 +530,8 @@ fn scope_name_holds(
         Ok(None) => Vec::new(),
         Err(_) => return false,
     };
-    let named = |point: &x509_cert::ext::pkix::crl::dp::DistributionPoint| {
+    let written_points = points_with_x400_addresses(cert, &points);
+    let named = |(at, point): (usize, &x509_cert::ext::pkix::crl::dp::DistributionPoint)| {
         let base = match &point.crl_issuer {
             None => issuer.clone(),
             Some(names) => {
@@ -551,7 +552,13 @@ fn scope_name_holds(
             }
         };
         point.distribution_point.as_ref().is_none_or(|name| {
-            unnamed || names(name, &base).iter().any(|name| scope.contains(name))
+            let names = match name {
+                DistributionPointName::FullName(names) => full_name(names, written_points.get(at))
+                    .map(as_written)
+                    .collect(),
+                relative => names(relative, &base),
+            };
+            unnamed || names.iter().any(|name| scope.contains(name))
         })
     };
     // One of too many issuer-relative points does not decide (CRL-010).
@@ -566,7 +573,8 @@ fn scope_name_holds(
         points.iter().filter(relative).count() > super::listed_points::MAX_RELATIVE_POINTS;
     if points
         .iter()
-        .filter(|point| {
+        .enumerate()
+        .filter(|(_, point)| {
             point.reasons.is_none()
                 && !(too_many && relative(point))
                 && (unnamed || point.crl_issuer.is_none() && point.distribution_point.is_some())
@@ -575,7 +583,7 @@ fn scope_name_holds(
     {
         return true;
     }
-    if points.iter().any(named) {
+    if points.iter().enumerate().any(named) {
         return false;
     }
     if unnamed {

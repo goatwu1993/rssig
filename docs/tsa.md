@@ -349,7 +349,7 @@ text, as OpenSSL refuses the TSTInfo and as the subjectAltName decoder does
 decoding is stricter than OpenSSL's in ways that only reject more (and a
 subjectAltName of more than 16,384 entries fails the token, TSA-T006), among
 them:
-an x400Address does not decode at all; a dNSName, rfc822Name or URI must be
+an x400Address must be DER at every depth; a dNSName, rfc822Name or URI must be
 IA5; an ediPartyName's DirectoryString has no BMPString or UniversalString; an
 OID (an otherName's type-id, a registeredID) has at most 39 bytes and no arc
 above 2^32-1 (so a `2.25.<UUID>` OID fails); and an RDN cannot repeat an
@@ -377,7 +377,9 @@ built, so integrity-only mode checks it too.
   directoryName holding a value that is no Unicode text refuses the token
   (PATH-040), where it matched only a name of its own bytes; owner, PR #490
   (2026-12-25, Claude conversation, PATH-T069, "Refuse it (Recommended)"): so
-  does a subjectAltName searched that has one, as PATH-013 refuses it
+  does a subjectAltName searched that has one, as PATH-013 refuses it;
+  owner, PR #597 (2027-01-01, Claude conversation, PATH-T012, "Read it
+  everywhere (Recommended)"): an x400Address is read in both
 - **Pins:** acceptance
 - **Sources:**
   - RFC 3161 section 2.4.2 ([rfc/rfc3161.txt](rfc/rfc3161.txt), lines
@@ -411,7 +413,7 @@ built, so integrity-only mode checks it too.
 - **Unit tests:** `tests::timestamp_structure::tsa_name` in
   `engine/src/tests/timestamp_structure.rs` (a directoryName in another
   string type or in the subjectAltName, a dNSName in another case or as
-  another kind of name, an x400Address, a non-IA5 dNSName and a directoryName
+  another kind of name, an x400Address, a malformed one, a non-IA5 dNSName and a directoryName
   that is no Unicode text rejected as PATH-013 rejects them,
   a field that is not one GeneralName, a malformed otherName, ediPartyName or
   registeredID before or after the matching entry, the stricter-than-OpenSSL
@@ -490,7 +492,7 @@ a signingCertificateV2, and the first ID of each one present names the
 certificate that signed: by the digest of its DER and, where the ID has them, by
 its serial number and an issuer of one directoryName, compared as TSA-006
 compares names. A later ID may name any certificate or none, but must decode, as
-the policies after the IDs must. Anything else is
+the policies after the IDs must, with no x400Address as issuer. Anything else is
 `invalid_timestamp` at `timestamp`, or `unsupported_algorithm` where the first ID's
 digest algorithm is not one of ALG-004's. SHA-1 needs no `--allow-sha1` here.
 
@@ -501,18 +503,21 @@ other results. A PKCS#9 countersignature is not held to it.
 - **Decided by:** owner, PR #375 (2026-12-23, in the Claude conversation:
   "Require and match (Recommended)") and PR #502
   (2026-12-30, in the Claude conversation, "Allow it for TSA-011", for a file
-  that passes by size or by an open CRL source)
+  that passes by size or by an open CRL source); an x400Address by the owner,
+  PR #597 (2027-01-01, in the Claude conversation, PATH-T012, "Keep refusing it
+  there")
 - **Pins:** acceptance
 - **Sources:**
   - RFC 3161 section 2.4.2 requires the attribute; RFC 5816 allows the second;
     RFC 5035 sections 3 to 6 give their form and that of the issuer.
   - OpenSSL (`crypto/ts/ts_rsp_verify.c:161`, `crypto/ess/ess_lib.c:237-363`)
     checks both where both are present, and every ID. Bouncy Castle
-    (`tsp/TimeStampToken.java:127-172`) reads the first ID alone, of
-    signingCertificate where both are present. So rssig is stricter than Bouncy
-    Castle and, on later IDs, looser than OpenSSL: of 117 tokens in Microsoft's
-    packages, each had a second ID that names no certificate of the token
-    (2026-12-23).
+    (`tsp/TimeStampToken.java:127-172`) matches the first ID alone, of
+    signingCertificate where both are present. Both decode an x400Address;
+    OpenSSL finds no certificate by one (`ess_lib.c:252-254`). So rssig is
+    stricter than Bouncy Castle and, on later IDs, looser than OpenSSL: each of
+    117 tokens in Microsoft's packages had a second ID that names no certificate
+    of the token (2026-12-23).
   - SHA-1 only identifies the certificate here: the token's signature covers it.
 - **Unit tests:** those of `engine/src/tests/signing_certificates.rs`;
   `a_guarded_attribute_spares_none_of_a_signatures_work`,

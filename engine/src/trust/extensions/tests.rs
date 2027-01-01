@@ -152,10 +152,60 @@ fn only_the_extensions_rssig_or_webpki_decode_are_judged() {
         0x30, 0x0d, 0x30, 0x0b, 0xa0, 0x04, 0xa0, 0x02, 0x86, 0x00, 0x81, 0x03, 0x06, 0x00, 0x40,
     ];
     assert_eq!(malformed_extension(&with("2.5.29.31", &past)), None);
-    // x509-cert has no x400Address [3] choice, which OpenSSL reads
-    // (PATH-T012).
-    let x400 = with("2.5.29.17", &[0x30, 0x04, 0xa3, 0x02, 0x30, 0x00]);
-    assert!(malformed_extension(&x400).is_some());
+}
+
+/// PATH-013 (PATH-T012, owner, 2027-01-01): an x400Address, which x509-cert
+/// has no choice for, is read in each extension that holds names, and one that
+/// is empty, or not DER at some depth, is malformed there.
+#[test]
+fn an_x400_address_is_read_in_each_extension_that_holds_names() {
+    use crate::trust::path_forge::tlv;
+    let values = |name: &[u8]| {
+        let names = tlv(0xa0, &tlv(0xa0, name));
+        let subtrees = |tag| tlv(0x30, &tlv(tag, &tlv(0x30, name)));
+        [
+            (17, tlv(0x30, name)),
+            (17, tlv(0x30, &[&[0x82, 1, b'a'], name].concat())),
+            (30, subtrees(0xa0)),
+            (30, subtrees(0xa1)),
+            (31, tlv(0x30, &tlv(0x30, &names))),
+            (31, tlv(0x30, &tlv(0x30, &tlv(0xa2, name)))),
+            (
+                35,
+                tlv(0x30, &[&tlv(0xa1, name)[..], &[0x82, 1, 2]].concat()),
+            ),
+        ]
+    };
+    for (contents, read) in [
+        (&[0x30, 0][..], true),
+        // A country name, then an extension attribute.
+        (&[0x30, 6, 0x61, 4, 0x13, 2, b'X', b'X', 0x31, 0], true),
+        (&[], false),
+        // A length past the end, and an INTEGER of no octet.
+        (&[0x30, 1], false),
+        (&[0x30, 2, 2, 0], false),
+    ] {
+        for (id, value) in values(&tlv(0xa3, contents)) {
+            let cert = holding(id, &value);
+            assert_eq!(
+                malformed_extension(&cert).is_none(),
+                read,
+                "{id} {value:02x?}"
+            );
+            assert_eq!(
+                undecodable_extension(&cert).is_none(),
+                read,
+                "{id} {value:02x?}"
+            );
+        }
+        // Its tag as DER writes it, constructed.
+        for (id, value) in values(&tlv(0x83, contents)) {
+            assert!(
+                malformed_extension(&holding(id, &value)).is_some(),
+                "{id} {value:02x?}"
+            );
+        }
+    }
 }
 
 /// PATH-013 (PATH-T071): a field that stands twice or out of order in an
@@ -741,7 +791,7 @@ fn only_the_eight_extensions_that_do_not_decode_count_for_a_root() {
     }
     // A nameConstraints is read whole, where the path builder reads the
     // values of dNSName and iPAddress only: an otherName, an ediPartyName and
-    // a registeredID that do not decode, an x400Address (PATH-T012), and a
+    // a registeredID that do not decode, an x400Address of no field, and a
     // byte above 0x7F in a dNSName, an rfc822Name and a URI.
     let excluded = |name: &[u8]| {
         let mut value = name.to_vec();
@@ -754,7 +804,7 @@ fn only_the_eight_extensions_that_do_not_decode_count_for_a_root() {
         &[0xa0, 0x02, 0x05, 0x00][..],
         &[0xa5, 0x02, 0x05, 0x00],
         &[0x88, 0x00],
-        &[0xa3, 0x02, 0x30, 0x00],
+        &[0xa3, 0x00],
         &[0x82, 0x01, 0xe9],
         &[0x81, 0x01, 0xe9],
         &[0x86, 0x01, 0xe9],
