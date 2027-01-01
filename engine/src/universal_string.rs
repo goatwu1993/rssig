@@ -6,12 +6,13 @@
 //! RFC 5280 section 7.1 makes support for it optional; OpenSSL reads it as
 //! UCS-4 text, and the owner decided rssig does too (PATH-034).
 //!
-//! The decode here reads a copy that differs from the file in three ways alone:
+//! The decode here reads a copy that differs from the file in four ways alone:
 //! this identifier octet, the order of the attributes of an RDN that are
 //! not in DER order (`crate::set_order`, LIMIT-T051), which `der` would put in
 //! order itself, and a digit of the year of a certificate's or CRL's date
-//! before 1970 (`crate::early_time`). None changes a length, so no offset
-//! after them moves. Before
+//! before 1970 (`crate::early_time`), none of which changes a length, so no
+//! offset after them moves; and the version a v1 CRL leaves out (CRL-077,
+//! `with_version`), which moves what follows it. Before
 //! `crate::x509_model` reads a certificate or CRL, `readable` re-tags each UniversalString
 //! attribute value of its issuer and subject as a primitive PRIVATE tag
 //! number 28 (0xDC), which `der` holds as any other value: the length and
@@ -421,9 +422,57 @@ pub(crate) fn decode_certificate(der: &[u8]) -> Result<Certificate, CertificateE
     Ok(certificate)
 }
 
-/// A CRL decoded as [`decode_certificate`] decodes a certificate.
+/// A CRL decoded as [`decode_certificate`] decodes a certificate, a v1 CRL that
+/// leaves its version out too (CRL-077). One that has extensions all the same,
+/// which need v2, or that does not decode, is refused for the missing version.
 #[cfg(feature = "verify-core")]
 pub(crate) fn decode_crl(der: &[u8]) -> Result<CertificateList, Error> {
+    if let Some(written) = with_version(der)
+        && let Ok(crl) = decode_versioned_crl(&written)
+        && !has_extensions(&crl)
+    {
+        return Ok(crl);
+    }
+    decode_versioned_crl(der)
+}
+
+/// Whether the CRL or an entry of it has the field for extensions, even of none.
+#[cfg(feature = "verify-core")]
+fn has_extensions(crl: &CertificateList) -> bool {
+    let tbs = &crl.tbs_cert_list;
+    let mut entries = tbs.revoked_certificates.iter().flatten();
+    tbs.crl_extensions.is_some() || entries.any(|entry| entry.crl_entry_extensions.is_some())
+}
+
+/// The v1 CRL `der`, which leaves its version out, with version 0 written:
+/// `crate::x509_model` decodes no CRL without one. `None` for anything else.
+#[cfg(feature = "verify-core")]
+pub(crate) fn with_version(der: &[u8]) -> Option<Vec<u8>> {
+    const V1: [u8; 3] = [0x02, 1, 0];
+    let mut rest = der;
+    let mut list = take(&mut rest).ok()?.expect(0x30).ok()?.body;
+    let tbs = take(&mut list).ok()?.expect(0x30).ok()?.body;
+    // signature, issuer, thisUpdate.
+    let mut fields = tbs;
+    take(&mut fields).ok()?.expect(0x30).ok()?;
+    take(&mut fields).ok()?.expect(0x30).ok()?;
+    matches!(take(&mut fields).ok()?.tag, 0x17 | 0x18).then_some(())?;
+    let inner = header(::der::Tag::Sequence, V1.len() + tbs.len())?;
+    let outer = header(
+        ::der::Tag::Sequence,
+        inner.len() + V1.len() + tbs.len() + list.len(),
+    )?;
+    Some([&outer, &inner, &V1[..], tbs, list, rest].concat())
+}
+
+/// The identifier and length octets of a value of `octets` octets.
+#[cfg(feature = "verify-core")]
+pub(crate) fn header(tag: ::der::Tag, octets: usize) -> Option<Vec<u8>> {
+    ::der::Header::new(tag, octets).ok()?.to_der().ok()
+}
+
+#[cfg(feature = "verify-core")]
+fn decode_versioned_crl(der: &[u8]) -> Result<CertificateList, Error> {
     use ::der::Decode;
     let mut readable = readable(der, Kind::Crl)?;
     crate::early_time::put_crl_stand_ins(der, &mut readable);
@@ -823,6 +872,40 @@ mod tests {
         assert!(decode_crl(&crl).is_ok());
         assert!(name_from_der(&over).is_ok());
         assert!(judge_general_name(&tlv(0xa4, &over)).is_ok());
+    }
+
+    /// CRL-077: a v1 CRL that leaves its version out decodes as the one that
+    /// writes it, at lengths of one octet and of more; an error's position is that
+    /// of the octets given; and nothing else is given a version.
+    #[test]
+    fn a_v1_crl_decodes_without_its_version() {
+        let name = seq(&rdn(&[(3, 0x0c, b"a")]));
+        let algorithm = seq(&[6, 3, 42, 3, 4]);
+        let time = tlv(0x17, b"270101000000Z");
+        let entry = seq(&[&[2, 1, 7][..], &time].concat());
+        let crl = |version: &[u8], after: &[u8]| {
+            let tbs = [version, &algorithm, &name, &time, after].concat();
+            seq(&[&seq(&tbs)[..], &algorithm, &[3, 1, 0]].concat())
+        };
+        for entries in [0, 1, 3, 4, 10, 20] {
+            let entries = seq(&entry.repeat(entries));
+            let (absent, written) = (crl(&[], &entries), crl(&[2, 1, 0], &entries));
+            assert_eq!(with_version(&absent).as_ref(), Some(&written));
+            assert_eq!(decode_crl(&absent), decode_crl(&written));
+            assert!(decode_crl(&absent).is_ok());
+            assert_eq!(with_version(&written), None);
+        }
+        // What does not decode, and a v1 CRL with extensions, even of none, is
+        // refused as what it is without its version.
+        let listed = seq(&seq(&[&[2, 1, 7][..], &time, &[0x30, 0]].concat()));
+        for after in [&[5, 0][..], &[0xa0, 2, 0x30, 0], &listed] {
+            let (absent, written) = (crl(&[], after), crl(&[2, 1, 0], after));
+            assert_eq!(decode_crl(&written).is_ok(), after != [5, 0]);
+            assert_eq!(decode_crl(&absent), decode_versioned_crl(&absent));
+            assert!(decode_crl(&absent).is_err());
+        }
+        assert_eq!(with_version(&name), None);
+        assert_eq!(with_version(&[]), None);
     }
 
     /// PATH-049: what follows a certificate's key is `[1]`, `[2]` and `[3]`, each

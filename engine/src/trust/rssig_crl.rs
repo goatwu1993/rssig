@@ -6,7 +6,7 @@
 //! It admits and rejects exactly the CRLs webpki 0.103.16's
 //! `BorrowedCertRevocationList::from_der` and `to_owned` do, every entry
 //! read, with the same error at the same place (CRL-056, CRL-057), but for
-//! seven rules of its own (`Rules::Rssig`): a CRL, or an entry, that repeats
+//! rules of its own (`Rules::Rssig`): a CRL, or an entry, that repeats
 //! an extension is rejected (CRL-060), and so is an issuingDistributionPoint
 //! whose fields are out of order or repeated (CRL-067), and an invalidityDate
 //! that is a UTCTime (CRL-071); and one that names its
@@ -15,7 +15,8 @@
 //! but is scoped by role (CRL-006), refused alike, one with a date before
 //! 1970 (CRL-071), which webpki does not read, and one with a value of 65,535
 //! octets or longer (CRL-076), which webpki takes only as the CRL, its
-//! tbsCertList and its list of entries. The rejection is part
+//! tbsCertList and its list of entries, and so is a v1 CRL and one without
+//! extensions (CRL-077), neither of which webpki reads. The rejection is part
 //! of what is reported (`crl_reading.rs`). The rules, in the order they are checked,
 //! with webpki's source for each:
 //!
@@ -25,13 +26,13 @@
 //!    `from_der`; `signed_data.rs`, `SignedData::from_der`). A header that
 //!    does not read, or octets after the three, is
 //!    `TrailingData(CertRevocationList)`.
-//! 2. The tbsCertList (`types.rs`, `from_der`): a version that must be
-//!    present and v2 (1), the signature AlgorithmIdentifier equal byte for
+//! 2. The tbsCertList (`types.rs`, `from_der`): a version that is v2 (1), or
+//!    v1 (0 or absent; CRL-077; webpki takes v2 alone), the signature AlgorithmIdentifier equal byte for
 //!    byte to the outer one, the issuer, thisUpdate and nextUpdate (both
 //!    required, read as a certificate's times are), the list of entries if
 //!    present (a SEQUENCE of fewer than 2^32 - 1 octets), and crlExtensions,
-//!    which must be present with at least one extension. Octets left over
-//!    are `BadDer`.
+//!    which may be absent or empty (CRL-077; webpki takes neither), and in a v1
+//!    CRL must be absent, as must each entry's. Octets left over are `BadDer`.
 //! 3. Each CRL extension (`types.rs`, `remember_extension`): an extension
 //!    whose extnID an earlier one has is rejected, as RepeatedExtension
 //!    (CRL-060; webpki does so only for the issuingDistributionPoint);
@@ -63,7 +64,7 @@
 //! reader departs alike, and the spot names the task that decides it. With
 //! the test-only `crl-differential` feature, webpki reads every CRL this
 //! reader reads and any difference but the predicted differences (CRL-T094,
-//! CRL-060, CRL-067, CRL-056, CRL-071, CRL-076, CRL-006) panics (`crl_differential.rs`).
+//! CRL-060, CRL-067, CRL-056, CRL-071, CRL-076, CRL-077, CRL-006) panics (`crl_differential.rs`).
 use super::crl_reading::{CrlDefect, CrlReading, Malformation, Unjudged};
 use super::rssig_path::PathError;
 use super::rssig_path::reader::{
@@ -125,6 +126,10 @@ fn read_with(
     if crl.tbs_cert_list.next_update.is_some() {
         return verdict(bytes);
     }
+    // `crl` was decoded with the version a v1 CRL leaves out (CRL-077), and the
+    // copy judged below has it, which is read alike.
+    let written = crate::universal_string::with_version(bytes);
+    let bytes = written.as_deref().unwrap_or(bytes);
     // `crl` holds a date before 1970 as its stand-in (CRL-071), and so does the
     // copy judged below, which is read alike.
     let mut readable = Cow::Borrowed(bytes);
@@ -166,7 +171,7 @@ pub(super) fn reading(der: &[u8]) -> CrlReading {
 }
 
 /// The verdict of the reader without rssig's own rules (CRL-060, CRL-067,
-/// CRL-071, CRL-076, CRL-006 and the relative name of CRL-056): what webpki reads `der` as, which the CRL
+/// CRL-071, CRL-076, CRL-077, CRL-006 and the relative name of CRL-056): what webpki reads `der` as, which the CRL
 /// differential predicts for a CRL one of them reads otherwise, and the
 /// revocation cross-check for one webpki cannot be handed.
 #[cfg(any(
@@ -195,6 +200,64 @@ pub(super) fn named_in_full(der: &[u8]) -> Option<alloc::vec::Vec<u8>> {
     let mut named = der.to_vec();
     named[tag - der.as_ptr() as usize] = 0xa0;
     Some(named)
+}
+
+/// A CRL of version 1, or without extensions, neither of which webpki reads
+/// (CRL-077): the same CRL of version 2, with a noncritical extension no reader
+/// processes where it has none. webpki reads the rest of the CRL there as rssig
+/// must read it in `der`, unless rssig refuses it for what its version forbids.
+/// `None` for any other CRL.
+#[cfg(any(
+    test,
+    feature = "crl-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
+pub(super) fn completed(der: &[u8]) -> Option<alloc::vec::Vec<u8>> {
+    use crate::der::take;
+    use crate::universal_string::header;
+    use ::der::Tag::{ContextSpecific, Sequence};
+    /// `SEQUENCE { SEQUENCE { 1.2.3.4, OCTET STRING {} } }`.
+    const UNPROCESSED: &[u8] = &[0x30, 9, 0x30, 7, 6, 3, 42, 3, 4, 4, 0];
+    let mut rest = der;
+    let mut signature = take(&mut rest).ok()?.expect(0x30).ok()?.body;
+    let tbs = take(&mut signature).ok()?.expect(0x30).ok()?.body;
+    let mut fields = tbs;
+    let v1 = match take(&mut { tbs }).ok()? {
+        version if version.tag != INTEGER => true,
+        version => {
+            fields = &tbs[version.full.len()..];
+            version.body == [0]
+        }
+    };
+    // What precedes crlExtensions, if there are any, and what follows them.
+    let mut end = fields;
+    let extensions = core::iter::from_fn(|| take(&mut end).ok()).find(|f| f.tag == CONTEXT_0);
+    let before = fields.len() - end.len() - extensions.as_ref().map_or(0, |f| f.full.len());
+    let list = match &extensions {
+        Some(tagged) => tagged.body.strip_prefix(&[SEQUENCE, 0]),
+        None => end.is_empty().then_some(&[][..]),
+    };
+    let fields_with_one = list.and_then(|after| {
+        let tag = ContextSpecific {
+            constructed: true,
+            number: ::der::TagNumber::N0,
+        };
+        let tag = header(tag, UNPROCESSED.len() + after.len())?;
+        Some([&fields[..before], &tag, UNPROCESSED, after, end].concat())
+    });
+    if !v1 && fields_with_one.is_none() {
+        return None;
+    }
+    let completed = fields_with_one.as_deref().unwrap_or(fields);
+    let version: &[u8] = if v1 {
+        &[INTEGER, 1, 1]
+    } else {
+        &tbs[..tbs.len() - fields.len()]
+    };
+    let inner = header(Sequence, version.len() + completed.len())?;
+    let octets = inner.len() + version.len() + completed.len() + signature.len();
+    let outer = header(Sequence, octets)?;
+    Some([&outer, &inner, version, completed, signature, rest].concat())
 }
 
 /// Whether webpki reads `der` otherwise for a value longer than it takes
@@ -248,8 +311,9 @@ enum Rules {
     /// repeated (CRL-067), or an invalidityDate that is a UTCTime (CRL-071), is
     /// rejected, and one that names its point relative
     /// to the CRL's issuer is admitted (CRL-056), as are one that names none but
-    /// has a role flag that is TRUE (CRL-006) and one with a date before 1970
-    /// (CRL-071) or a long value (CRL-076).
+    /// has a role flag that is TRUE (CRL-006), one with a date before 1970
+    /// (CRL-071) or a long value (CRL-076), and a v1 CRL and one without
+    /// extensions (CRL-077).
     Rssig,
     /// rssig's, but a delta CRL, an indirect one and one that names no
     /// distribution point are read to the end ([`entries_are_read`]), and one
@@ -257,8 +321,8 @@ enum Rules {
     Entries,
     /// webpki 0.103.16's alone, which repeats only the
     /// issuingDistributionPoint, reasonCode and invalidityDate refuse, and
-    /// which takes no point but a fullName, no date before 1970 and no long
-    /// value.
+    /// which takes no point but a fullName, no date before 1970, no long
+    /// value, no v1 CRL and none without extensions.
     #[cfg(any(
         test,
         feature = "crl-differential",
@@ -285,6 +349,11 @@ impl Rules {
 
     /// Whether an invalidityDate must be a GeneralizedTime (CRL-071).
     fn rejects_utc_invalidity(self) -> bool {
+        matches!(self, Self::Rssig | Self::Entries)
+    }
+
+    /// Whether a v1 CRL is read, and one without extensions (CRL-077).
+    fn reads_without_extensions(self) -> bool {
         matches!(self, Self::Rssig | Self::Entries)
     }
 
@@ -559,18 +628,18 @@ impl Fault {
 fn certificate_list(der: &[u8], rules: Rules) -> Result<(), Fault> {
     let outer = Fault::TrailingData(Structure::CertRevocationList);
     let whole = |value| Reader::with_limit(value, rules.limit());
-    let entries = read_whole(whole(der), outer.clone(), |reader| {
+    let (v1, entries) = read_whole(whole(der), outer.clone(), |reader| {
         let value = reader
             .expect_limited(SEQUENCE, MAX_SIZE)
             .map_err(|_| outer.clone())?;
         let (tbs, algorithm) = read_whole(whole(value), outer.clone(), signed_data)?;
-        let (point, entries) = read_whole(whole(tbs), BAD_DER, |tbs| {
+        let TbsFields { v1, point, entries } = read_whole(whole(tbs), BAD_DER, |tbs| {
             tbs_cert_list(tbs, algorithm, rules)
         })?;
         if let Some(point) = point {
             issuing_distribution_point(point, rules)?;
         }
-        Ok(entries)
+        Ok((v1, entries))
     })?;
     // Every entry, which webpki reads only once the CRL has read whole
     // (`to_owned`). A serial listed more than once is admitted (CRL-064).
@@ -580,7 +649,7 @@ fn certificate_list(der: &[u8], rules: Rules) -> Result<(), Fault> {
             &mut list,
             SEQUENCE,
             Fault::TrailingData(Structure::RevokedCertEntry),
-            |reader| entry(reader, rules),
+            |reader| entry(reader, rules, v1),
         )?;
     }
     Ok(())
@@ -595,18 +664,32 @@ fn signed_data<'a>(reader: &mut Reader<'a>) -> Result<(&'a [u8], &'a [u8]), Faul
     Ok((tbs, algorithm))
 }
 
-/// The tbsCertList's fields: the issuingDistributionPoint's value, if any,
-/// and the list of entries' value, empty if absent.
+/// What the tbsCertList says of the rest of the reading.
+struct TbsFields<'a> {
+    v1: bool,
+    /// The issuingDistributionPoint's value, if any.
+    point: Option<&'a [u8]>,
+    /// The list of entries' value, empty if absent.
+    entries: &'a [u8],
+}
+
+/// The tbsCertList's fields.
 fn tbs_cert_list<'a>(
     tbs: &mut Reader<'a>,
     algorithm: &[u8],
     rules: Rules,
-) -> Result<(Option<&'a [u8]>, &'a [u8]), Fault> {
-    // A version that is absent (a v1 CRL may omit it) is `BadDer`, not
+) -> Result<TbsFields<'a>, Fault> {
+    // To webpki a version that is absent is `BadDer`, not
     // `UnsupportedCrlVersion`: the next field is not an INTEGER.
-    if small_unsigned(tbs)? != 1 {
-        return Err(Fault::UnsupportedCrlVersion);
-    }
+    let v1 = if rules.reads_without_extensions() && !tbs.peek(INTEGER) {
+        true
+    } else {
+        match small_unsigned(tbs)? {
+            1 => false,
+            0 if rules.reads_without_extensions() => true,
+            _ => return Err(Fault::UnsupportedCrlVersion),
+        }
+    };
     if tbs.expect(SEQUENCE)? != algorithm {
         return Err(Fault::SignatureAlgorithmMismatch);
     }
@@ -622,11 +705,20 @@ fn tbs_cert_list<'a>(
     };
     let mut point = None;
     let mut seen = Seen::default();
-    // crlExtensions must be present and list at least one extension. A CRL
-    // without cRLNumber is admitted (CRL-063).
+    if rules.reads_without_extensions() && tbs.at_end() {
+        return Ok(TbsFields { v1, point, entries });
+    }
+    // RFC 5280 section 5.1: "if present, version MUST be v2".
+    if v1 && tbs.peek(CONTEXT_0) {
+        return Err(Fault::UnsupportedCrlVersion);
+    }
+    // A CRL without cRLNumber is admitted (CRL-063).
     nested(tbs, CONTEXT_0, Fault::MalformedExtensions, |tagged| {
         let error = Fault::TrailingData(Structure::CertRevocationListExtension);
         nested(tagged, SEQUENCE, error.clone(), |list| {
+            if rules.reads_without_extensions() && list.at_end() {
+                return Ok(());
+            }
             loop {
                 nested(list, SEQUENCE, error.clone(), |extension| {
                     crl_extension(extension, &mut point, &mut seen, rules)
@@ -637,7 +729,7 @@ fn tbs_cert_list<'a>(
             }
         })
     })?;
-    Ok((point, entries))
+    Ok(TbsFields { v1, point, entries })
 }
 
 /// An Extension's extnID, critical flag and extnValue's octets (webpki
@@ -825,7 +917,7 @@ fn bit_string_flags(value: &[u8]) -> Result<(), Fault> {
 }
 
 /// One entry's value (rule 6).
-fn entry(der: &mut Reader<'_>, rules: Rules) -> Result<(), Fault> {
+fn entry(der: &mut Reader<'_>, rules: Rules, v1: bool) -> Result<(), Fault> {
     // Any INTEGER, of any sign and length (webpki
     // `lenient_certificate_serial_number`).
     der.expect(INTEGER)
@@ -833,6 +925,10 @@ fn entry(der: &mut Reader<'_>, rules: Rules) -> Result<(), Fault> {
     read_time(der, rules.first_year())?;
     if der.at_end() {
         return Ok(());
+    }
+    // As of the CRL's own.
+    if v1 && der.peek(SEQUENCE) {
+        return Err(Fault::UnsupportedCrlVersion);
     }
     let extensions = der.expect(SEQUENCE)?;
     if extensions.is_empty() {

@@ -1148,12 +1148,12 @@ two readings are compared: admitted or rejected, the `CrlDefect`, and the
 report it gives (`details.reason` and message). A difference panics with a
 message that starts `CRL-T093 CRL differential: webpki differs from rssig's
 reader` and gives both readings and the CRL's octets in hexadecimal, whole,
-so it can be replayed. Nothing is skipped and there is no allowlist, the seven
+so it can be replayed. Nothing is skipped and there is no allowlist, the nine
 predicted differences below aside; a CRL without
 nextUpdate that does not re-encode to its own bytes is not read by either
 reader (`Unjudged::NotCanonical`), so there is no reading to compare.
 
-Eight differences are deliberate and typed, predicted differences
+Nine differences are deliberate and typed, predicted differences
 (`PredictedDifference`). The first (CRL-T094): a
 CRL without nextUpdate whose stand-in copy does not encode is
 `NotJudged(StandInDoesNotEncode)`, reported with its own message, where
@@ -1208,8 +1208,8 @@ The seventh (CRL-076, `LongValue`) is a CRL with a value longer than webpki take
 which rssig's reader reads. webpki must refuse the CRL as the reader does with
 webpki's bound (`a_long_value_is_a_predicted_difference`). webpki has no reading
 of the rest of it, so there rssig's is held by the unit tests alone
-(`a_value_of_a_crl_may_be_of_any_length`). The fourth, fifth and eighth are looked
-for first, and the CRL made from any is compared as this one if its value is long; a
+(`a_value_of_a_crl_may_be_of_any_length`). The fourth, fifth, eighth and ninth
+are looked for first, and the CRL made from any is compared as this one if its value is long; a
 relative point that webpki stops before, at a long value, is this one alone.
 
 The eighth (CRL-006, `RoleWithoutPoint`) is an issuingDistributionPoint that
@@ -1218,6 +1218,14 @@ webpki refuses. It is checked as the fourth is, on the same octets with the
 extension's OID made authorityKeyIdentifier's (`rssig_crl::without_role`;
 neither reader looks into that one). rssig admitting a CRL with neither a point
 nor a role panics.
+
+The ninth (CRL-077, `WithoutExtensions`) is a v1 CRL or one without extensions,
+which rssig's reader reads. webpki must refuse the CRL as the reader does without
+that rule, and must read the same CRL made v2, with an extension neither processes
+(`rssig_crl::completed`), as rssig reads the CRL, or as one of the other
+differences (`a_crl_without_extensions_is_a_predicted_difference`). A v1 CRL that
+rssig refuses for its extensions has no such reading. It is looked for after the
+fourth, fifth and eighth, and before the others.
 
 `engine/src/trust/crl_differential/tests.rs` plants a difference in the
 reading, the defect, the name and between a reading and none, and in the
@@ -2308,7 +2316,8 @@ CRL's data and never from rssig's verdict, with webpki's outcome predicted
 exactly and a panic on any other (there is no allowlist). Where a name stands
 twice so that webpki has another path (`another_path`), it may also reach its
 limit of signature checks there, whatever the difference
-(`webpkis_limit_of_signature_checks_is_no_status`):
+(`webpkis_limit_of_signature_checks_is_no_status`). A CRL webpki cannot parse for
+more than one of them is counted once, in the order of `PredictedDifference::of`:
 
 - `WithoutNextUpdate` (CRL-002, CRL-T098): the chosen CRL has no nextUpdate,
   which webpki cannot parse. webpki must read its octets as rssig's reader
@@ -2326,8 +2335,11 @@ limit of signature checks there, whatever the difference
   1970, which webpki cannot parse. It is checked as `IssuerRelativePoint` is
   (`a_crl_dated_before_1970_is_a_predicted_difference`).
 - `LongCrlValue` (CRL-076): the chosen CRL has a nextUpdate and a value longer
-  than webpki takes, and is not counted as either of the two above. It is checked as they are
+  than webpki takes. It is checked as `IssuerRelativePoint` is
   (`a_crl_with_a_long_value_is_a_predicted_difference`).
+- `WithoutCrlExtensions` (CRL-077): the chosen CRL has a nextUpdate and is v1 or
+  has no extensions. It is checked as `IssuerRelativePoint` is
+  (`a_crl_without_extensions_is_a_predicted_difference`).
 - `IssuerEncoding` (CRL-041): the CRL's issuer matches the certificate's only
   by CRL-041's comparison (ASCII case, ASCII white space, string type), not
   in bytes. Handed that CRL alone, webpki must return

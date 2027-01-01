@@ -91,6 +91,9 @@ pub(super) enum PredictedDifference {
     /// CRL-076: the chosen CRL has a nextUpdate and a value longer than webpki
     /// takes. Predicted as for `IssuerRelativePoint`.
     LongCrlValue,
+    /// CRL-077: the chosen CRL has a nextUpdate and is v1 or has no extensions.
+    /// Predicted as for `IssuerRelativePoint`.
+    WithoutCrlExtensions,
     /// CRL-041: the chosen CRL's issuer is the certificate's issuer under
     /// CRL-041's comparison but not in the same bytes, which webpki compares.
     /// Predicted: handed that CRL alone, webpki finds no CRL for the
@@ -174,6 +177,9 @@ impl PredictedDifference {
                 Some(_) if super::rssig_crl::without_role(&crl.bytes).is_some() => {
                     Self::RoleWithoutPoint
                 }
+                Some(_) if super::rssig_crl::completed(&crl.bytes).is_some() => {
+                    Self::WithoutCrlExtensions
+                }
                 Some(_) => Self::LongCrlValue,
             });
         };
@@ -211,7 +217,8 @@ impl PredictedDifference {
             | Self::IssuerRelativePoint
             | Self::RoleWithoutPoint
             | Self::EarlyCrlDate
-            | Self::LongCrlValue => unreachable!("webpki is handed no CRL for it"),
+            | Self::LongCrlValue
+            | Self::WithoutCrlExtensions => unreachable!("webpki is handed no CRL for it"),
             Self::IssuerEncoding | Self::ScopeName => webpki::Error::UnknownRevocationStatus,
             Self::AnotherKey => webpki::Error::InvalidCrlSignatureForPublicKey,
             Self::RemoveFromCrl | Self::RevokedAfterSigning => webpki::Error::CertRevoked,
@@ -716,8 +723,9 @@ pub(super) fn confirm(
     // webpki's own parse of each chosen CRL's original bytes
     // (`webpki_crl::parsed`). Apart from one without nextUpdate, one whose
     // point is named relative to its issuer (CRL-056), one scoped by role
-    // alone (CRL-006), one with a date before 1970 (CRL-071) and one with a
-    // long value (CRL-076), rssig never chooses a
+    // alone (CRL-006), one with a date before 1970 (CRL-071), one with a
+    // long value (CRL-076), and a v1 CRL or one without extensions (CRL-077),
+    // rssig never chooses a
     // CRL that webpki cannot parse (it reports it as `invalid_crl` and sets it
     // aside); if rssig starts to accept other CRL features
     // webpki lacks (CRL-T006), each needs a predicted difference.
@@ -730,6 +738,7 @@ pub(super) fn confirm(
                 || super::rssig_crl::without_role(&crl.bytes).is_some()
                 || crl_from_1970(&crl.bytes).is_some()
                 || super::rssig_crl::has_long_value(&crl.bytes)
+                || super::rssig_crl::completed(&crl.bytes).is_some()
             {
                 expect_unreadable(&crl.bytes);
                 return None;
@@ -787,7 +796,8 @@ pub(super) fn confirm(
                     | PredictedDifference::IssuerRelativePoint
                     | PredictedDifference::RoleWithoutPoint
                     | PredictedDifference::EarlyCrlDate
-                    | PredictedDifference::LongCrlValue,
+                    | PredictedDifference::LongCrlValue
+                    | PredictedDifference::WithoutCrlExtensions,
                 ) => of,
                 // webpki fails at the signer, before any issuer.
                 _ if ca_signer => Some(PredictedDifference::CaSigner),
@@ -821,7 +831,7 @@ pub(super) fn confirm(
     }
     // webpki says nothing of the status of a certificate whose CRL it is not
     // handed (no nextUpdate, a relative point, no point, a date before 1970, a long
-    // value), cannot match (the issuer's encoding) or cannot authenticate (another key), and what it says of any
+    // value, version 1, no extensions), cannot match (the issuer's encoding) or cannot authenticate (another key), and what it says of any
     // other with a predicted difference may be its limit of signature checks,
     // so the CRL's issuer is compared here and the
     // listing is read from the CRL itself: rssig clears the certificate, so
@@ -882,7 +892,8 @@ pub(super) fn confirm(
                 | PredictedDifference::IssuerRelativePoint
                 | PredictedDifference::RoleWithoutPoint
                 | PredictedDifference::EarlyCrlDate
-                | PredictedDifference::LongCrlValue,
+                | PredictedDifference::LongCrlValue
+                | PredictedDifference::WithoutCrlExtensions,
             ) => {}
             Some(difference) => {
                 let mut expected = alloc::vec![Outcome::Failed(difference.predicted())];
@@ -1301,20 +1312,21 @@ fn names_point_in_full(tbs: &crate::x509_model::TbsCertList) -> bool {
 }
 
 /// Panic unless webpki cannot read `der`, a CRL without nextUpdate, one that
-/// names its point relative to its issuer or none, one with a date before 1970 or
-/// one with a long value,
+/// names its point relative to its issuer or none, one with a date before 1970,
+/// one with a long value, a v1 CRL or one without extensions,
 /// exactly as rssig's reader predicts without rssig's own rules ([`PredictedDifference::WithoutNextUpdate`],
 /// [`PredictedDifference::IssuerRelativePoint`],
 /// [`PredictedDifference::RoleWithoutPoint`],
 /// [`PredictedDifference::EarlyCrlDate`],
-/// [`PredictedDifference::LongCrlValue`]).
+/// [`PredictedDifference::LongCrlValue`],
+/// [`PredictedDifference::WithoutCrlExtensions`]).
 fn expect_unreadable(der: &[u8]) {
     let predicted = super::rssig_crl::webpki_reading(der);
     let theirs = webpki_crl::verdict(der);
     assert!(
         matches!(predicted, super::crl_reading::CrlReading::Rejected(_)) && predicted == theirs,
         "{DISAGREES}: a chosen CRL without nextUpdate, with a relative point or none, with a date \
-         before 1970 or with a long value, predicted as {predicted:?}, webpki read as {theirs:?}",
+         before 1970, with a long value, of version 1 or without extensions, predicted as {predicted:?}, webpki read as {theirs:?}",
     );
 }
 
@@ -1773,7 +1785,7 @@ pub(crate) fn thread_counts() -> Counts {
 }
 
 impl Counts {
-    const FIELDS: usize = 17;
+    const FIELDS: usize = 18;
     #[cfg(feature = "std")]
     const ZERO: Self = Self::from_array([0; Self::FIELDS]);
 
@@ -1786,6 +1798,7 @@ impl Counts {
             role_without_point,
             early_crl_date,
             long_crl_value,
+            without_crl_extensions,
             issuer_encoding,
             remove_from_crl,
             issuer_name_spelling,
@@ -1806,6 +1819,7 @@ impl Counts {
             role_without_point,
             early_crl_date,
             long_crl_value,
+            without_crl_extensions,
             issuer_encoding,
             remove_from_crl,
             issuer_name_spelling,
@@ -1828,6 +1842,7 @@ impl Counts {
             role_without_point,
             early_crl_date,
             long_crl_value,
+            without_crl_extensions,
             issuer_encoding,
             remove_from_crl,
             issuer_name_spelling,
@@ -1847,6 +1862,7 @@ impl Counts {
             role_without_point,
             early_crl_date,
             long_crl_value,
+            without_crl_extensions,
             issuer_encoding,
             remove_from_crl,
             issuer_name_spelling,
@@ -1869,6 +1885,7 @@ impl Counts {
             Some(PredictedDifference::RoleWithoutPoint) => &mut self.role_without_point,
             Some(PredictedDifference::EarlyCrlDate) => &mut self.early_crl_date,
             Some(PredictedDifference::LongCrlValue) => &mut self.long_crl_value,
+            Some(PredictedDifference::WithoutCrlExtensions) => &mut self.without_crl_extensions,
             Some(PredictedDifference::IssuerEncoding) => &mut self.issuer_encoding,
             Some(PredictedDifference::RemoveFromCrl) => &mut self.remove_from_crl,
             Some(PredictedDifference::IssuerNameSpelling) => &mut self.issuer_name_spelling,

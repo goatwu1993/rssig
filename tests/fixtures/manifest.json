@@ -952,8 +952,6 @@
         "alg-005-rsa-pss-signer",
         "alg-004-sha224-digest",
         "crl-052-critical-authority-key-identifier-decides",
-        "crl-056-v1-crl-refused",
-        "crl-056-crl-without-extensions-refused",
         "tsa-005-policy-past-4096-octets-verifies",
         "path-013-bad-leaf-san-universal-string-directory-name",
         "path-033-leaf-extension-oid-of-two-octets",
@@ -986,7 +984,16 @@
         "crl-006-bad-user-certs-crl-beside-a-remove-from-crl-listing",
         "crl-006-good-user-certs-crl-beside-a-delta-remove-from-crl-entry",
         "crl-006-good-user-certs-crl-beside-an-indirect-entry-of-another-ca",
-        "crl-006-bad-crl-of-both-roles-covers-no-signer"
+        "crl-006-bad-crl-of-both-roles-covers-no-signer",
+        "crl-077-good-v1-crl",
+        "crl-077-good-v1-crl-fetched",
+        "crl-077-good-v1-crl-with-its-version-written",
+        "crl-077-good-crl-without-extensions",
+        "crl-077-good-crl-with-an-empty-extension-list",
+        "crl-077-good-v1-crl-supersedes-an-older-listing",
+        "crl-077-bad-v1-crl-listing-the-signer",
+        "crl-077-bad-v1-crl-with-extensions",
+        "crl-077-bad-v1-crl-with-entry-extensions"
       ]
     },
     {
@@ -9352,8 +9359,6 @@
         "policy-004-an-aborted-retrieval-keeps-the-outcomes",
         "crl-002-fetch-no-next-update-crl-clears-the-certificate",
         "crl-052-critical-authority-key-identifier-decides",
-        "crl-056-v1-crl-refused",
-        "crl-056-crl-without-extensions-refused",
         "crl-072-critical-reason-code-of-another-certificate",
         "crl-072-critical-invalidity-date-of-another-certificate",
         "crl-075-written-out-false-on-a-crl-extension",
@@ -9366,7 +9371,16 @@
         "crl-003-fetch-unsupported-algorithm-of-another-key-asks-the-source",
         "crl-003-fetch-unsupported-algorithm-of-its-own-key-asks-nothing",
         "crl-003-unsupported-algorithm-of-another-key-alone-is-unknown",
-        "crl-071-utctime-invalidity-date-beside-a-remove-from-crl-listing-releases"
+        "crl-071-utctime-invalidity-date-beside-a-remove-from-crl-listing-releases",
+        "crl-077-good-v1-crl",
+        "crl-077-good-v1-crl-fetched",
+        "crl-077-good-v1-crl-with-its-version-written",
+        "crl-077-good-crl-without-extensions",
+        "crl-077-good-crl-with-an-empty-extension-list",
+        "crl-077-good-v1-crl-supersedes-an-older-listing",
+        "crl-077-bad-v1-crl-listing-the-signer",
+        "crl-077-bad-v1-crl-with-extensions",
+        "crl-077-bad-v1-crl-with-entry-extensions"
       ]
     },
     {
@@ -27013,22 +27027,79 @@
       "file": "crl-root-v1.crl",
       "sha256": "dab47d204bca984038ff8b3023ea969ac82b9afbd4e8968e8b9022f20a00b600",
       "bytes": 165,
-      "description": "CRL-056: a current CRL of root.der that lists nothing, version 1. Deterministic public test keys.",
+      "description": "CRL-077: a current CRL of root.der that lists nothing, version 1, its version left out. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-056-v1-crl-refused"
+        "crl-077-good-v1-crl",
+        "crl-077-good-v1-crl-fetched",
+        "crl-077-good-v1-crl-supersedes-an-older-listing"
       ]
     },
     {
       "file": "crl-root-no-extensions.crl",
       "sha256": "7a0a72580dfee906713d33197a1c7b5c8b88b8e65e79038e104659b2b5bcd0c7",
       "bytes": 167,
-      "description": "CRL-056: a current CRL of root.der that lists nothing, version 2 without crlExtensions. Deterministic public test keys.",
+      "description": "CRL-077: a current CRL of root.der that lists nothing, version 2 without crlExtensions. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-056-crl-without-extensions-refused"
+        "crl-077-good-crl-without-extensions"
+      ]
+    },
+    {
+      "file": "crl-root-v1-version-written.crl",
+      "sha256": "13e1d9b04ab2eaa7df19ee2d1cf951f61208f9a144574a873da5b04af6f21bde",
+      "bytes": 167,
+      "description": "CRL-077: a current CRL of root.der that lists nothing, version 1, its version written as 0. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-077-good-v1-crl-with-its-version-written"
+      ]
+    },
+    {
+      "file": "crl-root-empty-extensions.crl",
+      "sha256": "16e6b788830fb133a88ad7ecf7129a44c453dfc39904a09d717e7d0830038b89",
+      "bytes": 173,
+      "description": "CRL-077: a current CRL of root.der that lists nothing, version 2, its crlExtensions an empty list. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-077-good-crl-with-an-empty-extension-list"
+      ]
+    },
+    {
+      "file": "crl-root-v1-listing-the-signer.crl",
+      "sha256": "c4eebeddaba874dbabc7dbf101a703919e79e7003d272c7d9f338418b48658da",
+      "bytes": 190,
+      "description": "CRL-077: a current version 1 CRL of root.der that lists the test signer. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-077-bad-v1-crl-listing-the-signer"
+      ]
+    },
+    {
+      "file": "crl-root-v1-with-extensions.crl",
+      "sha256": "c06c8c06a1aa66b9da427548017279c6a1c26cae62ffc5a53e62ba27e9164517",
+      "bytes": 180,
+      "description": "CRL-077: a current CRL of root.der that lists nothing, version 1 with a cRLNumber, which needs version 2. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-077-bad-v1-crl-with-extensions"
+      ]
+    },
+    {
+      "file": "crl-root-v1-with-entry-extensions.crl",
+      "sha256": "dfd00eb961e40daf5a8449fe061761acfb9c738173cbc19fce10afc93e0d0082",
+      "bytes": 203,
+      "description": "CRL-077: a current version 1 CRL of root.der whose one entry, of serial 99, has a reasonCode, which needs version 2. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-077-bad-v1-crl-with-entry-extensions"
       ]
     },
     {
@@ -27209,7 +27280,8 @@
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-075-written-out-false-listing-the-signer-revokes-and-asks-no-source"
+        "crl-075-written-out-false-listing-the-signer-revokes-and-asks-no-source",
+        "crl-077-good-v1-crl-supersedes-an-older-listing"
       ]
     },
     {

@@ -571,12 +571,108 @@ fn each_rule_reads_as_webpki_reads_it() {
         // Rule 2: the tbsCertList.
         (
             "no version",
+            edit(&|p| {
+                p.version = Vec::new();
+                p.extensions = Vec::new();
+            })
+            .der(),
+            admitted.clone(),
+        ),
+        (
+            "v1 (CRL-077)",
+            edit(&|p| {
+                p.version = vec![0x02, 0x01, 0x00];
+                p.entries = Parts::with_entries(&[&entry(&[])]);
+                p.extensions = Vec::new();
+            })
+            .der(),
+            admitted.clone(),
+        ),
+        (
+            "v1 with crlExtensions",
+            edit(&|p| p.version = vec![0x02, 0x01, 0x00]).der(),
+            CrlReading::Rejected(CrlDefect::Version),
+        ),
+        (
+            "no version, with crlExtensions",
             edit(&|p| p.version = Vec::new()).der(),
+            CrlReading::Rejected(CrlDefect::Version),
+        ),
+        (
+            "v1 with crlExtensions listing none",
+            edit(&|p| {
+                p.version = Vec::new();
+                p.extensions = Parts::with_extensions(&[]);
+            })
+            .der(),
+            CrlReading::Rejected(CrlDefect::Version),
+        ),
+        (
+            "v1 with entry extensions listing none",
+            edit(&|p| {
+                p.version = Vec::new();
+                p.entries = Parts::with_entries(&[&entry(&[]), &entry(&[0x30, 0x00])]);
+                p.extensions = Vec::new();
+            })
+            .der(),
+            CrlReading::Rejected(CrlDefect::Version),
+        ),
+        (
+            "v1 with octets after an entry's date",
+            edit(&|p| {
+                p.version = Vec::new();
+                p.entries = Parts::with_entries(&[&entry(&[0x05, 0x00])]);
+                p.extensions = Vec::new();
+            })
+            .der(),
             malformed("BadDer"),
         ),
         (
-            "v1",
-            edit(&|p| p.version = vec![0x02, 0x01, 0x00]).der(),
+            "v1 with a field after the entries",
+            edit(&|p| {
+                p.version = Vec::new();
+                p.extensions = vec![0x05, 0x00];
+            })
+            .der(),
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        (
+            "v1 before 1970",
+            edit(&|p| {
+                p.version = Vec::new();
+                p.this_update = b"\x17\x0d691231235959Z".to_vec();
+                p.extensions = Vec::new();
+            })
+            .der(),
+            admitted.clone(),
+        ),
+        (
+            "v1 with octets after the CRL",
+            edit(&|p| {
+                p.version = Vec::new();
+                p.extensions = Vec::new();
+                p.after = vec![0x00];
+            })
+            .der(),
+            malformed("TrailingData(CertRevocationList)"),
+        ),
+        (
+            "v1 with an inner algorithm longer than the rest",
+            edit(&|p| {
+                p.version = vec![0x02, 0x01, 0x00];
+                p.inner = vec![0x30, 0x63];
+                p.extensions = Vec::new();
+            })
+            .der(),
+            malformed("BadDer"),
+        ),
+        (
+            "v3 without crlExtensions",
+            edit(&|p| {
+                p.version = vec![0x02, 0x01, 0x02];
+                p.extensions = Vec::new();
+            })
+            .der(),
             CrlReading::Rejected(CrlDefect::Version),
         ),
         (
@@ -636,9 +732,9 @@ fn each_rule_reads_as_webpki_reads_it() {
             malformed("TrailingData(Time)"),
         ),
         (
-            "no crlExtensions",
+            "no crlExtensions (CRL-077)",
             edit(&|p| p.extensions = Vec::new()).der(),
-            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+            admitted.clone(),
         ),
         (
             "an empty list of entries",
@@ -652,8 +748,27 @@ fn each_rule_reads_as_webpki_reads_it() {
             CrlReading::Rejected(CrlDefect::MalformedExtensions),
         ),
         (
-            "crlExtensions listing none",
+            "crlExtensions listing none (CRL-077)",
             edit(&|p| p.extensions = Parts::with_extensions(&[])).der(),
+            admitted.clone(),
+        ),
+        (
+            "crlExtensions listing none, twice",
+            edit(&|p| {
+                p.extensions = Parts::with_extensions(&[]);
+                p.tbs_after = Parts::with_extensions(&[]);
+            })
+            .der(),
+            malformed("BadDer"),
+        ),
+        (
+            "octets after an empty SEQUENCE in crlExtensions",
+            edit(&|p| p.extensions = tlv(0xa0, &[0x30, 0x00, 0x05, 0x00])).der(),
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        (
+            "crlExtensions holding nothing",
+            edit(&|p| p.extensions = vec![0xa0, 0x00]).der(),
             malformed("TrailingData(CertRevocationListExtension)"),
         ),
         (
@@ -1289,6 +1404,43 @@ fn a_role_alone_and_a_long_value_are_each_predicted() {
         assert_eq!(without.is_some(), role_first);
         assert!(without.is_none_or(|without| has_long_value(&without)));
         crate::trust::crl_differential::compare(&der, &CrlReading::Admitted);
+    }
+}
+
+/// CRL-077: what stands beside an empty list in its tag stays there, whole, in
+/// the copy the comparisons with webpki read.
+#[test]
+fn what_follows_an_empty_list_is_kept() {
+    let beside = |list: &[u8]| {
+        let mut parts = Parts::new();
+        parts.extensions = tlv(0xa0, &cat(&[list, &[0x05, 0x00]]));
+        parts.der()
+    };
+    let unprocessed = tlv(0x30, &[0x06, 3, 42, 3, 4, 0x04, 0]);
+    assert_eq!(
+        completed(&beside(&[0x30, 0])),
+        Some(beside(&tlv(0x30, &unprocessed)))
+    );
+}
+
+/// CRL-077: a v1 CRL without nextUpdate, its version left out or written, is
+/// its own encoding, so it is judged, on a copy that has both.
+#[test]
+fn a_v1_crl_without_next_update_is_judged() {
+    for version in [&[][..], &[0x02, 0x01, 0x00]] {
+        let mut parts = Parts::new();
+        parts.version = version.to_vec();
+        parts.next_update = Vec::new();
+        parts.extensions = Vec::new();
+        let mut bytes = parts.der();
+        let crl = crate::oid::crl_from_der(&bytes).unwrap();
+        assert!(crl.tbs_cert_list.next_update.is_none());
+        assert_eq!(read(&crl, &bytes), CrlReading::Admitted);
+        bytes.push(0);
+        assert_eq!(
+            read(&crl, &bytes),
+            CrlReading::NotJudged(Unjudged::NotCanonical)
+        );
     }
 }
 

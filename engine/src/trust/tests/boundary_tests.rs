@@ -2266,6 +2266,7 @@ const UNITS: [Unit; 3] = [
         crate_paths: &[
             "early_time::put_crl_stand_ins",
             "universal_string::crl_der",
+            "universal_string::with_version",
             "x509_model::CertificateList",
         ],
         trust_names: &["crl_reading", "rssig_path"],
@@ -2503,6 +2504,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
     (
         "crl_differential.rs",
         &[
+            "rssig_crl::completed",
             "rssig_crl::has_long_value",
             "rssig_crl::named_in_full",
             "rssig_crl::read",
@@ -2515,6 +2517,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
     (
         "crosscheck.rs",
         &[
+            "rssig_crl::completed",
             "rssig_crl::has_long_value",
             "rssig_crl::named_in_full",
             "rssig_crl::webpki_reading",
@@ -2575,7 +2578,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
 /// test-only module needs is declared behind a cfg that only tests and
 /// the test-only features meet, so a product build cannot name it.
 #[cfg(feature = "std")]
-const REACHED: [(&str, &str, bool); 28] = [
+const REACHED: [(&str, &str, bool); 29] = [
     // The builder and the reader themselves.
     ("rssig_path::PathError", "rssig_path/mod.rs", true),
     ("rssig_path::Rssig", "rssig_path/mod.rs", true),
@@ -2583,6 +2586,7 @@ const REACHED: [(&str, &str, bool); 28] = [
     ("rssig_crl::reading", "rssig_crl.rs", true),
     ("rssig_crl::verdict", "rssig_crl.rs", true),
     // Only the test-only modules read what these give.
+    ("rssig_crl::completed", "rssig_crl.rs", false),
     ("rssig_crl::has_long_value", "rssig_crl.rs", false),
     ("rssig_crl::named_in_full", "rssig_crl.rs", false),
     ("rssig_crl::webpki_reading", "rssig_crl.rs", false),

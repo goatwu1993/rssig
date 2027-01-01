@@ -1210,7 +1210,7 @@ fn set_order_figures() {
             "good; CRL is scoped to a distribution point that the certificate does not list"
         }
         "a CRL's authority key's issuer" => {
-            "good; unsupported or malformed CRL: the CRL's extensions are missing or malformed"
+            "good; unsupported or malformed CRL: the CRL's extensions are malformed"
         }
         _ => "good",
     };
