@@ -21,8 +21,8 @@ The members of a bundle and the passes of CRL retrieval share the count. The
 CLI gives each input its own. An accepted file that is verified once more,
 because a CRL has a name only OpenSSL finds equal
 ([CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches))
-or a CRL signer's search met the depth limit (LIMIT-011),
-is counted again from none. The count is taken before the signer is verified,
+or a CRL signer's search met the depth limit (LIMIT-011), and once more for a
+retrieved body that did not load (CRL-061), is counted again from none each time. The count is taken before the signer is verified,
 but for a signature set aside whole or for its container's integrity, which
 takes its one once it has failed and before its outcome is kept.
 
@@ -78,7 +78,7 @@ None of these is a wall-clock deadline or a claim about Windows policy.
 ## What is done once
 
 A verification keeps what several signatures ask of the same thing. An accepted
-file that is verified once more (CRL-010) is read, digested and checked again
+file that is verified once more (CRL-010, CRL-061: twice more for both) is read, digested and checked again
 whole, as nothing below is kept for it:
 
 - A container, and an RDP file's settings, are digested once for each digest

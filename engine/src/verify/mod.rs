@@ -397,26 +397,36 @@ fn verify_inner(bytes: &[u8], options: &VerifyOptions<'_>, format: Format) -> Re
 /// `verified`, the result of an accepted input, or that of verifying it once
 /// more where a CRL on an accepted path has a name that only OpenSSL finds
 /// equal, or the search for a CRL signer's path met the depth limit
-/// (LIMIT-011): with those names equal too, that limit a failure, a budget of its own, the CRLs of
-/// `options` and no source (CRL-010, CRL-041).
+/// (LIMIT-011): with those names equal too, that limit a failure, a budget of
+/// its own, the CRLs of `options` and no source (CRL-010, CRL-041). And then
+/// once more where a body that did not load is held: each accepted path is
+/// judged without it too (CRL-061).
 ///
-/// Made only of what is accepted, after everything else, with the CRLs in the
-/// state it was accepted in: whatever it says, neither a file nor one of its
-/// signatures verifies that did not before. A judgement within the first
+/// Each is made only of what is accepted, after everything else, with the CRLs
+/// in the state it was accepted in: whatever it says, neither a file nor one of
+/// its signatures verifies that did not before. A judgement within an earlier
 /// verification can change what is tried or asked after it, and so let
-/// another signature clear the file.
+/// another signature clear the file, or spare it a limit.
 pub(crate) fn judged_last(
-    verified: Verification,
+    mut verified: Verification,
     bytes: &[u8],
     options: &VerifyOptions<'_>,
     format: Format,
     budget: &Budget,
 ) -> Result<Verification> {
-    if !budget.trust.reads_otherwise() {
+    let last = (budget.trust.reads_otherwise()).then(|| budget.for_the_last());
+    if let Some(last) = &last {
+        drop(verified);
+        verified = verify_inner_budget(bytes, options, format, last)?;
+    }
+    let budget = last.as_ref().unwrap_or(budget);
+    if !budget.trust.beside_a_body() {
         return Ok(verified);
     }
     drop(verified);
-    verify_inner_budget(bytes, options, format, &budget.for_the_last())
+    let budget = budget.for_the_last();
+    budget.trust.without_bodies();
+    verify_inner_budget(bytes, options, format, &budget)
 }
 
 pub(crate) fn verify_inner_budget(

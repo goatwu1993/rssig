@@ -123,8 +123,8 @@ the repository reaches nothing ([Markdown links](testing.md#repository-checks)).
    (`engine/src/trust/loaded_crl.rs`; `engine/src/trust/written_names.rs`
    reads its names, untrusted DER, where x509-cert does not decode them), the points a certificate lists
    (`engine/src/trust/listed_points.rs`), the second verification of an accepted
-   file with the names only OpenSSL finds equal, and a CRL signer's depth limit a failure (`judged_last` in
-   `engine/src/verify/mod.rs`, which every entry point ends with; `read_as_openssl` in
+   file with the names only OpenSSL finds equal, and a CRL signer's depth limit a failure, and the one after it without the bodies that did not load (`judged_last` in
+   `engine/src/verify/mod.rs`, which every entry point ends with; `read_as_openssl` and `spoiled_by_a_body` in
    `engine/src/trust/path_check.rs`), the issuer's key
    (`engine/src/trust/issuer_key.rs`), CRL loading (`engine/src/trust/loading.rs`) and retrieval
    (`engine/src/retrieval.rs`), and rssig's CRL reader

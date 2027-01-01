@@ -366,6 +366,7 @@ crl-059-unusable-crls-of-one-rank-name-the-smallest-with-its-reason invalid_crl 
 crl-059-unusable-crls-of-one-rank-name-the-smallest-with-its-reason-reversed invalid_crl accept accept CRL-005
 crl-060-newer-repeated-crl-number-crl-listing-the-signer-revokes-beside-good-crl certificate_revoked accept accept CRL-060
 crl-060-root-entry-repeated-extension-crl-unusable invalid_crl accept accept CRL-060
+crl-061-a-body-on-the-first-of-two-paths-leaves-status-unknown revocation_unknown accept accept CRL-061
 crl-061-a-constructed-string-in-the-issuer-name-is-the-issuers-own revocation_unknown accept accept CRL-061
 crl-061-an-indefinite-constructed-string-in-the-issuer-name-is-the-issuers-own revocation_unknown accept accept CRL-061
 crl-061-an-indefinite-length-body-beside-a-good-crl-leaves-status-unknown revocation_unknown accept accept CRL-061
@@ -597,6 +598,7 @@ crl-056-root-entry-critical-extension-crl-unsupported invalid_crl revocation acc
 crl-059-not-yet-valid-crls-name-the-smallest crl_not_yet_valid revocation accept CRL-T154
 crl-060-root-repeated-aki-crl-unusable invalid_crl accept revocation CRL-060
 crl-060-root-repeated-extension-crl-unusable invalid_crl accept revocation CRL-060
+crl-061-a-body-on-the-first-of-two-paths-does-not-let-the-second-clear-a-damaged-root revocation_unknown path accept PATH-013 CRL-061
 crl-061-a-body-the-retained-crl-cap-drops-leaves-status-unknown revocation_unknown revocation accept CRL-062
 crl-061-a-crl-with-an-empty-body-line-beside-a-good-crl-leaves-status-unknown revocation_unknown accept revocation CRL-061
 crl-061-a-crl-with-unused-base64-bits-set-after-a-good-crl-leaves-status-unknown revocation_unknown accept revocation CRL-061

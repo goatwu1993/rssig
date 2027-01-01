@@ -49,7 +49,8 @@ use rustls_pki_types::CertificateDer;
 
 /// At most this many CRL signers are tried in one path search, one under two
 /// configured roots counted twice, and one searched for again apart from a
-/// certificate's key once more for each such key (LIMIT-011).
+/// certificate's key once more for each such key, as is one tried again without
+/// the bodies that did not load (LIMIT-011).
 pub(super) const MAX_CRL_SIGNERS: usize = 8;
 
 /// How many certificates of other keys an ask can reach of those a CRL names:
@@ -96,6 +97,11 @@ pub(super) struct CrlSigners<'a> {
     /// for its depth, and failed for another reason (LIMIT-011): the
     /// verification made last fails for it.
     pub(super) too_deep: Cell<bool>,
+    /// Whether the search made now for a signer's path met one whose status is
+    /// unknown by either reading, which a body that did not load can make it (CRL-061).
+    passed_unknown: Cell<bool>,
+    /// Those whose search did, for [`Self::judge_again`].
+    doubted: RefCell<Vec<Sought>>,
 }
 
 /// The places of the signers a CRL names, by its index and the reading.
@@ -199,6 +205,17 @@ impl<'a> CrlSigners<'a> {
             standings: RefCell::default(),
             unfinished: RefCell::default(),
             too_deep: Cell::default(),
+            passed_unknown: Cell::default(),
+            doubted: RefCell::default(),
+        }
+    }
+
+    /// Forget each signer whose standing a body that did not load may have
+    /// changed. One asked about again is tried again, which counts as any try
+    /// does (LIMIT-011).
+    pub(super) fn judge_again(&self) {
+        for sought in self.doubted.take() {
+            self.standings.borrow_mut().remove(&sought);
         }
     }
 
@@ -485,7 +502,11 @@ impl PathEvaluator<'_, '_> {
                 }
                 let known = signers.standings.borrow()[&sought].clone();
                 let standing = known.unwrap_or_else(|| {
+                    signers.passed_unknown.set(false);
                     let standing = self.standing(signer.certificate, anchor_roots, apart_from);
+                    if signers.passed_unknown.get() {
+                        signers.doubted.borrow_mut().push(sought.clone());
+                    }
                     let mut standings = signers.standings.borrow_mut();
                     standings.insert(sought, Some(standing.clone()));
                     standing
@@ -568,8 +589,13 @@ impl PathEvaluator<'_, '_> {
                 if keys.iter().any(|key| Some(key.as_slice()) == apart_from) {
                     return Err(PathRejection::Unreadable);
                 }
-                let (otherwise, relied) =
-                    self.check_crl_signer(&certificates, anchor_roots, &policy_steps)?;
+                let checked = self.check_crl_signer(&certificates, anchor_roots, &policy_steps);
+                if let Err(PathRejection::RevocationUnknown)
+                | Ok((Some(PathRejection::RevocationUnknown), _)) = checked
+                {
+                    self.crl_signers.passed_unknown.set(true);
+                }
+                let (otherwise, relied) = checked?;
                 accepted.replace(Some((keys, otherwise, relied)));
                 Ok(())
             },

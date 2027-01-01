@@ -881,9 +881,6 @@ that.
 - [ ] **CRL-T165** test: Pin two conditions of `evaluate_crls` that no test fails without.
   The guard on `points_unreadable` (that certificate is named as the cause, and no source is asked), and the
   `released &&` of `ignored_listings` (a listing beside a releasing CRL is logged). Found by the mutants of CRL-T077.
-- [ ] **CRL-T166** fix: Judge every fetched body that does not load after the path search.
-  Each CRL-061 and CRL-062 marker but CRL-T122's can let a second path verify a file that CRL-008 or PATH-013 rejects;
-  that verdict moves to the last verification. Owner decision (PR #568): "Yes, new task (Recommended)".
 - [ ] **CRL-T157** test: Pin that a spent CRL source puts an address whose body is over its room first.
   In `HttpCrlSource::crls` (`src/crl.rs`) no test fails when the `||` between the two size conditions of `known`
   becomes `&&`: it orders addresses and accepts nothing. Found by the mutants of LIMIT-T027.

@@ -53,6 +53,9 @@ pub(super) struct PathState {
     pub(super) paths_evaluated: usize,
     /// The last path whose revocation passed: the accepted one on success.
     pub(super) accepted_path: Option<usize>,
+    /// In the verification without the bodies, the paths rejected for their
+    /// revocation alone, for [`PathEvaluator::spoiled_by_a_body`].
+    pub(super) turned_down: Vec<(usize, AcceptedPath)>,
 }
 
 /// What the CRLs say of a path's certificates, in path order, and those chosen
@@ -343,6 +346,9 @@ pub(super) struct PathEvaluator<'a, 'b> {
     /// to one it was compared with: the accepted path is then judged by that
     /// too ([`Self::read_as_openssl`]).
     pub(super) reads_otherwise: core::cell::Cell<bool>,
+    /// Whether the bodies in `refused` are left out, as
+    /// [`Self::spoiled_by_a_body`] asks.
+    pub(super) without_bodies: core::cell::Cell<bool>,
     pub(super) budget: &'a Budget<'b>,
     pub(super) state: core::cell::RefCell<PathState>,
 }
@@ -376,6 +382,7 @@ pub(crate) fn path_checks_hold_no_usage() {
             policy_inputs: _,
             policy_steps: _,
             reads_otherwise: _,
+            without_bodies: _,
             budget: _,
             state: _,
         } = evaluator;
@@ -400,6 +407,62 @@ impl PathEvaluator<'_, '_> {
         if !self.reads_otherwise.get() {
             return None;
         }
+        Some(self.judge_found(path, Reading::OpenSsl))
+    }
+
+    /// Whether a body a source returned and that did not load is held, which may
+    /// have kept a path from being accepted (CRL-061).
+    pub(super) fn holds_bodies(&self) -> bool {
+        self.revocation && !self.refused.bodies.is_empty()
+    }
+
+    /// Of a search that accepted `accepted`: the evidence that fails the file
+    /// without the bodies that did not load (CRL-061), if any does. Of the first
+    /// path before it that only they kept from being accepted: without them the
+    /// search ends there, and that path may be one that CRL-008 or PATH-013
+    /// rejects. Or of `accepted`, where they kept a CRL signer from being
+    /// certified whose CRL lists a certificate, or sent the search for its path
+    /// past one that OpenSSL's reading fails.
+    ///
+    /// Asked only in a verification of its own, of what every other accepts
+    /// (`verify::judged_last`), so that the bodies count in the search as any
+    /// evidence does, and a file rejected without this is rejected as it is. The
+    /// evidence asks a source about
+    /// nothing.
+    pub(super) fn spoiled_by_a_body(
+        &self,
+        accepted: &AcceptedPath,
+    ) -> core::result::Result<Option<Vec<CertificateEvidence>>, PathRejection> {
+        if !self.holds_bodies() {
+            return Ok(None);
+        }
+        let asks_nothing = |on: CertificateEvidence| CertificateEvidence {
+            path_viable: false,
+            ..on
+        };
+        let turned_down = core::mem::take(&mut self.state.borrow_mut().turned_down);
+        self.without_bodies.set(true);
+        self.crl_signers.judge_again();
+        for (index, path) in turned_down {
+            let (evidence, _) = self.judge_found(&path, Reading::Own)?;
+            if revocation_rejection(&evidence).is_none() {
+                let outcomes = &mut self.state.borrow_mut().outcomes;
+                let of_it = outcomes.extract_if(.., |on| on.path == index);
+                return Ok(Some(of_it.map(asks_nothing).collect()));
+            }
+        }
+        let (evidence, _) = self.judge_found(accepted, Reading::OpenSsl)?;
+        let rejected = revocation_rejection(&evidence).is_some();
+        Ok(rejected.then(|| evidence.into_iter().map(asks_nothing).collect()))
+    }
+
+    /// What the CRLs say by `reading` of the certificates of `path`, which the
+    /// search has found.
+    fn judge_found(
+        &self,
+        path: &AcceptedPath,
+        reading: Reading,
+    ) -> core::result::Result<JudgedCrls, PathRejection> {
         let first = Position::Signer {
             signed_at: self.signer_signed_at,
         };
@@ -410,19 +473,8 @@ impl PathEvaluator<'_, '_> {
             .chain(issuers)
             .map(|certificate| certificate.cloned())
             .collect();
-        Some(
-            certificates
-                .ok_or(PathRejection::Unreadable)
-                .and_then(|certificates| {
-                    self.judge_crls(
-                        &certificates,
-                        &path.anchor_roots,
-                        first,
-                        true,
-                        Reading::OpenSsl,
-                    )
-                }),
-        )
+        let certificates = certificates.ok_or(PathRejection::Unreadable)?;
+        self.judge_crls(&certificates, &path.anchor_roots, first, true, reading)
     }
 
     /// Whether two names are one by `reading`.
@@ -748,6 +800,14 @@ impl PathEvaluator<'_, '_> {
         let rejected = revocation_rejection(&evidence);
         state.outcomes.extend(evidence);
         if let Some(error) = rejected {
+            if path_viable && self.budget.trust.judges_without_bodies() {
+                let intermediates = path.intermediates.iter();
+                let found = AcceptedPath {
+                    intermediates: intermediates.map(|der| der.clone().into_owned()).collect(),
+                    anchor_roots: path.anchor_roots.clone(),
+                };
+                state.turned_down.push((path_index, found));
+            }
             return Err(error);
         }
         state.chosen = chosen;
@@ -782,6 +842,14 @@ impl PathEvaluator<'_, '_> {
             anchor_roots,
             embedded_signers,
         };
+        let refused = loading::RefusedCrls {
+            bodies: if self.without_bodies.get() {
+                &[]
+            } else {
+                self.refused.bodies
+            },
+            ..self.refused
+        };
         let mut all = Vec::with_capacity(path_certificates.len());
         let mut path_chosen = Vec::new();
         for (depth, cert) in path_certificates.iter().enumerate() {
@@ -791,7 +859,7 @@ impl PathEvaluator<'_, '_> {
                 if depth == 0 { first } else { Position::Ca },
                 issuer,
                 self.crls,
-                self.refused,
+                refused,
                 self.now,
                 &mut PathKeys {
                     evaluator: self,
