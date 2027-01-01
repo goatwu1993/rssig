@@ -812,6 +812,69 @@ fn a_path_only_openssls_reading_fails_does_not_let_another_verify() {
     assert_eq!(said(&[broken, other_root], &[&first, &second]), malformed);
 }
 
+/// CRL-T122: nothing is accepted for a body that did not load and claims an
+/// issuer on the first path only with its constructed strings joined: a file
+/// rejected after the search for that path (PATH-013, CRL-008) stays rejected
+/// though a second path would verify it. A body that claims the issuer as
+/// written is judged in the search, which goes on (CRL-061).
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_joined_claim_does_not_let_another_path_verify() {
+    let x = forge::name("X");
+    let (_, leaf, _) = chain_under(&x, 1, &[]);
+    let decoded = |cert: &forge::Cert| DecodedCertificate::decode(&cert.der()).unwrap();
+    let good = forge::Cert::ca("R", 3, "R", 3);
+    let mut broken = forge::Cert::ca("R", 3, "R", 3);
+    broken.extensions.as_mut().unwrap().pop();
+    let broken = broken.with(extension("2.5.29.35", &[5, 0]).to_der().unwrap());
+    let other_root = forge::Cert::ca("S", 4, "S", 4).der();
+    let mut first = forge::Cert::ca("X", 2, "R", 3);
+    first.serial = tlv(2, &[1, 1]);
+    let mut second = forge::Cert::ca("X", 2, "S", 4);
+    second.serial = tlv(2, &[1, 2]);
+    // X's new key, certified by its old one: no CRL names either (CRL-008).
+    let rolled = decoded(&forge::Cert::ca("X", 2, "X", 5));
+    let old = decoded(&forge::Cert::ca("X", 5, "R", 3));
+    let (first, second) = (decoded(&first), decoded(&second));
+    let crls = [
+        crl_under(&x, 2, vec![], |_| {}),
+        crl_under(&x, 5, vec![], |_| {}),
+        crl_under(&forge::name("R"), 3, vec![], |_| {}),
+        crl_under(&forge::name("S"), 4, vec![], |_| {}),
+    ];
+    let said = |root: &forge::Cert, issuers: &[&DecodedCertificate], claim: Option<bool>| {
+        let crls: Vec<&[u8]> = crls.iter().map(|crl| &crl[..]).collect();
+        let mut store = store(&root.der(), &crls);
+        store.add_roots(&other_root).unwrap();
+        if let Some(joined) = claim {
+            store.note_refused(RefusedCrl {
+                issuer: forge::name("R"),
+                this_update: None,
+                next_update: None,
+                blocks: None,
+                joined,
+            });
+        }
+        let issuers: Vec<_> = issuers.iter().map(|cert| (*cert).clone()).collect();
+        let result = searched(&store, &leaf, &issuers, None, &Budget::default());
+        result.map(|_| ()).map_err(|error| error.code)
+    };
+    let chain = Err(ErrorCode::CertificateChainInvalid);
+    let unknown = Err(ErrorCode::RevocationUnknown);
+    for (root, path) in [(&broken, vec![&first]), (&good, vec![&rolled, &old])] {
+        let both = [&path[..], &[&second]].concat();
+        assert_eq!(said(root, &both, None), chain);
+        assert_eq!(said(root, &both, Some(true)), chain);
+        assert_eq!(said(root, &both, Some(false)), Ok(()));
+    }
+    // A first path accepted after the search is unknown, and final.
+    let both = [&first, &second];
+    assert_eq!(said(&good, &both, None), Ok(()));
+    assert_eq!(said(&good, &both, Some(true)), unknown);
+    assert_eq!(said(&good, &both, Some(false)), Ok(()));
+    assert_eq!(said(&good, &[&second], Some(true)), Ok(()));
+}
+
 /// The warning about a listing that does not count is written once by each
 /// verification: by the first though the root then fails the file, and by the
 /// last after its judgement, or not at all where that fails the file.

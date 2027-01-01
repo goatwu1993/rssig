@@ -2000,6 +2000,7 @@ fn a_listing_after_the_signing_time_clears_and_is_named() {
         this_update: Some(this_update),
         next_update: Some(next_update),
         blocks: None,
+        joined: false,
     };
     let evidence = evidence_signed_at(&cert, true, &[after()], &[body(AT - 70, AT + 1000)], signed);
     assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
@@ -2068,6 +2069,7 @@ fn a_refused_crl_makes_a_good_status_unknown_unless_a_newer_crl_decides() {
         this_update,
         next_update: Some(AT + 1000),
         blocks: None,
+        joined: false,
     };
     let outcome = |refused: &[RefusedCrl]| evaluated_with(&cert, true, &[good()], refused);
     assert!(matches!(outcome(&[]), Outcome::Good(0)));
@@ -2114,6 +2116,7 @@ fn a_refused_crl_counts_only_while_it_is_current_and_for_its_issuer() {
         this_update,
         next_update,
         blocks: None,
+        joined: false,
     };
     let outcome = |body: RefusedCrl| evaluated_with(&cert, true, &[good()], &[body]);
     // Expired, or not yet current: no listing of it would count.
@@ -2144,6 +2147,67 @@ fn a_refused_crl_counts_only_while_it_is_current_and_for_its_issuer() {
     ));
 }
 
+/// CRL-T122: a body that claims the issuer only with its constructed strings
+/// joined makes the status unknown by the reading of the verification made last
+/// alone, and the search says that one is to be made.
+#[test]
+fn a_joined_claim_counts_in_the_last_verification_alone() {
+    struct ReadBy(Reading);
+    impl CrlKeys for ReadBy {
+        fn path_issuer(&mut self, _: usize, _: &LoadedCrl) -> SignatureCheck {
+            Ok(Some(true))
+        }
+        fn another(&mut self, _: usize, _: &LoadedCrl) -> AnotherKey {
+            unreachable!("signed by the issuer's key")
+        }
+        fn awaits_own(&self, _: &DecodedCertificate) -> bool {
+            false
+        }
+        fn reading(&self) -> Reading {
+            self.0
+        }
+    }
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let good = || LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap();
+    let decided = good().tbs.this_update.to_unix_duration().as_secs();
+    let body = |joined, this_update| RefusedCrl {
+        issuer: good().tbs.issuer.to_der().unwrap(),
+        this_update: Some(this_update),
+        next_update: None,
+        blocks: None,
+        joined,
+    };
+    // A listing that TIME-015 discounts, unless a body that counts is unread.
+    let signed = AT - 500;
+    let after = || listing(AT - 100, signed + 100, vec![reason(1 + 3)]);
+    for (joined, reading, counts) in [
+        (false, Reading::Own, true),
+        (false, Reading::OpenSsl, true),
+        (true, Reading::Own, false),
+        (true, Reading::OpenSsl, true),
+    ] {
+        let evidence = |crl: LoadedCrl, this_update, signed_at: Option<u64>| {
+            evidence_verified(
+                &cert,
+                true,
+                &[crl],
+                &[body(joined, this_update)],
+                signed_at.map(signer_at),
+                &mut ReadBy(reading),
+            )
+        };
+        let on = evidence(good(), decided, None);
+        assert_eq!(matches!(on.outcome, Outcome::Missing(None)), counts);
+        assert_eq!(matches!(on.outcome, Outcome::Good(0)), !counts);
+        assert_eq!(on.reads_otherwise, joined);
+        // Superseded by the deciding CRL, as any such body is.
+        let on = evidence(good(), decided - 1, None);
+        assert!(matches!(on.outcome, Outcome::Good(0)));
+        let on = evidence(after(), 0, Some(signed));
+        assert_eq!(matches!(on.outcome, Outcome::Revoked(_)), counts);
+    }
+}
+
 /// The name a refused body claims is prepared once for a verification,
 /// however many certificates it is compared with (LIMIT-T048).
 #[test]
@@ -2154,6 +2218,7 @@ fn the_issuer_a_refused_body_claims_is_prepared_once() {
         this_update: None,
         next_update: None,
         blocks: None,
+        joined: false,
     };
     let refused = loading::RefusedCrls {
         bodies: &[body("CN=A"), body("CN= a"), body("CN=B")],
@@ -2168,7 +2233,7 @@ fn the_issuer_a_refused_body_claims_is_prepared_once() {
     ] {
         let issuer = name(issuer);
         names_prepared();
-        assert_eq!(refused.could_count(&issuer, 0, AT), counts);
+        assert_eq!(refused.could_count(&issuer, 0, AT, Reading::Own), counts);
         assert_eq!(names_prepared(), prepared);
     }
 }
@@ -2193,6 +2258,7 @@ fn a_name_that_does_not_encode_fails_every_caller_closed() {
         this_update: None,
         next_update: None,
         blocks: None,
+        joined: false,
     }];
     let refused = loading::RefusedCrls {
         bodies: &bodies,
@@ -2261,6 +2327,7 @@ fn a_refused_crl_never_overrides_a_revocation() {
         this_update: None,
         next_update: None,
         blocks: None,
+        joined: false,
     };
     assert!(matches!(
         evaluated_with(&cert, true, &[listing], &[body]),
@@ -2279,6 +2346,7 @@ fn refused_bodies_are_bounded_per_issuer_and_then_always_count() {
         this_update: Some(this_update),
         next_update: Some(AT + 1000),
         blocks: None,
+        joined: false,
     };
     for t in 0..MAX_REFUSED_PER_ISSUER as u64 {
         store.note_refused(body(b"a", t));
@@ -2317,6 +2385,28 @@ fn refused_bodies_are_bounded_per_issuer_and_then_always_count() {
     assert!(!note_refused_in(&mut markers, body(b"a", 1_000)));
     assert!(!note_refused_in(&mut markers, body(b"a", 2_000)));
     assert!(note_refused_in(&mut markers, body(b"b", 1)));
+    // CRL-T122: those that count in the last verification alone are bounded
+    // apart. Once they are one, more bodies can still count before it.
+    let joined = |t| RefusedCrl {
+        joined: true,
+        ..body(b"a", t)
+    };
+    let mut markers = vec![body(b"a", 1)];
+    for t in 0..=MAX_REFUSED_PER_ISSUER as u64 + 1 {
+        assert!(note_refused_in(&mut markers, joined(t)), "{t}");
+    }
+    let counted = |markers: &[RefusedCrl], joined| {
+        let of = markers.iter().filter(|held| held.joined == joined);
+        of.map(always).collect::<Vec<_>>()
+    };
+    assert_eq!(counted(&markers, true), [true]);
+    assert_eq!(counted(&markers, false), [false]);
+    for t in 2..=MAX_REFUSED_PER_ISSUER as u64 {
+        assert!(note_refused_in(&mut markers, body(b"a", t)), "{t}");
+    }
+    assert!(!note_refused_in(&mut markers, body(b"a", 1_000)));
+    assert_eq!(counted(&markers, false), [true]);
+    assert!(!note_refused_in(&mut markers, joined(1_000)));
     // It counts against any deciding CRL while it is current.
     let counts = store.refused().iter().find(|r| r.issuer == b"a").unwrap();
     assert!(counts.could_count(i64::MAX - 1, 5));
@@ -2335,6 +2425,7 @@ fn a_marker_stands_for_each_of_its_blocks_until_all_have_loaded() {
         this_update: Some(7),
         next_update: None,
         blocks: Some(vec![digest(der)]),
+        joined: false,
     };
     let mut store = TrustStore::default();
     store.note_refused(body(&a));
@@ -4835,6 +4926,7 @@ fn a_crl_of_another_key_supersedes_no_refused_body() {
         this_update: Some(AT - 500),
         next_update: Some(AT + 1000),
         blocks: None,
+        joined: false,
     };
     for (key, by, good) in [(None, Ok(()), true), (Some(OTHER_KEY), certified(), false)] {
         let decides = naming(key, AT - 10, false);

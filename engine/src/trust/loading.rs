@@ -2,6 +2,7 @@
 //!
 //! A root is accepted when rssig's path builder reads it as an anchor
 //! (`rssig_path::read_anchor`, PATH-011); this module names no webpki item.
+use super::listed_points::Reading;
 use super::{
     CanonicalName, TrustLoadError, TrustLoadErrorCode as Code, TrustLoadErrorKind as Kind,
     TrustStore,
@@ -151,8 +152,9 @@ pub(crate) fn crl_issuers(bytes: &[u8]) -> Vec<(Vec<u8>, bool, Vec<u8>)> {
 /// said otherwise (CRL-061, CRL-007).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RefusedCrl {
-    /// The issuer Name as the body wrote it, or with its lengths in DER's
-    /// minimal form (a block gives both when they differ).
+    /// The issuer Name as the body wrote it, with its lengths in DER's minimal
+    /// form, or with its constructed strings joined too (a block gives each
+    /// that differs).
     pub(crate) issuer: Vec<u8>,
     /// Seconds since the epoch; `None` when it does not read, as none before
     /// 1970 does here (CRL-071): a body that did not load is given no date that
@@ -168,6 +170,10 @@ pub(crate) struct RefusedCrl {
     /// it stands for more than `MAX_BLOCKS_PER_MARKER`, or for the many a
     /// collapse made of one issuer's markers.
     pub(crate) blocks: Option<Vec<Vec<u8>>>,
+    /// Whether the issuer is claimed only with its constructed strings joined,
+    /// so that the body counts in the verification made last alone
+    /// ([`Reading::OpenSsl`], CRL-T122) and nothing is accepted for it.
+    pub(crate) joined: bool,
 }
 
 impl RefusedCrl {
@@ -198,15 +204,34 @@ impl RefusedCrls<'_> {
     /// Whether a listing in a body that claims `issuer`, as CRL-041 compares
     /// names, could count beside a deciding CRL of the issuer's own key of `decided`
     /// ([`RefusedCrl::could_count`]).
-    pub(super) fn could_count(&self, issuer: &CanonicalName, decided: i64, now: u64) -> bool {
-        let mut bodies = self.bodies.iter();
+    pub(super) fn could_count(
+        &self,
+        issuer: &CanonicalName,
+        decided: i64,
+        now: u64,
+        reading: Reading,
+    ) -> bool {
+        let mut bodies = self.read_by(reading);
         bodies.any(|body| body.could_count(decided, now) && self.claims(body, issuer))
     }
 
     /// Whether any body claims `issuer`, current or not: each counts beside a
     /// deciding CRL of another key (CRL-007).
-    pub(super) fn any_claims(&self, issuer: &CanonicalName) -> bool {
-        self.bodies.iter().any(|body| self.claims(body, issuer))
+    pub(super) fn any_claims(&self, issuer: &CanonicalName, reading: Reading) -> bool {
+        self.read_by(reading).any(|body| self.claims(body, issuer))
+    }
+
+    /// Whether a body claims `issuer` by [`Reading::OpenSsl`] alone.
+    pub(super) fn claims_otherwise(&self, issuer: &CanonicalName) -> bool {
+        let mut joined = self.bodies.iter().filter(|body| body.joined);
+        joined.any(|body| self.claims(body, issuer))
+    }
+
+    fn read_by(&self, reading: Reading) -> impl Iterator<Item = &RefusedCrl> {
+        let joined_too = reading == Reading::OpenSsl;
+        self.bodies
+            .iter()
+            .filter(move |body| joined_too || !body.joined)
     }
 
     fn claims(&self, body: &RefusedCrl, issuer: &CanonicalName) -> bool {
@@ -375,14 +400,15 @@ fn clear_unused_bits(base64: String) -> Vec<u8> {
 mod lenient_framing;
 
 /// [`refused_crls_each`] for one block, with the markers it gives (at most
-/// two). A block the strict DER reader reads is read as it always was, the exact
+/// three). A block the strict DER reader reads is read as it always was, the exact
 /// bytes as the key of `held` and of the marker, so that nothing it reads or
 /// holds changes; the issuer it claims is also given with its lengths in DER's
-/// minimal form when that differs, because a Name whose inner lengths are not
-/// DER does not compare as the certificate's does. A block it cannot read,
+/// minimal form when that differs, and with each constructed string joined into
+/// the primitive one when it holds any (CRL-T122), because a Name written so
+/// does not compare as the certificate's does. A block it cannot read,
 /// which has lengths the loader refuses and OpenSSL and Bouncy Castle read (a
 /// non-minimal length or an indefinite one, read by [`lenient_framing`]), is
-/// read by the lenient reader and claims its issuer in both spellings; it is
+/// read by the lenient reader and claims its issuer in the same spellings; it is
 /// held and named with its own length in minimal form and the rest as written,
 /// so that a copy of a loaded CRL whose outer length alone is not DER's is that
 /// CRL, and any other is named by what it is. Only a claimed block is hashed or
@@ -398,10 +424,10 @@ fn envelope(
     // The markers of a block: one for each of the issuers it claims, all of
     // them naming the block `name` (hashed once, and only when one is
     // claimed).
-    let markers = |issuers: Vec<Vec<u8>>, this_update, next_update, name: &[u8]| {
+    let markers = |issuers: Vec<(Vec<u8>, bool)>, this_update, next_update, name: &[u8]| {
         let issuers: Vec<_> = issuers
             .into_iter()
-            .filter(|issuer| claims(issuer))
+            .filter(|(issuer, _)| claims(issuer))
             .collect();
         if issuers.is_empty() {
             return Vec::new();
@@ -409,19 +435,21 @@ fn envelope(
         let blocks = Some(vec![crate::crypto::Hash::Sha256.digest(name)]);
         issuers
             .into_iter()
-            .map(|issuer| RefusedCrl {
+            .map(|(issuer, joined)| RefusedCrl {
                 issuer,
                 this_update,
                 next_update,
                 blocks: blocks.clone(),
+                joined,
             })
             .collect()
     };
     match read_strict(der, held) {
         Some(Strict::Held) => Vec::new(),
         Some(Strict::Read(read)) => {
-            let mut issuers = vec![read.issuer.to_vec()];
-            issuers.extend(rewritten_name(read.issuer));
+            let mut issuers = vec![(read.issuer.to_vec(), false)];
+            issuers.extend(rewritten_name(read.issuer).map(|name| (name, false)));
+            issuers.extend(joined_name(read.issuer).map(|name| (name, true)));
             markers(issuers, read.this_update, read.next_update, read.exact)
         }
         None => {
@@ -431,9 +459,10 @@ fn envelope(
             if held(lenient.outer.full) {
                 return Vec::new();
             }
-            let mut issuers = vec![lenient.read.issuer.clone()];
-            issuers.extend(lenient.read.written_issuer());
-            if !issuers.iter().any(|issuer| claims(issuer)) {
+            let mut issuers = vec![(lenient.read.issuer.clone(), false)];
+            issuers.extend(lenient.read.written_issuer().map(|name| (name, false)));
+            issuers.extend(joined_name(&lenient.read.written).map(|name| (name, true)));
+            if !issuers.iter().any(|(issuer, _)| claims(issuer)) {
                 return Vec::new();
             }
             // The block with its own length in DER's minimal form and the
@@ -469,6 +498,13 @@ fn rewritten_name(issuer: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     lenient_framing::canonical(&name).filter(|rewritten| rewritten != issuer)
+}
+
+/// The issuer Name with each constructed string joined and its lengths in DER's
+/// minimal form, when it holds such a string (and can be re-written).
+#[cfg(feature = "retrieval")]
+fn joined_name(mut issuer: &[u8]) -> Option<Vec<u8>> {
+    lenient_framing::joined(&lenient_framing::take(&mut issuer)?)
 }
 
 /// What the strict DER reader makes of one block.
@@ -865,6 +901,7 @@ mod tests {
                     this_update: Some(seconds(good.tbs_cert_list.this_update)),
                     next_update: good.tbs_cert_list.next_update.map(seconds),
                     blocks: Some(vec![crate::crypto::Hash::Sha256.digest(PADDED)]),
+                    joined: false,
                 }]
             );
             // CRL-071: a date before 1970 is not read here, so it blocks as the
@@ -1668,6 +1705,60 @@ mod tests {
             );
             assert_eq!(read[1].issuer, issuer);
             assert_eq!(read[0].blocks, read[1].blocks);
+        }
+
+        /// CRL-T122: the fixtures whose issuer holds a constructed string, one
+        /// the strict reader reads and one only the lenient reader does, claim
+        /// the issuer the string's segments make beside the ones they claimed.
+        #[test]
+        fn a_constructed_string_in_the_issuer_is_claimed_joined_too() {
+            let want = refused_crls(
+                include_bytes!("../../../tests/fixtures/crl-issuer-revoked-body-blank.pem"),
+                &|_| false,
+            );
+            let definite: &[u8] =
+                include_bytes!("../../../tests/fixtures/crl-issuer-revoked-issuer-constructed.crl");
+            let indefinite: &[u8] = include_bytes!(
+                "../../../tests/fixtures/crl-issuer-revoked-issuer-constructed-indefinite.crl"
+            );
+            assert!(crate::der::take(&mut &definite[..]).is_ok());
+            // The issuers claimed before: as written and, of the second, with
+            // its lengths in minimal form.
+            let kept = |crl: &[u8]| {
+                let mut input = crl;
+                let tbs = lenient_framing::take(&mut input)
+                    .unwrap()
+                    .children(3)
+                    .unwrap()[0];
+                let issuer = tbs.children(9).unwrap()[2];
+                (
+                    issuer.full.to_vec(),
+                    lenient_framing::canonical(&issuer).unwrap(),
+                )
+            };
+            let (written, minimal) = kept(definite);
+            assert_eq!(written, minimal);
+            let (indefinite_written, indefinite_minimal) = kept(indefinite);
+            assert_eq!(indefinite_minimal, minimal);
+            for (crl, before) in [
+                (definite, vec![written]),
+                (indefinite, vec![indefinite_minimal, indefinite_written]),
+            ] {
+                assert!(crate::trust::TrustStore::default().add_crl(crl).is_err());
+                let read = refused_crls(crl, &|_| false);
+                let issuers: Vec<_> = read.iter().map(|one| one.issuer.clone()).collect();
+                assert_eq!(issuers, [before, vec![want[0].issuer.clone()]].concat());
+                let joined: Vec<_> = read.iter().filter(|one| one.joined).collect();
+                assert_eq!(joined, [read.last().unwrap()]);
+                for one in &read {
+                    assert_eq!(one.this_update, want[0].this_update);
+                    assert_eq!(one.next_update, want[0].next_update);
+                    assert_eq!(
+                        one.blocks,
+                        Some(vec![crate::crypto::Hash::Sha256.digest(crl)])
+                    );
+                }
+            }
         }
 
         /// CRL-T113: a body nobody claims costs no re-encoding of the CRL, and a

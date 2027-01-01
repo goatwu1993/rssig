@@ -68,7 +68,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T166` | CRL-T165 test: Pin two conditions of `evaluate_crls` that no test fails without |
+| `CRL` | `CRL-T167` | CRL-T166 fix: Judge every fetched body that does not load after the path search |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T089` | PATH-T088 test: Pin a file whose first path, inside an email constraint, fails later |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
@@ -443,14 +443,6 @@ that.
   body of either is no evidence again (CRL-T116's gap, for that source). A public merge, with a test that the claims
   and the bytes read survive it, closes it; the `fetch_each` documentation says today to return or edit the response.
   Found in the review of PR #254 (CRL-T116).
-- [ ] **CRL-T122** fix: Read the envelope of a CRL whose issuer Name holds a constructed string.
-  CRL-061's envelope reader claims each issuer Name as the body wrote it and with its lengths in DER's minimal form
-  (CRL-T113), so a Name whose string value is a BER constructed string (a UTF8String of OCTET STRING segments, with a
-  definite or an indefinite length) does not decode and compares byte for byte, and a revoking CRL written so is still
-  skipped when it is fetched beside another current CRL of its issuer. OpenSSL reads such a value
-  (`asn1_d2i_ex_primitive`, crypto/asn1/tasn_dec.c at 3a3f1356, :808-830, `asn1_collect`), so a verifier may read the CRL
-  rssig refuses; joining the segments of a constructed string for this one purpose closes it. That rejects more. Found
-  in CRL-T113.
 - [ ] **CRL-T123** fix: Check whether CRL-061's unknown status can send a certificate that was never asked about to a source.
   A marker makes the status of a certificate of the issuer unknown, so it is listed in `certificates_without_crl`
   (`retrieval.rs`) and may be asked in the next round, where CRL-061 says nothing is asked again (CRL-033). Found by
@@ -897,6 +889,9 @@ that.
 - [ ] **CRL-T165** test: Pin two conditions of `evaluate_crls` that no test fails without.
   The guard on `points_unreadable` (that certificate is named as the cause, and no source is asked), and the
   `released &&` of `ignored_listings` (a listing beside a releasing CRL is logged). Found by the mutants of CRL-T077.
+- [ ] **CRL-T166** fix: Judge every fetched body that does not load after the path search.
+  Each CRL-061 and CRL-062 marker but CRL-T122's can let a second path verify a file that CRL-008 or PATH-013 rejects;
+  that verdict moves to the last verification. Owner decision (PR #568): "Yes, new task (Recommended)".
 - [ ] **CRL-T157** test: Pin that a spent CRL source puts an address whose body is over its room first.
   In `HttpCrlSource::crls` (`src/crl.rs`) no test fails when the `||` between the two size conditions of `known`
   becomes `&&`: it orders addresses and accepts nothing. Found by the mutants of LIMIT-T027.

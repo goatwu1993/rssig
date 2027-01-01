@@ -1831,21 +1831,51 @@ fn generate(out: &mut Files) {
     // claim is compared by, is indefinite at every level (SEQUENCE, SET,
     // SEQUENCE; `30 80 31 80 30 80 .. 00 00 00 00 00 00`), signed over its
     // tbsCertList as written. Its issuer reads as the issuer's own.
-    let (outer, tbs) = crl_parts(&revoking);
-    let issuer_ber = reframe_all(&tbs[2], Framing::Indefinite);
-    let tbs_body = [
-        tbs[..2].iter().map(|n| n.full).collect::<Vec<_>>().concat(),
-        issuer_ber,
-        tbs[3..].iter().map(|n| n.full).collect::<Vec<_>>().concat(),
-    ]
-    .concat();
-    let tbs_der = tlv(0x30, &tbs_body);
-    let sig: Signature = ca_key.sign(&tbs_der);
-    let sig = tlv(0x03, &[&[0][..], sig.to_der().as_bytes()].concat());
+    let with_issuer = |issuer: Vec<u8>| {
+        let (outer, tbs) = crl_parts(&revoking);
+        let tbs_body = [
+            tbs[..2].iter().map(|n| n.full).collect::<Vec<_>>().concat(),
+            issuer,
+            tbs[3..].iter().map(|n| n.full).collect::<Vec<_>>().concat(),
+        ]
+        .concat();
+        let tbs_der = tlv(0x30, &tbs_body);
+        let sig: Signature = ca_key.sign(&tbs_der);
+        let sig = tlv(0x03, &[&[0][..], sig.to_der().as_bytes()].concat());
+        tlv(0x30, &[tbs_der, outer[1].full.to_vec(), sig].concat())
+    };
+    let issuer = crl_parts(&revoking).1[2];
     put(
         out,
         "crl-issuer-revoked-issuer-indefinite.crl",
-        tlv(0x30, &[tbs_der, outer[1].full.to_vec(), sig].concat()),
+        with_issuer(reframe_all(&issuer, Framing::Indefinite)),
+    );
+    // CRL-T122 (CRL-061): the revoking CRL whose issuer Name holds its
+    // UTF8String as BER's constructed string, two OCTET STRING segments: every
+    // length definite and minimal, so that the strict reader reads the
+    // envelope, or the string and the Name around it of indefinite length,
+    // which only the lenient reader reads.
+    let constructed = |framing: Option<Framing>| {
+        let wrap = |tag: u8, body: &[u8]| match framing {
+            None => tlv(tag, body),
+            Some(framing) => frame(tag, body, framing),
+        };
+        let rdn = issuer.children().unwrap()[0];
+        let attribute = rdn.children().unwrap()[0].children().unwrap();
+        let value = attribute[1].expect(0x0c).unwrap().body;
+        let string = wrap(0x2c, &[tlv(4, &value[..6]), tlv(4, &value[6..])].concat());
+        let attribute = wrap(0x30, &[attribute[0].full, &string].concat());
+        with_issuer(wrap(0x30, &wrap(0x31, &attribute)))
+    };
+    put(
+        out,
+        "crl-issuer-revoked-issuer-constructed.crl",
+        constructed(None),
+    );
+    put(
+        out,
+        "crl-issuer-revoked-issuer-constructed-indefinite.crl",
+        constructed(Some(Framing::Indefinite)),
     );
     // CRL-T114 (CRL-061): the revoking CRL again, revoked four seconds earlier
     // so that its DER is not a multiple of 3 octets long (the last base64
