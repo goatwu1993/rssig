@@ -303,17 +303,30 @@ Both variables are split at blanks and take no quotes: write `.` for a blank
 in a pattern, and `$$` for `$`, which make reads itself. The run fails when a
 file has no mutant or the flags leave none.
 
-The run first builds and tests a copy with nothing changed. A mutant that a
-test catches then ends at the first test program that fails, and one that no
-test catches takes every test, so a missed mutant costs the most. Start the run
+The run first builds a copy with nothing changed, times each test there, and
+tests the copy. A mutant meets the quick tests, and then, when they all pass,
+those that took half a second or more (BUILD-T081; `scripts/mutants-cargo.sh`).
+It ends at the first test program that fails, and one that no test catches
+takes every test, so a missed mutant costs the most. Start the run
 in the background. cargo-mutants prints the time of each mutant it lists, and
-of the others too with `MUTANTS_FLAGS='--caught --unviable'`; on four cores,
-with cargo-mutants 27.1.0 and Rust 1.97.0, `make mutants` took about 130
-seconds for a missed one, 20 seconds for a caught one, 1 second for a change
-that does not compile, and 5 minutes for the copy with nothing changed
-(2026-12-24). `--shard` splits a long run in parts. The run ends by
+of the others too with `MUTANTS_FLAGS='--caught --unviable'`: on four cores,
+with cargo-mutants 27.1.0 and Rust 1.100.1, `make mutants` took about 165
+seconds for a missed one, 15 to 35 seconds for a caught one, 1 second for a
+change that does not compile, and 7 minutes for the copy with nothing changed
+(2027-01-01).
+`--shard` splits a long run in parts. The run ends by
 printing where its lists and logs are; it keeps those of the run before it as
 `mutants.out.old` beside them and removes older ones, so copy each part's.
+
+A run that was stopped goes on when it is asked for again: what it caught, and
+what did not compile, is then in `previously_caught.txt` and not tried again.
+A build or test that failed for want of disk or memory counts there as well:
+after one, remove the file the run names and start afresh. It starts afresh by itself when a file, one of the three variables, cargo-mutants or
+Cargo has changed since, and always with `--shard`, which would cut other
+parts. The tests are not divided with a flag that hands Cargo a filter or
+leaves it no copy to time them on (`UNDIVIDED` in `tests/repository/mutants.rs`). A `runner` of your own for the
+host's target hides the one that times the tests, and the run then fails at the
+start: unset it.
 
 A copy leaves out what git ignores, and also a tracked file that a personal
 rule ignores (`.git/info/exclude`, or git's global excludes): a test that reads
@@ -330,7 +343,7 @@ nothing changed. Each line `MISSED` is one of these:
 
 A gap in a function the branch touches but in a line it does not is a task
 when it is not fixed (the `review-loop` skill). A `TIMEOUT` is a mutant
-that made the tests run five times as long as they do, most often a loop
+that made the tests, both halves together, run five times as long as they do, most often a loop
 without an end, and counts as caught.
 
 What it does not see:
@@ -1676,7 +1689,7 @@ with a pattern.
 | Architecture | `tests/repository/architecture.rs` and `engine/src/trust/tests/boundary_tests.rs` hold the [`ARCH-` entries](architecture-decisions.md): what Cargo resolves for the workspace has no foreign crypto library (`no_build_of_the_workspace_compiles_foreign_crypto`), the application starts no program (`the_application_starts_no_subprocess`), the engine takes from `std` only what is listed (`the_engine_reaches_nothing_outside_its_input`), and const-oid decodes an OID only where listed (`const_oid_decodes_an_oid_only_where_listed`). What each cannot see is in its comment. |
 | Development commands | `tests/repository/cycle.rs` (BUILD-T022; see [Development cycle](#development-cycle)). `every_listed_target_has_a_help_line` requires every phony target of the Makefile to have a `## ` help text on its rule line, unless the test lists it as a helper of another target with a reason, requires each help text to belong to a phony target, and requires `make help` to print exactly those targets, `help` and `quick` first (with `MAKEFILES` set, which must not displace the Makefile). `quick_runs_only_what_lint_runs_besides_the_repository_tests` compares dry runs (Cargo as `echo`): every command of `make quick` is one of `make lint` but the repository tests and the toolchain note, `quick` keeps its formatting (all four crates), drift, repository-test and Clippy commands, and it ends with the note. `bare_make_runs_the_tests` requires bare `make` to run `cargo test --locked`, not list the targets. The help and `quick` comparisons each have a test that feeds a broken input and requires the problem (`a_target_without_help_or_with_stray_help_is_reported`, `a_help_listing_that_differs_from_the_help_texts_is_reported`, a planted extra command and a dropped command for `quick`). `lint_checks_the_documentation_without_warnings` (Unix) requires the dry run of `make lint` to run `cargo doc --no-deps --locked --workspace --all-features` with `RUSTDOCFLAGS="-D warnings"`, with and without `--document-private-items`, `make lint-doc`, run with a stand-in Cargo, to document exactly the engine's host sets of `scripts/package-features.txt` and `verify` and the application's three, each with `-D warnings` although the caller sets `RUSTDOCFLAGS` and `CARGO_ENCODED_RUSTDOCFLAGS`, to fail running nothing but the two workspace runs when it reads no host set, and to fail, running nothing after, when a set in either loop fails, the `lint` rule to run `lint-doc` on a line that ignores no error and the Makefile to unexport `CARGO_ENCODED_RUSTDOCFLAGS` (BUILD-T023), and then `scripts/lint-doc-tests.sh` to check the workspace with every feature and each package under the same reduced sets, a failure of which fails the target too (BUILD-T028). |
 | Toolchain note | `tests/repository/toolchain.rs` (BUILD-T060; see [Development cycle](#development-cycle)). Runs `scripts/toolchain-check.sh`, which `make quick` ends with, with stand-ins for Cargo and rustup: a toolchain older than the newest stable is named, part by part as numbers (`a_toolchain_older_than_the_newest_stable_is_named`), and so is an older Clippy under a newer Cargo (`a_clippy_older_than_the_newest_stable_is_named_under_a_newer_cargo`); one as new or newer gets no note (`a_toolchain_as_new_as_the_newest_stable_gets_no_note`); with no stable named or no version of Cargo or Clippy the script says it compared nothing (`a_toolchain_that_cannot_be_compared_is_said_so`); it calls only `cargo --version`, `cargo clippy --version` and `rustup check`, the last with rustup's download limit and no retry (`the_toolchain_is_only_asked_about_and_the_download_is_limited`); every case exits 0. |
-| Mutation run | `tests/repository/mutants.rs` and `mutants_selects_the_run` in `tests/repository/cycle.rs` (BUILD-T035; see [Mutants of the changed functions](#mutants-of-the-changed-functions)). The run itself is ignored. The others hold which functions a diff touches (`the_mutants_of_a_touched_function_are_chosen`), that the branch is read from where it left main to the working tree (`a_branch_is_read_from_where_it_left_main_to_the_working_tree`, Unix), what cargo-mutants is given (`cargo_mutants_is_given_the_changed_functions_and_every_test`, Unix), when no run is made (`a_run_with_nothing_to_try_is_not_made` and `a_base_git_does_not_know_stops_the_run`, Unix), that a new test target runs on each mutant (`the_tests_of_both_packages_run_on_a_mutant`), which statuses of cargo-mutants pass (`only_a_run_that_was_made_passes`), that the run ends as they say (`the_run_ends_as_cargo_mutants_does`, Unix) and that the target selects the run, passes it the three variables and says how to install the tool. |
+| Mutation run | `tests/repository/mutants.rs` and `mutants_selects_the_run` in `tests/repository/cycle.rs` (BUILD-T035; see [Mutants of the changed functions](#mutants-of-the-changed-functions)). The run itself is ignored. The others hold which functions a diff touches (`the_mutants_of_a_touched_function_are_chosen`), that the branch is read from where it left main to the working tree (`a_branch_is_read_from_where_it_left_main_to_the_working_tree`, Unix), what cargo-mutants is given (`cargo_mutants_is_given_the_changed_functions_and_every_test`, Unix), when no run is made (`a_run_with_nothing_to_try_is_not_made` and `a_base_git_does_not_know_stops_the_run`, Unix), that a new test target runs on each mutant (`the_tests_of_both_packages_run_on_a_mutant`), which statuses of cargo-mutants pass (`only_a_run_that_was_made_passes`), that the run ends as they say (`the_run_ends_as_cargo_mutants_does`, Unix), in which order a mutant meets the tests (`a_mutant_meets_the_quick_tests_and_then_the_slow_ones` and its neighbours on `scripts/mutants-cargo.sh`, Unix), when a stopped run goes on (`a_stopped_run_goes_on_only_where_nothing_has_changed`, `a_shard_and_a_tree_outside_git_start_afresh` and `a_run_made_to_its_end_is_not_gone_on_with`, Unix) and that the target selects the run, passes it the three variables and says how to install the tool. |
 | Conditions of a check | `tests/repository/break_conditions.rs` (BUILD-T054, Unix): the run of `make break-conditions` ([below](#breaking-each-condition-of-a-check)), and its unit tests; `a_run_lists_what_no_test_fails_without` makes the run on a small package with an entry in each list of the report. `break_conditions_selects_the_run` in `cycle.rs` requires the target to select the run. |
 | Test-code documentation | `tests/repository/lint_doc.rs` (BUILD-T028, Unix). `lint_doc_tests_reports_the_docs_of_test_code` runs `scripts/lint-doc-tests.sh` on a workspace it writes, with real Cargo and rustdoc, and requires a broken link to be reported on a `#[test]` function (indented, with other attributes, in a binary, in an integration test), in a test target without a harness, on a `cfg(test)` helper and on a `#[doc(hidden)]` item, a link to a dev-dependency to resolve, the workspace's files to be unchanged, one without the broken links to pass (a `#[test]` outside a test module that uses a dev-dependency included), and a link on a `fn` in a function body or a `thread_local!` static to stay unreported. It runs the script with a `CDPATH`, `-g`, `-O` and `-l` in `RUSTFLAGS`, a compiler cache that is not there and relative paths to Cargo, rustc and rustdoc, and requires a held lock, a failing `find`, and a module or a member outside the copied directories to fail the run, and a second workspace sharing the target directory to get a copy of its own. The script does not apply the levels of a `[lints.rustdoc]` table, so `no_manifest_sets_rustdoc_lints` fails on a manifest that mentions rustdoc. |
 | Task tracking | `tests/repository/tasks.rs`. `TODO.md`: open entries only, each ID once, each number below its scope's row, each row's last taken just below its next one, each document of an open task; `an_open_entry_has_three_lines_or_is_listed_and_has_not_grown`. It cannot see a new task that takes an old, lower number. |
