@@ -366,12 +366,11 @@ fn restored(mut der: Vec<u8>, kind: Kind) -> Vec<u8> {
 /// Gives back the room the lists of `name` do not use, which changes nothing
 /// it holds. `x509-cert` grows a list as it reads it, from room for four, and
 /// most RDNs hold one attribute: without this a name of many takes three times
-/// the memory (LIMIT-T049). A clone has the room it needs, and one RDN is
-/// copied at a time, as [`::der::asn1::SetOfVec`] gives no other way.
+/// the memory (LIMIT-T049).
 fn trim_name(name: &mut crate::x509_model::Name) {
     name.0.shrink_to_fit();
     for rdn in &mut name.0 {
-        *rdn = rdn.clone();
+        rdn.0.shrink_to_fit();
     }
 }
 

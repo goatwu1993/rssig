@@ -16,9 +16,9 @@
 #[cfg(feature = "verify-core")]
 use ::der::{Decode, Error, oid::AssociatedOid};
 use ::der::{
-    DecodeValue, EncodeValue, ErrorKind, FixedTag, Header, Length, Reader, Sequence, Tag, ValueOrd,
-    Writer,
-    asn1::{Any, BitString, ObjectIdentifier, OctetString, SetOfVec},
+    DecodeValue, DerOrd, EncodeValue, ErrorKind, FixedTag, Header, Length, Reader, Sequence, Tag,
+    ValueOrd, Writer,
+    asn1::{Any, BitString, ObjectIdentifier, OctetString},
 };
 use alloc::{boxed::Box, vec::Vec};
 use core::{cmp::Ordering, fmt};
@@ -226,9 +226,50 @@ macro_rules! is_its_member {
     };
 }
 
+/// An RDN, its attributes in DER order. Equal ones are all kept, where `der`'s own
+/// SET OF refuses them (PATH-048).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(crate) struct RelativeDistinguishedName(pub(crate) SetOfVec<AttributeTypeAndValue>);
-is_its_member!(RelativeDistinguishedName: SetOfVec<AttributeTypeAndValue>);
+pub(crate) struct RelativeDistinguishedName(pub(crate) Vec<AttributeTypeAndValue>);
+
+impl RelativeDistinguishedName {
+    /// The RDN of `attributes`, which are put in order.
+    fn of(mut attributes: Vec<AttributeTypeAndValue>) -> ::der::Result<Self> {
+        let mut failed = None;
+        attributes.sort_unstable_by(|a, b| {
+            a.der_cmp(b).unwrap_or_else(|error| {
+                failed = Some(error);
+                Ordering::Equal
+            })
+        });
+        failed.map_or(Ok(Self(attributes)), Err)
+    }
+}
+
+impl FixedTag for RelativeDistinguishedName {
+    const TAG: Tag = Tag::Set;
+}
+
+impl<'a> DecodeValue<'a> for RelativeDistinguishedName {
+    fn decode_value<R: Reader<'a>>(reader: &mut R, header: Header) -> ::der::Result<Self> {
+        Self::of(Vec::decode_value(reader, header)?)
+    }
+}
+
+impl EncodeValue for RelativeDistinguishedName {
+    fn value_len(&self) -> ::der::Result<Length> {
+        self.0.value_len()
+    }
+
+    fn encode_value(&self, writer: &mut impl Writer) -> ::der::Result<()> {
+        self.0.encode_value(writer)
+    }
+}
+
+impl ValueOrd for RelativeDistinguishedName {
+    fn value_cmp(&self, other: &Self) -> ::der::Result<Ordering> {
+        self.0.value_cmp(&other.0)
+    }
+}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Name(pub(crate) Vec<RelativeDistinguishedName>);

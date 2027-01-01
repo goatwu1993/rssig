@@ -1139,7 +1139,8 @@ mod tsa_name {
     /// rssig rejects well-formed values OpenSSL would compare: an
     /// ediPartyName whose partyName is a BMPString, a registeredID longer
     /// than 39 bytes, an OID with an arc above 2^32-1 (registeredID and
-    /// otherName type-id) and an RDN that repeats an attribute. TSA-006
+    /// otherName type-id) and, in the subjectAltName alone (PATH-048), an RDN
+    /// that repeats an attribute. TSA-006
     /// records the departure; a change that accepts them fails here. A multi-valued RDN out of DER order is not one of
     /// them: it decodes, as in OpenSSL.
     #[test]
@@ -1186,6 +1187,26 @@ mod tsa_name {
             let cert = certificate(Some(&[name.clone(), dns.clone()]));
             assert_eq!(reason(check(&name, &cert)), None, "{name:02x?}");
             assert_eq!(reason(check(&dns, &cert)), None, "{name:02x?}");
+        }
+    }
+
+    /// PATH-048: a `tsa` name that repeats an attribute names a TSA whose
+    /// subject does too, in any order, and none whose subject holds it once.
+    #[test]
+    fn a_tsa_name_that_repeats_an_attribute_matches_such_a_subject() {
+        let attribute = |id: u8| seq(&[oid(&[85, 4, id]), tlv(0x0c, b"x")]);
+        let name = |types: &[u8]| {
+            let attributes: Vec<_> = types.iter().map(|id| attribute(*id)).collect();
+            seq(&[tlv(0x31, &attributes.concat())])
+        };
+        let mut cert = certificate(None);
+        cert.tbs_certificate.subject =
+            crate::universal_string::name_from_der(&name(&[3, 3, 10])).unwrap();
+        check(&tlv(0xa4, &name(&[3, 3, 10])), &cert).unwrap();
+        check(&tlv(0xa4, &name(&[3, 10, 3])), &cert).unwrap();
+        for other in [&[3, 10][..], &[3, 10, 10], &[3, 3, 3, 10]] {
+            let result = check(&tlv(0xa4, &name(other)), &cert);
+            assert_eq!(reason(result).as_deref(), MISMATCH, "{other:?}");
         }
     }
 

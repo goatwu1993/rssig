@@ -1133,7 +1133,7 @@ fn printable_name(name: &Name) -> Name {
                 attribute
             })
             .collect();
-        rdn.0 = attributes.try_into().unwrap();
+        rdn.0 = attributes;
     }
     name
 }

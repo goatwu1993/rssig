@@ -504,9 +504,51 @@ pub(super) fn write(out: &mut Generated) {
     let subject = seq(&[tlv(0x31, &repeated)]);
     let made = signer_with(root, p256_key(&key(SIGNER_KEY)), subject, &[]);
     out.put(
-        "bad-difference-leaf-name-attribute-repeated.exe",
+        "good-difference-leaf-name-attribute-repeated.exe",
         pe_of(&made, &[]),
     );
+    // PATH-048: a root of such a name, a signer it issued and its CRLs; and a
+    // signer whose issuer holds the attribute once, which is another name.
+    let twice_key = key(INTERMEDIATE_KEYS);
+    let common = attributes(&["rssig repeated root"; 2]);
+    let twice = seq(&[tlv(0x31, &common.concat())]);
+    let named_twice = certificate(
+        1,
+        (&twice, &twice_key),
+        twice.clone(),
+        p256_key(&twice_key),
+        &[
+            extension(BASIC_CONSTRAINTS, true, seq(&[vec![1, 1, 0xff]])),
+            extension(KEY_USAGE, true, vec![3, 2, 1, 6]),
+        ],
+    );
+    out.put("root-name-attribute-repeated.der", named_twice.der);
+    for (name, issuer) in [
+        ("good-issuer-name-attribute-repeated.exe", &twice),
+        (
+            "bad-issuer-name-attribute-once.exe",
+            &seq(&[tlv(0x31, &common[0])]),
+        ),
+    ] {
+        out.put(name, pe_of(&signer((issuer, &twice_key), &[]), &[]));
+    }
+    for (name, entries) in [
+        ("crl-issuer-name-attribute-repeated.crl", vec![]),
+        (
+            "crl-issuer-name-attribute-repeated-revoking.crl",
+            vec![entry(&[2, 1, 50], &[])],
+        ),
+    ] {
+        let crl = Crl {
+            version: true,
+            algorithm: ecdsa_with_sha256(),
+            issuer: twice.clone(),
+            age: 100,
+            entries,
+            extensions: Some(vec![extension(CRL_NUMBER, false, vec![2, 1, 1])]),
+        };
+        out.put(name, crl.signed(&twice_key));
+    }
 
     // PATH-034: a UniversalString in an RDN of two attributes.
     let subject = seq(&[tlv(

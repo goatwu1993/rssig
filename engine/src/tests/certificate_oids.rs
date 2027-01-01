@@ -91,18 +91,14 @@ impl Oids<'_> {
     fn set(self, oid: Oid) {
         match self {
             Self::One(place) => *place = oid,
-            Self::OfName(name) => {
-                let mut attributes: Vec<_> = name.0[0].0.iter().cloned().collect();
-                attributes[0].oid = oid;
-                name.0[0].0 = attributes.try_into().unwrap();
-            }
+            Self::OfName(name) => name.0[0].0[0].oid = oid,
         }
     }
 
     fn octets(self) -> Vec<u8> {
         match self {
             Self::One(place) => place.as_bytes().to_vec(),
-            Self::OfName(name) => name.0[0].0.get(0).unwrap().oid.as_bytes().to_vec(),
+            Self::OfName(name) => name.0[0].0[0].oid.as_bytes().to_vec(),
         }
     }
 }
@@ -216,11 +212,10 @@ pub(super) fn raw_certificates(cms: &[u8]) -> Vec<Certificate> {
         .collect()
 }
 
-/// PATH-048: an OID const-oid refuses makes an attribute the same as another
-/// as any OID does, and the two are put in order before `der` reads them
-/// (LIMIT-T051).
+/// PATH-048: an attribute of an OID const-oid refuses is read twice as any is,
+/// and two that differ are put in order before `der` reads them (LIMIT-T051).
 #[test]
-fn a_repeat_of_an_oid_const_oid_refuses_is_a_repeat() {
+fn a_repeat_of_an_oid_const_oid_refuses_is_read() {
     use crate::trust::path_forge::{Cert, tlv};
     use crate::universal_string::{Kind, readable};
     for (class, octets, _) in refused_by_const_oid() {
@@ -238,12 +233,14 @@ fn a_repeat_of_an_oid_const_oid_refuses_is_a_repeat() {
             der[at.unwrap()..][..distinct.len()].copy_from_slice(&name(values));
             der
         };
-        for (values, read) in [(*b"ab", true), (*b"ba", true), (*b"aa", false)] {
+        for values in [*b"ab", *b"ba", *b"aa"] {
             let what = format!("{class}, {values:?}");
             let certificate = crate::oid::certificate_from_der(&with(&certificate, values));
-            assert_eq!(certificate.is_ok(), read, "{what}");
+            let subject = certificate.expect(&what).tbs_certificate.subject;
+            assert_eq!(subject.0[0].0.len(), 2, "{what}");
             let crl = crate::oid::crl_from_der(&with(&crl, values));
-            assert_eq!(crl.is_ok(), read, "{what}");
+            let issuer = crl.expect(&what).tbs_cert_list.issuer;
+            assert_eq!(issuer.0[0].0.len(), 2, "{what}");
         }
         for (der, kind) in [(&certificate, Kind::Certificate), (&crl, Kind::Crl)] {
             let ordered = with(der, *b"ab");

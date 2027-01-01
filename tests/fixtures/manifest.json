@@ -801,7 +801,7 @@
         "path-013-bad-leaf-san-x400-address",
         "crl-010-point-of-some-reasons-then-of-all-partition-decides",
         "cms-003-signer-issuer-in-another-string-type",
-        "path-048-bad-leaf-name-attribute-repeated",
+        "path-048-leaf-name-attribute-repeated",
         "path-006-good-ca-critical-eku",
         "path-006-good-ca-critical-crldp",
         "path-023-bad-ca-constraint-minimum-zero-written-out",
@@ -26220,15 +26220,75 @@
       ]
     },
     {
-      "file": "bad-difference-leaf-name-attribute-repeated.exe",
+      "file": "good-difference-leaf-name-attribute-repeated.exe",
       "sha256": "2f39d787925ce1b94288bdfbfed0095266e18953358100f336ad6ba838cabee9",
       "bytes": 1784,
       "description": "PATH-048: a signer that root.der issued, whose subject is one RDN with the same commonName twice. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "path-048-bad-leaf-name-attribute-repeated-integrity-only",
-        "path-048-bad-leaf-name-attribute-repeated"
+        "path-048-leaf-name-attribute-repeated-integrity-only",
+        "path-048-leaf-name-attribute-repeated"
+      ]
+    },
+    {
+      "file": "root-name-attribute-repeated.der",
+      "sha256": "93d7c02cb01983b59735fd36fb8d197d6bd11b73b9369378953aea3546fc682e",
+      "bytes": 398,
+      "description": "PATH-048: a root whose subject and issuer are one RDN with the same commonName twice. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-048-issuer-name-attribute-repeated",
+        "path-048-issuer-name-attribute-repeated-crl-decides",
+        "crl-041-issuer-name-attribute-repeated-revokes",
+        "path-037-issuer-name-attribute-once-is-another-name"
+      ]
+    },
+    {
+      "file": "good-issuer-name-attribute-repeated.exe",
+      "sha256": "c7e1be4f9e27a6342f7950ce8d82e99fcec2b2013544897303bd719a261b68c6",
+      "bytes": 1808,
+      "description": "PATH-048: a signer that root-name-attribute-repeated.der issued, its issuer written as that root's subject. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-048-issuer-name-attribute-repeated",
+        "path-048-issuer-name-attribute-repeated-crl-decides",
+        "crl-041-issuer-name-attribute-repeated-revokes"
+      ]
+    },
+    {
+      "file": "bad-issuer-name-attribute-once.exe",
+      "sha256": "a3e0cc666e9ee1753bd8283b996a61606fdfc0c8ffc06666a58850f3d6ec8326",
+      "bytes": 1752,
+      "description": "PATH-048: a signer with the key of root-name-attribute-repeated.der as its issuer's, whose issuer name holds that commonName once. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-037-issuer-name-attribute-once-is-another-name"
+      ]
+    },
+    {
+      "file": "crl-issuer-name-attribute-repeated.crl",
+      "sha256": "fdcd213bc0c24c2390cd511014d28cabfaa08b41c197ce7b03deb38c2acb6c3e",
+      "bytes": 216,
+      "description": "PATH-048: a CRL of root-name-attribute-repeated.der that lists nothing. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-048-issuer-name-attribute-repeated-crl-decides"
+      ]
+    },
+    {
+      "file": "crl-issuer-name-attribute-repeated-revoking.crl",
+      "sha256": "eb103ce5c655ee4adb161143cd6736ba3cf0fa742619604e9812e7240065be24",
+      "bytes": 242,
+      "description": "PATH-048: a CRL of root-name-attribute-repeated.der that lists the signer of good-issuer-name-attribute-repeated.exe. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-041-issuer-name-attribute-repeated-revokes"
       ]
     },
     {

@@ -438,7 +438,7 @@ mod tests {
     fn publisher_match_of_an_undecoded_signer_attribute_is_unchanged() {
         use crate::x509_model::AttributeTypeAndValue;
         use crate::x509_model::RelativeDistinguishedName;
-        use ::der::{Any, Tag, asn1::SetOfVec};
+        use ::der::{Any, Tag};
         let bytes = fixture("appx-independent-signtool.msix");
         let package = Appx::parse(&bytes).unwrap();
         let signature = package.signature().to_vec();
@@ -451,13 +451,10 @@ mod tests {
         cert.tbs_certificate
             .subject
             .0
-            .push(RelativeDistinguishedName(
-                SetOfVec::try_from(vec![AttributeTypeAndValue {
-                    oid: "1.2.3.4".parse().unwrap(),
-                    value: Any::new(Tag::OctetString, b"ab".to_vec()).unwrap(),
-                }])
-                .unwrap(),
-            ));
+            .push(RelativeDistinguishedName(vec![AttributeTypeAndValue {
+                oid: "1.2.3.4".parse().unwrap(),
+                value: Any::new(Tag::OctetString, b"ab".to_vec()).unwrap(),
+            }]));
         let cert = crate::report::DecodedCertificate::from_certificate(cert);
         for (spelled, matches) in [
             ("OID.1.2.3.4=Tag(0x04: OCTET STRING):6162, CN=Pin", true),

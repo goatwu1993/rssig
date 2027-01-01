@@ -439,8 +439,6 @@ path-033-crl-with-a-wide-arc-extension-id-revokes-beside-a-good-crl certificate_
 path-034-bad-leaf-universal-strings-in-one-rdn malformed_cms accept accept PATH-034 PATH-T050
 path-045-bad-leaf-unique-id-unused-bits certificate_chain_invalid accept accept PATH-045
 path-045-bad-tsa-unique-id-unused-bits certificate_chain_invalid accept accept PATH-045
-path-048-bad-leaf-name-attribute-repeated malformed_cms accept accept PATH-048 PATH-T087
-path-048-bad-leaf-name-attribute-repeated-integrity-only malformed_cms accept accept PATH-048 PATH-T087
 policy-001-all-rejects-a-sha1-primary-without-allow-sha1 weak_algorithm accept accept ALG-001
 policy-004-an-rdp-signer-failure-carries-the-outcomes malformed_cms accept accept RDP-007
 policy-009-a-countersignature-without-signing-time-fails-integrity-only invalid_timestamp accept accept TSA-010

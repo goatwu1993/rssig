@@ -101445,12 +101445,114 @@
       }
     },
     {
-      "id": "path-048-bad-leaf-name-attribute-repeated-integrity-only",
-      "input": "bad-difference-leaf-name-attribute-repeated.exe",
+      "id": "path-048-leaf-name-attribute-repeated-integrity-only",
+      "input": "good-difference-leaf-name-attribute-repeated.exe",
       "decision": "PATH-048",
       "command": [
         "verify",
         "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-048-leaf-name-attribute-repeated",
+      "input": "good-difference-leaf-name-attribute-repeated.exe",
+      "decision": "PATH-048",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-048-issuer-name-attribute-repeated",
+      "input": "good-issuer-name-attribute-repeated.exe",
+      "decision": "PATH-048",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-name-attribute-repeated.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-048-issuer-name-attribute-repeated-crl-decides",
+      "input": "good-issuer-name-attribute-repeated.exe",
+      "decision": "PATH-048",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-name-attribute-repeated.der",
+        "--crl",
+        "fixtures/crl-issuer-name-attribute-repeated.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-041-issuer-name-attribute-repeated-revokes",
+      "input": "good-issuer-name-attribute-repeated.exe",
+      "decision": "CRL-041",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-name-attribute-repeated.der",
+        "--crl",
+        "fixtures/crl-issuer-name-attribute-repeated-revoking.crl",
         "--time",
         "1800000000"
       ],
@@ -101462,8 +101564,7 @@
             {
               "ok": false,
               "error": {
-                "code": "malformed_cms",
-                "stage": "cms"
+                "code": "certificate_revoked"
               }
             }
           ]
@@ -101471,14 +101572,14 @@
       }
     },
     {
-      "id": "path-048-bad-leaf-name-attribute-repeated",
-      "input": "bad-difference-leaf-name-attribute-repeated.exe",
-      "decision": "PATH-048",
+      "id": "path-037-issuer-name-attribute-once-is-another-name",
+      "input": "bad-issuer-name-attribute-once.exe",
+      "decision": "PATH-037",
       "command": [
         "verify",
         "--no-system-roots",
         "--roots",
-        "fixtures/root.der",
+        "fixtures/root-name-attribute-repeated.der",
         "--no-revocation",
         "--time",
         "1800000000"
@@ -101491,8 +101592,7 @@
             {
               "ok": false,
               "error": {
-                "code": "malformed_cms",
-                "stage": "cms"
+                "code": "untrusted_root"
               }
             }
           ]

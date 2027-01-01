@@ -353,6 +353,22 @@ fn a_signing_certificate_v2_names_its_digest_algorithm() {
     assert!(v1.unwrap().contains("signingCertificate is malformed"));
 }
 
+/// PATH-048: an ID's issuer that repeats an attribute names a certificate whose
+/// issuer does too, and none whose issuer holds it once.
+#[test]
+fn an_issuer_that_repeats_an_attribute_names_such_a_certificate() {
+    use crate::verify::timestamp::fuzz_signing_certificate;
+    let attribute = seq(&[oid(&[85, 4, 3]), tlv(0x0c, b"x")]);
+    let name = |count| seq(&[tlv(0x31, &attribute.repeat(count))]);
+    // The function holds that the value made of the certificate, with its
+    // issuer, names it.
+    let none = seq(&[seq(&[other_id()])]);
+    let named = fuzz_signing_certificate(&[name(2), none].concat());
+    assert_eq!(named, Some([false; 2]));
+    let digests = |count| crate::trust::NameDigest::of(&name(count));
+    assert!(digests(2) != digests(1));
+}
+
 #[test]
 fn the_fuzz_input_of_a_signing_certificate_reaches_the_comparison() {
     // What the `match_signing_certificate` target runs: a Name, then the value.

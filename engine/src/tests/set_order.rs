@@ -456,22 +456,31 @@ fn what_is_put_in_order_decodes_as_what_was_written() {
         }
     }
     assert!(committed > 100, "{committed}");
-    // A repeat is refused in a certificate and in a CRL, in order or not.
+    // A repeat is read in a certificate and in a CRL, in order or not, and each
+    // attribute written back in DER order (PATH-048).
     for attributes in orders(&inputs[3]) {
         let rdn = attributes.concat();
-        let repeated = Some(::der::ErrorKind::SetDuplicate);
+        let in_order = {
+            let mut attributes = attributes.to_vec();
+            attributes.sort();
+            name_of(&attributes.concat())
+        };
+        let written =
+            |name: &crate::x509_model::Name| crate::universal_string::name_der(name).unwrap();
         // The issuer alone, and the subject alone.
         for field in [3, 5] {
             let certificate = with_fields(publisher(), |tbs| tbs[field] = name_of(&rdn));
-            let certificate = crate::oid::certificate_from_der(&certificate);
-            let kind = certificate.err().and_then(|error| match error {
-                crate::parse::CertificateError::Der(error) => Some(error.kind()),
-                crate::parse::CertificateError::Limit(_) => None,
-            });
-            assert_eq!(kind, repeated, "field {field}");
+            let certificate = crate::oid::certificate_from_der(&certificate).unwrap();
+            let tbs = &certificate.tbs_certificate;
+            let name = if field == 3 {
+                &tbs.issuer
+            } else {
+                &tbs.subject
+            };
+            assert_eq!(written(name), in_order, "field {field}");
         }
-        let crl = crate::oid::crl_from_der(&places()[1].2(&rdn));
-        assert_eq!(crl.err().map(|error| error.kind()), repeated);
+        let crl = crate::oid::crl_from_der(&places()[1].2(&rdn)).unwrap();
+        assert_eq!(written(&crl.tbs_cert_list.issuer), in_order);
     }
     // Beside a UniversalString, which is re-tagged in the same copy: the name
     // is read, and written again as it was but for its order.

@@ -14,7 +14,8 @@
 //! - An RDN is put in order only when each of its attributes decodes; in any
 //!   other, `der` fails at the first that does not, before it sorts. Nothing
 //!   changes length, so an error names the octet it did. A repeated attribute
-//!   stays one, which `der` refuses.
+//!   stays one, which `der` refuses and the engine's own readers of an RDN keep
+//!   (PATH-048).
 //!
 //! `der` sorts an RDN before it reads what comes after it, so the walk to the
 //! RDNs asks nothing of the rest: it takes one element after another, however
@@ -371,11 +372,12 @@ pub(crate) fn judge_compared_name(der: &[u8]) -> Result<(), ::der::Error> {
     judged_as::<Each<ComparedRdn>>(der, Shape::ComparedName).map(|_| ())
 }
 
-/// Whether `der` decodes as a GeneralName, with the error decoding it whole
-/// gives, the RDNs of a directoryName read one at a time.
+/// Whether `der`, a GeneralName of a timestamp token, decodes, with the error
+/// decoding it whole gives, the RDNs of a directoryName read one at a time; but
+/// that an RDN may repeat an attribute (PATH-048), as none in an extension may.
 #[cfg(feature = "verify-core")]
 pub(crate) fn judge_general_name(der: &[u8]) -> Result<(), ::der::Error> {
-    judged_as::<OneName>(der, Shape::GeneralName).map(|_| ())
+    judged_as::<TokenName>(der, Shape::GeneralName).map(|_| ())
 }
 
 /// `value`, of `shape`, put in order and read as `R`.
@@ -522,6 +524,32 @@ impl Element for OneName {}
 #[cfg(feature = "verify-core")]
 impl Element for x509_cert::name::RelativeDistinguishedName {}
 
+/// [`OneName`] in a timestamp token, whose RDNs are each a [`TokenRdn`].
+#[cfg(feature = "verify-core")]
+struct TokenName;
+
+/// An RDN as x509-cert reads it, but that it may repeat an attribute (PATH-048).
+#[cfg(feature = "verify-core")]
+struct TokenRdn;
+
+#[cfg(feature = "verify-core")]
+impl Element for TokenRdn {}
+
+#[cfg(feature = "verify-core")]
+impl ::der::FixedTag for TokenRdn {
+    const TAG: ::der::Tag = ::der::Tag::Set;
+}
+
+#[cfg(feature = "verify-core")]
+impl<'a> ::der::DecodeValue<'a> for TokenRdn {
+    fn decode_value<R: ::der::Reader<'a>>(
+        reader: &mut R,
+        header: ::der::Header,
+    ) -> ::der::Result<Self> {
+        reader.read_nested(header.length, read_token_rdn)
+    }
+}
+
 /// An RDN that the engine's type or x509-cert's reads.
 #[cfg(feature = "verify-core")]
 struct ComparedRdn;
@@ -607,18 +635,44 @@ where
 
 #[cfg(feature = "verify-core")]
 fn read_name<'a, R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<OneName> {
+    read_name_of::<x509_cert::name::RelativeDistinguishedName, R>(reader)?;
+    Ok(OneName)
+}
+
+#[cfg(feature = "verify-core")]
+fn read_token_rdn<'a, R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<TokenRdn> {
+    use ::der::Decode;
+    while !reader.is_finished() {
+        x509_cert::attr::AttributeTypeAndValue::decode(reader)?;
+    }
+    Ok(TokenRdn)
+}
+
+#[cfg(feature = "verify-core")]
+fn read_token_name<'a, R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<TokenName> {
+    read_name_of::<TokenRdn, R>(reader)?;
+    Ok(TokenName)
+}
+
+/// A GeneralName, the RDNs of a directoryName read as `N`.
+#[cfg(feature = "verify-core")]
+fn read_name_of<'a, N, R>(reader: &mut R) -> ::der::Result<()>
+where
+    N: ::der::Decode<'a> + Element,
+    R: ::der::Reader<'a>,
+{
     use ::der::{Decode, Tag, TagNumber, asn1::ContextSpecific};
-    use x509_cert::{ext::pkix::name::GeneralName, name::RelativeDistinguishedName};
+    use x509_cert::ext::pkix::name::GeneralName;
     const DIRECTORY_NAME: Tag = Tag::ContextSpecific {
         number: TagNumber::N4,
         constructed: true,
     };
     if reader.peek_tag()? == DIRECTORY_NAME {
-        ContextSpecific::<Each<RelativeDistinguishedName>>::decode(reader)?;
+        ContextSpecific::<Each<N>>::decode(reader)?;
     } else {
         GeneralName::decode(reader)?;
     }
-    Ok(OneName)
+    Ok(())
 }
 
 #[cfg(feature = "verify-core")]
@@ -762,6 +816,8 @@ read_by!(SEQUENCE IssuingPoint: read_issuing_point);
 read_by!(SEQUENCE Point: read_point);
 #[cfg(feature = "verify-core")]
 read_by!(CHOICE OneName: read_name);
+#[cfg(feature = "verify-core")]
+read_by!(CHOICE TokenName: read_token_name);
 
 #[cfg(feature = "verify-core")]
 read_by!(CHOICE ComparedRdn: read_compared_rdn);
@@ -979,7 +1035,11 @@ pub(crate) fn check(der: &[u8]) -> Option<()> {
         assert_eq!(written, *in_order(der, Shape::Name), "not in `der`'s order");
     }
     let name = same::<pkix::name::GeneralName>(der, Shape::GeneralName);
-    assert_eq!(judge_general_name(der).as_ref().err(), name.as_ref().err());
+    // But for a repeated attribute, past which only the engine reads (PATH-048).
+    let failed = name.as_ref().err();
+    if failed.is_none_or(|error| error.kind() != ::der::ErrorKind::SetDuplicate) {
+        assert_eq!(judge_general_name(der).as_ref().err(), failed);
+    }
     let certificate = same::<Certificate>(der, Shape::Certificate);
     let crl = same::<CertificateList>(der, Shape::Crl);
     // The engine's model against x509-cert's: what both read they write alike,
