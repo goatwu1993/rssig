@@ -526,6 +526,17 @@ fn each_rule_reads_as_webpki_reads_it() {
         number.resize(octets, 0x01);
         ce(20, None, &tlv(0x02, &number))
     };
+    // An invalidityDate extension of `value`, critical, with a NULL after it.
+    let early_then_null = |value: &[u8]| {
+        let id = [0x06, 0x03, 0x55, 0x1d, 24];
+        let fields = [
+            &id[..],
+            &[0x01, 0x01, 0xff],
+            &tlv(0x04, value),
+            &[0x05, 0x00],
+        ];
+        tlv(0x30, &fields.concat())
+    };
     let cases: Vec<(&str, Vec<u8>, CrlReading)> = vec![
         ("plain", Parts::new().der(), admitted.clone()),
         // Rule 1: the CRL's own SEQUENCE and its three fields.
@@ -1348,6 +1359,16 @@ fn each_rule_reads_as_webpki_reads_it() {
         (
             "octets after the invalidityDate",
             with_entry_extensions(&[&ce(24, None, b"\x18\x0f20250101000000Z\x05\x00")]).der(),
+            malformed("BadDer"),
+        ),
+        (
+            "an element after the value of an invalidityDate before 1970",
+            with_entry_extensions(&[&early_then_null(b"\x18\x0f19691231235959Z")]).der(),
+            malformed("TrailingData(RevokedCertificateExtension)"),
+        ),
+        (
+            "octets after an invalidityDate before 1970, and an element after its value",
+            with_entry_extensions(&[&early_then_null(b"\x18\x0f19691231235959Z\x05\x00")]).der(),
             malformed("BadDer"),
         ),
         (

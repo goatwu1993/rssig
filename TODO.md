@@ -855,9 +855,6 @@ that.
 - [ ] **CRL-T162** docs: Say in CRL-033's rule which full CRL ends a round of requests (owner decision).
   Only its Note says that the CRL must name the issuer byte for byte; the entry is Decided and pins acceptance. No
   behavior changes. Found in the review of PR #523.
-- [ ] **CRL-T173** fix: Keep the CRL differential from panicking on an early invalidityDate and octets after it.
-  An entry's invalidityDate before 1970 with an element after its extnValue is `bad_der_time` to webpki and
-  `trailing_data` or `bad_der` to rssig, so `compare_crls` stops. No verdict moves. Found in the review of PR #598.
 - [ ] **CRL-T157** test: Pin that a spent CRL source puts an address whose body is over its room first.
   In `HttpCrlSource::crls` (`src/crl.rs`) no test fails when the `||` between the two size conditions of `known`
   becomes `&&`: it orders addresses and accepts nothing. Found by the mutants of LIMIT-T027.

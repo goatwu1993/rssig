@@ -261,8 +261,9 @@ pub(crate) fn crl_from_1970(der: &[u8]) -> Option<Vec<u8>> {
             if !take(&mut fields).is_ok_and(|id| crate::der::oid(id, INVALIDITY_DATE)) {
                 continue;
             }
-            // The value is the last field, after the critical flag if any.
-            let value = core::iter::from_fn(|| take(&mut fields).ok()).last();
+            // The value is the OCTET STRING, whatever stands after it: webpki
+            // reads the date first, and rssig's reader refuses what follows.
+            let value = core::iter::from_fn(|| take(&mut fields).ok()).find(|f| f.tag == 0x04);
             if let Some(date) = value.and_then(|value| take(&mut { value.body }).ok())
                 && let Some(digit) = stand_in(date)
             {
