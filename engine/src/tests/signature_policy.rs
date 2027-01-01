@@ -793,6 +793,63 @@ fn page_hashes_of_headers_over_a_page_fail_the_file_under_any() {
     use crate::verify::SignaturePolicy::{All, Any};
     // The nested signature alone verifies, so `any` could only pass through it.
     crate::verify::verify_pe(&attach(base.clone(), &nested, true), &options(All)).unwrap();
+    // PATH-051 (owner, CRL-T163): a nested signature that holds a certificate
+    // with a VisibleString in its name is set aside before its page hashes are
+    // read, and nothing inside it is read or counted.
+    let content = &content;
+    let nested = |all: Vec<Vec<u8>>| match all.is_empty() {
+        true => vec![],
+        false => vec![attr(cms::NESTED, all.concat())],
+    };
+    let beside = |root: &[u8], pages, children, siblings: Vec<Vec<u8>>, policy| {
+        let refused = content(pages);
+        let body = der::one(&refused, 0x30).unwrap().body;
+        let signer = signer_info(
+            identity(),
+            body,
+            Some(cms::INDIRECT),
+            vec![],
+            nested(children),
+        );
+        let root = vec![root.to_vec()];
+        let refused = signed_data_extra(identity(), refused, cms::INDIRECT, signer, root);
+        let primary = signature(
+            &|_| content(None),
+            Sig::Good,
+            nested([vec![refused], siblings].concat()),
+        );
+        let file = attach(base.clone(), &primary, true);
+        let verified = crate::verify::verify_pe(&file, &options(policy));
+        verified.map(|_| ()).map_err(|error| error.error().code)
+    };
+    let root = include_bytes!("../../../tests/fixtures/root.der");
+    let visible = include_bytes!("../../../tests/fixtures/root-name-visible-string.der");
+    let pages = || Some(vec![0; 72]);
+    let bad = signature(&|_| content(pages()), Sig::Good, vec![]);
+    let good = signature(&|_| content(None), Sig::Good, vec![]);
+    for (pages, children, siblings, code) in [
+        (pages(), vec![], vec![], ErrorCode::InvalidPe),
+        (None, vec![bad], vec![], ErrorCode::InvalidPe),
+        (
+            None,
+            vec![good.clone(); 40],
+            vec![good.clone(); 30],
+            ErrorCode::ResourceLimitExceeded,
+        ),
+    ] {
+        let run = |root: &[u8], policy| {
+            beside(
+                root,
+                pages.clone(),
+                children.clone(),
+                siblings.clone(),
+                policy,
+            )
+        };
+        assert_eq!(run(root, Any), Err(code));
+        assert_eq!(run(visible, Any), Ok(()), "{code:?}");
+        assert_eq!(run(visible, All), Err(ErrorCode::MalformedCms));
+    }
     let file = attach(base, &primary, true);
     for policy in [All, Any] {
         let error = crate::verify::verify_pe(&file, &options(policy)).unwrap_err();
@@ -803,6 +860,46 @@ fn page_hashes_of_headers_over_a_page_fail_the_file_under_any() {
         );
         assert!(error.signatures().is_empty(), "{policy:?}");
     }
+}
+
+/// PATH-051, LIMIT-003 (owner, CRL-T163): a timestamp token refused for a
+/// VisibleString in a certificate's name is not counted, so under `any` a file
+/// that the 65th report failed passes by a nested signature.
+#[test]
+fn a_token_refused_for_a_visible_string_is_not_counted_under_any() {
+    let base = base_pe(true);
+    let content = image_content(&base, true, None);
+    let body = der::one(&content, 0x30).unwrap().body;
+    let signer = |unsigned| signer_info(identity(), body, Some(cms::INDIRECT), vec![], unsigned);
+    let plain = signer(vec![]);
+    let value = der::one(&plain, 0x30).unwrap().children().unwrap()[5].body;
+    let good = signature(&|_| content.clone(), Sig::Good, vec![]);
+    let run = |held: &[u8], nested: usize, signatures| {
+        let token = cms_audit::rfc3161_token_beside(value, held);
+        let mut unsigned = vec![
+            attr(cms::RFC3161, token),
+            attr(cms::NESTED, good.repeat(nested)),
+        ];
+        unsigned.sort();
+        let primary = signed_data(identity(), content.clone(), cms::INDIRECT, signer(unsigned));
+        let options = VerifyOptions {
+            signatures,
+            ..VerifyOptions::integrity_only(NOW)
+        };
+        let file = attach(base.clone(), &primary, true);
+        let verified = crate::verify::verify_pe(&file, &options);
+        verified.map(|_| ()).map_err(|error| error.error().code)
+    };
+    use crate::verify::SignaturePolicy::{All, Any};
+    let root = include_bytes!("../../../tests/fixtures/root.der");
+    let visible = include_bytes!("../../../tests/fixtures/root-name-visible-string.der");
+    let limit = Err(ErrorCode::ResourceLimitExceeded);
+    // The primary, its token and the nested signatures: 64 reports, then 65.
+    assert_eq!(run(root, 62, Any), Ok(()));
+    assert_eq!(run(root, 63, Any), limit);
+    assert_eq!(run(visible, 63, Any), Ok(()));
+    assert_eq!(run(visible, 64, Any), limit);
+    assert_eq!(run(visible, 1, All), Err(ErrorCode::InvalidTimestamp));
 }
 
 /// CRL-011 under either signature policy: before the first request every

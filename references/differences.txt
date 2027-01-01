@@ -8,9 +8,7 @@
 # "Reference harness", says what each reference is asked.
 
 [rssig accepts, both refuse]
-cli-012-asn1-tag-of-a-visible-string-crl-issuer accept revocation revocation CRL-041 CRL-T163
 cms-004-signer-held-twice-reports-the-smaller-encoding-reversed accept path path CMS-004
-crl-041-visible-string-issuer-matches-a-utf8-subject accept revocation revocation CRL-041 CRL-T163
 limit-011-eight-crl-signers accept revocation revocation CRL-007
 time-015-affiliation-changed-after-signing-stays-valid accept revocation revocation TIME-015 TIME-007
 time-015-cessation-after-signing-stays-valid accept revocation revocation TIME-015 TIME-007
@@ -161,6 +159,7 @@ tsa-011-good-a-later-id-of-no-certificate accept signature accept TSA-011
 
 [rssig refuses, both accept]
 alg-001-cab-sha1-denied weak_algorithm accept accept ALG-001
+alg-001-cat-sha1-denied weak_algorithm accept accept ALG-001
 alg-001-msi-good-sha1 weak_algorithm accept accept ALG-001
 alg-001-navx-sha1-denied weak_algorithm accept accept ALG-001
 alg-001-powershell-sha1-denied weak_algorithm accept accept ALG-001
@@ -168,6 +167,7 @@ alg-001-psxml-sha1-denied weak_algorithm accept accept ALG-001
 alg-001-rdp-sha1-denied weak_algorithm accept accept ALG-001
 alg-001-refuses-a-sha1-image-digest-before-cms-018-compares-its-signer weak_algorithm accept accept ALG-001
 alg-001-sha1-countersignature-signer weak_algorithm accept accept ALG-001
+cat-003-no-members malformed_cms accept accept CAT-003
 alg-001-sha1-signer-over-a-sha256-content-digest invalid_signature accept accept CMS-018
 alg-001-sha1-timestamp-imprint weak_algorithm accept accept ALG-001
 alg-001-sha1-timestamp-token-signer weak_algorithm accept accept ALG-001
@@ -443,6 +443,8 @@ path-045-bad-tsa-unique-id-unused-bits certificate_chain_invalid accept accept P
 path-048-bad-leaf-name-attribute-repeated malformed_cms accept accept PATH-048 PATH-T087
 path-048-bad-leaf-name-attribute-repeated-integrity-only malformed_cms accept accept PATH-048 PATH-T087
 policy-001-all-rejects-a-sha1-primary-without-allow-sha1 weak_algorithm accept accept ALG-001
+path-051-a-fetched-crl-with-a-visible-string-of-another-issuer-leaves-status-unknown revocation_unknown accept accept PATH-051
+path-051-a-fetched-revoking-crl-with-a-visible-string-leaves-status-unknown revocation_unknown accept accept PATH-051
 policy-004-an-rdp-signer-failure-carries-the-outcomes malformed_cms accept accept RDP-007
 policy-009-a-countersignature-without-signing-time-fails-integrity-only invalid_timestamp accept accept TSA-010
 policy-009-a-second-timestamp-fails-integrity-only invalid_timestamp accept accept TSA-004
@@ -508,6 +510,8 @@ alg-005-unsupported-signature unsupported_algorithm accept signature ALG-005 ALG
 alg-007-rsa-signature-short invalid_signature signature accept ALG-007
 alg-007-rsa-signature-short-integrity-only invalid_signature signature accept ALG-007
 cli-007-keep-an-inner-conversions-context invalid_signature accept signature CMS-006
+path-051-a-chain-whose-names-hold-a-visible-string-is-refused malformed_cms signature accept PATH-051
+path-051-a-chain-whose-names-hold-a-visible-string-is-refused-integrity-only malformed_cms signature accept PATH-051
 cli-011-timestamp-in-future-without-a-fraction timestamp_in_future accept signature TIME-004
 cms-002-bad-signature-key-algorithm invalid_signature accept signature CMS-002
 cms-002-msi-bad-signature-key-algorithm invalid_signature accept signature CMS-002

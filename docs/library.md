@@ -475,7 +475,7 @@ or a CRL it supplied, and takes one an error names from the error
 through the boundary verification and trust loading decode through, so it
 makes an object of exactly the DER they decode
 ([PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets),
-PATH-034, PATH-040), and returns `x509::DecodeError` for anything else, a
+PATH-034, PATH-040, PATH-051), and returns `x509::DecodeError` for anything else, a
 certificate whose issuer or subject is over 1 MiB or that has more than 16,384
 fields included ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)), and one with a stray field after its key ([PATH-049](path.md#path-049-a-certificate-with-a-stray-field-after-its-key-is-refused)); a CRL's issuer has no such
 limit. That error has one meaning and nothing to match: `{}` says which object did not
@@ -1214,6 +1214,17 @@ A CRL with so long an extension, name or signature was `invalid_crl` at `revocat
 It is now used as any other
 ([CRL-076](crl.md#crl-076-a-crl-is-usable-however-long-a-value-in-it-is)), so a file can
 verify by it, or fail with what it lists. No API changes.
+
+#### A certificate or CRL with a VisibleString in its issuer or subject is refused
+
+It was read, and the value compared as text. It is now refused
+([PATH-051](path.md#path-051-a-certificate-or-crl-with-a-visiblestring-in-its-issuer-or-subject-is-refused))
+with the codes of a name that is no Unicode text (PATH-040):
+`ErrorCode::MalformedCms`, or `InvalidTimestamp` for a certificate only a token
+holds; `TrustLoadErrorCode::InvalidEncoding` for a root or CRL; `x509::DecodeError`
+from `from_der`. A CRL a source returns does not load (`ErrorCode::InvalidCrl`
+among the retrieval failures), and a certificate that another CRL would clear is
+then `revocation_unknown`.
 
 #### A security catalog verifies by its own signature
 

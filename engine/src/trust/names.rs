@@ -654,8 +654,8 @@ fn prepared(value: Node<'_>) -> Option<String> {
         // A PrintableString outside its character set is malformed.
         PRINTABLE_STRING if value.body.iter().all(|b| printable(*b)) => as_written()?,
         IA5_STRING if value.body.is_ascii() => as_written()?,
-        // A VisibleString is printable ASCII (X.680 section 41.4); both
-        // references read it as text.
+        // A VisibleString is printable ASCII (X.680 section 41.4). No issuer
+        // or subject of a certificate or CRL holds one (PATH-051).
         VISIBLE_STRING if value.body.iter().all(|b| (0x20..0x7f).contains(b)) => as_written()?,
         // RFC 4518 section 2.1: a BMPString is Unicode, UCS-2 in UTF-16BE
         // units. An odd length or a surrogate unit, which is no character of

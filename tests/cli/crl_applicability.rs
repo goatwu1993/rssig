@@ -1894,7 +1894,6 @@ fn crl_an_issuer_name_matches_by_openssls_comparison() {
         "fixtures/crl-root-issuer-case-space.crl",
         "fixtures/crl-root-issuer-bmp.crl",
         "fixtures/crl-root-issuer-teletex.crl",
-        "fixtures/crl-root-issuer-visible.crl",
     ] {
         let output = run_fixture(
             "good-countersignature.exe",

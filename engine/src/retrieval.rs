@@ -1453,6 +1453,9 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         };
         let prior = self.store.crl_count();
         if let Err(e) = self.store.add_crl(&crl.bytes) {
+            if e.of_a_visible_string {
+                self.store.note_a_body_of_any_issuer();
+            }
             let e = error(
                 ErrorCode::InvalidCrl,
                 format!("decoding retrieved CRL: {e:#}"),
@@ -2674,6 +2677,33 @@ mod tests {
         assert_eq!(entries(&state), [(point("a", 0), ErrorCode::InvalidCrl)]);
         assert_eq!(state.store.crl_count(), 0);
         assert!(crate::oid::crl_from_der(crl).is_err());
+    }
+    /// PATH-051: a fetched body with a CRL whose issuer holds a VisibleString
+    /// does not load, and what it listed counted for any certificate: it is
+    /// kept once, for every issuer and at every date, whichever certificate
+    /// was asked about, and another CRL in the same PEM body with it.
+    #[test]
+    fn a_body_refused_for_a_visible_string_counts_for_every_issuer() {
+        let store = store();
+        let budget = Budget::default();
+        let mut state = Retrieval::new(&store, &budget);
+        let cert = signer_with_points("a", 1);
+        let crl = include_bytes!("../../tests/fixtures/crl-root-issuer-visible.crl");
+        let other = include_bytes!("../../tests/fixtures/path-issuer.crl");
+        let pem = [&other[..], crl].map(|der| {
+            ::der::pem::encode_string("X509 CRL", ::der::pem::LineEnding::LF, der).unwrap()
+        });
+        for body in [crl.to_vec(), pem.concat().into_bytes()] {
+            let mut source = Scripted(vec![SourcedCrl::new(body)], Vec::new());
+            ask(&mut state, "a", &cert, &mut source);
+            assert_eq!(state.store.crl_count(), 0);
+            let any = state.store.refused().iter().filter(|held| {
+                let undated = held.this_update.is_none() && held.next_update.is_none();
+                held.issuer.is_empty() && undated && held.blocks.is_none()
+            });
+            assert_eq!(any.count(), 1);
+        }
+        assert_eq!(entries(&state)[0], (point("a", 0), ErrorCode::InvalidCrl));
     }
     #[test]
     fn every_spelling_of_the_issuer_is_kept_as_one_issuer() {

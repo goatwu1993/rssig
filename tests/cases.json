@@ -10803,37 +10803,6 @@
       }
     },
     {
-      "id": "cli-012-asn1-tag-of-a-visible-string-crl-issuer",
-      "decision": "CLI-012",
-      "input": "good-countersignature.exe",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--time",
-        "1800000000",
-        "--crl",
-        "fixtures/crl-root-issuer-visible.crl",
-        "--include",
-        "crls"
-      ],
-      "expect": {
-        "exit_code": 0,
-        "json": {
-          "ok": true,
-          "results": [
-            {
-              "ok": true,
-              "crls": [
-                {}
-              ]
-            }
-          ]
-        }
-      }
-    },
-    {
       "id": "cli-012-digest-algorithm-and-asn1-tag-names",
       "decision": "CLI-012",
       "input": "good-pe64.exe",
@@ -88517,40 +88486,6 @@
       }
     },
     {
-      "id": "crl-041-visible-string-issuer-matches-a-utf8-subject",
-      "input": "good-countersignature.exe",
-      "decision": "CRL-041",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--time",
-        "1800000000",
-        "--crl",
-        "fixtures/crl-root-issuer-visible.crl"
-      ],
-      "expect": {
-        "exit_code": 0,
-        "json": {
-          "ok": true,
-          "results": [
-            {
-              "ok": true,
-              "signatures": [
-                {
-                  "verified": true
-                }
-              ],
-              "policy": {
-                "revocation": "crl"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
       "id": "crl-041-bmp-string-issuer-with-other-text-matches-nothing",
       "input": "good-countersignature.exe",
       "decision": "CRL-041",
@@ -91776,6 +91711,210 @@
         "contains": {
           "/results/0/error/detail": "invalid embedded certificate: invalid utf-8 sequence"
         }
+      }
+    },
+    {
+      "id": "path-051-a-chain-whose-names-hold-a-visible-string-is-refused",
+      "input": "bad-name-visible-string.exe",
+      "decision": "PATH-051",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: unknown/unsupported ASN.1 DER tag: 0x1a"
+        }
+      }
+    },
+    {
+      "id": "path-051-a-chain-whose-names-hold-a-visible-string-is-refused-integrity-only",
+      "input": "bad-name-visible-string.exe",
+      "decision": "PATH-051",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "invalid embedded certificate: unknown/unsupported ASN.1 DER tag: 0x1a"
+        }
+      }
+    },
+    {
+      "id": "path-051-a-crl-whose-issuer-holds-a-visible-string-is-refused",
+      "input": "good-intermediate.exe",
+      "decision": "PATH-051",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-root-issuer-visible.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "error:",
+          "invalid CRL encoding",
+          "ASN.1 DER tag: 0x1a"
+        ]
+      }
+    },
+    {
+      "id": "path-051-a-root-whose-names-hold-a-visible-string-is-refused",
+      "input": "good-pe64.exe",
+      "decision": "PATH-051",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-name-visible-string.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "error:",
+          "invalid root encoding",
+          "ASN.1 DER tag: 0x1a"
+        ]
+      }
+    },
+    {
+      "id": "path-051-a-fetched-revoking-crl-with-a-visible-string-leaves-status-unknown",
+      "decision": "PATH-051",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-issuer-visible-string-revoked.crl"
+            },
+            {
+              "file": "crl-issuer-idp-match.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "path-051-a-fetched-crl-with-a-visible-string-of-another-issuer-leaves-status-unknown",
+      "decision": "PATH-051",
+      "input": "crl-leaf-crl-dp.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1": {
+          "crls": [
+            {
+              "file": "crl-root-issuer-visible.crl"
+            },
+            {
+              "file": "crl-issuer-idp-match.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-other.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
       }
     },
     {

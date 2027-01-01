@@ -2494,6 +2494,7 @@ const PATH_FREE_ENTRIES: &[&str] = &[
     "PATH-041",
     "PATH-048",
     "PATH-049",
+    "PATH-051",
     "POLICY-001",
     "POLICY-002",
     "POLICY-010",

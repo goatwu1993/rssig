@@ -154,7 +154,8 @@ pub(crate) fn crl_issuers(bytes: &[u8]) -> Vec<(Vec<u8>, bool, Vec<u8>)> {
 pub(crate) struct RefusedCrl {
     /// The issuer Name as the body wrote it, with its lengths in DER's minimal
     /// form, or with its constructed strings joined too (a block gives each
-    /// that differs).
+    /// that differs). Empty, which no Name is, for every issuer
+    /// (`TrustStore::note_a_body_of_any_issuer`).
     pub(crate) issuer: Vec<u8>,
     /// Seconds since the epoch; `None` when it does not read, as none before
     /// 1970 does here (CRL-071): a body that did not load is given no date that
@@ -235,7 +236,9 @@ impl RefusedCrls<'_> {
     }
 
     fn claims(&self, body: &RefusedCrl, issuer: &CanonicalName) -> bool {
-        body.issuer == issuer.der() || self.name(&body.issuer).matches(issuer)
+        body.issuer.is_empty()
+            || body.issuer == issuer.der()
+            || self.name(&body.issuer).matches(issuer)
     }
 
     fn name(&self, der: &[u8]) -> Rc<CanonicalName> {
@@ -643,10 +646,12 @@ fn lenient_envelope(der: &[u8]) -> Option<Lenient<'_>> {
 }
 
 fn validate(bytes: &[u8], kind: Kind, index: usize) -> Result<(), TrustLoadError> {
+    let mut of_a_visible_string = false;
     let parsed = match kind {
-        Kind::Crl => crate::oid::crl_from_der(bytes)
-            .map(|_| ())
-            .map_err(|e| (Code::InvalidEncoding, crate::compat_error(e))),
+        Kind::Crl => crate::oid::crl_from_der(bytes).map(|_| ()).map_err(|e| {
+            of_a_visible_string = e.kind() == crate::universal_string::NAME_WITH_A_VISIBLE_STRING;
+            (Code::InvalidEncoding, crate::compat_error(e))
+        }),
         _ => crate::oid::certificate_from_der(bytes)
             .map(|_| ())
             .map_err(|e| match e {
@@ -654,7 +659,11 @@ fn validate(bytes: &[u8], kind: Kind, index: usize) -> Result<(), TrustLoadError
                 CertificateError::Der(_) => (Code::InvalidEncoding, e.into()),
             }),
     };
-    parsed.map_err(|(code, e)| TrustLoadError::new(kind, code, Some(index), Some(e)))?;
+    parsed.map_err(|(code, e)| {
+        let mut error = TrustLoadError::new(kind, code, Some(index), Some(e));
+        error.of_a_visible_string = of_a_visible_string;
+        error
+    })?;
     if kind != Kind::Crl {
         // The anchor rssig's path builder reads (PATH-011): a root it cannot
         // read is refused here, so no verification with the store fails on

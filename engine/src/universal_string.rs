@@ -43,6 +43,10 @@
 //! the name holding one, and with it the certificate, CRL, Name or GeneralName
 //! (PATH-040), in an RDN of any number of attributes.
 //!
+//! A VisibleString in a certificate's issuer or subject or in a CRL's issuer
+//! refuses it too, as OpenSSL does (PATH-051, CRL-T163); a bare Name or
+//! GeneralName that holds one is read.
+//!
 //! Only the attribute values of a certificate's issuer and subject, of a CRL's
 //! issuer, of a bare Name and of a directoryName GeneralName that is decoded
 //! as one (a TSTInfo `tsa` field) are re-tagged. A name inside an extension
@@ -200,6 +204,16 @@ pub(crate) const UTF8_STRING: u8 = 0x0c;
 /// The identifier octet of a BMPString.
 pub(crate) const BMP_STRING: u8 = 0x1e;
 
+/// The identifier octet of a VisibleString.
+const VISIBLE_STRING: u8 = 0x1a;
+
+/// The refusal of a certificate or CRL whose issuer or subject holds a
+/// VisibleString, which OpenSSL reads in no name (PATH-051). `der` knows the
+/// tag, so it never gives this kind itself.
+pub(crate) const NAME_WITH_A_VISIBLE_STRING: ErrorKind = ErrorKind::TagUnknown {
+    byte: VISIBLE_STRING,
+};
+
 /// Why a name value of identifier octet `tag` and content octets `body` is no
 /// Unicode text, which OpenSSL refuses to read (PATH-040): a UTF8String that
 /// is not UTF-8 (`crypto/asn1/a_mbstr.c:99-103`), or a BMPString of odd
@@ -247,6 +261,11 @@ fn walked_readable(der: &[u8], kind: Kind) -> Result<(Cow<'_, [u8]>, bool), Erro
     let refuses_placeholder = !matches!(kind, Kind::GeneralName);
     #[cfg(not(feature = "verify-core"))]
     let refuses_placeholder = true;
+    // A bare Name or GeneralName is read to be compared, whatever it holds.
+    #[cfg(feature = "verify-core")]
+    let of_file = matches!(kind, Kind::Certificate | Kind::Crl);
+    #[cfg(not(feature = "verify-core"))]
+    let of_file = true;
     let walked = walk(der, kind, |value, multi_valued| {
         let at = offset(der, value.full);
         let refusal = match value.tag {
@@ -255,6 +274,7 @@ fn walked_readable(der: &[u8], kind: Kind) -> Result<(Cow<'_, [u8]>, bool), Erro
                 None
             }
             PLACEHOLDER if refuses_placeholder => Some(ErrorKind::TagUnknown { byte: PLACEHOLDER }),
+            VISIBLE_STRING if of_file => Some(NAME_WITH_A_VISIBLE_STRING),
             tag => no_unicode_text(tag, value.body),
         };
         if let Some(kind) = refusal
@@ -706,6 +726,41 @@ mod tests {
         ] {
             assert!(name_from_der(&name(tag, value)).is_ok(), "{value:02x?}");
         }
+    }
+
+    /// PATH-051: a VisibleString refuses the certificate or CRL whose issuer or
+    /// subject holds it, in an RDN of one attribute or several, and no name
+    /// that is read only to be compared.
+    #[test]
+    fn a_visible_string_refuses_a_certificate_or_crl_and_no_bare_name() {
+        let visible = name(VISIBLE_STRING, b"a");
+        let beside = tlv(0x30, &rdn(&[(3, 0x0c, b"a"), (10, VISIBLE_STRING, b"b")]));
+        let other = name(0x0c, b"a");
+        let empty = tlv(0x30, &[]);
+        let certificate = |issuer: &[u8], subject: &[u8]| {
+            tlv(
+                0x30,
+                &tlv(
+                    0x30,
+                    &[&tlv(2, &[1]), &empty, issuer, &empty, subject].concat(),
+                ),
+            )
+        };
+        let crl = |issuer: &[u8]| tlv(0x30, &tlv(0x30, &[&empty[..], issuer].concat()));
+        for named in [&visible, &beside] {
+            for (der, kind) in [
+                (certificate(named, &other), Kind::Certificate),
+                (certificate(&other, named), Kind::Certificate),
+                (crl(named), Kind::Crl),
+            ] {
+                let error = readable(&der, kind).unwrap_err();
+                assert_eq!(error.kind(), NAME_WITH_A_VISIBLE_STRING);
+            }
+            assert!(name_from_der(named).is_ok());
+            assert!(judge_general_name(&tlv(0xa4, named)).is_ok());
+        }
+        assert!(readable(&certificate(&other, &other), Kind::Certificate).is_ok());
+        assert!(readable(&crl(&other), Kind::Crl).is_ok());
     }
 
     #[test]

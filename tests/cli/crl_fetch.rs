@@ -185,6 +185,10 @@ fn crl_061_a_refused_body_naming_the_issuer_beyond_ascii_is_another_issuers() {
     for (refused, good) in [
         ("crl-issuer-extension-oid-padded-revoked.crl", false),
         ("crl-issuer-extension-oid-padded-nbsp-issuer.crl", true),
+        // PATH-051: one with a VisibleString in its issuer counts whichever
+        // issuer it names.
+        ("crl-issuer-visible-string-revoked.crl", false),
+        ("crl-root-issuer-visible.crl", false),
     ] {
         let mut source = Source(vec![
             std::fs::read(base.join(refused)).unwrap(),

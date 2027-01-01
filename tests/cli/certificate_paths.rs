@@ -3917,7 +3917,9 @@ fn an_issuer_name_openssl_does_not_compare_equal_is_not_found() {
 /// in a timestamp token's own set refuses the token when verified
 /// (`invalid_timestamp`) and the file when parsed. A CRL of each
 /// kind or a root whose names hold one is refused as an input, and a TSTInfo
-/// `tsa` directoryName holding one refuses the token.
+/// `tsa` directoryName holding one refuses the token. A VisibleString in the
+/// issuer or subject of a certificate, or the issuer of a CRL, refuses it too
+/// (PATH-051).
 #[test]
 fn a_name_that_is_no_unicode_text_refuses_what_holds_it() {
     let trusted: &[&str] = &[
@@ -3947,6 +3949,8 @@ fn a_name_that_is_no_unicode_text_refuses_what_holds_it() {
         ("bad-name-bmp-surrogate.exe", parse),
         ("bad-name-bmp-odd-length.exe", trusted),
         ("bad-name-utf8-not-utf8.exe", trusted),
+        ("bad-name-visible-string.exe", trusted),
+        ("bad-name-visible-string.exe", integrity),
         // `parse` reads every timestamp token's certificates as it parses.
         ("bad-name-tsa-certificate-utf8-not-utf8.exe", parse),
     ] {
@@ -3988,6 +3992,7 @@ fn a_name_that_is_no_unicode_text_refuses_what_holds_it() {
         "crl-name-bmp-surrogate.crl",
         "crl-name-bmp-odd-length.crl",
         "crl-name-utf8-not-utf8.crl",
+        "crl-root-issuer-visible.crl",
     ] {
         expect_command_error(
             "good-intermediate.exe",
@@ -4006,19 +4011,21 @@ fn a_name_that_is_no_unicode_text_refuses_what_holds_it() {
             crl,
         );
     }
-    expect_command_error(
-        "good-pe64.exe",
-        &[
-            "verify",
-            "--no-system-roots",
-            "--roots",
-            &bad_root,
-            "--no-revocation",
-            "--time",
-            "1800000000",
-        ],
-        "root-name-utf8-not-utf8.der",
-    );
+    for root in [&bad_root, &path("root-name-visible-string.der")] {
+        expect_command_error(
+            "good-pe64.exe",
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                root,
+                "--no-revocation",
+                "--time",
+                "1800000000",
+            ],
+            root,
+        );
+    }
     let output = run_fixture(
         "tsa-name-utf8-not-utf8.exe",
         &[

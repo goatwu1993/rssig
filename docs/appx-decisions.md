@@ -178,8 +178,9 @@ certificate in the details. Every signature that must verify is held to it.
 
 The two are compared as names, not as strings: the Publisher as APPX-004 and
 APPX-005 read it, the subject as the text of its UTF8String, PrintableString,
-IA5String, VisibleString, NumericString or BMPString. A value of another type,
-a TeletexString or UniversalString too, does not match its text.
+IA5String, NumericString or BMPString. A value of another type, a TeletexString or
+UniversalString too, does not match its text; a certificate whose subject holds a
+VisibleString is refused before it is compared (PATH-051).
 A subject with several attributes in one RDN matches no Publisher.
 
 - **Status:** Decided

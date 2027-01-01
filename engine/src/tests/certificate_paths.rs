@@ -1606,6 +1606,32 @@ fn generate(out: &mut Files) {
             }]),
         ),
     );
+    // PATH-051: a fresh CRL of this issuer that revokes the same signer, its
+    // issuer's commonName in a VisibleString.
+    let visible = {
+        let name = ca.tbs_certificate.subject.to_der().unwrap();
+        let at = name.windows(2).position(|w| w == [3, 0x0c]).unwrap() + 1;
+        let mut name = name;
+        name[at] = 0x1a;
+        crate::universal_string::name_from_der(&name).unwrap()
+    };
+    put(
+        out,
+        "crl-issuer-visible-string-revoked.crl",
+        crl_applicability::crl_full_named(
+            visible,
+            &ca_key,
+            NOW - 100,
+            Some(NOW + 1000),
+            None,
+            vec![],
+            Some(vec![x509_cert::crl::RevokedCert {
+                serial_number: scoped.tbs_certificate.serial_number.clone(),
+                revocation_date: tm(NOW - 50),
+                crl_entry_extensions: None,
+            }]),
+        ),
+    );
     // ALG-T008 (PATH-033): the same CRL with its extension id padded, `55 1d 80
     // 0e` (keyUsage's arc 15 with a padding 0x80 octet, no DER OID): refused
     // when a source returns it, so it adds nothing, and leaves the issuer's

@@ -42,6 +42,7 @@ required PATH-T050
 required PATH-T084
 required PATH-T085
 required PATH-T087
+if-ready PATH-T089
 required TEST-T084
 if-ready ALG-T003
 if-ready ALG-T017
