@@ -171,7 +171,7 @@ A CRL may mark critical only issuingDistributionPoint and
 authorityKeyIdentifier among its own extensions: any other critical CRL
 extension, including a cRLNumber that rssig's CRL reader would admit, makes it unusable
 ([CRL-052](crl.md#crl-052-a-crl-that-marks-its-crlnumber-critical-is-unusable));
-Bouncy Castle also rejects a critical authorityKeyIdentifier (CRL-T066). A
+Bouncy Castle also rejects a critical authorityKeyIdentifier (CRL-056). A
 CRL entry may mark reasonCode and invalidityDate critical, which OpenSSL
 rejects
 ([CRL-072](crl.md#crl-072-a-crl-whose-entry-marks-a-reasoncode-or-invaliditydate-critical-is-usable)). A listing whose every entry for the certificate has reasonCode

@@ -600,7 +600,7 @@ fn crl_extension<'a>(
         // A delta CRL is rejected (CRL-T079).
         Some(27) => Err(Fault::UnsupportedDeltaCrl),
         Some(28) => once(point, || Ok(value)),
-        // authorityKeyIdentifier, whatever its critical flag (CRL-T066).
+        // authorityKeyIdentifier, whatever its critical flag (CRL-056).
         Some(35) => Ok(()),
         _ => unprocessed(critical),
     }

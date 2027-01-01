@@ -73,7 +73,7 @@ crl-041-bmp-string-issuer-matches-a-utf8-subject accept accept revocation CRL-04
 crl-041-teletex-string-issuer-matches-a-utf8-subject accept accept revocation CRL-041
 crl-041-universal-string-issuer-matches-a-utf8-subject accept accept revocation CRL-041
 crl-044-signed-crl-naming-another-serial-verifies accept revocation accept CRL-044
-crl-052-critical-authority-key-identifier-decides accept accept revocation CRL-052 CRL-T066
+crl-052-critical-authority-key-identifier-decides accept accept revocation CRL-052 CRL-056
 crl-066-full-crl-clears-a-reasons-point accept revocation accept CRL-066
 crl-069-the-crl-that-decides-for-a-crl-signer-is-named accept accept revocation CRL-007
 crl-072-critical-invalidity-date-of-another-certificate accept revocation accept CRL-072
