@@ -86,17 +86,7 @@ use x509_cert::crl::CertificateList;
 /// ([`Unjudged::StandInDoesNotEncode`]), a difference from webpki that the
 /// CRL differential predicts (`crl_differential::PredictedDifference`).
 pub(super) fn read(crl: &CertificateList, bytes: &[u8]) -> CrlReading {
-    if crl.tbs_cert_list.next_update.is_some() {
-        return verdict(bytes);
-    }
-    if crate::universal_string::crl_der(crl).ok().as_deref() != Some(bytes) {
-        return CrlReading::NotJudged(Unjudged::NotCanonical);
-    }
-    let mut synthetic = crl.clone();
-    synthetic.tbs_cert_list.next_update = Some(synthetic.tbs_cert_list.this_update);
-    let encoded = crate::universal_string::crl_der(&synthetic);
-    drop(synthetic);
-    let reading = stand_in_verdict(encoded);
+    let reading = read_with(crl, bytes, verdict);
     #[cfg(feature = "crl-differential")]
     if reading == CrlReading::NotJudged(Unjudged::StandInDoesNotEncode) {
         super::crl_differential::expect_predicted(
@@ -108,9 +98,42 @@ pub(super) fn read(crl: &CertificateList, bytes: &[u8]) -> CrlReading {
     reading
 }
 
+/// Whether `crl`, which [`read`] gave `reading`, has no defect but that it is
+/// a delta or an indirect CRL, or names no distribution point, so that what
+/// its entries say can be told (CRL-016). Read again, and only for such a CRL:
+/// the first reading stops at that defect.
+pub(super) fn entries_are_read(crl: &CertificateList, bytes: &[u8], reading: &CrlReading) -> bool {
+    matches!(
+        reading,
+        CrlReading::Rejected(CrlDefect::DeltaCrl | CrlDefect::IndirectCrl)
+    ) && read_with(crl, bytes, |der| read_by(der, Rules::Entries)) == CrlReading::Admitted
+}
+
+/// `verdict` of the CRL's bytes, or of its stand-in copy's ([`read`]).
+fn read_with(
+    crl: &CertificateList,
+    bytes: &[u8],
+    verdict: impl FnOnce(&[u8]) -> CrlReading,
+) -> CrlReading {
+    if crl.tbs_cert_list.next_update.is_some() {
+        return verdict(bytes);
+    }
+    if crate::universal_string::crl_der(crl).ok().as_deref() != Some(bytes) {
+        return CrlReading::NotJudged(Unjudged::NotCanonical);
+    }
+    let mut synthetic = crl.clone();
+    synthetic.tbs_cert_list.next_update = Some(synthetic.tbs_cert_list.this_update);
+    let encoded = crate::universal_string::crl_der(&synthetic);
+    drop(synthetic);
+    stand_in_verdict(encoded, verdict)
+}
+
 /// The reader's verdict on the stand-in copy's encoding;
 /// [`Unjudged::StandInDoesNotEncode`] when the copy does not encode.
-fn stand_in_verdict(encoded: ::der::Result<alloc::vec::Vec<u8>>) -> CrlReading {
+fn stand_in_verdict(
+    encoded: ::der::Result<alloc::vec::Vec<u8>>,
+    verdict: impl FnOnce(&[u8]) -> CrlReading,
+) -> CrlReading {
     match encoded {
         Ok(der) => verdict(&der),
         Err(_) => CrlReading::NotJudged(Unjudged::StandInDoesNotEncode),
@@ -178,6 +201,9 @@ enum Rules {
     /// repeated (CRL-067), is rejected, and one that names its point relative
     /// to the CRL's issuer is admitted (CRL-056).
     Rssig,
+    /// rssig's, but a delta CRL, an indirect one and one that names no
+    /// distribution point are read to the end ([`entries_are_read`]).
+    Entries,
     /// webpki 0.103.16's alone, which repeats only the
     /// issuingDistributionPoint, reasonCode and invalidityDate refuse, and
     /// which takes no point but a fullName.
@@ -191,11 +217,15 @@ enum Rules {
 
 impl Rules {
     fn rejects_repeats(self) -> bool {
-        self == Self::Rssig
+        matches!(self, Self::Rssig | Self::Entries)
     }
 
     fn rejects_disorder(self) -> bool {
-        self == Self::Rssig
+        matches!(self, Self::Rssig | Self::Entries)
+    }
+
+    fn reads_entries(self) -> bool {
+        self == Self::Entries
     }
 }
 
@@ -545,6 +575,8 @@ fn crl_extension<'a>(
     seen.check(rules, id)?;
     match id_ce(id) {
         Some(20) => crl_number(value),
+        // Its BaseCRLNumber has a cRLNumber's form.
+        Some(27) if rules.reads_entries() => crl_number(value),
         // A delta CRL is rejected (CRL-T079).
         Some(27) => Err(Fault::UnsupportedDeltaCrl),
         Some(28) => once(point, || Ok(value)),
@@ -605,7 +637,7 @@ fn issuing_distribution_point(value: &[u8], rules: Rules) -> Result<(), Fault> {
     if attributes {
         return Err(Fault::MalformedExtensions);
     }
-    if indirect {
+    if indirect && !rules.reads_entries() {
         return Err(Fault::UnsupportedIndirectCrl);
     }
     if reasons.is_some() {
@@ -626,6 +658,7 @@ fn issuing_distribution_point(value: &[u8], rules: Rules) -> Result<(), Fault> {
             Err(Fault::IssuerRelativePoint(point.as_ptr() as usize))
         }
         Some((_, Ok((0xa1, name)))) if !name.is_empty() => Ok(()),
+        None if rules.reads_entries() => Ok(()),
         Some((_, Ok((0xa1, _)))) | None => Err(Fault::UnsupportedCrlIssuingDistributionPoint),
         Some(_) => Err(Fault::MalformedExtensions),
     }?;
@@ -697,6 +730,8 @@ fn entry(der: &mut Reader<'_>, rules: Rules) -> Result<(), Fault> {
                     Some(24) => once(&mut invalidity, || {
                         read_all(value, BAD_DER, |time| Ok(read_time(time, FROM_1970)?))
                     }),
+                    // `loaded_crl::names_an_issuer` reads its names.
+                    Some(29) if rules.reads_entries() => Ok(()),
                     Some(29) => Err(Fault::UnsupportedIndirectCrl),
                     _ => unprocessed(critical),
                 }

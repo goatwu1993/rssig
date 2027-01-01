@@ -175,6 +175,42 @@ fn listed_without_reason(serial: u32) -> x509_cert::crl::RevokedCert {
     }
 }
 
+/// [`listed_without_reason`] with a critical certificateIssuer that names
+/// `issuer`.
+fn listed_of(serial: u32, issuer: &str) -> x509_cert::crl::RevokedCert {
+    use x509_cert::ext::pkix::name::{GeneralName, GeneralNames};
+    let names: GeneralNames = vec![GeneralName::DirectoryName(Name::from_str(issuer).unwrap())];
+    x509_cert::crl::RevokedCert {
+        crl_entry_extensions: Some(vec![extension_of(
+            "2.5.29.29",
+            true,
+            &names.to_der().unwrap(),
+        )]),
+        ..listed_without_reason(serial)
+    }
+}
+
+/// A deltaCRLIndicator: BaseCRLNumber 1.
+fn delta_indicator() -> x509_cert::ext::Extension {
+    extension_of("2.5.29.27", true, &[2, 1, 1])
+}
+
+/// A current root CRL, newer than good.crl, with `extension` and `entries`.
+fn crl_listing(
+    extension: x509_cert::ext::Extension,
+    entries: Vec<x509_cert::crl::RevokedCert>,
+) -> Vec<u8> {
+    crl_full(
+        "CN=rssig test root",
+        &identity().root_key,
+        NOW - 50,
+        Some(NOW + 1000),
+        None,
+        vec![extension],
+        Some(entries),
+    )
+}
+
 /// An entry listing `serial` with reasonCode keyCompromise (1), non-critical,
 /// revoked ten seconds before [`remove_from_crl`]'s entry.
 fn key_compromise(serial: u32) -> x509_cert::crl::RevokedCert {
@@ -1372,6 +1408,49 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                         }]),
                     },
                 ]),
+            ),
+        ),
+        // CRL-016: the same entry in a delta CRL (BaseCRLNumber 1), which
+        // revokes nothing beside good.crl, and with its reasonCode critical,
+        // which revokes there.
+        (
+            "crl-root-delta-remove-from-crl.crl",
+            crl_listing(delta_indicator(), vec![remove_from_crl(2)]),
+        ),
+        // The same for serial 0x386, the signer of time-expired-timestamped.exe.
+        (
+            "crl-root-delta-remove-from-crl-timestamped-signer.crl",
+            crl_listing(delta_indicator(), vec![remove_from_crl(0x386)]),
+        ),
+        (
+            "crl-root-delta-remove-from-crl-critical.crl",
+            crl_listing(
+                delta_indicator(),
+                vec![x509_cert::crl::RevokedCert {
+                    crl_entry_extensions: Some(vec![extension_of(
+                        "2.5.29.21",
+                        true,
+                        &[0x0a, 1, 8],
+                    )]),
+                    ..remove_from_crl(2)
+                }],
+            ),
+        ),
+        // CRL-016: an indirect CRL whose entry of serial 2 is another CA's, as
+        // the entry before it names that CA (RFC 5280, section 5.3.3), and one
+        // whose entry of serial 2 names the root again.
+        (
+            "crl-root-indirect-signer-entry-of-another-ca.crl",
+            crl_listing(
+                extension_of("2.5.29.28", true, &[0x30, 3, 0x84, 1, 0xff]),
+                vec![listed_of(9, "CN=rssig other CA"), listed_without_reason(2)],
+            ),
+        ),
+        (
+            "crl-root-indirect-entry-of-its-own-ca.crl",
+            crl_listing(
+                extension_of("2.5.29.28", true, &[0x30, 3, 0x84, 1, 0xff]),
+                vec![listed_of(9, "CN=rssig other CA"), listed_of(2, root)],
             ),
         ),
         // The removeFromCRL listing in a CRL without nextUpdate: the CRL is

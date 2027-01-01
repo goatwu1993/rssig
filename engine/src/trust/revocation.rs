@@ -7,8 +7,8 @@ use super::extensions::with_extension_defect;
 use super::issuer_key::{IssuerKey, Spki};
 use super::listed_points::{self, Coverage, Reading};
 use super::loaded_crl::{
-    AuthorityCert, DiscountedEntry, LoadedCrl, Rejection, listed_after_signing, lists_releasing,
-    lists_revoking,
+    AuthorityCert, DiscountedEntry, LoadedCrl, Rejection, listed_after_signing, lists_apart,
+    lists_releasing, lists_revoking,
 };
 use super::loading;
 use super::names::CanonicalName;
@@ -853,6 +853,13 @@ pub(super) fn evaluate_crls(
     } else {
         Vec::new()
     };
+    // Beside a deciding CRL of the issuer's own key that does not list the
+    // certificate, a delta CRL's removeFromCRL and an indirect CRL's entry of
+    // another CA do not count (CRL-016). They count beside any other, so that
+    // none is discounted, released or cleared for them.
+    if own_usable.is_some_and(|(own, _)| !listings.contains(&own)) {
+        counting_listings.retain(|&(j, _)| !lists_apart(&crls[j], serial));
+    }
     // Whether a listing in a CRL of this thisUpdate counts beside a deciding
     // CRL from `decided`: one at least as new, or, where another key's CRL
     // decides, any the issuer's own key signed.

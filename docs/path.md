@@ -3242,15 +3242,16 @@ does, in one boundary (`engine/src/universal_string.rs`):
   bytes, so a value under 0xDC there does not refuse it, as before
   (`a_general_name_with_the_placeholder_tag_still_decodes`).
 
-What it leaves as it was: a UniversalString in an extension
-(a directoryName in subjectAltName, nameConstraints, authorityKeyIdentifier,
-cRLDistributionPoints or a CRL entry's certificateIssuer, or an ediPartyName)
-does not decode, so that extension is malformed as before (PATH-013; PATH-T050
-tracks reading it), but for the names of a CRL's issuingDistributionPoint and a
-certificate's issuerAltName, which are read to match a partition's scope
-(CRL-010, CRL-T130); and the AppX Publisher check does not read a
-UniversalString subject as text: it is keyed by its tag and bytes, as any value
-that check has no text for (APPX-T008 decides what that key becomes).
+What it leaves as it was: a UniversalString in an extension (a directoryName in
+subjectAltName, nameConstraints, authorityKeyIdentifier or
+cRLDistributionPoints, or an ediPartyName) does not decode, so that extension
+is malformed as before (PATH-013; PATH-T050 tracks reading it), but for the
+names of a CRL's issuingDistributionPoint and a certificate's issuerAltName,
+which are read to match a partition's scope (CRL-010, CRL-T130), and of a CRL
+entry's certificateIssuer, which are read to tell whose certificate the entry
+lists (CRL-016); and the AppX Publisher check does not read a UniversalString
+subject as text: it is keyed by its tag and bytes, as any value that check has
+no text for (APPX-T008 decides what that key becomes).
 
 - **Status:** Decided
 - **Decided by:** owner, 2026-12-10 (Claude conversation, relayed by the

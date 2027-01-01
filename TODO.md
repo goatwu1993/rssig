@@ -213,7 +213,7 @@ that.
 - [ ] **PATH-T047** fix: Let a signer written twice verify through the copy its issuer signed (owner decision: it accepts more).
   CMS-004 picks the smaller encoding of a signer the file holds twice, written two ways, and the builder verifies that one over its own bytes (PATH-032), so a file whose issuer signed only the larger copy fails though it holds a copy that verifies. Choosing a copy that verifies accepts more: ask first. Found in PATH-032's review of the signer.
 - [ ] **PATH-T050** fix: Read a UniversalString in the names of extensions and in a multi-valued RDN (owner decision).
-  PATH-034 reads one in an issuer, a subject and a TSTInfo `tsa` name. One in a directoryName of a subjectAltName, nameConstraints, authorityKeyIdentifier, cRLDistributionPoints or a CRL entry's certificateIssuer, or in an ediPartyName, still does not decode (x509-cert's `GeneralName`), so the extension is malformed (PATH-013) and the certificate or CRL fails as before; OpenSSL reads them. A UniversalString in an RDN of several attributes is left as it is as well (`der` sorts the attributes, and the placeholder tag could reorder them; `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`). Reading them accepts more: ask first. Guarded by `an_extension_name_with_a_universal_string_does_not_decode`. Found in PATH-T006.
+  PATH-034 reads one in an issuer, a subject and a TSTInfo `tsa` name. One in a directoryName of a subjectAltName, nameConstraints, authorityKeyIdentifier or cRLDistributionPoints, or in an ediPartyName, still does not decode (x509-cert's `GeneralName`), so the extension is malformed (PATH-013) and the certificate or CRL fails as before; OpenSSL reads them. A UniversalString in an RDN of several attributes is left as it is as well (`der` sorts the attributes, and the placeholder tag could reorder them; `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`). Reading them accepts more: ask first. Guarded by `an_extension_name_with_a_universal_string_does_not_decode`. Found in PATH-T006.
 - [ ] **PATH-T075** test: Read the roots of a macOS store for extensions that do not decode.
   A path that ends at such a root fails (PATH-013, PATH-T016). Of Ubuntu 24.04's `ca-certificates.crt` and Microsoft's code signing
   and timestamping lists (`codesignctl.pem`, `timestampctl.pem` in Ubuntu's `dotnet-sdk-8.0`), 449 roots in all, none has one, each read
@@ -279,11 +279,11 @@ that.
 - [ ] **CRL-T141** fix: Take CRL retrieval's limits from OpenSSL and Bouncy Castle (owner decision).
   Detail in [crl-t141.md](docs/tasks/crl-t141.md). LIMIT-T006 and LIMIT-T008 pin today's, and LIMIT-T010 documents it.
 - [ ] **CRL-T006** fix: Decide unsupported-but-applicable CRL handling. Partly decided in PR #60: the best CRL decides, as in OpenSSL and Bouncy Castle, so a stale, delta, indirect, unsupported or out-of-scope CRL is set aside when another CRL of the issuer is usable and authoritative (full-plus-delta and old-beside-current deployments verify). Detail in [crl-t006.md](docs/tasks/crl-t006.md).
-  Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143), carried out by CRL-T076 and CRL-003:
+  Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143), carried out by CRL-016 and CRL-003:
   a `removeFromCRL` entry in a delta CRL, and an indirect CRL entry whose certificateIssuer names another CA,
-  do not revoke beside a full CRL (CRL-T076); a CRL whose signature algorithm is unsupported and whose
+  do not revoke beside a full CRL (CRL-016); a CRL whose signature algorithm is unsupported and whose
   authorityKeyIdentifier names another key is set aside like a failing CRL naming another key (CRL-003).
-  CRL-T076 accepts more than today. Still the owner's (the references disagree or have no equivalent): delta-CRL
+  Still the owner's (the references disagree or have no equivalent): delta-CRL
   support itself, an indirect CRL as the only CRL, and reporting set-aside CRLs (CRL-T002).
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): add delta-CRL support (CRL-T079); an indirect CRL that is the only CRL stays unusable; reporting set-aside CRLs is CRL-T002.
 - [ ] **CRL-T007** test: Finish CRL rejection reason coverage. Deliberately skipped in PR #46. Detail in [crl-t007.md](docs/tasks/crl-t007.md).
@@ -474,9 +474,6 @@ that.
 - [ ] **CRL-T158** fix: Decide whether CRL-061, CRL-008 and CRL-053 compare names as OpenSSL does (owner decision).
   They use CRL-041 alone, so a name only OpenSSL finds equal misses a body that did not load (CRL-061), two issuers of
   one name (CRL-008) and a root of the same key without cRLSign (CRL-053). OpenSSL lacks all three; it rejects more.
-- [ ] **CRL-T076** fix: Let neither a delta CRL's removeFromCRL entry nor an indirect entry naming another CA revoke beside a full CRL.
-  Owner decision (2026-12-01, delegated: OpenSSL and Bouncy Castle agree). Accepts more: a certificate the full CRL
-  leaves good verifies. From CRL-T006. Detail in [crl-t076.md](docs/tasks/crl-t076.md).
 - [ ] **CRL-T164** fix: Decide whether an unverifiable CRL naming another certificate is set aside (owner decision).
   A CRL of an unsupported algorithm that names it by issuer and serial number alone is `invalid_crl`; one that names
   another key identifier is set aside (CRL-003), as OpenSSL and Bouncy Castle do with both. It would accept more.

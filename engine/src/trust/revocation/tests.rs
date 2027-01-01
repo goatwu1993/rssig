@@ -363,7 +363,7 @@ fn a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() {
     });
     assert!(revoked(&[invalidity]));
     // Any critical entry extension blocks a release, certificateIssuer
-    // included: rssig matches entries by serial alone (CRL-T076).
+    // included: no usable CRL has one (CRL-056).
     let issuer_entry = edited(REMOVED, |crl| {
         let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
         let mut other = entries[0].clone();
@@ -469,6 +469,473 @@ fn a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() {
     let expired =
         LoadedCrl::load(include_bytes!("../../../../tests/fixtures/expired.crl")).unwrap();
     assert!(good(&[removed(), expired]));
+}
+
+/// A CRL's certificateIssuer, critical as RFC 5280 has it, of these
+/// GeneralNames.
+fn certificate_issuer(names: &[u8]) -> x509_cert::ext::Extension {
+    let value = ::der::asn1::AnyRef::new(::der::Tag::Sequence, names).unwrap();
+    crl_extension("2.5.29.29", true, &value.to_der().unwrap())
+}
+
+/// A directoryName of `CN=<name>`, as a GeneralName.
+fn directory(name: &str) -> Vec<u8> {
+    use core::str::FromStr as _;
+    let name = x509_cert::name::Name::from_str(&format!("CN={name}")).unwrap();
+    let name = name.to_der().unwrap();
+    assert!(name.len() < 126);
+    [&[0xa4, u8::try_from(name.len()).unwrap()], name.as_slice()].concat()
+}
+
+/// The same of a commonName of this tag and value.
+fn common_name(tag: u8, value: &[u8]) -> Vec<u8> {
+    let tlv = |tag: u8, body: &[u8]| [&[tag, u8::try_from(body.len()).unwrap()], body].concat();
+    let attribute = [&[6, 3, 0x55, 4, 3][..], &tlv(tag, value)].concat();
+    tlv(0xa4, &tlv(0x30, &tlv(0x31, &tlv(0x30, &attribute))))
+}
+
+/// `revoked.crl` with these entries (serial, extensions) and these CRL
+/// extensions more, newer than `good.crl`.
+fn listing_crl(
+    extensions: &[x509_cert::ext::Extension],
+    entries: &[(u32, Vec<x509_cert::ext::Extension>)],
+) -> LoadedCrl {
+    edited(
+        include_bytes!("../../../../tests/fixtures/revoked.crl"),
+        |crl| {
+            let tbs = &mut crl.tbs_cert_list;
+            tbs.this_update = at(AT - 10);
+            tbs.crl_extensions
+                .as_mut()
+                .unwrap()
+                .extend_from_slice(extensions);
+            let first = tbs.revoked_certificates.as_ref().unwrap()[0].clone();
+            let entry = |(serial, extensions): &(u32, Vec<_>)| x509_cert::crl::RevokedCert {
+                serial_number: x509_cert::serial_number::SerialNumber::from(*serial),
+                crl_entry_extensions: (!extensions.is_empty()).then(|| extensions.clone()),
+                ..first.clone()
+            };
+            tbs.revoked_certificates = Some(entries.iter().map(entry).collect());
+        },
+    )
+}
+
+/// CRL-016: an entry whose certificateIssuer is the CRL's issuer only as
+/// OpenSSL compares names is its own CA's, and counts. X.680 has no underscore
+/// in a PrintableString.
+#[test]
+fn an_entry_naming_its_crls_issuer_as_openssl_alone_compares_it_is_its_own() {
+    use core::str::FromStr as _;
+    let indirect = || crl_extension("2.5.29.28", true, &[0x30, 3, 0x84, 1, 0xff]);
+    for (tag, value, apart) in [
+        (0x13, b"Acme_CA", false),
+        (0x0c, b"Acme_CA", false),
+        (0x13, b"Acme_CB", true),
+        (0x0c, b"Acme_CB", true),
+    ] {
+        let named = vec![certificate_issuer(&common_name(tag, value))];
+        let crl = edited(&listing_crl(&[indirect()], &[(2, named)]).bytes, |crl| {
+            crl.tbs_cert_list.issuer = x509_cert::name::Name::from_str("CN=Acme_CA").unwrap();
+        });
+        assert_eq!(
+            crate::trust::loaded_crl::lists_apart(&crl, &[2]),
+            apart,
+            "{tag:#x} {value:?}"
+        );
+    }
+}
+
+/// CRL-016: beside a usable full CRL that leaves the certificate good, a delta
+/// CRL's removeFromCRL entry and an indirect CRL's entry of another CA do not
+/// revoke it, and every near miss does. Alone, no such CRL clears or revokes.
+#[test]
+fn a_listing_that_revokes_nothing_of_the_issuer_does_not_count_beside_a_full_crl() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let full = || LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap();
+    let delta = || crl_extension("2.5.29.27", true, &[2, 1, 1]);
+    let point = |fields: &[u8]| {
+        let length = u8::try_from(fields.len()).unwrap();
+        crl_extension("2.5.29.28", true, &[&[0x30, length], fields].concat())
+    };
+    let indirect = || point(&[0x84, 1, 0xff]);
+    let removed = || vec![reason(8)];
+    let other = || vec![certificate_issuer(&directory("other CA"))];
+    let own = || vec![certificate_issuer(&directory("rssig test root"))];
+    let critical = |oid, value: &[u8]| crl_extension(oid, true, value);
+    let uri = [0x86, 1, b'a'];
+    // (what, CRL extensions, entries, whether the listing counts)
+    let rows = [
+        (
+            "removed by a delta",
+            vec![delta()],
+            vec![(2, removed())],
+            false,
+        ),
+        (
+            "removed twice by a delta",
+            vec![delta()],
+            vec![(2, removed()), (2, removed())],
+            false,
+        ),
+        ("another CA's", vec![indirect()], vec![(2, other())], false),
+        (
+            "another CA's by the entry before",
+            vec![indirect()],
+            vec![(9, other()), (2, vec![reason(1)]), (2, vec![])],
+            false,
+        ),
+        (
+            "another CA's, named by a URI too",
+            vec![indirect()],
+            vec![(
+                2,
+                vec![certificate_issuer(
+                    &[&uri[..], &directory("other CA")].concat(),
+                )],
+            )],
+            false,
+        ),
+        (
+            "removed and another CA's, by an indirect delta",
+            vec![delta(), indirect()],
+            vec![(2, removed()), (2, other())],
+            false,
+        ),
+        (
+            "its own CA's, removed by an indirect delta",
+            vec![delta(), indirect()],
+            vec![(2, [removed(), own()].concat())],
+            false,
+        ),
+        (
+            "removed by a delta for user certificates",
+            vec![delta(), point(&[0x81, 1, 0xff])],
+            vec![(2, removed())],
+            false,
+        ),
+        (
+            "held by a delta",
+            vec![delta()],
+            vec![(2, vec![reason(6)])],
+            true,
+        ),
+        ("listed by a delta", vec![delta()], vec![(2, vec![])], true),
+        (
+            "removed and listed by a delta",
+            vec![delta()],
+            vec![(2, removed()), (2, vec![])],
+            true,
+        ),
+        (
+            "removed by a delta, critically",
+            vec![delta()],
+            vec![(2, vec![critical("2.5.29.21", &[0x0a, 1, 8])])],
+            true,
+        ),
+        (
+            "removed by a delta with a critical entry extension elsewhere",
+            vec![delta()],
+            vec![
+                (2, removed()),
+                (9, vec![critical("2.5.29.21", &[0x0a, 1, 1])]),
+            ],
+            true,
+        ),
+        (
+            "removed and compromised in one entry",
+            vec![delta()],
+            vec![(2, vec![reason(8), reason(1)])],
+            true,
+        ),
+        (
+            "removed by a delta with an unknown critical extension",
+            vec![delta(), critical("1.2.3.4", &[5, 0])],
+            vec![(2, removed())],
+            true,
+        ),
+        (
+            "removed by a delta with a malformed BaseCRLNumber",
+            vec![crl_extension("2.5.29.27", true, &[5, 0])],
+            vec![(2, removed())],
+            true,
+        ),
+        (
+            "removed by a delta for some reasons",
+            vec![delta(), point(&[0x83, 2, 6, 0x40])],
+            vec![(2, removed())],
+            true,
+        ),
+        (
+            "removed by an indirect full CRL",
+            vec![indirect()],
+            vec![(2, removed())],
+            true,
+        ),
+        ("no CA named", vec![indirect()], vec![(2, vec![])], true),
+        ("its own CA's", vec![indirect()], vec![(2, own())], true),
+        (
+            "its own CA's again",
+            vec![indirect()],
+            vec![(9, other()), (8, own()), (2, vec![])],
+            true,
+        ),
+        (
+            "its own CA's before another",
+            vec![indirect()],
+            vec![(2, vec![]), (9, other())],
+            true,
+        ),
+        (
+            "removed by an indirect delta, the CA named by what does not read",
+            vec![delta(), indirect()],
+            vec![(
+                2,
+                [removed(), vec![crl_extension("2.5.29.29", true, &[5, 0])]].concat(),
+            )],
+            true,
+        ),
+        (
+            "another CA's, and another serial's CA named by what does not read",
+            vec![indirect()],
+            vec![
+                (2, other()),
+                (9, vec![crl_extension("2.5.29.29", true, &[5, 0])]),
+            ],
+            true,
+        ),
+        (
+            "removed by an indirect delta, and another serial's CA named by what does not read",
+            vec![delta(), indirect()],
+            vec![
+                (9, vec![crl_extension("2.5.29.29", true, &[5, 0])]),
+                (8, other()),
+                (2, removed()),
+            ],
+            true,
+        ),
+        (
+            "removed by an indirect delta, the CA named by a URI alone",
+            vec![delta(), indirect()],
+            vec![(2, [removed(), vec![certificate_issuer(&uri)]].concat())],
+            true,
+        ),
+        (
+            "another CA's, and another serial's CA named by a URI alone",
+            vec![indirect()],
+            vec![(2, other()), (9, vec![certificate_issuer(&uri)])],
+            true,
+        ),
+        (
+            "removed by an indirect delta, and another serial's CA named by a URI alone",
+            vec![delta(), indirect()],
+            vec![
+                (9, vec![certificate_issuer(&uri)]),
+                (8, other()),
+                (2, removed()),
+            ],
+            true,
+        ),
+        (
+            "another CA's and its own",
+            vec![indirect()],
+            vec![(2, other()), (2, own())],
+            true,
+        ),
+        (
+            "both CAs' in one entry",
+            vec![indirect()],
+            vec![(
+                2,
+                vec![certificate_issuer(
+                    &[directory("other CA"), directory("rssig test root")].concat(),
+                )],
+            )],
+            true,
+        ),
+        (
+            "its own CA's, in another case",
+            vec![indirect()],
+            vec![(2, vec![certificate_issuer(&directory("RSSIG  Test Root"))])],
+            true,
+        ),
+        (
+            "another CA's, critically compromised",
+            vec![indirect()],
+            vec![(
+                2,
+                [other(), vec![critical("2.5.29.21", &[0x0a, 1, 1])]].concat(),
+            )],
+            true,
+        ),
+        (
+            "named by a URI alone",
+            vec![indirect()],
+            vec![(2, vec![certificate_issuer(&uri)])],
+            true,
+        ),
+        (
+            "named by nothing",
+            vec![indirect()],
+            vec![(2, vec![certificate_issuer(&[])])],
+            true,
+        ),
+        (
+            "named by what does not read",
+            vec![indirect()],
+            vec![(2, vec![crl_extension("2.5.29.29", true, &[5, 0])])],
+            true,
+        ),
+        (
+            "named twice",
+            vec![indirect()],
+            vec![(2, [other(), other()].concat())],
+            true,
+        ),
+        (
+            "another CA's, by a UniversalString (PATH-034)",
+            vec![indirect()],
+            vec![(
+                2,
+                vec![certificate_issuer(&common_name(0x1c, &[0, 0, 0, b'Z']))],
+            )],
+            false,
+        ),
+        (
+            "named by no Unicode text (CRL-041)",
+            vec![indirect()],
+            vec![(2, vec![certificate_issuer(&common_name(0x0c, b"\xc3("))])],
+            true,
+        ),
+        (
+            "another CA's in a CRL without a point",
+            vec![],
+            vec![(2, other())],
+            true,
+        ),
+        (
+            "another CA's in a CRL that says it is not indirect",
+            vec![point(&[0x81, 1, 0xff])],
+            vec![(2, other())],
+            true,
+        ),
+        (
+            "removed by a delta that names a CA and is not indirect",
+            vec![delta()],
+            vec![(2, removed()), (9, other())],
+            true,
+        ),
+        (
+            "another CA's in a delta that says it is not indirect",
+            vec![delta(), point(&[0x81, 1, 0xff])],
+            vec![(2, other())],
+            true,
+        ),
+    ];
+    for (what, extensions, entries, counts) in rows {
+        let listing = || listing_crl(&extensions, &entries);
+        for (at, crls) in [[full(), listing()], [listing(), full()]]
+            .iter()
+            .enumerate()
+        {
+            match evaluated(&cert, true, crls) {
+                Outcome::Good(index) => assert!(!counts && index == at, "{what}"),
+                Outcome::Revoked(_) => assert!(counts, "{what}"),
+                Outcome::Missing(_) => panic!("{what}: unknown"),
+            }
+        }
+        assert!(
+            matches!(
+                evaluated(&cert, true, &[listing()]),
+                Outcome::Missing(Some(_))
+            ),
+            "{what}, alone"
+        );
+        // Without nextUpdate it is read as with one.
+        let undated = edited(&listing().bytes, |crl| crl.tbs_cert_list.next_update = None);
+        let good = matches!(evaluated(&cert, true, &[full(), undated]), Outcome::Good(0));
+        assert_eq!(good, !counts, "{what}, without nextUpdate");
+    }
+    // A critical cRLNumber is a defect of its own (CRL-052).
+    let numbered = edited(&listing_crl(&[delta()], &[(2, removed())]).bytes, |crl| {
+        mark_crl_number_critical(&mut crl.tbs_cert_list);
+    });
+    assert!(matches!(
+        evaluated(&cert, true, &[full(), numbered]),
+        Outcome::Revoked(_)
+    ));
+    // The full CRL's own listing still revokes, and still releases alone.
+    let removal = || listing_crl(&[delta()], &[(2, removed())]);
+    let revoked =
+        LoadedCrl::load(include_bytes!("../../../../tests/fixtures/revoked.crl")).unwrap();
+    assert!(matches!(
+        evaluated(&cert, true, &[revoked, removal()]),
+        Outcome::Revoked(_)
+    ));
+    // A full CRL that lists it, only with removeFromCRL or, for a timestamped
+    // signer, dated after the signing time, clears nothing beside the entry
+    // (CRL-016, TIME-015).
+    let released = LoadedCrl::load(include_bytes!(
+        "../../../../tests/fixtures/crl-root-remove-from-crl.crl"
+    ))
+    .unwrap();
+    assert!(matches!(
+        evaluated(&cert, true, &[released, removal()]),
+        Outcome::Revoked(_)
+    ));
+    let superseded = || {
+        edited(
+            include_bytes!("../../../../tests/fixtures/revoked.crl"),
+            |crl| {
+                crl.tbs_cert_list.this_update = at(AT - 20);
+                let entry = &mut crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0];
+                entry.crl_entry_extensions = Some(vec![reason(4)]);
+            },
+        )
+    };
+    let signed = superseded().tbs.revoked_certificates.as_ref().unwrap()[0]
+        .revocation_date
+        .to_unix_duration()
+        .as_secs()
+        - 1;
+    let timestamped = |crls: &[LoadedCrl]| evidence_signed_at(&cert, true, crls, &[], Some(signed));
+    let outcome = timestamped(&[superseded()]).outcome;
+    assert!(matches!(outcome, Outcome::Good(0)));
+    let outcome = timestamped(&[superseded(), removal()]).outcome;
+    assert!(matches!(outcome, Outcome::Revoked(_)));
+    // Beside one that does not list it, the entry is logged as not deciding.
+    let evidence = timestamped(&[full(), removal()]);
+    assert!(matches!(evidence.outcome, Outcome::Good(0)));
+    assert_eq!(evidence.ignored_listings, 1);
+    // A malformed authorityKeyIdentifier is a defect of its own (CRL-005).
+    let mut unnamed = removal();
+    unnamed.authority_key = Err(());
+    assert!(matches!(
+        evaluated(&cert, true, &[full(), unnamed]),
+        Outcome::Revoked(_)
+    ));
+}
+
+/// CRL-016: the names of a certificateIssuer are read once for a serial,
+/// however many of its entries they stand for.
+#[test]
+fn a_named_issuer_is_read_once_for_a_serial() {
+    use crate::trust::counts::crl_entry_issuers_read;
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let other = || vec![certificate_issuer(&directory("other CA"))];
+    let mut entries = vec![(9, other())];
+    entries.extend((0..50).map(|_| (2, vec![])));
+    entries.push((2, other()));
+    entries.extend((0..50).map(|_| (2, vec![])));
+    let indirect = crl_extension("2.5.29.28", true, &[0x30, 3, 0x84, 1, 0xff]);
+    let crls = [
+        LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap(),
+        listing_crl(&[indirect], &entries),
+    ];
+    crl_entry_issuers_read();
+    for _ in 0..3 {
+        assert!(matches!(evaluated(&cert, true, &crls), Outcome::Good(0)));
+    }
+    assert_eq!(crl_entry_issuers_read(), 2);
 }
 
 /// A CRL without nextUpdate revokes alone under webpki's other rules and
@@ -4396,5 +4863,101 @@ fn of_another_keys_equally_new_crls_one_without_a_key_identifier_decides() {
         }
         let (evidence, _, crls) = evidence_by(signed);
         assert!(matches!(evidence.outcome, Outcome::Good(i) if crls[i].bytes == expected));
+    }
+}
+
+/// CRL-016: a delta CRL's removeFromCRL stops counting only beside a deciding
+/// CRL of the issuer's own key, and only where it would count. Beside another
+/// key's (CRL-007) it revokes, whatever its age, and one that is expired or
+/// cannot be verified leaves the status unknown. One that is forged or cannot
+/// be verified keeps TIME-015 from discounting another listing. The same CRL
+/// without the entry does none of it.
+#[test]
+fn a_removal_by_a_delta_crl_still_blocks_where_no_crl_of_the_issuers_own_key_decides() {
+    /// What the path issuer's key and the issuer's other keys say of each CRL.
+    struct Checks(Vec<(Option<bool>, AnotherKey)>);
+    impl CrlKeys for Checks {
+        fn path_issuer(&mut self, index: usize, _: &LoadedCrl) -> SignatureCheck {
+            Ok(self.0[index].0)
+        }
+        fn another(&mut self, index: usize, _: &LoadedCrl) -> AnotherKey {
+            self.0[index].1.clone()
+        }
+        fn awaits_own(&self, _: &DecodedCertificate) -> bool {
+            false
+        }
+    }
+    let cert = DecodedCertificate::from_certificate(signer(include_bytes!(
+        "../../../../tests/fixtures/good-pe64.exe"
+    )));
+    let delta = |key: Option<&[u8]>, this_update: u64, listed: bool| {
+        let crl = edited(&naming(key, this_update, listed).bytes, |crl| {
+            let tbs = &mut crl.tbs_cert_list;
+            let indicator = crl_extension("2.5.29.27", true, &[2, 1, 1]);
+            tbs.crl_extensions.as_mut().unwrap().push(indicator);
+            for entry in tbs.revoked_certificates.iter_mut().flatten() {
+                entry.crl_entry_extensions = Some(vec![reason(8)]);
+            }
+        });
+        assert_eq!(
+            crate::trust::loaded_crl::lists_apart(&crl, &[2]),
+            listed,
+            "the entry is one that does not count"
+        );
+        crl
+    };
+    // The CRL is first, what its own key's check says of it, and the one
+    // beside it: another key's that lists no one, or a listing of the issuer's
+    // own after the signing time.
+    let judged = |crl: LoadedCrl, check: Option<bool>, discounted: bool| {
+        let refused = loading::RefusedCrls {
+            bodies: &[],
+            names: &Default::default(),
+        };
+        let (beside, by, signed_at) = if discounted {
+            let listing = listed_for(naming(Some(&[1]), AT - 10, true), AT - 50, 4);
+            let by = (Some(true), AnotherKey::Unknown);
+            (listing, by, Some(signer_at(AT - 100)))
+        } else {
+            let by = (Some(false), certified().unwrap_err());
+            (naming(Some(OTHER_KEY), AT - 10, false), by, None)
+        };
+        let keys = &mut Checks(vec![(check, AnotherKey::Unknown), by]);
+        let position = Position::Signer { signed_at };
+        let crls = [crl, beside];
+        evaluate_crls(&cert, position, &key_named(&[1]), &crls, refused, AT, keys)
+            .unwrap()
+            .outcome
+    };
+    for age in [5, 500] {
+        let of = |listed| judged(delta(None, AT - age, listed), Some(true), false);
+        assert!(matches!(of(true), Outcome::Revoked(_)), "{age} seconds old");
+        assert!(matches!(of(false), Outcome::Good(1)), "{age} seconds old");
+    }
+    let expired = |listed| {
+        edited(&delta(None, AT - 5, listed).bytes, |crl| {
+            crl.tbs_cert_list.next_update = Some(at(AT - 1));
+        })
+    };
+    let third: Option<&[u8]> = Some(&[9]);
+    let unknown = |crl: &dyn Fn(bool) -> LoadedCrl, check| {
+        assert!(matches!(
+            judged(crl(true), check, false),
+            Outcome::Missing(_)
+        ));
+        assert!(matches!(judged(crl(false), check, false), Outcome::Good(1)));
+    };
+    unknown(&expired, Some(true));
+    unknown(&|listed| delta(None, AT - 5, listed), None);
+    unknown(&|listed| delta(third, AT - 5, listed), None);
+    for (key, check) in [
+        (None, Some(false)),
+        (third, Some(false)),
+        (None, None),
+        (third, None),
+    ] {
+        let of = |listed| judged(delta(key, AT - 5, listed), check, true);
+        assert!(matches!(of(true), Outcome::Revoked(_)), "{key:?} {check:?}");
+        assert!(matches!(of(false), Outcome::Good(1)), "{key:?} {check:?}");
     }
 }

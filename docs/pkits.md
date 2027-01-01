@@ -313,7 +313,7 @@ PR #521's head (PATH-T082), which accepts 4.13.34 and 4.13.36, rejections that
 agreed only for want of the capability, and of the run of 2026-12-31 on PR #539's
 head (PATH-T083), where a CA may sign: 4.6.6, 4.6.8, 4.6.10, 4.6.12, 4.6.14,
 4.8.6.1 to 4.8.8, 4.14.11 and 4.14.13 moved to agree, and 4.12.10 got another
-rejection. (The
+rejection, and of that on PR #570's head (CRL-T076), which moved 4.15.7 to agree. (The
 triage of 2026-12-03 judged every row against PKITS's result for an
 application that processes policies, delta CRLs, every name form and every
 distribution point and CRL form, which is not rssig: it counted four
@@ -334,7 +334,7 @@ reason.)
 | rssig fail-closed | 3 |
 | rssig rejects for another reason than PKITS names | 11 |
 | Judged against this harness's own reading, not PKITS's | 9 |
-| of them: agree, fail-open, fail-closed, other reason | 6, 0, 2, 1 |
+| of them: agree, fail-open, fail-closed, other reason | 7, 0, 1, 1 |
 | Not judged: applies only with a capability rssig lacks | 0 |
 | Judged with the inputs the test sets, through the test-only entry | 34 |
 | of them: agree, fail-open, fail-closed, other reason | 34, 0, 0, 0 |
@@ -458,7 +458,6 @@ rssig. They are not counted as PKITS's fail-closed or other reason.
 | Test | Class | rssig | Entry or task | Why |
 | --- | --- | --- | --- | --- |
 | `4.15.4` | fail-closed | `certificate_revoked` | CRL-016, CRL-T079 | Only the delta CRL lists the certificate; the complete CRL, which is current, does not. An application that does not check delta CRLs decides by the complete CRL and accepts the path. rssig takes the delta CRL's listing, the newest, as revoking (CRL-016). CRL-T079 adds delta CRLs. |
-| `4.15.7` | fail-closed | `certificate_revoked` | CRL-T076 | Only the delta CRL names the certificate, with removeFromCRL, and the complete CRL does not list it, so the path validates with delta CRLs or without them. rssig takes the delta entry as revoking beside the complete CRL. Already decided, not yet done: CRL-T076. |
 | `4.15.10` | other-reason | `invalid_crl:delta_crl` | CRL-012, CRL-T079 | By the complete CRL alone: its nextUpdate has passed, so without delta CRLs there is no current status. rssig reports the delta CRL it cannot use rather than the stale complete CRL (CRL-012). CRL-T079 adds delta CRLs. |
 
 ## Changing the triage

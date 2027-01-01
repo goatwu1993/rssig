@@ -31,5 +31,4 @@
 4.12.10 other-reason certificate_chain_invalid:invalid_signature PATH-025
 4.13.14 fail-closed certificate_chain_invalid:name_constraint_violation PATH-022
 4.15.4 fail-closed certificate_revoked CRL-016,CRL-T079
-4.15.7 fail-closed certificate_revoked CRL-T076
 4.15.10 other-reason invalid_crl:delta_crl CRL-012,CRL-T079
