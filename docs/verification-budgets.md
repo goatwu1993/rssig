@@ -40,9 +40,10 @@ unsigned attributes cannot be read, is counted. So under `--signatures any` a
 rule that rejects a signature sooner can leave room for another signature,
 which then verifies: the **budget effect**. A rule that spares a path search
 does the same when that search would have met a limit that fails the file
-(LIMIT-011, LIMIT-012). The owner has allowed it one rule
-at a time (CMS-019, CMS-022, TSA-005, PATH-013, PATH-014, PATH-023, PATH-039, PATH-050). A new rule that meets it needs the owner's
-answer, or judges after the work it would spare.
+(LIMIT-011, LIMIT-012). The owner allowed it one rule
+at a time (CMS-019, CMS-022, TSA-005, PATH-013, PATH-014, PATH-023, PATH-039, PATH-050), then for
+every rule (POLICY-001, "Left unread"): a new rule that meets it is listed in its pull
+request, not asked first.
 
 ## What has a limit of its own
 
