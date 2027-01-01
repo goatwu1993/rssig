@@ -35,6 +35,8 @@ required CRL-T154
 required CRL-T159
 required CRL-T163
 required CRL-T166
+required CRL-T167
+required CRL-T170
 required PATH-T012
 required PATH-T050
 required PATH-T084
@@ -47,6 +49,8 @@ if-ready CRL-T079
 if-ready CRL-T141
 if-ready CRL-T164
 if-ready CRL-T165
+if-ready CRL-T168
+if-ready CRL-T169
 if-ready LIMIT-T035
 if-ready PATH-T047
 if-ready TSA-T006
