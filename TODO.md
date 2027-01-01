@@ -70,7 +70,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T173` | CRL-T172 fix: Decide if a CRL that lists a serial number over 21 octets is usable (owner decision) |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
-| `PATH` | `PATH-T089` | PATH-T088 test: Pin a file whose first path, inside an email constraint, fails later |
+| `PATH` | `PATH-T090` | PATH-T089 fix: Decide whether a VisibleString is read in a `tsa` name or an extension's name (owner decision) |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
 | `CMS` | `CMS-T026` | CMS-T025 test: Give the specification's cases paths that do not name the checkout |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
@@ -229,6 +229,9 @@ that.
 - [ ] **PATH-T088** test: Pin a file whose first path, inside an email constraint, fails later.
   PR #478, from reading the code: that path is now chosen first, so its later failure rejects a file that another path
   would verify (PATH-009, PATH-022). No case shows it.
+- [ ] **PATH-T089** fix: Decide whether a VisibleString is read in a `tsa` name or an extension's name (owner decision).
+  PATH-051 refuses one in an issuer or subject alone. OpenSSL reads no name with one, so it refuses the token or the
+  extension too; refusing an extension of a CRL can also accept more (CRL-010, CRL-013).
 
 ### TIME
 
@@ -872,9 +875,6 @@ that.
 - [ ] **CRL-T162** docs: Say in CRL-033's rule which full CRL ends a round of requests (owner decision).
   Only its Note says that the CRL must name the issuer byte for byte; the entry is Decided and pins acceptance. No
   behavior changes. Found in the review of PR #523.
-- [ ] **CRL-T163** fix: Decide whether a CRL whose issuer name holds a VisibleString matches (owner decision).
-  CRL-041 reads one as text, CMS-003 does not. OpenSSL refuses any name with one, and Bouncy Castle finds no such CRL
-  for a UTF8String issuer: there both refuse what rssig accepts. Found by `make references` (TEST-T084).
 - [ ] **CRL-T165** test: Pin two conditions of `evaluate_crls` that no test fails without.
   The guard on `points_unreadable` (that certificate is named as the cause, and no source is asked), and the
   `released &&` of `ignored_listings` (a listing beside a releasing CRL is logged). Found by the mutants of CRL-T077.
@@ -1375,7 +1375,7 @@ that.
   quoted, and otherwise a CR at an edge unquoted. A signer whose
   subject holds either cannot match. Reading them accepts more. From APPX-T006.
 - [ ] **APPX-T009** fix: Decode a name attribute as text only when it holds its string type's characters.
-  `attribute_text` (`engine/src/report.rs`) accepts any UTF-8 for IA5String, PrintableString, NumericString and VisibleString, and UTF-16 surrogates in a BMPString, so a Publisher `CN=é` matches an IA5String holding `c3 a9`. A fixture with an out-of-alphabet value. From LIB-T015 review.
+  `attribute_text` (`engine/src/report.rs`) accepts any UTF-8 for IA5String, PrintableString and NumericString, and UTF-16 surrogates in a BMPString, so a Publisher `CN=é` matches an IA5String holding `c3 a9`. A fixture with an out-of-alphabet value. From LIB-T015 review.
 - [ ] **APPX-T008** fix: Never match a manifest Publisher value to a signer attribute that is not a string.
   An undecoded signer value is compared as `<der Debug tag>:<hex>`, so a Publisher spelled that way matches it (a UniversalString too, PATH-034: `Tag(0x1c: UniversalString):<hex>`).
   Detail: [docs/tasks/appx-t008.md](docs/tasks/appx-t008.md). From APPX-T006 review.

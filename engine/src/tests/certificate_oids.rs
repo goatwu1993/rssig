@@ -297,13 +297,17 @@ fn every_fixture_certificate_and_crl_that_decodes_is_read_except_the_padded_ones
         // Only the fixtures of PATH-033, the CRL of PATH-034 whose name value
         // is written under the tag a UniversalString is read under, and the
         // CRL and root of PATH-040 whose names hold a value that is no
-        // Unicode text.
+        // Unicode text, and those of PATH-051 whose names hold a
+        // VisibleString.
         assert_eq!(
             refused,
             name.contains("oid-padded")
                 || name.contains("private-28")
                 || name.starts_with("crl-name-")
-                || name == "root-name-utf8-not-utf8.der",
+                || name == "root-name-utf8-not-utf8.der"
+                || name == "root-name-visible-string.der"
+                || name == "crl-root-issuer-visible.crl"
+                || name == "crl-issuer-visible-string-revoked.crl",
             "{name}"
         );
         checked += 1;

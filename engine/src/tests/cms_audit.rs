@@ -1119,6 +1119,23 @@ pub(super) fn rfc3161_token_signer(
     signature: &[u8],
     signer: impl FnOnce(&Identity, &[u8]) -> Vec<u8>,
 ) -> Vec<u8> {
+    token_holding(signature, vec![], signer)
+}
+
+/// A sound `rfc3161_token` that also holds the certificate `held`.
+pub(super) fn rfc3161_token_beside(signature: &[u8], held: &[u8]) -> Vec<u8> {
+    token_holding(signature, vec![held.to_vec()], |tsa, info| {
+        let signed = vec![signing_certificate_v2(&tsa.cert)];
+        signer_info(tsa, info, Some(cms::TST_INFO), signed, vec![])
+    })
+}
+
+/// `rfc3161_token_signer` that also holds the certificates `held`.
+fn token_holding(
+    signature: &[u8],
+    held: Vec<Vec<u8>>,
+    signer: impl FnOnce(&Identity, &[u8]) -> Vec<u8>,
+) -> Vec<u8> {
     let tsa = tsa_identity();
     let info = seq(&[
         vec![2, 1, 1],
@@ -1131,7 +1148,7 @@ pub(super) fn rfc3161_token_signer(
         tm(NOW).to_der().unwrap(),
     ]);
     let ts = signer(&tsa, &info);
-    signed_data(&tsa, tlv(4, &info), cms::TST_INFO, ts)
+    signed_data_extra(&tsa, tlv(4, &info), cms::TST_INFO, ts, held)
 }
 
 /// `rfc3161_pe_attributes` whose publisher signer also carries the given

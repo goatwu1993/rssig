@@ -89,6 +89,10 @@ pub struct TrustLoadError {
     code: TrustLoadErrorCode,
     entry_index: Option<usize>,
     inner: Option<anyhow::Error>,
+    /// Whether it is a CRL refused for a VisibleString in its issuer
+    /// (PATH-051).
+    #[cfg_attr(not(feature = "retrieval"), allow(dead_code))]
+    pub(crate) of_a_visible_string: bool,
 }
 impl TrustLoadError {
     pub(crate) fn new(
@@ -102,6 +106,7 @@ impl TrustLoadError {
             code,
             entry_index,
             inner,
+            of_a_visible_string: false,
         }
     }
     pub fn kind(&self) -> TrustLoadErrorKind {

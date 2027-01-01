@@ -613,12 +613,8 @@ fn a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute() {
             "raw_value_hex": "5253534947205465737420526f6f74"}),
         &["value"],
     );
-    attribute_holds(
-        &issuer("crl-root-issuer-visible.crl"),
-        (0, 1),
-        json!({"oid": "2.5.4.3", "asn1_tag": "visible_string", "value": "rssig  Test Root"}),
-        &[],
-    );
+    // PATH-051: one in a VisibleString is no object.
+    assert!(Crl::from_der(&fixture("crl-root-issuer-visible.crl")).is_err());
     attribute_holds(
         &issuer("crl-root-issuer-universal.crl"),
         (0, 1),

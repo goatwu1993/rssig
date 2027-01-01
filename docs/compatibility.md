@@ -321,7 +321,8 @@ and [errors](library.md#an-error-names-a-crl-by-four-fields-and-gives-its-certif
   - a policy listed twice (PATH-028);
   - empty name constraints (PATH-023);
   - a self-issued certificate without key identifiers (PATH-039);
-  - a name that is no Unicode text (PATH-040);
+  - a name that is no Unicode text (PATH-040) or an issuer or subject with a
+    VisibleString (PATH-051);
   - a certificate with a name over 1 MiB or over 16,384 fields (PATH-041);
   - an email address outside its constraint (PATH-022);
   - a file whose newly accepted path (PATH-004, PATH-005, PATH-022) is tried
@@ -331,9 +332,9 @@ and [errors](library.md#an-error-names-a-crl-by-four-fields-and-gives-its-certif
   - a path that ends at a configured root with an extension that does not decode,
     a clean copy beside it or not (PATH-013);
   - every file, with exit 2, when the issuer or subject of a root in a `--roots`
-    file, or the issuer of a CRL in a `--crl` file, is no Unicode text, though
-    no path uses it; one such root of the system fails the system's roots
-    (PATH-040). Remove that root or CRL.
+    file, or the issuer of a CRL in a `--crl` file, is no Unicode text or holds a
+    VisibleString, though no path uses it; one such root of the system fails the
+    system's roots (PATH-040, PATH-051). Remove that root or CRL.
 - Revocation:
   - a certificate listed by a CRL that 0.3 could not match or read (CRL-009,
     CRL-010), or by a CRL of the issuer's other key (CRL-007);
@@ -675,17 +676,17 @@ form); but a report holds only the tags rssig's decoder
 `bit_string`, `octet_string`, `null`, `object_identifier`, `real`,
 `enumerated`, `utf8_string`, `sequence`, `set`, `numeric_string`,
 `printable_string`, `teletex_string`, `videotex_string`, `ia5_string`,
-`utc_time`, `generalized_time`, `visible_string`, `bmp_string` and, in an
+`utc_time`, `generalized_time`, `bmp_string` and, in an
 issuer or subject, `universal_string` (PATH-034), and the
 other three classes in the low tag number form (numbers 0 to 30), except that
 a value in an issuer or subject written as a primitive `private_28` is refused
-(PATH-034). A certificate or CRL whose name holds any other tag, such as a high
-tag number, a primitive `private_28`, a UniversalString of a length that is no
+(PATH-034). A certificate or CRL whose name holds any other tag, such as a
+`visible_string` (PATH-051), a high tag number, a primitive `private_28`, a UniversalString of a length that is no
 multiple of four or that holds a value that is no Unicode scalar value, or a
 UniversalString in an RDN of several attributes (PATH-T050), does not decode,
 so no name is written for it. A name
 attribute's value is decoded for `utf8_string`, `printable_string`,
-`ia5_string`, `visible_string`, `numeric_string` and `bmp_string` when its
+`ia5_string`, `numeric_string` and `bmp_string` when its
 content octets are valid UTF-8 (UTF-16 for `bmp_string`), and for
 `universal_string` as UCS-4; otherwise, and for
 any other tag, `value` is left out (LIB-T012) and `raw_value_hex` holds the

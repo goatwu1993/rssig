@@ -682,8 +682,8 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 None,
             ),
         ),
-        // CRL-041: the same with a VisibleString, which both references read
-        // as ASCII text.
+        // PATH-051: the same with a VisibleString, which OpenSSL reads in no
+        // name.
         (
             "crl-root-issuer-visible.crl",
             crl_full_named(

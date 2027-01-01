@@ -224,6 +224,8 @@ pub(super) fn write(out: &mut Generated) {
             tlv(0x1e, &[0x00, 0x61, 0x00]),
         ),
         ("bad-name-utf8-not-utf8.exe", tlv(0x0c, &[0x61, 0xff])),
+        // PATH-051: whole text, in a type OpenSSL reads in no name.
+        ("bad-name-visible-string.exe", tlv(0x1a, b"rssig")),
     ] {
         let name = malformed(&value);
         out.put(file, chain(out, &root_subject, &name, &name));
@@ -310,15 +312,20 @@ pub(super) fn write(out: &mut Generated) {
         0x31,
         &seq(&[oid(COMMON_NAME), tlv(0x0c, b"rssig test root\xff")]),
     )]);
-    out.put(
-        "root-name-utf8-not-utf8.der",
-        super::universal_names::renamed(
-            &root,
-            Some(&root_name),
-            Some(&root_name),
-            &identity().root_key,
-        ),
-    );
+    // PATH-051: the root's own name, in a VisibleString.
+    let visible_name = seq(&[tlv(
+        0x31,
+        &seq(&[oid(COMMON_NAME), tlv(0x1a, b"rssig test root")]),
+    )]);
+    for (file, name) in [
+        ("root-name-utf8-not-utf8.der", &root_name),
+        ("root-name-visible-string.der", &visible_name),
+    ] {
+        out.put(
+            file,
+            super::universal_names::renamed(&root, Some(name), Some(name), &identity().root_key),
+        );
+    }
 
     // PATH-T048: the intermediate's subject, one RDN of two attributes,
     // written out of DER order (the root signs those bytes), and the signer's

@@ -75,6 +75,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-048](#path-048-a-certificate-or-crl-with-an-rdn-that-repeats-an-attribute-is-refused) | A certificate or CRL with an RDN that repeats an attribute is refused | Observed | acceptance |
 | [PATH-049](#path-049-a-certificate-with-a-stray-field-after-its-key-is-refused) | A certificate with a stray field after its key is refused | Decided | acceptance |
 | [PATH-050](#path-050-a-path-certificate-with-an-empty-issuer-name-fails-the-path) | A path certificate with an empty issuer name fails the path | Decided | acceptance |
+| [PATH-051](#path-051-a-certificate-or-crl-with-a-visiblestring-in-its-issuer-or-subject-is-refused) | A certificate or CRL with a VisibleString in its issuer or subject is refused | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -1522,6 +1523,45 @@ revoked verifies beside the issuer's own CRL that clears it.
   `a_path_refused_before_its_revocation_leaves_the_limits_to_the_next_path` and
   `a_file_refused_before_its_revocation_leaves_the_source_open_for_a_later_file`
   in `engine/src/tests/crl_signer_retrieval.rs`.
+
+### PATH-051: A certificate or CRL with a VisibleString in its issuer or subject is refused
+
+A certificate whose issuer or subject, or a CRL whose issuer, holds a VisibleString
+is refused as it is decoded, and with it what PATH-040 lists. A name read only to
+be compared (CMS-003, a `tsa`, one in an extension) is not: PATH-T089.
+
+A fetched CRL so refused leaves every certificate's status unknown, whichever
+issuer it names and whatever its dates: read, it could revoke any, keep an entry
+from being released (CRL-016) or a listing from being discounted (TIME-015), so
+CRL-061's narrower rule would accept what was rejected.
+
+Under `--signatures any` a signature so refused, by its own certificates when it is
+nested or by its timestamp's, is set aside (POLICY-001). What the refusal leaves
+unread, uncounted or unsearched no longer fails the file, which passes by a good
+signature, and leaves its room under a limit to another signature or a later file.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #592 (2027-01-01, CRL-T163, in the Claude
+  conversation), "Refuse the file, as OpenSSL", and after RFC 5280 was quoted,
+  "keep refusing it, as OpenSSL does"; the same day, "Set it aside (Recommended)"
+  for `--signatures any`, "Allow these too (Recommended)" for what is nested inside
+  the refused signature and the limit of 64 reports, and for all of it "One rule:
+  skipped work (Recommended)"
+- **Pins:** acceptance
+- **Sources:**
+  - OpenSSL 3a3f1356 reads a name's value as `ASN1_PRINTABLE`, a set without
+    VisibleString (`crypto/asn1/tasn_typ.c:59`, `include/openssl/asn1.h.in:498`).
+  - RFC 5280 section 4.1.2.4: DirectoryString has no such choice; what a
+    verifier does with one is not said.
+  - Bouncy Castle reads one as text, but finds no CRL so named for a UTF8String
+    issuer (CRL-041).
+- **Unit tests:** `a_visible_string_refuses_a_certificate_or_crl_and_no_bare_name`
+  in `engine/src/universal_string.rs`;
+  `a_body_refused_for_a_visible_string_counts_for_every_issuer` in
+  `engine/src/retrieval.rs`;
+  `page_hashes_of_headers_over_a_page_fail_the_file_under_any` and
+  `a_token_refused_for_a_visible_string_is_not_counted_under_any` in
+  `engine/src/tests/signature_policy.rs`.
 
 ### PATH-018: An extension is read with an explicit FALSE as not critical
 
@@ -3533,15 +3573,15 @@ bytes: the same RDNs in the same order, an RDN's attributes as a multiset (so a
 SET OF written out of DER order matches the same name sorted: PATH-T048), the
 same attribute types, and each value of a string type rssig reads as text
 (CRL-041's list: PrintableString, UTF8String, BMPString, UniversalString,
-TeletexString as Latin-1, VisibleString, IA5String) compared as that text
+TeletexString as Latin-1, IA5String) compared as that text
 with leading and trailing ASCII white space removed, inner runs of it written
 as one space, and ASCII letters lower-cased; any other byte is compared as it
 is, so `Zoë` and `ZOË` are two names. Any other value, and a malformed one
-(a PrintableString, VisibleString or IA5String outside its character set),
-compares by its exact bytes. A name holding a BMPString or UTF8String that is
+(a PrintableString or IA5String outside its character set),
+compares by its exact bytes. A name holding a VisibleString refuses its
+certificate before any comparison (PATH-051), and so does one holding a BMPString or UTF8String that is
 no Unicode text (an odd length, a surrogate unit, bytes that are not UTF-8),
-which OpenSSL refuses to read, refuses its certificate before any comparison
-(PATH-040), so every name the builder compares decodes.
+which OpenSSL refuses to read (PATH-040), so every name the builder compares decodes.
 The same comparison decides, on the path:
 
 - the loop check: a candidate with the same key and the same name, so
@@ -3625,9 +3665,9 @@ UTF8String) are now accepted, as PKITS expects
     where the certificate names it by a UTF8String. On case the two references agree, and rssig follows them. Given a path,
     Bouncy Castle's validator accepts more than rssig in three ways: it
     matches RDNs in another order; it reads as text, unchecked, four kinds of value rssig compares by their exact bytes as
-    malformed (a PrintableString outside its set,
+    malformed or refuses (a PrintableString outside its set,
     `ASN1PrintableString.java:122`, `:230-232`; a VisibleString outside its
-    range, `ASN1VisibleString.java:95-98`, `:142-145`; a non-ASCII IA5String,
+    range, which rssig refuses whatever it holds (PATH-051), `ASN1VisibleString.java:95-98`, `:142-145`; a non-ASCII IA5String,
     `ASN1IA5String.java:103-106`, `:171-174`; a BMPString with a surrogate
     unit, `ASN1BMPString.java:94-131`, which refuses only an odd length at
     `:102-105`), so such a value matches the same text in any type but
@@ -3645,8 +3685,7 @@ UTF8String) are now accepted, as PKITS expects
     outside its character set compares by its exact bytes, where OpenSSL reads
     it as Latin-1 and folds it as text: rssig rejects more (on a path; what a
     CRL so named lists counts all the same, CRL-041, and a certificate so
-    named is self-issued under PATH-039). So does a VisibleString
-    outside its own, but OpenSSL refuses a name that holds one. A
+    named is self-issued under PATH-039). A
     BMPString of odd length or with a surrogate unit, or a UTF8String that is
     not UTF-8, refuses its certificate as OpenSSL refuses it (PATH-040);
     until PATH-T057 rssig compared such a name by its exact bytes and so

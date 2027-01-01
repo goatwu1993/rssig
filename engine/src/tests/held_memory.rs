@@ -25,7 +25,7 @@ pub(super) enum Shape {
     EmptyCns,
     /// RDNs of `CN=` with one letter: 12 octets.
     Cns,
-    /// RDNs of two attributes, each an OU of one letter in a VisibleString: 22
+    /// RDNs of two attributes, each an OU of one letter in a PrintableString: 22
     /// octets, the filling found to hold the most in many certificates (LIMIT-T056).
     Pairs,
     /// RDNs of 40 attributes each, of three-octet types and two-octet values: 11
@@ -56,7 +56,7 @@ fn long_name(shape: Shape, mark: &str, octets: usize) -> Vec<u8> {
         Shape::Rdns => vec![0x31, 9, 0x30, 7, 6, 3, 0x2a, 3, 4, 5, 0],
         Shape::Cns => vec![0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x0c, 1, b'a'],
         Shape::Pairs => {
-            let attribute = |letter| [0x30, 8, 6, 3, 0x55, 4, 11, 0x1a, 1, letter];
+            let attribute = |letter| [0x30, 8, 6, 3, 0x55, 4, 11, 0x13, 1, letter];
             tlv(0x31, &[attribute(b'A'), attribute(b'B')].concat())
         }
         Shape::Attributes => {

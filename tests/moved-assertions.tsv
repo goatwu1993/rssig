@@ -629,11 +629,6 @@ cli-012-asn1-tag-of-a-teletex-string-crl-issuer	json	/results/0/crls/0/issuer/rd
 cli-012-asn1-tag-of-a-teletex-string-crl-issuer	json	/results/0/crls/0/issuer/rdns/0/0/asn1_tag	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
 cli-012-asn1-tag-of-a-teletex-string-crl-issuer	json	/results/0/crls/0/issuer/rdns/0/0/raw_value_hex	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
 cli-012-asn1-tag-of-a-teletex-string-crl-issuer	json_absent	/results/0/crls/0/issuer/rdns/0/0/value	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
-cli-012-asn1-tag-of-a-visible-string-crl-issuer	length	/results/0/crls/0/issuer/rdns	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
-cli-012-asn1-tag-of-a-visible-string-crl-issuer	length	/results/0/crls/0/issuer/rdns/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
-cli-012-asn1-tag-of-a-visible-string-crl-issuer	json	/results/0/crls/0/issuer/rdns/0/0/oid	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
-cli-012-asn1-tag-of-a-visible-string-crl-issuer	json	/results/0/crls/0/issuer/rdns/0/0/asn1_tag	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
-cli-012-asn1-tag-of-a-visible-string-crl-issuer	json	/results/0/crls/0/issuer/rdns/0/0/value	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
 cli-012-digest-algorithm-and-asn1-tag-names	length	/results/0/signatures/0/certificate/subject/rdns	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
 cli-012-digest-algorithm-and-asn1-tag-names	length	/results/0/signatures/0/certificate/subject/rdns/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
 cli-012-digest-algorithm-and-asn1-tag-names	json	/results/0/signatures/0/certificate/subject/rdns/0/0/oid	case:cli-012-parse-purpose-and-attribute-names:/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/0/0/oid

@@ -309,6 +309,21 @@ impl TrustStore {
             issuer,
         );
     }
+    /// Keep that a retrieved body was refused for a VisibleString in a CRL's
+    /// issuer (PATH-051): the one marker that always counts, for every issuer.
+    /// Any of its CRLs may be another certificate's than the one asked about,
+    /// and count at any age (CRL-016, TIME-015).
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn note_a_body_of_any_issuer(&mut self) {
+        let any = RefusedCrl {
+            issuer: Vec::new(),
+            this_update: None,
+            next_update: None,
+            blocks: None,
+            joined: false,
+        };
+        note_refused_in(&mut self.refused, any);
+    }
     /// Keep the markers `fetch_each` read from over-cap bodies it dropped
     /// without keeping them (CRL-062), as [`Self::note_refused_body`] would
     /// have kept them, so a CRL the store holds, or loaded from another body,
