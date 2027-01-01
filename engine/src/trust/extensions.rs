@@ -1,5 +1,5 @@
 //! What a certificate's extensions fail a path for (PATH-006, PATH-013,
-//! PATH-014; a configured root's: PATH-013 alone), or its issuer name
+//! PATH-014; a configured root's: those two alone), or its issuer name
 //! (PATH-050), whether it carries an extKeyUsage (PATH-007), and how such a
 //! defect is reported.
 #[cfg(test)]
@@ -131,15 +131,27 @@ fn malformed_extension(
         .find_map(|e| Some((e.extn_id, defect(e.extn_id, e.extn_value.as_bytes())??)))
 }
 
+/// What a configured root holds that fails the paths of its subject and key:
+/// a repeated extension (PATH-014), reported first as for a path
+/// certificate, or one that does not decode ([`undecodable_extension`]).
+pub(super) fn root_defect(root: &Certificate) -> Option<CertificateDefect> {
+    repeated_extension(root)
+        .map(CertificateDefect::Repeated)
+        .or_else(|| {
+            undecodable_extension(root)
+                .map(|oid| CertificateDefect::Malformed(oid, policy::DOES_NOT_DECODE))
+        })
+}
+
 /// PATH-013 for a configured root (PATH-011): the first of the eight
 /// extensions PATH-013 names that `root` carries and whose value does not
 /// decode, by the reading [`malformed_extension`] has, or is an extKeyUsage
 /// with a purpose that is no DER OID, which a report does not decode either
-/// (PATH-033) and a path certificate may have. Nothing else of a
-/// root's extensions is judged: not a distribution point that names no CRL
-/// (PATH-038), a policy extension (PATH-028), a repeat (PATH-014) or an
-/// unknown critical one (PATH-006).
-pub(super) fn undecodable_extension(root: &Certificate) -> Option<::der::asn1::ObjectIdentifier> {
+/// (PATH-033) and a path certificate may have. Nothing else of what a
+/// root's extensions say is judged: not a distribution point that names no
+/// CRL (PATH-038), a policy extension (PATH-028) or an unknown critical one
+/// (PATH-006).
+fn undecodable_extension(root: &Certificate) -> Option<::der::asn1::ObjectIdentifier> {
     root.tbs_certificate
         .extensions
         .iter()

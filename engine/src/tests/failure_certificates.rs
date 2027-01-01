@@ -1692,7 +1692,7 @@ fn a_failure_names_its_certificates_and_builds_no_report() {
             "time-013-lifetime-ambiguous-issuer-keys-untimestamped",
             "CN=SEC-09 lifetime-self-issued-rollover-untimestamped",
         ),
-        // `undecodable_root`.
+        // `defective_root`.
         ("path-013-bad-root-malformed-bc", "CN=SEC-06 publisher"),
         // `path_error`: a fractional expiry, and any other failed search.
         (

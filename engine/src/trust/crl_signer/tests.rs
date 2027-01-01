@@ -2906,10 +2906,11 @@ fn an_older_listings_signer_is_looked_for_only_beside_one_that_counts() {
 }
 
 /// A CRL signer's path ends at the root the certificate's path ends at, so
-/// PATH-013 judges that root once: a CRL of another key makes no file verify
-/// whose root has an extension that does not decode.
+/// PATH-013 and PATH-014 judge that root once: a CRL of another key makes no
+/// file verify whose root has an extension that does not decode or is there
+/// twice.
 #[test]
-fn a_crl_signer_under_a_root_that_does_not_decode_changes_nothing() {
+fn a_crl_signer_under_a_root_that_does_not_decode_or_repeats_changes_nothing() {
     let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();
     let judged = |root: Cert| {
         let crls = [
@@ -2928,9 +2929,23 @@ fn a_crl_signer_under_a_root_that_does_not_decode_changes_nothing() {
     assert!(judged(Cert::ca("R", ROOT, "R", ROOT)).is_ok());
     // An authorityKeyIdentifier that is no sequence.
     let damaged = forge::extension(&forge::id_ce(35), false, &[0x05, 0x00]);
-    let error = judged(Cert::ca("R", ROOT, "R", ROOT).with(damaged)).unwrap_err();
-    assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
-    assert_eq!(error.details()["reason"], "malformed_extension");
+    let unfamiliar = forge::extension(&[0x2a, 3, 4, 5], false, &[0x05, 0x00]);
+    let root = |added: &[&Vec<u8>]| {
+        let mut root = Cert::ca("R", ROOT, "R", ROOT);
+        let extensions = root.extensions.as_mut().unwrap();
+        extensions.truncate(1);
+        extensions.extend(added.iter().map(|extension| extension.to_vec()));
+        root
+    };
+    assert!(judged(root(&[&unfamiliar])).is_ok());
+    for (added, reason) in [
+        (&[&damaged][..], "malformed_extension"),
+        (&[&unfamiliar, &unfamiliar], "repeated_extension"),
+    ] {
+        let error = judged(root(added)).unwrap_err();
+        assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
+        assert_eq!(error.details()["reason"], reason);
+    }
 }
 
 /// A certificate named as a CRL signer that nobody certified: of the key `key`

@@ -12,7 +12,6 @@ cli-012-asn1-tag-of-a-visible-string-crl-issuer accept revocation revocation CRL
 cms-004-signer-held-twice-reports-the-smaller-encoding-reversed accept path path CMS-004
 crl-041-visible-string-issuer-matches-a-utf8-subject accept revocation revocation CRL-041 CRL-T163
 limit-011-eight-crl-signers accept revocation revocation CRL-007
-path-011-good-root-repeats-an-unfamiliar-extension accept path path PATH-011 PATH-T085
 time-015-affiliation-changed-after-signing-stays-valid accept revocation revocation TIME-015 TIME-007
 time-015-cessation-after-signing-stays-valid accept revocation revocation TIME-015 TIME-007
 time-015-countersigned-superseded-after-signing-stays-valid accept revocation revocation TIME-015 TIME-007
@@ -116,6 +115,7 @@ path-013-good-integrity-only-tsa-malformed-ku accept accept signature PATH-013
 path-013-good-rollover-beside-a-misordered-cross-certificate accept revocation accept PATH-009
 path-014-good-ca-repeated-first accept accept signature PATH-014
 path-014-good-ca-repeated-san-first accept accept signature PATH-014
+path-014-good-fetch-completes-a-path-beside-a-revoked-one-to-a-root-that-repeats-ski accept path accept CRL-017 PATH-009
 path-014-good-integrity-only-ca-repeated-bc accept accept signature PATH-014
 path-014-good-integrity-only-leaf-repeated-eku accept accept signature PATH-014
 path-014-good-integrity-only-leaf-repeated-ski accept accept signature PATH-014
@@ -421,6 +421,8 @@ path-013-bad-root-malformed-ski-before-a-clean-copy certificate_chain_invalid ac
 path-013-bad-root-malformed-ski-beside-a-clean-copy certificate_chain_invalid accept accept PATH-013
 path-013-bad-root-nc-name-not-utf8-beside-a-clean-copy certificate_chain_invalid accept accept PATH-013
 path-013-bad-root-san-name-not-utf8-beside-a-clean-copy certificate_chain_invalid accept accept PATH-013
+path-014-bad-root-repeated-ski-before-a-clean-copy certificate_chain_invalid accept accept PATH-014
+path-014-bad-root-repeated-ski-beside-a-clean-copy certificate_chain_invalid accept accept PATH-014
 path-016-bad-leaf-length-padded malformed_cms accept accept PATH-016
 path-016-bad-leaf-past-65535-octets certificate_chain_invalid accept accept PATH-016
 path-022-bad-uri-ipv4-host certificate_chain_invalid accept accept PATH-022
@@ -672,6 +674,7 @@ path-013-bad-root-malformed-ski certificate_chain_invalid path accept PATH-013
 path-013-bad-root-malformed-ski-with-a-path-to-another-root certificate_chain_invalid path accept PATH-013
 path-013-bad-tsa-malformed-ski certificate_chain_invalid path accept PATH-013
 path-013-bad-tsa-root-malformed-ski certificate_chain_invalid path accept PATH-013
+path-014-bad-root-repeated-ski-with-a-path-to-another-root certificate_chain_invalid path accept PATH-014
 path-022-bad-directory-name-excluded certificate_chain_invalid path accept PATH-022
 path-022-bad-directory-name-not-permitted certificate_chain_invalid path accept PATH-022
 path-022-bad-email-name-excluded certificate_chain_invalid path accept PATH-022

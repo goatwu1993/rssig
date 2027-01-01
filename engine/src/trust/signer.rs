@@ -281,7 +281,7 @@ impl SignerRequirements {
     }
 
     /// TIME-013: what a failed path search's errors, and the rejections after
-    /// it (CRL-008, and PATH-013 for the configured root), add for a lifetime
+    /// it (CRL-008, and PATH-013 and PATH-014 for the configured root), add for a lifetime
     /// signer.
     pub(super) fn lifetime_details(&self, mut error: VerificationError) -> VerificationError {
         if self.lifetime_signing {

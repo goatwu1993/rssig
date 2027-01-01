@@ -652,7 +652,8 @@ ones does, and for a lifetime signer it adds the same
 `lifetime_signing` and `signing_time`. A failure of the signer alone judged
 before any path is built carries neither, its extension failure (PATH-013),
 say, except the signing-time one (TIME-009). The rejection of an accepted path
-for a configured root's extension that does not decode (PATH-013) carries what
+for a configured root's extension that does not decode (PATH-013) or is there
+twice (PATH-014) carries what
 the `ambiguous_issuer_keys` one does. The
 fractional-expiry error never concerns a lifetime signer: TIME-004 rejects a
 fraction in the validation time's second, so a certificate expired at the

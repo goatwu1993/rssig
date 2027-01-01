@@ -98,7 +98,6 @@ use path::{AcceptedPath, PathBuilder};
 #[cfg(test)]
 pub(crate) use path_check::path_checks_hold_no_usage;
 use path_check::{PathEvaluator, builder_candidates, embedded_certificate, path_error};
-use policy::DOES_NOT_DECODE;
 pub(crate) use policy::{PolicyInputs, policies_decode};
 pub(crate) use revocation::SignedAt;
 use revocation::ambiguous_issuer_keys;
@@ -518,7 +517,7 @@ impl TrustStore {
             #[cfg(feature = "path-differential")]
             did: None,
         };
-        // Before the first request a path that ends at an undecodable root is
+        // Before the first request a path that ends at a defective root is
         // passed over, and the first such is kept for when no other passes.
         let passed_over = core::cell::Cell::new(None);
         let check = |candidate: &path::CandidatePath<'_>| {
@@ -529,7 +528,7 @@ impl TrustStore {
                     .map_err(|_| path::PathRejection::Unreadable)?
             {
                 passed_over.set(passed_over.get().or(Some(index)));
-                return Err(path::PathRejection::UndecodableRoot);
+                return Err(path::PathRejection::DefectiveRoot);
             }
             Ok(())
         };
@@ -615,7 +614,7 @@ impl TrustStore {
         drop(evaluator.crl_signers);
         if path.is_err()
             && let Some(index) = passed_over.get()
-            && let Some(error) = Self::undecodable_root(index, &roots, &requirements, leaf)?
+            && let Some(error) = Self::defective_root(index, &roots, &requirements, leaf)?
         {
             return Err(error.into());
         }
@@ -678,14 +677,14 @@ impl TrustStore {
                 warn_ignored(&state);
             }
         }
-        // PATH-013 for the configured root, judged once the search has ended
+        // PATH-013 and PATH-014 for the configured root, judged once the search has ended
         // and final: rejecting the path in the search would let it go on to
         // another path, and a file rejected here verify.
         let index = *path
             .anchor_roots
             .first()
             .context("the accepted path's anchor stands for no configured root")?;
-        if let Some(error) = Self::undecodable_root(index, &roots, &requirements, leaf)? {
+        if let Some(error) = Self::defective_root(index, &roots, &requirements, leaf)? {
             return Err(error.into());
         }
         // CRL-010, CRL-041: what rssig accepts so far stays accepted only if
@@ -757,12 +756,13 @@ impl TrustStore {
     }
 
     /// Whether the search made before the first request goes on past a path
-    /// that ends at the configured root `index`: one PATH-013 fails, unless
+    /// that ends at the configured root `index`: one PATH-013 or PATH-014
+    /// fails, unless
     /// it is the first such path and the root's own report has an extension
     /// that does not decode. That path has always ended the run here, and
     /// going on could verify the file: the owner's call (PATH-T076).
     fn passes_over(roots: &cache::ReadRoots, index: usize, passed_one: bool) -> Result<bool> {
-        if roots.undecodable(index)?.is_none() {
+        if roots.defective(index)?.is_none() {
             return Ok(false);
         }
         let root = roots
@@ -777,24 +777,34 @@ impl TrustStore {
     }
 
     /// The failure of a path that ends at the configured root `index`, when
-    /// it has an extension that does not decode, or another configured root
-    /// of its subject and key has one (PATH-013, PATH-011).
-    fn undecodable_root(
+    /// it, or another configured root of its subject and key, has an
+    /// extension twice (PATH-014) or one that does not decode (PATH-013,
+    /// PATH-011).
+    fn defective_root(
         index: usize,
         roots: &cache::ReadRoots,
         requirements: &SignerRequirements,
         leaf: &DecodedCertificate,
     ) -> Result<Option<VerificationError>> {
-        let Some((root, extension)) = roots.undecodable(index)? else {
+        let Some((root, defect)) = roots.defective(index)? else {
             return Ok(None);
         };
-        let extension = crate::oid::dotted(&extension);
+        let (oid, reason, words) = match defect {
+            CertificateDefect::Repeated(oid) => {
+                (oid, "repeated_extension", "occurs more than once")
+            }
+            CertificateDefect::Malformed(oid, words) => (oid, "malformed_extension", words),
+            CertificateDefect::UnknownCritical(_) | CertificateDefect::EmptyIssuer => {
+                anyhow::bail!("a configured root is not judged for this defect")
+            }
+        };
+        let extension = crate::oid::dotted(&oid);
         let error = VerificationError::new(
             ErrorCode::CertificateChainInvalid,
             Stage::CertificateChain,
-            format!("configured root extension {extension} {DOES_NOT_DECODE}"),
+            format!("configured root extension {extension} {words}"),
         );
-        let error = with_extension_defect(error, &root, "malformed_extension", &extension)
+        let error = with_extension_defect(error, &root, reason, &extension)
             .about(leaf)
             .detail("required_eku", requirements.eku_oid.to_string());
         Ok(Some(requirements.lifetime_details(error)))

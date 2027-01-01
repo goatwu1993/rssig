@@ -68,7 +68,7 @@ impl PathState {
     /// failure of a certificate that is revoked, or unknown, only so (CRL-010,
     /// CRL-041). Asked once the search has ended, and final: were the path
     /// failed in the search, it would go on, and a file rejected after it
-    /// (CRL-008, PATH-013) could verify by another path.
+    /// (CRL-008, PATH-013, PATH-014) could verify by another path.
     pub(super) fn reread(
         &mut self,
         (mut evidence, chosen): JudgedCrls,
@@ -419,7 +419,7 @@ impl PathEvaluator<'_, '_> {
     /// Of a search that accepted `accepted`: the evidence that fails the file
     /// without the bodies that did not load (CRL-061), if any does. Of the first
     /// path before it that only they kept from being accepted: without them the
-    /// search ends there, and that path may be one that CRL-008 or PATH-013
+    /// search ends there, and that path may be one that CRL-008, PATH-013 or PATH-014
     /// rejects. Or of `accepted`, where they kept a CRL signer from being
     /// certified whose CRL lists a certificate, or sent the search for its path
     /// past one that OpenSSL's reading fails.

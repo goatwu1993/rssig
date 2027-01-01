@@ -683,9 +683,8 @@ to a CRL's issuer, holding a BMPString or UTF8String that is no Unicode text
     not decode, as a report has it (PATH-033; a case), though a path
     certificate with one passes: a path to such a root failed before too.
   - Only decoding is judged: not a point that names no CRL (PATH-038), a
-    policy extension (PATH-028), a repeat (PATH-014; of a repeated
-    subjectKeyIdentifier each instance must decode) or an unknown critical
-    extension (PATH-006).
+    policy extension (PATH-028) or an unknown critical extension (PATH-006).
+    A repeat is PATH-014's, and of one root is reported first.
   - It is judged on the path the search accepted, after its revocation, when
     that is checked, and `ambiguous_issuer_keys` (CRL-008), and is final: the search does not go on
     to another path, which could accept a file that failed before (CRL-017
@@ -868,7 +867,7 @@ to a CRL's issuer, holding a BMPString or UTF8String that is no Unicode text
   `a_path_to_a_root_with_an_extension_that_does_not_decode_fails`,
   `a_damaged_root_counts_for_the_paths_of_its_subject_and_key_only`,
   `a_root_that_does_not_decode_is_reported_with_the_lifetime_details` and
-  `a_root_that_does_not_decode_fails_a_timestamp_an_rdp_signer_and_any` in
+  `a_root_that_does_not_decode_or_repeats_fails_a_timestamp_an_rdp_signer_and_any` in
   `engine/src/tests/certificate_paths.rs`;
   `a_damaged_tsa_root_sets_a_signature_aside_before_its_path` in
   `engine/src/tests/cms_audit.rs` (what the answer of 2026-12-24 allows);
@@ -1194,11 +1193,22 @@ equal. It is judged where PATH-013 is, and reported the same way:
   the repeat: before it, one that repeated its basicConstraints, keyUsage or
   extKeyUsage failed with `invalid_certificate`, as its report could not be
   built. The report now marks the repeat (PATH-015).
-- A configured root is a key (PATH-011) and is not judged by this rule.
+- A configured root that repeats an extension fails the paths PATH-013 fails
+  for one that does not decode, its copies and the check before the first
+  request included, and is named the same way, with `details.reason`
+  `repeated_extension`: the first root in configuration order with either
+  defect. One that repeats an extension the path builder keeps
+  does not load (TRUST-003).
 
 - **Status:** Decided
 - **Decided by:** references agree (OpenSSL and Bouncy Castle), for a signer and an
-  intermediate; owner, PR #108, for integrity-only verification
+  intermediate; owner, PR #108, for integrity-only verification; owner, PR #593
+  (2027-01-01, PATH-T085, in the Claude conversation's question dialog, "Fail
+  the path (Recommended)"), for a configured root, told what it accepts more:
+  under `any` a signature whose timestamp's path ends at such a root is set
+  aside before its own path work, so a work or report limit may no longer fail
+  the file, and a refused file leaves its report room, or a reused CRL source,
+  to a later one
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 section 4.2: "A certificate MUST NOT include more than one
@@ -1215,8 +1225,9 @@ equal. It is judged where PATH-013 is, and reported the same way:
     appear more than once" (`crypto/x509/x509_vfy.c:639-641`,
     `X509_V_ERR_DUPLICATE_EXTENSION`). It agrees with rssig for every extension.
   - A configured root that repeats one: both refuse it, OpenSSL as it does the rest
-    of the chain and Bouncy Castle as it reads any certificate. rssig accepts more,
-    as PATH-011 says.
+    of the chain and Bouncy Castle as it reads any certificate. rssig rejects more:
+    a clean root fails beside such a copy, which OpenSSL judges only when its
+    chain holds it, for PATH-013's reason.
   - Not followed: BoringSSL (289645a4) looks for a repeat only of an extension
     it reads, such as the eight PATH-013 names (`crypto/x509/v3_lib.cc:227-245`,
     `v3_purp.cc:255-420`) and the policy extensions (`policy.cc:184-190`,
@@ -1228,6 +1239,12 @@ equal. It is judged where PATH-013 is, and reported the same way:
     of an extension it keeps with `ExtensionValueInvalid`, and ignores a
     repeat of any other, as webpki 0.103.16 `x509.rs` (`set_extension_once`)
     does.
+- **Unit tests:** for a configured root:
+  `a_root_has_a_repeat_before_an_extension_that_does_not_decode` in
+  `engine/src/trust/extensions/tests.rs`, and
+  `a_root_that_does_not_decode_or_repeats_fails_a_timestamp_an_rdp_signer_and_any`
+  and `a_source_is_asked_past_every_damaged_root_unless_the_first_was_judged_before`
+  in `engine/src/tests/certificate_paths.rs`.
 - **Note:** Before this entry a repeated subjectKeyIdentifier,
   authorityKeyIdentifier or unfamiliar extension passed (the first instance
   was read), and a repeat of an extension webpki keeps already failed the
@@ -2642,7 +2659,7 @@ signing time, so a lifetime path through a root re-issued after the signing
 time is accepted. That holds for what a root's extensions say, not for
 whether they can be read: a path fails when a configured root of its anchor's
 subject and key carries one of the eight extensions PATH-013 names and it
-does not decode, which PATH-013 states. One path rule reads whether a root carries an extKeyUsage
+does not decode, or any extension twice (PATH-014). One path rule reads whether a root carries an extKeyUsage
 at all: an Authenticode signer without one (but an MSIX/AppX signer,
 PATH-T063) is accepted only when no configured root of the anchor's key, nor
 of the key of a certificate on the path, carries one (PATH-007). One CRL rule reads its KeyUsage: a root whose KeyUsage is
@@ -2658,7 +2675,7 @@ any root for the same anchor (CRL-015, CRL-053).
   extKeyUsage is read for PATH-007's rule for a signer without one (owner, PR #290,
   PATH-T054); what it lists is not read (PATH-T037). That an extension that
   does not decode fails the path: owner, PR #143 (2026-12-01) and PR #375
-  (2026-12-23), PATH-T016
+  (2026-12-23), PATH-T016; that one it repeats does: owner, PR #593, PATH-T085
 - **Pins:** acceptance
 - **Sources:**
   - rssig's path builder (`Anchor::read` in `rssig_path/cert.rs`, which root
@@ -2667,7 +2684,7 @@ any root for the same anchor (CRL-015, CRL-053).
     `anchor_from_trusted_cert`, which it was matched against, reads one.
   - RFC 5280 section 6.1.1 (d): trust anchor information is a name and key,
     optionally with constraints. Failing a path for a root's extension that
-    does not decode departs from it and rejects more (PATH-013).
+    does not decode, or that it repeats, departs from it and rejects more (PATH-013, PATH-014).
   - The references differ. Bouncy Castle takes a root's name and key
     (`PKIXCertPathValidatorSpi.java:236-248`) and asks of its certificate only
     that it decodes (`:137-142`, `:498-532`). OpenSSL judges the root as it does
@@ -2679,10 +2696,6 @@ any root for the same anchor (CRL-015, CRL-053).
     KeyUsage forbid issuing. rssig follows Bouncy Castle and RFC 5280, which
     accepts more: configuring a root is the user's statement that its key is
     trusted, and the root's own certificate cannot vouch for or against itself.
-  - Both references refuse a root that repeats an extension (PATH-014), and rssig
-    accepts one, unless it repeats an extension the path builder keeps, which
-    root loading refuses (TRUST-003). Whether to refuse every repeat is
-    PATH-T085 (owner decision).
 - **Note:** the cases pin the rule at the validation time only; no case pins
   a root re-issued after a lifetime signing time (PATH-T008). A case pins
   that a root whose cRLDistributionPoints holds a point that names no CRL
@@ -2844,7 +2857,7 @@ either holds, such as two issuers of one name and key that are both expired.
 The kept failure is the [decisive failure](glossary.md), which `path_error`
 reports unless one of rssig's rules replaces it, and none does when a
 search limit decides, but for one in the verification before the first
-request (CRL-011): there a path passed over for its root (PATH-013) ranks as
+request (CRL-011): there a path passed over for its root (PATH-013, PATH-014) ranks as
 an unknown issuer, and its failure is reported whatever the search kept, a
 search limit included. The others are: a kept revocation or unknown status by the revocation
 failure chosen across paths (CRL-027, CRL-031, CRL-032); otherwise a kept

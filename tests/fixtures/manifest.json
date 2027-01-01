@@ -11440,6 +11440,43 @@
       ]
     },
     {
+      "file": "path-other-root-repeated-ski.der",
+      "sha256": "1f3b05de19a5ff6b381637171787cb49648dfe70862f4178fc30b1625736ec6c",
+      "bytes": 431,
+      "description": "PATH-014 with PATH-011 (PATH-T085): the PATH-T001 other root re-signed with its subjectKeyIdentifier twice, the second a copy of the first, so each decodes. A path that ends at it fails: certificate_chain_invalid, details.reason repeated_extension.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-014-good-fetch-completes-a-path-beside-a-revoked-one-to-a-root-that-repeats-ski",
+        "path-014-good-root-of-another-key-repeats-ski"
+      ]
+    },
+    {
+      "file": "path-root-repeated-ski.der",
+      "sha256": "83993bb2c90f63ca27d13b6e36438188032c35addc5076821ec65d146617bb13",
+      "bytes": 419,
+      "description": "PATH-014 with PATH-011 (PATH-T085): the PATH-T001 root (key 40) re-signed with its subjectKeyIdentifier twice, the second a copy of the first, so each decodes. A path that ends at it fails: certificate_chain_invalid, details.reason repeated_extension.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-014-bad-root-repeated-ski",
+        "path-014-bad-root-repeated-ski-beside-a-clean-copy",
+        "path-014-bad-root-repeated-ski-before-a-clean-copy",
+        "path-014-bad-root-repeated-ski-with-a-path-to-another-root",
+        "path-014-bad-root-repeated-ski-fetch-asks-nothing"
+      ]
+    },
+    {
       "file": "path-other-root-undecodable-bc.der",
       "sha256": "0d42da6bc097890c3bf959325af925dd0e03e1a03586f2000a7378c5bf6ad68a",
       "bytes": 394,
@@ -12746,7 +12783,12 @@
         "path-022-good-directory-name-permitted",
         "path-022-bad-directory-name-not-permitted",
         "path-022-good-directory-name-not-excluded",
-        "path-022-bad-directory-name-excluded"
+        "path-022-bad-directory-name-excluded",
+        "path-014-bad-root-repeated-ski",
+        "path-014-bad-root-repeated-ski-beside-a-clean-copy",
+        "path-014-bad-root-repeated-ski-before-a-clean-copy",
+        "path-014-bad-root-repeated-ski-fetch-asks-nothing",
+        "path-014-good-root-of-another-key-repeats-ski"
       ]
     },
     {
@@ -12856,7 +12898,8 @@
         "path-013-bad-fetch-completes-the-path-to-a-damaged-root",
         "path-013-bad-fetch-names-the-damaged-root-of-the-first-of-two-paths",
         "path-013-bad-fetch-reports-the-damaged-root-beside-a-path-the-builder-refuses",
-        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc"
+        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc",
+        "path-014-good-fetch-completes-a-path-beside-a-revoked-one-to-a-root-that-repeats-ski"
       ]
     },
     {
@@ -12932,7 +12975,8 @@
       "cases": [
         "path-010-good-cross-last",
         "path-013-bad-root-malformed-bc-with-a-path-to-another-root",
-        "path-013-bad-root-malformed-ski-with-a-path-to-another-root"
+        "path-013-bad-root-malformed-ski-with-a-path-to-another-root",
+        "path-014-bad-root-repeated-ski-with-a-path-to-another-root"
       ]
     },
     {
@@ -13374,7 +13418,8 @@
         "path-022-good-directory-name-not-excluded",
         "path-022-bad-directory-name-excluded",
         "path-022-good-san-directory-name",
-        "path-022-bad-san-directory-name-excluded"
+        "path-022-bad-san-directory-name-excluded",
+        "path-014-good-fetch-completes-a-path-beside-a-revoked-one-to-a-root-that-repeats-ski"
       ]
     },
     {
@@ -13651,7 +13696,8 @@
         "path-023-good-second-root-beside-a-cross-certificate-with-empty-constraints",
         "path-023-good-rollover-beside-a-root-with-empty-constraints",
         "path-039-good-rollover-beside-a-cross-certificate-without-ski",
-        "path-039-good-second-root-beside-a-cross-certificate-without-ski"
+        "path-039-good-second-root-beside-a-cross-certificate-without-ski",
+        "path-014-bad-root-repeated-ski-with-a-path-to-another-root"
       ]
     },
     {
@@ -15086,7 +15132,8 @@
         "path-022-bad-san-directory-name-excluded",
         "path-023-good-rollover-beside-a-cross-certificate-with-empty-constraints",
         "path-023-good-rollover-beside-a-root-with-empty-constraints",
-        "path-039-good-rollover-beside-a-cross-certificate-without-ski"
+        "path-039-good-rollover-beside-a-cross-certificate-without-ski",
+        "path-014-good-fetch-completes-a-path-beside-a-revoked-one-to-a-root-that-repeats-ski"
       ]
     },
     {
@@ -15344,7 +15391,11 @@
         "path-005-bad-self-issued-signer-under-its-excluded-name",
         "path-022-good-san-directory-name",
         "path-023-good-rollover-beside-a-cross-certificate-with-empty-constraints",
-        "path-039-good-rollover-beside-a-cross-certificate-without-ski"
+        "path-039-good-rollover-beside-a-cross-certificate-without-ski",
+        "path-014-bad-root-repeated-ski-beside-a-clean-copy",
+        "path-014-bad-root-repeated-ski-before-a-clean-copy",
+        "path-014-good-fetch-completes-a-path-beside-a-revoked-one-to-a-root-that-repeats-ski",
+        "path-014-good-root-of-another-key-repeats-ski"
       ]
     },
     {
@@ -21224,7 +21275,8 @@
         "path-013-good-fetch-completes-a-path-beside-a-revoked-one-to-a-damaged-root",
         "path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc",
         "path-013-bad-fetch-keeps-the-revocation-of-a-path-to-a-damaged-root",
-        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc"
+        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc",
+        "path-014-good-fetch-completes-a-path-beside-a-revoked-one-to-a-root-that-repeats-ski"
       ]
     },
     {
@@ -26105,7 +26157,7 @@
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "path-011-good-root-repeats-an-unfamiliar-extension",
+        "path-014-bad-root-repeated-unfamiliar",
         "path-006-good-ca-critical-eku"
       ]
     },
@@ -26113,11 +26165,11 @@
       "file": "root-repeated-extension.der",
       "sha256": "494dd41b7b3cb9f0788995dc950047a5ff2793bb7b3b8ee170f70a71ab8bc683",
       "bytes": 341,
-      "description": "PATH-011: a root of the name and key of root.der with the noncritical extension 1.2.3.4.5 twice. Deterministic public test keys.",
+      "description": "PATH-014: a root of the name and key of root.der with the noncritical extension 1.2.3.4.5 twice. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "path-011-good-root-repeats-an-unfamiliar-extension"
+        "path-014-bad-root-repeated-unfamiliar"
       ]
     },
     {

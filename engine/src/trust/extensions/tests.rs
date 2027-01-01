@@ -578,9 +578,61 @@ fn a_repeat_of_any_extension_is_found_and_reported_first() {
     );
 }
 
+/// PATH-014 and PATH-013 for a configured root (PATH-011): any extension that
+/// is there twice counts, critical or not, before one that does not decode,
+/// and an unknown critical one (PATH-006) does not.
+#[test]
+fn a_root_has_a_repeat_before_an_extension_that_does_not_decode() {
+    use CertificateDefect::{Malformed, Repeated};
+    let root = include_bytes!("../../../../tests/fixtures/path-root.der");
+    let root = Certificate::from_der(root).unwrap();
+    let adding = |added: &[(&str, &[u8])], critical: bool| {
+        let mut cert = root.clone();
+        let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
+        extensions.retain(|e| added.iter().all(|(oid, _)| e.extn_id.to_string() != *oid));
+        extensions.extend(added.iter().map(|(oid, value)| x509_cert::ext::Extension {
+            extn_id: oid.parse().unwrap(),
+            critical,
+            extn_value: ::der::asn1::OctetString::new(*value).unwrap(),
+        }));
+        root_defect(&cert)
+    };
+    let (ski, unfamiliar) = ("2.5.29.14", "1.2.3.4.5");
+    let (key_identifier, malformed): (&[u8], &[u8]) = (&[4, 1, 7], &[0x30, 2, 5, 0]);
+    assert_eq!(root_defect(&root), None);
+    for critical in [false, true] {
+        assert_eq!(adding(&[(unfamiliar, malformed)], critical), None);
+        for (oid, first, second) in [
+            (ski, key_identifier, key_identifier),
+            (ski, malformed, key_identifier),
+            (unfamiliar, key_identifier, malformed),
+        ] {
+            assert_eq!(
+                adding(&[(oid, first), (oid, second)], critical),
+                Some(Repeated(oid.parse().unwrap()))
+            );
+        }
+        assert_eq!(
+            adding(
+                &[
+                    (ski, malformed),
+                    (unfamiliar, malformed),
+                    (unfamiliar, malformed)
+                ],
+                critical
+            ),
+            Some(Repeated(unfamiliar.parse().unwrap()))
+        );
+        assert_eq!(
+            adding(&[(ski, malformed)], critical),
+            Some(Malformed(ski.parse().unwrap(), policy::DOES_NOT_DECODE))
+        );
+    }
+}
+
 /// PATH-013 for a configured root (PATH-011): the eight extensions count when
 /// they do not decode, whichever instance it is, and nothing else does: a
-/// repeat, a point that names no CRL (PATH-038), a policy extension
+/// repeat, which `root_defect` judges, a point that names no CRL (PATH-038), a policy extension
 /// (PATH-028) or an unknown critical one (PATH-006).
 #[test]
 fn only_the_eight_extensions_that_do_not_decode_count_for_a_root() {
