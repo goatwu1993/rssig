@@ -9,11 +9,11 @@ use crate::trust::loaded_crl::*;
 use crate::trust::revocation::tests::{at, reason, signer};
 use crate::trust::rssig_path::tests::forge::{self, tlv};
 use crate::trust::*;
+use crate::x509_model::Extension;
+use crate::x509_model::{CertificateList, TbsCertList};
 use ::der::asn1::{BitString, ObjectIdentifier};
 use alloc::format;
 use core::cell::Cell;
-use x509_cert::crl::{CertificateList, TbsCertList};
-use x509_cert::ext::Extension;
 
 const AT: u64 = 1_800_000_000;
 /// The paths each search is offered: one through each certificate of the
@@ -40,14 +40,14 @@ pub(crate) fn crl_under(
     edit: impl FnOnce(&mut TbsCertList),
 ) -> Vec<u8> {
     use p256::ecdsa::{Signature, signature::Signer};
-    let algorithm = x509_cert::spki::AlgorithmIdentifierOwned {
-        oid: ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2"),
+    let algorithm = crate::x509_model::AlgorithmIdentifier {
+        oid: ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2").into(),
         parameters: None,
     };
     let mut tbs = TbsCertList {
         version: x509_cert::Version::V2,
         signature: algorithm.clone(),
-        issuer: x509_cert::name::Name::from_der(issuer).unwrap(),
+        issuer: crate::x509_model::Name::from_der(issuer).unwrap(),
         this_update: at(AT - 50),
         next_update: Some(at(AT + 1000)),
         revoked_certificates: None,

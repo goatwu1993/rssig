@@ -6,12 +6,9 @@ use super::certificate_paths::{
     extension, key, sign, write_pe,
 };
 use super::*;
+use crate::x509_model::{CertificateList, Extension, RevokedCert, TbsCertList};
 use ::der::asn1::OctetString;
-use x509_cert::{
-    Version,
-    crl::{CertificateList, RevokedCert, TbsCertList},
-    ext::Extension,
-};
+use x509_cert::Version;
 
 /// The name of the signer's issuer, which each of its CRL signers has too.
 const ISSUER: &str = "crl signer issuer";

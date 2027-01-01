@@ -1669,11 +1669,10 @@ fn const_oid_decodes_an_oid_only_where_listed() {
             ("parse/signer.rs", 1),
             // The three octets of an id under 2.5.29, which rssig puts together.
             ("trust/extensions.rs", 1),
-            // An issuer key's algorithm, of a certificate that
-            // `oid::certificate_from_der` admitted.
-            ("trust/issuer_key.rs", 1),
             // The usage a path is asked for: one of rssig's own constants.
             ("trust/signer.rs", 2),
+            // An OID that decoded, for comparing it (`Oid::held`).
+            ("x509_model.rs", 1),
         ]
     );
 }
@@ -2264,9 +2263,13 @@ const UNITS: [Unit; 3] = [
         tests: true,
         // The reader re-encodes the CRL and its stand-in copy, and compares the
         // first with the octets its decoding read (CRL-071).
-        crate_paths: &["early_time::put_crl_stand_ins", "universal_string::crl_der"],
+        crate_paths: &[
+            "early_time::put_crl_stand_ins",
+            "universal_string::crl_der",
+            "x509_model::CertificateList",
+        ],
         trust_names: &["crl_reading", "rssig_path"],
-        externals: &["alloc", "der", "x509_cert"],
+        externals: &["alloc", "der"],
     },
     Unit {
         files: "path.rs",

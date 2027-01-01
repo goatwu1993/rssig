@@ -424,7 +424,7 @@ fn msix(octets: usize) -> Input {
             .as_mut()
             .unwrap()
             .push(Extension {
-                extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.17"),
+                extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.17").into(),
                 critical: false,
                 extn_value: ::der::asn1::OctetString::new(value).unwrap(),
             });

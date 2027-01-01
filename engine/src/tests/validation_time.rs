@@ -507,7 +507,7 @@ fn signer(spec: &Spec) -> (Identity, Vec<Certificate>) {
                 SerialNumber::from(901 + 10 * index as u32),
                 validity(cas[index].window),
                 name(index),
-                SubjectPublicKeyInfoOwned::from_key(*keys[index].verifying_key()).unwrap(),
+                SubjectPublicKeyInfo::from_key(*keys[index].verifying_key()).unwrap(),
                 issuer_key,
             )
             .unwrap()
@@ -554,7 +554,7 @@ fn signer(spec: &Spec) -> (Identity, Vec<Certificate>) {
         SerialNumber::from(LEAF_SERIAL),
         validity(spec.leaf),
         Name::from_str(&format!("CN=SEC-09 {}", spec.label)).unwrap(),
-        SubjectPublicKeyInfoOwned::from_key(*key.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(*key.verifying_key()).unwrap(),
         issuer_key,
     )
     .unwrap();
@@ -569,7 +569,7 @@ fn signer(spec: &Spec) -> (Identity, Vec<Certificate>) {
             .extensions
             .as_mut()
             .unwrap()
-            .push(x509_cert::ext::Extension {
+            .push(crate::x509_model::Extension {
                 extn_id: "1.2.3.4.5".parse().unwrap(),
                 critical: true,
                 extn_value: ::der::asn1::OctetString::new([0x05, 0x00]).unwrap(),
@@ -595,40 +595,39 @@ fn tsa(spec: &Spec) -> (Identity, Vec<Certificate>) {
     let root = identity();
     let ca_key = SigningKey::from_bytes((&[64u8; 32]).into()).unwrap();
     let ca_name = Name::from_str("CN=SEC-09 TSA intermediate").unwrap();
-    let intermediates =
-        spec.tsa_issuers
-            .iter()
-            .enumerate()
-            .map(|(index, ca)| {
-                let mut cert = CertificateBuilder::new(
-                    Profile::SubCA {
-                        issuer: root.root.tbs_certificate.subject.clone(),
-                        path_len_constraint: None,
+    let intermediates = spec
+        .tsa_issuers
+        .iter()
+        .enumerate()
+        .map(|(index, ca)| {
+            let mut cert = CertificateBuilder::new(
+                Profile::SubCA {
+                    issuer: root.root.tbs_certificate.subject.clone(),
+                    path_len_constraint: None,
+                },
+                SerialNumber::from(1921 + 10 * index as u32),
+                validity(ca.window),
+                ca_name.clone(),
+                SubjectPublicKeyInfo::from_key(*ca_key.verifying_key()).unwrap(),
+                &root.root_key,
+            )
+            .unwrap()
+            .build::<p256::ecdsa::DerSignature>()
+            .unwrap();
+            if let Some(policies) = &ca.policies {
+                cert.tbs_certificate.extensions.as_mut().unwrap().push(
+                    crate::x509_model::Extension {
+                        extn_id: "2.5.29.32".parse().unwrap(),
+                        critical: true,
+                        extn_value: ::der::asn1::OctetString::new(policies.clone()).unwrap(),
                     },
-                    SerialNumber::from(1921 + 10 * index as u32),
-                    validity(ca.window),
-                    ca_name.clone(),
-                    SubjectPublicKeyInfoOwned::from_key(*ca_key.verifying_key()).unwrap(),
-                    &root.root_key,
-                )
-                .unwrap()
-                .build::<p256::ecdsa::DerSignature>()
-                .unwrap();
-                if let Some(policies) = &ca.policies {
-                    cert.tbs_certificate.extensions.as_mut().unwrap().push(
-                        x509_cert::ext::Extension {
-                            extn_id: "2.5.29.32".parse().unwrap(),
-                            critical: true,
-                            extn_value: ::der::asn1::OctetString::new(policies.clone()).unwrap(),
-                        },
-                    );
-                    let sig: Signature =
-                        root.root_key.sign(&cert.tbs_certificate.to_der().unwrap());
-                    cert.signature = BitString::from_bytes(sig.to_der().as_bytes()).unwrap();
-                }
-                cert
-            })
-            .collect();
+                );
+                let sig: Signature = root.root_key.sign(&cert.tbs_certificate.to_der().unwrap());
+                cert.signature = BitString::from_bytes(sig.to_der().as_bytes()).unwrap();
+            }
+            cert
+        })
+        .collect();
     let key = SigningKey::from_bytes((&[65u8; 32]).into()).unwrap();
     let mut builder = CertificateBuilder::new(
         Profile::Leaf {
@@ -639,7 +638,7 @@ fn tsa(spec: &Spec) -> (Identity, Vec<Certificate>) {
         SerialNumber::from(903u32),
         validity((-10000, 20000)),
         Name::from_str("CN=SEC-09 TSA").unwrap(),
-        SubjectPublicKeyInfoOwned::from_key(*key.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(*key.verifying_key()).unwrap(),
         &ca_key,
     )
     .unwrap();
@@ -1106,12 +1105,10 @@ fn listing(issuer: &Certificate, key: &SigningKey, entry: Option<Listing>) -> Ve
 /// A CRL of `issuer`, signed with `key`, current at `NOW`, listing `entries`
 /// in order (none: no revokedCertificates).
 fn listings(issuer: &Certificate, key: &SigningKey, entries: Vec<Listing>) -> Vec<u8> {
-    use x509_cert::{
-        Version,
-        crl::{CertificateList, RevokedCert, TbsCertList},
-    };
-    let extension = |id: &str, value: Vec<u8>| x509_cert::ext::Extension {
-        extn_id: ObjectIdentifier::new_unwrap(id),
+    use crate::x509_model::{CertificateList, RevokedCert, TbsCertList};
+    use x509_cert::Version;
+    let extension = |id: &str, value: Vec<u8>| crate::x509_model::Extension {
+        extn_id: ObjectIdentifier::new_unwrap(id).into(),
         critical: false,
         extn_value: ::der::asn1::OctetString::new(value).unwrap(),
     };
@@ -1145,8 +1142,8 @@ fn listings(issuer: &Certificate, key: &SigningKey, entries: Vec<Listing>) -> Ve
                     })
                     .collect()
             }),
-            crl_extensions: Some(vec![x509_cert::ext::Extension {
-                extn_id: ObjectIdentifier::new_unwrap("2.5.29.20"),
+            crl_extensions: Some(vec![crate::x509_model::Extension {
+                extn_id: ObjectIdentifier::new_unwrap("2.5.29.20").into(),
                 critical: false,
                 extn_value: ::der::asn1::OctetString::new([2, 1, 1]).unwrap(),
             }]),
@@ -1200,7 +1197,7 @@ fn verify_certificate(cert: &Certificate, issuer: &Certificate) {
 /// Whether `cert` is signed by `key`.
 fn signed_with(cert: &Certificate, key: &SigningKey) -> bool {
     crypto::verify_spki(
-        &SubjectPublicKeyInfoOwned::from_key(*key.verifying_key())
+        &SubjectPublicKeyInfo::from_key(*key.verifying_key())
             .unwrap()
             .to_der()
             .unwrap(),
@@ -1452,8 +1449,8 @@ fn time_committed_fixtures_preserve_image_signatures_and_times() {
 
 #[test]
 fn time_committed_crls_are_signed_and_scoped() {
+    use crate::x509_model::CertificateList;
     use ::der::Decode;
-    use x509_cert::crl::CertificateList;
     let (_, intermediates) = signer(&spec("lifetime-intermediate-rollover"));
     let root = &identity().root;
     for (name, issuer, revoked) in [
@@ -1507,8 +1504,8 @@ fn time_committed_crls_are_signed_and_scoped() {
 /// fixture fails here instead of passing for another reason.
 #[test]
 fn revoked_after_signing_crls_are_dated_against_their_files() {
+    use crate::x509_model::CertificateList;
     use ::der::Decode;
-    use x509_cert::crl::CertificateList;
     for label in [
         "expired-timestamped",
         "lifetime-valid",
@@ -1711,7 +1708,7 @@ fn revoked_after_signing_crls_are_dated_against_their_files() {
 
 /// A CRL entry's reasonCode value and invalidityDate, as the fixtures
 /// encode them.
-fn entry_values(entry: &x509_cert::crl::RevokedCert) -> (Option<u8>, Option<u64>) {
+fn entry_values(entry: &crate::x509_model::RevokedCert) -> (Option<u8>, Option<u64>) {
     use ::der::Decode;
     let mut values = (None, None);
     for extension in entry.crl_entry_extensions.iter().flatten() {

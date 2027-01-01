@@ -526,8 +526,9 @@ fn unread(out: &mut Generated, root: &[u8], crl: &[u8], root_pem: &[u8], crl_pem
 /// The self-signature is not checked for a configured root, and is left as
 /// it was.
 fn anchors(out: &mut Generated, root: &[u8]) {
+    use crate::x509_model::Certificate;
     use ::der::{Decode, Encode};
-    use x509_cert::{Certificate, certificate::Version};
+    use x509_cert::certificate::Version;
     let decoded = Certificate::from_der(root).unwrap();
     assert_eq!(decoded.to_der().unwrap(), root, "root.der is not DER");
     let encode = |change: &dyn Fn(&mut Certificate)| {

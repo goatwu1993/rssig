@@ -899,7 +899,7 @@ mod tests {
 
         #[test]
         fn refused_crls_read_the_envelope_of_a_body_that_does_not_load() {
-            let good = x509_cert::crl::CertificateList::from_der(GOOD).unwrap();
+            let good = crate::x509_model::CertificateList::from_der(GOOD).unwrap();
             assert!(crate::oid::crl_from_der(PADDED).is_err());
             let seconds = |time: x509_cert::time::Time| time.to_unix_duration().as_secs();
             let read = refused_crls(PADDED, &|_| false);
@@ -1010,7 +1010,7 @@ mod tests {
             assert_eq!(read, clean, "the bit changes nothing that is read");
             assert_eq!(
                 read[0].issuer,
-                x509_cert::crl::CertificateList::from_der(GOOD)
+                crate::x509_model::CertificateList::from_der(GOOD)
                     .unwrap()
                     .tbs_cert_list
                     .issuer

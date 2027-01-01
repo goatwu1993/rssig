@@ -62,7 +62,11 @@ thread_local! {
 /// Called by `verify_timestamp` after each match of a `tsa` field against the
 /// certificate that verified its token; records the call while [`calls_of`]
 /// runs on this thread, and does nothing otherwise.
-pub(crate) fn record(field: &[u8], cert: &x509_cert::Certificate, checked: &anyhow::Result<()>) {
+pub(crate) fn record(
+    field: &[u8],
+    cert: &crate::x509_model::Certificate,
+    checked: &anyhow::Result<()>,
+) {
     CALLS.with_borrow_mut(|calls| {
         let Some(calls) = calls else {
             return;
@@ -87,7 +91,7 @@ pub(crate) fn record(field: &[u8], cert: &x509_cert::Certificate, checked: &anyh
 /// The seed of a call with `field` against `cert`: the field, the subject,
 /// then each subjectAltName extension's `extnValue`, the OCTET STRING that
 /// holds its value, in order.
-fn seed(field: &[u8], cert: &x509_cert::Certificate) -> Vec<u8> {
+fn seed(field: &[u8], cert: &crate::x509_model::Certificate) -> Vec<u8> {
     let tbs = &cert.tbs_certificate;
     let mut seed = [field, &tbs.subject.to_der().unwrap()].concat();
     for extension in tbs.extensions.iter().flatten() {
@@ -144,7 +148,7 @@ fn common_name(tag: u8, value: &str) -> Vec<u8> {
 /// GeneralName.
 fn edge_seeds() -> Vec<(&'static str, Vec<u8>)> {
     let field = |general_name: Vec<u8>| tlv(0xa0, &general_name);
-    let subject = x509_cert::name::Name::from_str("CN=rssig fuzz TSA,O=rssig test")
+    let subject = crate::x509_model::Name::from_str("CN=rssig fuzz TSA,O=rssig test")
         .unwrap()
         .to_der()
         .unwrap();

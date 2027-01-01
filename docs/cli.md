@@ -26,7 +26,7 @@ The rules of the output:
   An error names its CRL by its SHA-256, issuer and dates, bounded whatever the
   CRL holds: at most 16 `crl_entries` with three extensions each, and a count of
   the rest (`crl_entries_omitted`, `extensions_omitted`), and an issuer over 256
-  octets, or an entry extension over 32, by its length and SHA-256; under 18 KiB
+  octets, or an entry extension over 32 or its id over 39, by its length and SHA-256; under 18 KiB
   of JSON in all
   ([CRL-065](crl.md#crl-065-a-result-lists-no-crl-unless-asked-and-then-each-crl-its-trust-store-held-once-by-sha-256-and-pem)).
   Preserve DER encodings for unfamiliar values. A supplied CRL

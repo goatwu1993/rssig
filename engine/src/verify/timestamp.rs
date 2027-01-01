@@ -484,13 +484,12 @@ fn fuzz_certificate(
     subject: &[u8],
     alt_names: &[&[u8]],
 ) -> Option<crate::report::DecodedCertificate> {
+    use crate::x509_model::{
+        AlgorithmIdentifier, Certificate, Extension, SubjectPublicKeyInfo, TbsCertificate,
+    };
     use ::der::asn1::{BitString, GeneralizedTime, OctetString};
     use x509_cert::{
-        certificate::{Certificate, TbsCertificate, Version},
-        ext::Extension,
-        serial_number::SerialNumber,
-        spki::{AlgorithmIdentifierOwned, SubjectPublicKeyInfoOwned},
-        time::{Time, Validity},
+        certificate::Version, serial_number::SerialNumber, time::Time, time::Validity,
     };
     let subject = crate::universal_string::name_from_der(subject).ok()?;
     let time = |seconds| {
@@ -500,18 +499,18 @@ fn fuzz_certificate(
     };
     // ecdsa-with-SHA256 and id-ecPublicKey: identifiers only, nothing reads
     // the key or the signature.
-    let algorithm = |oid| AlgorithmIdentifierOwned {
+    let algorithm = |oid| AlgorithmIdentifier {
         oid,
         parameters: None,
     };
-    let signature = algorithm(::der::oid::ObjectIdentifier::new_unwrap(
-        "1.2.840.10045.4.3.2",
-    ));
+    let signature =
+        algorithm(::der::oid::ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2").into());
     let extensions = alt_names
         .iter()
         .map(|value| {
             Some(Extension {
-                extn_id: <x509_cert::ext::pkix::SubjectAltName as ::der::oid::AssociatedOid>::OID,
+                extn_id: <x509_cert::ext::pkix::SubjectAltName as ::der::oid::AssociatedOid>::OID
+                    .into(),
                 critical: false,
                 extn_value: OctetString::new(*value).ok()?,
             })
@@ -528,10 +527,10 @@ fn fuzz_certificate(
                 not_after: time(1_900_000_000),
             },
             subject,
-            subject_public_key_info: SubjectPublicKeyInfoOwned {
-                algorithm: algorithm(::der::oid::ObjectIdentifier::new_unwrap(
-                    "1.2.840.10045.2.1",
-                )),
+            subject_public_key_info: SubjectPublicKeyInfo {
+                algorithm: algorithm(
+                    ::der::oid::ObjectIdentifier::new_unwrap("1.2.840.10045.2.1").into(),
+                ),
                 subject_public_key: BitString::from_bytes(&[4]).expect("one octet"),
             },
             issuer_unique_id: None,

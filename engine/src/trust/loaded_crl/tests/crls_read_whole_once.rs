@@ -11,9 +11,9 @@ use crate::trust::revocation::{CRL_ENTRIES, CRL_ENTRIES_OMITTED, CrlPlace, repor
 use crate::trust::rssig_path::tests::forge;
 use crate::trust::*;
 use crate::verify::verify_inner_budget;
+use crate::x509_model::Extension;
+use crate::x509_model::{CertificateList, TbsCertList};
 use ::der::asn1::{BitString, ObjectIdentifier, OctetString};
-use x509_cert::crl::{CertificateList, TbsCertList};
-use x509_cert::ext::Extension;
 use x509_cert::serial_number::SerialNumber;
 
 const AT: u64 = 1_800_000_000;
@@ -46,7 +46,7 @@ fn verified(
 
 pub(in crate::trust) fn extension(oid: &str, value: &[u8]) -> Extension {
     Extension {
-        extn_id: ObjectIdentifier::new_unwrap(oid),
+        extn_id: ObjectIdentifier::new_unwrap(oid).into(),
         critical: false,
         extn_value: OctetString::new(value).unwrap(),
     }
@@ -57,8 +57,8 @@ pub(in crate::trust) fn extension(oid: &str, value: &[u8]) -> Extension {
 /// reasonCode `code`.
 fn listing(issuer: &str, key: u8, serial: &SerialNumber, code: u8) -> Vec<u8> {
     use p256::ecdsa::{Signature, signature::Signer};
-    let algorithm = x509_cert::spki::AlgorithmIdentifierOwned {
-        oid: ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2"),
+    let algorithm = crate::x509_model::AlgorithmIdentifier {
+        oid: ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2").into(),
         parameters: None,
     };
     let entry = RevokedCert {
@@ -69,7 +69,7 @@ fn listing(issuer: &str, key: u8, serial: &SerialNumber, code: u8) -> Vec<u8> {
     let tbs = TbsCertList {
         version: x509_cert::Version::V2,
         signature: algorithm.clone(),
-        issuer: x509_cert::name::Name::from_der(&forge::name(issuer)).unwrap(),
+        issuer: crate::x509_model::Name::from_der(&forge::name(issuer)).unwrap(),
         this_update: at(AT - 50),
         next_update: Some(at(AT + 1000)),
         revoked_certificates: Some(vec![entry; TIMES]),
@@ -514,7 +514,7 @@ fn a_revocation_on_several_paths_lists_the_entries_once() {
     assert!(read > once + 6 * TO_FIND, "{read} entries read");
 }
 
-/// The OID of 39 octets, the most the decoder reads, that is written
+/// The OID of 39 octets, the most a failure writes in full, that is written
 /// longest: each arc past the first two an octet of three digits.
 fn long_oid(last: u8) -> ObjectIdentifier {
     let mut octets = [0x7f; 39];
@@ -528,7 +528,7 @@ fn padding(lengths: &[usize]) -> Vec<Extension> {
         .iter()
         .zip((0..=0x7f).rev())
         .map(|(&len, last)| Extension {
-            extn_id: long_oid(last),
+            extn_id: long_oid(last).into(),
             critical: false,
             extn_value: OctetString::new(vec![0x5a; len]).unwrap(),
         })
@@ -620,7 +620,7 @@ fn what_a_failure_holds_of_a_crl_is_bounded() {
                 names
                     .filter(|der| der.len() <= 256)
                     .max_by_key(Vec::len)
-                    .filter(|der| x509_cert::name::Name::from_der(der).is_ok())
+                    .filter(|der| crate::x509_model::Name::from_der(der).is_ok())
             };
             for value in [&b""[..], b"\x01", b"\"\"", &[1; 100], &[b'"'; 100]] {
                 // As many attributes as fit.
@@ -638,7 +638,7 @@ fn what_a_failure_holds_of_a_crl_is_bounded() {
     let issuer = issuers
         .iter()
         .max_by_key(|der| {
-            let name = x509_cert::name::Name::from_der(der).unwrap();
+            let name = crate::x509_model::Name::from_der(der).unwrap();
             let report = crate::domain::DistinguishedName::parse(&name);
             serde_json::to_string(&report.display).unwrap().len()
         })
@@ -646,15 +646,27 @@ fn what_a_failure_holds_of_a_crl_is_bounded() {
     // Longer than any value of a certificate: only the CRL's own length bounds
     // one of a CRL (CRL-076).
     const LONGEST: usize = 70_000;
-    let largest = [32, 33, LONGEST]
-        .into_iter()
-        .map(|entry_value| {
-            let entry = padding(&[entry_value; 4]);
-            let entries = [(SERIAL, entry.as_slice()); 17];
-            held(unsigned(issuer, &padding(&[LONGEST; 9]), &entries), SERIAL)
-        })
-        .max_by_key(size)
-        .unwrap();
+    let largest = [
+        (32, 39),
+        (33, 39),
+        (LONGEST, 39),
+        (32, 40),
+        (LONGEST, LONGEST),
+    ]
+    .into_iter()
+    .map(|(entry_value, id)| {
+        let mut entry = padding(&[entry_value; 4]);
+        if id > 39 {
+            for (extension, last) in entry.iter_mut().zip(0x70..) {
+                let content = [vec![0x7f; id - 1], vec![last]].concat();
+                extension.extn_id = crate::x509_model::Oid::unchecked(&content);
+            }
+        }
+        let entries = [(SERIAL, entry.as_slice()); 17];
+        held(unsigned(issuer, &padding(&[LONGEST; 9]), &entries), SERIAL)
+    })
+    .max_by_key(size)
+    .unwrap();
     let (crl, entries) = (&largest["crl"], &largest[CRL_ENTRIES]);
     assert_eq!(entries.as_array().unwrap().len(), 16);
     assert_eq!(largest[CRL_ENTRIES_OMITTED], 1);
@@ -735,6 +747,30 @@ fn a_failure_cuts_a_crl_one_past_each_bound() {
             crl.get("issuer_sha256").cloned(),
             (past > 0).then(|| digest(&issuer).into())
         );
+    }
+}
+
+/// CRL-065: the id of an entry's extension is written at 39 octets and measured
+/// one past it.
+#[test]
+fn a_failure_cuts_a_long_extension_id_of_an_entry() {
+    for octets in [39, 40] {
+        let id = vec![0x2a; octets];
+        let mut entry = padding(&[1]);
+        entry[0].extn_id = crate::x509_model::Oid::unchecked(&id);
+        let details = held(
+            unsigned(&name_of(CN, 0x0c, b"a", 1), &[], &[(&[1], &entry)]),
+            &[1],
+        );
+        let mut expected = serde_json::json!({"critical": false, "value_der_hex": "5a"});
+        if octets == 39 {
+            expected["oid"] = format!("1.2{}", ".42".repeat(38)).into();
+        } else {
+            expected["oid_length"] = 40.into();
+            let sha256 = crate::crypto::Hash::Sha256.digest(&id);
+            expected["oid_sha256"] = crate::domain::hex(&sha256).into();
+        }
+        assert_eq!(details[CRL_ENTRIES][0]["extensions"][0], expected);
     }
 }
 

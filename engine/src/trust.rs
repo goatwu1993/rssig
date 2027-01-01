@@ -141,7 +141,7 @@ pub(crate) use rssig_path::tests::forge as path_forge;
 pub(crate) use rssig_path::tests::usage_is_read_once;
 use rustls_pki_types::CertificateDer;
 #[cfg(test)]
-use {core::time::Duration, x509_cert::Certificate};
+use {crate::x509_model::Certificate, core::time::Duration};
 
 /// The path builder behind the seam (`path.rs`): rssig's own (PATH-T029).
 type Builder = rssig_path::Rssig;
@@ -388,7 +388,7 @@ impl TrustStore {
         let Some(defect) = leaf.scope().defect(leaf) else {
             return Ok(());
         };
-        Err(certificate_defect_error(leaf, defect).about(leaf).into())
+        Err(certificate_defect_error(leaf, &defect).about(leaf).into())
     }
     /// Build and validate the signer's chain to a configured root, checking
     /// revocation per certificate on each candidate path when requested.
@@ -813,13 +813,13 @@ impl TrustStore {
                 anyhow::bail!("a configured root is not judged for this defect")
             }
         };
-        let extension = crate::oid::dotted(&oid);
+        let extension = crate::quoted::oid_in_words(&oid);
         let error = VerificationError::new(
             ErrorCode::CertificateChainInvalid,
             Stage::CertificateChain,
             format!("configured root extension {extension} {words}"),
         );
-        let error = with_extension_defect(error, &root, reason, &extension)
+        let error = with_extension_defect(error, &root, reason, crate::quoted::oid(&oid))
             .about(leaf)
             .detail("required_eku", requirements.eku_oid.to_string());
         Ok(Some(requirements.lifetime_details(error)))

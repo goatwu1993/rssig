@@ -1,7 +1,7 @@
 //! Reading a name that carries a UniversalString (PATH-T006), and refusing one
 //! whose BMPString or UTF8String is no Unicode text (PATH-T057).
 //!
-//! `der` 0.7, and so `x509-cert`, has no tag for a UniversalString (0x1C), so
+//! `der` 0.7, and so a decoder built on it, has no tag for a UniversalString (0x1C), so
 //! a certificate or CRL whose issuer or subject holds one does not decode.
 //! RFC 5280 section 7.1 makes support for it optional; OpenSSL reads it as
 //! UCS-4 text, and the owner decided rssig does too (PATH-034).
@@ -12,16 +12,13 @@
 //! order itself, and a digit of the year of a certificate's or CRL's date
 //! before 1970 (`crate::early_time`). None changes a length, so no offset
 //! after them moves. Before
-//! `x509-cert` reads a certificate or CRL, `readable` re-tags each UniversalString
+//! `crate::x509_model` reads a certificate or CRL, `readable` re-tags each UniversalString
 //! attribute value of its issuer and subject as a primitive PRIVATE tag
 //! number 28 (0xDC), which `der` holds as any other value: the length and
 //! contents do not move, so no offset does. Whatever re-encodes a decoded
 //! name or certificate for its bytes calls `name_der`, `certificate_der`
 //! or `crl_der`, which put the original tag back but not an order that is not
-//! DER's, as `der` never kept one. The one route out
-//! that is not restored is the library's `parse::CertificateChoice::x509()`,
-//! which hands out the decoded certificate itself, with the placeholder tag
-//! in it (documented in `docs/library.md`); the choice's bytes are `as_der()`. A name value that already carries
+//! DER's, as `der` never kept one. A name value that already carries
 //! 0xDC is refused (`TagUnknown`), so the placeholder is never ambiguous; no
 //! name rssig read before holds one except by mistake.
 //!
@@ -32,7 +29,7 @@
 //!
 //! A UniversalString whose length is not a multiple of 4, or that holds a
 //! code point that is no Unicode scalar value (a surrogate, or above
-//! U+10FFFF), is left as it is: `x509-cert` then refuses the whole
+//! U+10FFFF), is left as it is: `der` then refuses the whole
 //! certificate or CRL on the 0x1C it cannot read, as it does for any value
 //! OpenSSL's name canonicalisation would refuse (`asn1_string_canon`,
 //! `crypto/asn1/a_mbstr.c` `traverse_string`).
@@ -61,13 +58,13 @@
 //! A certificate is refused before any of this when its issuer or subject is
 //! over 1 MiB, or when it has more fields than the walk to its names reads
 //! (PATH-041); a CRL, a bare Name and a GeneralName are not.
+use crate::x509_model::Certificate;
+#[cfg(feature = "verify-core")]
+use crate::x509_model::{CertificateList, Name};
 #[cfg(feature = "verify-core")]
 use ::der::Encode;
 use ::der::{Error, ErrorKind, Length};
 use alloc::{borrow::Cow, string::String, vec::Vec};
-use x509_cert::Certificate;
-#[cfg(feature = "verify-core")]
-use x509_cert::{crl::CertificateList, name::Name};
 
 use crate::der::{Node, one, take};
 use crate::parse::{CertificateError, CertificateLimit};
@@ -76,7 +73,7 @@ use crate::set_order::Shape;
 /// The identifier octet of a UniversalString.
 pub(crate) const UNIVERSAL_STRING: u8 = 0x1c;
 
-/// The identifier octet `x509-cert` reads in its place: PRIVATE class,
+/// The identifier octet `der` reads in its place: PRIVATE class,
 /// primitive, number 28.
 pub(crate) const PLACEHOLDER: u8 = 0xdc;
 
@@ -115,7 +112,7 @@ pub(crate) enum Kind {
 }
 
 /// The names `kind` holds in `der`: at most two, or `None` where the DER is
-/// not the shape expected, which `x509-cert` then reports as it did before
+/// not the shape expected, which the decoder then reports as it did before
 /// this module. The fields around the names of a certificate or CRL are a
 /// handful, so reading them whole is bounded; the names themselves are
 /// walked without being collected (`walk`).
@@ -160,7 +157,7 @@ fn names(der: &[u8], kind: Kind) -> Option<Vec<Node<'_>>> {
 /// whether its RDN holds more than one attribute; `None` where the DER is not
 /// that shape. It holds no collection of the elements, so a name of any
 /// number of RDNs costs no more memory than one of few, and has no count
-/// limit: x509-cert reads as many.
+/// limit: the decoder reads as many.
 fn walk(der: &[u8], kind: Kind, mut visit: impl FnMut(Node<'_>, bool)) -> Option<()> {
     for name in names(der, kind)? {
         let mut rdns = name.expect(0x30).ok()?.body;
@@ -241,7 +238,7 @@ fn offset(whole: &[u8], part: &[u8]) -> usize {
     part.as_ptr() as usize - whole.as_ptr() as usize
 }
 
-/// `der` with each UniversalString name value re-tagged for `x509-cert`, and
+/// `der` with each UniversalString name value re-tagged for `der`, and
 /// the attributes of each RDN in DER order (`crate::set_order`).
 ///
 /// A UniversalString in an RDN of several attributes is left as it is: `der`
@@ -335,8 +332,8 @@ fn fields_within_limits(der: &[u8]) -> Result<usize, CertificateLimit> {
 }
 
 /// The first field after the subjectPublicKeyInfo of `der`, a certificate that
-/// `x509-cert` decodes, that is not `[1]`, `[2]` or `[3]`, each at most once and
-/// in this order (PATH-049). `x509-cert` skips each context-specific field of a
+/// `x509_model` decodes, that is not `[1]`, `[2]` or `[3]`, each at most once and
+/// in this order (PATH-049). `der` skips each context-specific field of a
 /// lower number than the one it looks for.
 fn stray_field(der: &[u8]) -> Option<Error> {
     let tbs = one(der, 0x30).and_then(|top| take(&mut { top.body }));
@@ -370,8 +367,8 @@ fn stray_field(der: &[u8]) -> Option<Error> {
     None
 }
 
-/// `der`, the encoding of a certificate, a CRL or a Name that `x509-cert`
-/// wrote back, with the original tag of each name value put back.
+/// `der`, the encoding of a certificate, a CRL or a Name that was
+/// written back, with the original tag of each name value put back.
 #[cfg(feature = "verify-core")]
 fn restored(mut der: Vec<u8>, kind: Kind) -> Vec<u8> {
     let mut at: Vec<usize> = Vec::new();
@@ -387,22 +384,22 @@ fn restored(mut der: Vec<u8>, kind: Kind) -> Vec<u8> {
 }
 
 /// Gives back the room the lists of `name` do not use, which changes nothing
-/// it holds. `x509-cert` grows a list as it reads it, from room for four, and
+/// it holds. `der` grows a list as it reads it, from room for four, and
 /// most RDNs hold one attribute: without this a name of many takes three times
 /// the memory (LIMIT-T049). A clone has the room it needs, and one RDN is
 /// copied at a time, as [`::der::asn1::SetOfVec`] gives no other way.
-fn trim_name(name: &mut x509_cert::name::Name) {
+fn trim_name(name: &mut crate::x509_model::Name) {
     name.0.shrink_to_fit();
     for rdn in &mut name.0 {
         *rdn = rdn.clone();
     }
 }
 
-/// A certificate decoded as `x509-cert` decodes it, but for the
+/// A certificate decoded as `x509_model` decodes it, but for the
 /// UniversalString names described in the module documentation and a date
 /// before 1970 (`crate::early_time`), its lists with the room they need. One over a limit is not decoded (PATH-041), nor is
 /// one with a stray field after its key (PATH-049), nor
-/// one `x509-cert` decodes whose names the walk does not read whole: what it
+/// one `x509_model` decodes whose names the walk does not read whole: what it
 /// would refuse there was not looked at. None is known
 /// (`every_certificate_x509_cert_decodes_has_its_names_located`).
 pub(crate) fn decode_certificate(der: &[u8]) -> Result<Certificate, CertificateError> {
@@ -454,10 +451,12 @@ pub(crate) fn judge_general_name(der: &[u8]) -> Result<(), Error> {
     crate::set_order::judge_general_name(&readable(der, Kind::GeneralName)?)
 }
 
-/// Whether [`name_from_der`] decodes a Name, one RDN held decoded at a time.
+/// Whether a Name decodes that is compared, one RDN held decoded at a time
+/// (`set_order::judge_compared_name`): one [`name_from_der`] refuses too, whose
+/// RDN stood in an extension with a padded OID.
 #[cfg(feature = "verify-core")]
-pub(crate) fn judge_name(der: &[u8]) -> Result<(), Error> {
-    crate::set_order::judge_name(&readable(der, Kind::Name)?)
+pub(crate) fn compared_name_decodes(der: &[u8]) -> bool {
+    readable(der, Kind::Name).is_ok_and(|der| crate::set_order::judge_compared_name(&der).is_ok())
 }
 
 /// A Name decoded as [`decode_certificate`] decodes a certificate.
@@ -556,7 +555,7 @@ mod tests {
         let value = &decoded.0[0].0.as_slice()[0].value;
         assert!(is_placeholder(value.tag()));
         assert_eq!(text(value.value()).as_deref(), Some("rssig test root"));
-        // x509-cert writes the placeholder; the module writes what was read.
+        // `der` writes the placeholder; the module writes what was read.
         assert_ne!(decoded.to_der().unwrap(), der);
         assert_eq!(name_der(&decoded).unwrap(), der);
     }
@@ -747,7 +746,13 @@ mod tests {
             )
         };
         let crl = |issuer: &[u8]| tlv(0x30, &tlv(0x30, &[&empty[..], issuer].concat()));
-        for named in [&visible, &beside] {
+        // Of a type const-oid does not hold (PATH-033).
+        let [short, long] = [2, 40].map(|octets| {
+            let id = tlv(6, &[0x2a; 40][..octets]);
+            let attribute = tlv(0x30, &[id, tlv(VISIBLE_STRING, b"a")].concat());
+            tlv(0x30, &tlv(0x31, &attribute))
+        });
+        for named in [&visible, &beside, &short, &long] {
             for (der, kind) in [
                 (certificate(named, &other), Kind::Certificate),
                 (certificate(&other, named), Kind::Certificate),
@@ -757,6 +762,9 @@ mod tests {
                 assert_eq!(error.kind(), NAME_WITH_A_VISIBLE_STRING);
             }
             assert!(name_from_der(named).is_ok());
+        }
+        // A GeneralName is x509-cert's, which reads no such type.
+        for named in [&visible, &beside] {
             assert!(judge_general_name(&tlv(0xa4, named)).is_ok());
         }
         assert!(readable(&certificate(&other, &other), Kind::Certificate).is_ok());
@@ -885,7 +893,7 @@ mod tests {
     }
 
     /// PATH-041: only the count of its fields keeps a certificate that
-    /// `x509-cert` decodes from having its names walked to the last value, where
+    /// `x509_model` decodes from having its names walked to the last value, where
     /// the cap, PATH-040 and PATH-034's placeholder are checked. For each
     /// committed certificate, and each change of one octet of two small ones.
     /// Where another way appears, such a certificate is refused as a limit, and

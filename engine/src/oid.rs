@@ -4,14 +4,13 @@
 //! `unsupported_algorithm` OID (ALG-T007) and an extKeyUsage purpose
 //! (PATH-T044). It also decodes a certificate or CRL only when every OID in it is
 //! a DER OID (PATH-033, ALG-T008).
-use alloc::{string::String, vec::Vec};
+use alloc::string::String;
 use core::fmt::Write as _;
 
 use crate::parse::CertificateError;
-use ::der::asn1::ObjectIdentifier;
+use crate::x509_model::Certificate;
 #[cfg(feature = "verify-core")]
-use x509_cert::crl::CertificateList;
-use x509_cert::{Certificate, ext::Extension, name::Name};
+use crate::x509_model::CertificateList;
 
 /// An OID's content octets as a dotted string, read as webpki's decoder reads
 /// them (`verify_cert.rs`, `OidDecoder`), but for the value of an arc: the
@@ -91,64 +90,34 @@ pub(crate) fn is_oid_content(content: &[u8]) -> bool {
     content.last().is_some_and(|last| last & 0x80 == 0) && !padded
 }
 
-/// Whether the octets x509-cert holds for `oid` are a DER OID ([`exact_oid`]):
-/// not a padded arc (`2a 80 01`, which const-oid prints as 1.2.1; X.690 8.19.2
-/// forbids the leading 0x80 octet). const-oid holds the octets it is given
-/// verbatim, so a valid OID it prints wrongly (an arc of 33 to 35 bits, cut to
-/// 32: `2a ff ff ff ff 0f` is 1.2.34359738255, not 1.2.4294967183) is held
-/// exactly all the same, and `dotted` writes it.
-pub(crate) fn is_der_oid(oid: &ObjectIdentifier) -> bool {
-    exact_oid(oid.as_bytes()).is_some()
+/// Whether [`exact_oid`] writes `content`, without writing it: a DER OID each
+/// of whose sub-identifiers is under 2^128, so 18 octets long, or 19 with no
+/// more than two bits in the first.
+pub(crate) fn is_exact(content: &[u8]) -> bool {
+    is_oid_content(content)
+        && content
+            .split_inclusive(|octet| octet & 0x80 == 0)
+            .all(|arc| arc.len() < 19 || (arc.len() == 19 && arc[0] & 0x7f < 4))
 }
 
-/// The dotted form of `oid`, written from its octets, never from const-oid's
-/// reading of them (which cuts an arc of 2^32 or more to 32 bits). Every OID of
-/// a certificate or CRL that [`certificate_from_der`] or [`crl_from_der`]
-/// decoded is a DER OID, so this is its exact dotted form.
+/// The dotted form of `oid`, written from its octets. Every OID of a
+/// certificate or CRL that decoded is one [`exact_oid`] writes.
 #[cfg(feature = "verify-core")]
-pub(crate) fn dotted(oid: &ObjectIdentifier) -> String {
-    exact_oid(oid.as_bytes()).unwrap_or_default()
+pub(crate) fn dotted(oid: &impl AsRef<[u8]>) -> String {
+    exact_oid(oid.as_ref()).unwrap_or_default()
 }
 
-/// Whether any OID of `algorithms`, of the attributes of `names` or of the ids of
-/// `extensions` is not a DER OID ([`is_der_oid`]).
-fn not_der(algorithms: &[&ObjectIdentifier], names: &[&Name], extensions: &[&Extension]) -> bool {
-    algorithms.iter().any(|oid| !is_der_oid(oid))
-        || names.iter().any(|name| {
-            name.0
-                .iter()
-                .flat_map(|rdn| rdn.0.iter())
-                .any(|attribute| !is_der_oid(&attribute.oid))
-        })
-        || extensions
-            .iter()
-            .any(|extension| !is_der_oid(&extension.extn_id))
-}
-
-/// A certificate decoded from `der` (x509-cert), refused as `malformed OID`
-/// when an OID of an AlgorithmIdentifier, a name attribute or an extension id
-/// is not a DER OID ([`is_der_oid`]): every OID a report prints and a decision
-/// reads is then the one its octets write (PATH-033, ALG-T008). The only way
+/// A certificate decoded from `der`, refused as `malformed OID` when an OID of
+/// an AlgorithmIdentifier, a name attribute or an extension id is not a DER OID
+/// ([`is_exact`], which its decoder asks): every OID a report prints and a
+/// decision reads is then the one its octets write, whatever its length
+/// (PATH-033, ALG-T008, ALG-T009). The only way
 /// to decode a certificate in the engine (`universal_string`'s decoder, which
 /// it calls, is not to be called elsewhere); a source scan pins both.
 ///
 /// One over a limit of PATH-041 is refused as that, not as malformed.
 pub(crate) fn certificate_from_der(der: &[u8]) -> Result<Certificate, CertificateError> {
-    let certificate = crate::universal_string::decode_certificate(der)?;
-    let tbs = &certificate.tbs_certificate;
-    let extensions: Vec<&Extension> = tbs.extensions.iter().flatten().collect();
-    if not_der(
-        &[
-            &tbs.signature.oid,
-            &tbs.subject_public_key_info.algorithm.oid,
-            &certificate.signature_algorithm.oid,
-        ],
-        &[&tbs.issuer, &tbs.subject],
-        &extensions,
-    ) {
-        return Err(::der::Error::from(::der::ErrorKind::OidMalformed).into());
-    }
-    Ok(certificate)
+    crate::universal_string::decode_certificate(der)
 }
 
 /// A CRL decoded from `der`, as [`certificate_from_der`] decodes a
@@ -156,33 +125,40 @@ pub(crate) fn certificate_from_der(der: &[u8]) -> Result<Certificate, Certificat
 /// extension ids and those of each entry's.
 #[cfg(feature = "verify-core")]
 pub(crate) fn crl_from_der(der: &[u8]) -> Result<CertificateList, ::der::Error> {
-    let crl = crate::universal_string::decode_crl(der)?;
-    let tbs = &crl.tbs_cert_list;
-    let extensions: Vec<&Extension> = tbs
-        .crl_extensions
-        .iter()
-        .flatten()
-        .chain(
-            tbs.revoked_certificates
-                .iter()
-                .flatten()
-                .flat_map(|entry| entry.crl_entry_extensions.iter().flatten()),
-        )
-        .collect();
-    if not_der(
-        &[&tbs.signature.oid, &crl.signature_algorithm.oid],
-        &[&tbs.issuer],
-        &extensions,
-    ) {
-        return Err(::der::ErrorKind::OidMalformed.into());
-    }
-    Ok(crl)
+    crate::universal_string::decode_crl(der)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use alloc::{format, vec, vec::Vec};
+
+    /// Around the longest arc it writes, 19 octets of 128 bits, and the shapes
+    /// that are no OID, at the front, in the middle and at the end.
+    #[test]
+    fn is_exact_says_what_exact_oid_writes() {
+        let mut arcs: Vec<Vec<u8>> = vec![vec![], vec![0x01], vec![0x80, 0x01], vec![0x81]];
+        for length in [2, 5, 6, 18, 19, 20] {
+            for first in [0x80, 0x81, 0x83, 0x84, 0xff] {
+                let mut arc = vec![0xff; length];
+                arc[0] = first;
+                arc[length - 1] = 0x7f;
+                arcs.push(arc);
+            }
+        }
+        let mut exact = 0;
+        for first in &arcs {
+            for second in &arcs {
+                for third in &arcs {
+                    let content = [&first[..], second, third].concat();
+                    let writes = exact_oid(&content).is_some();
+                    assert_eq!(is_exact(&content), writes, "{content:02x?}");
+                    exact += usize::from(writes);
+                }
+            }
+        }
+        assert!(exact > 1_000, "{exact}");
+    }
 
     /// The reading before TSA-T011's review made it stream: every arc in a
     /// vector, then joined.

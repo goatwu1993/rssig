@@ -6,8 +6,8 @@ use crate::set_order::check;
 use crate::set_order::elements;
 use crate::trust::loaded_crl::*;
 use crate::trust::path_forge::{self as forge, tlv};
+use crate::x509_model::Extension;
 use alloc::{vec, vec::Vec};
-use x509_cert::ext::Extension;
 
 /// `CN=` with these octets, as an RDN's contents.
 fn attribute(value: &[u8]) -> Vec<u8> {
@@ -54,7 +54,7 @@ fn a_crl_holds_one_decoded_name_at_a_time() {
         let serial = vec![0x82, 1, 7];
         let value = [tlv(0x80, b"key"), tlv(0xa1, &names.concat()), serial].concat();
         let authority = Extension {
-            extn_id: AuthorityKeyIdentifier::OID,
+            extn_id: AuthorityKeyIdentifier::OID.into(),
             ..point(&tlv(0x30, &value))
         };
         let crl = crl_under(&forge::name("X"), 3, vec![authority], |_| {});

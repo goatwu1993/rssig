@@ -1,5 +1,6 @@
 //! Integrity checks and reports over immutable MSIX/AppX structural views.
 pub(crate) use crate::parse::Appx;
+use crate::x509_model::Name;
 use crate::{
     crypto::Hash,
     domain::*,
@@ -9,7 +10,6 @@ use crate::{
 use anyhow::{Result, ensure};
 #[cfg(test)]
 use std::path::Path;
-use x509_cert::name::Name;
 #[cfg(test)]
 pub(crate) fn has_extension(path: &Path) -> bool {
     path.extension().and_then(|s| s.to_str()).is_some_and(|s| {
@@ -136,7 +136,7 @@ pub(crate) fn publisher(
     // Parsing the manifest already admitted the Publisher by its schema.
     let name =
         crate::parse::appx::publisher_name(publisher, crate::parse::appx::Keywords::Admitted)?;
-    if canonical(&name) != canonical(&cert.tbs_certificate.subject) {
+    if canonical_publisher(&name) != canonical(&cert.tbs_certificate.subject) {
         return Err(VerificationError::new(
             ErrorCode::AppxPublisherMismatch,
             Stage::Appx,
@@ -244,34 +244,51 @@ pub(crate) fn architecture(value: crate::parse::AppxArchitecture) -> AppxArchite
 // documented value (LIB-T015), so that change left every match as it
 // was; APPX-T008 replaces the spelling with a mismatch.
 pub(crate) fn canonical(name: &Name) -> Vec<Vec<(String, String)>> {
+    let rdns = name.0.iter().map(|rdn| {
+        let attributes = rdn.0.iter();
+        attributes.map(|a| (a.oid.as_bytes(), &a.value)).collect()
+    });
+    keyed(rdns)
+}
+
+/// [`canonical`] of a manifest's Publisher.
+fn canonical_publisher(name: &x509_cert::name::Name) -> Vec<Vec<(String, String)>> {
+    let rdns = name.0.iter().map(|rdn| {
+        let attributes = rdn.0.iter();
+        attributes.map(|a| (a.oid.as_bytes(), &a.value)).collect()
+    });
+    keyed(rdns)
+}
+
+/// The type and the value of each attribute of each RDN.
+fn keyed<'a>(
+    rdns: impl Iterator<Item = Vec<(&'a [u8], &'a ::der::Any)>>,
+) -> Vec<Vec<(String, String)>> {
     use ::der::Tagged;
-    name.0
-        .iter()
-        .map(|rdn| {
-            let mut v: Vec<_> = rdn
-                .0
-                .iter()
-                .map(|a| {
-                    let (tag, raw) = (a.value.tag(), a.value.value());
-                    // A UniversalString is held under a placeholder tag
-                    // (PATH-034) that is not what the file holds: it is
-                    // written as the tag it is, in the same spelling.
-                    let spelled = if crate::universal_string::is_placeholder(tag) {
-                        "Tag(0x1c: UniversalString)".into()
-                    } else {
-                        format!("{tag:?}")
-                    };
-                    (
-                        crate::oid::dotted(&a.oid),
-                        crate::report::attribute_text(tag, raw)
-                            .unwrap_or_else(|| format!("{spelled}:{}", hex(raw))),
-                    )
-                })
-                .collect();
-            v.sort();
-            v
-        })
-        .collect()
+    rdns.map(|rdn| {
+        let mut v: Vec<_> = rdn
+            .iter()
+            .map(|(oid, value)| {
+                let (tag, raw) = (value.tag(), value.value());
+                // A UniversalString is held under a placeholder tag
+                // (PATH-034) that is not what the file holds: it is
+                // written as the tag it is, in the same spelling.
+                let spelled = if crate::universal_string::is_placeholder(tag) {
+                    "Tag(0x1c: UniversalString)".into()
+                } else {
+                    format!("{tag:?}")
+                };
+                (
+                    crate::oid::dotted(oid),
+                    crate::report::attribute_text(tag, raw)
+                        .unwrap_or_else(|| format!("{spelled}:{}", hex(raw))),
+                )
+            })
+            .collect();
+        v.sort();
+        v
+    })
+    .collect()
 }
 
 #[cfg(test)]
@@ -318,12 +335,12 @@ mod tests {
     /// match `CN=...`.
     #[test]
     fn a_wide_arc_attribute_type_is_not_the_common_name_const_oid_prints() {
+        use crate::x509_model::{AttributeTypeAndValue, RelativeDistinguishedName};
         use ::der::{Any, Tag, asn1::ObjectIdentifier};
-        use x509_cert::{attr::AttributeTypeAndValue, name::RelativeDistinguishedName};
         let name = |id: &[u8]| {
             Name::from(vec![
                 RelativeDistinguishedName::try_from(vec![AttributeTypeAndValue {
-                    oid: ObjectIdentifier::from_bytes(id).unwrap(),
+                    oid: ObjectIdentifier::from_bytes(id).unwrap().into(),
                     value: Any::new(Tag::Utf8String, b"Contoso".as_slice()).unwrap(),
                 }])
                 .unwrap(),
@@ -433,9 +450,9 @@ mod tests {
     /// removes; its fix flips that row to `false`.
     #[test]
     fn publisher_match_of_an_undecoded_signer_attribute_is_unchanged() {
+        use crate::x509_model::AttributeTypeAndValue;
+        use crate::x509_model::RelativeDistinguishedName;
         use ::der::{Any, Tag, asn1::SetOfVec};
-        use x509_cert::attr::AttributeTypeAndValue;
-        use x509_cert::name::RelativeDistinguishedName;
         let bytes = fixture("appx-independent-signtool.msix");
         let package = Appx::parse(&bytes).unwrap();
         let signature = package.signature().to_vec();
@@ -443,7 +460,7 @@ mod tests {
         let signer = sd.verify(sd.signers[0], false).unwrap();
         let (hash, _, _) = sd.appx_digest().unwrap();
         let mut report = validate(&package, hash, digests(&package, hash).unwrap().1).unwrap();
-        let mut cert: x509_cert::Certificate = (**signer.cert).clone();
+        let mut cert: crate::x509_model::Certificate = (**signer.cert).clone();
         cert.tbs_certificate.subject = "CN=Pin".parse().unwrap();
         cert.tbs_certificate
             .subject

@@ -437,7 +437,6 @@ path-026-a-purpose-of-64-octets-is-written invalid_eku accept accept PATH-007
 path-026-a-purpose-of-65-octets-is-given-by-length-and-digest invalid_eku accept accept PATH-007
 path-026-a-usage-failure-counts-a-17th-purpose invalid_eku accept accept PATH-007
 path-026-a-usage-failure-lists-16-purposes-whole invalid_eku accept accept PATH-007
-path-033-bad-leaf-extension-oid-of-two-octets malformed_cms accept accept PATH-033 ALG-T009
 path-033-crl-with-a-wide-arc-extension-id-revokes-beside-a-good-crl certificate_revoked accept accept PATH-033
 path-034-bad-leaf-universal-strings-in-one-rdn malformed_cms accept accept PATH-034 PATH-T050
 path-045-bad-leaf-unique-id-unused-bits certificate_chain_invalid accept accept PATH-045
@@ -610,7 +609,6 @@ crl-061-a-crl-with-an-empty-body-line-beside-a-good-crl-leaves-status-unknown re
 crl-061-a-crl-with-unused-base64-bits-set-after-a-good-crl-leaves-status-unknown revocation_unknown accept revocation CRL-061
 crl-061-a-crl-with-unused-base64-bits-set-beside-a-good-crl-leaves-status-unknown revocation_unknown accept revocation CRL-061
 crl-061-an-outer-length-padded-body-beside-a-good-crl-leaves-status-unknown revocation_unknown accept revocation CRL-061
-crl-061-refused-const-oid-body-beside-a-good-crl-leaves-status-unknown revocation_unknown revocation accept CRL-061
 crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown revocation_unknown revocation accept CRL-061
 crl-071-utctime-invalidity-date-of-another-certificate-refused invalid_crl revocation accept CRL-071
 crl-073-next-update-exact crl_expired accept revocation CRL-073

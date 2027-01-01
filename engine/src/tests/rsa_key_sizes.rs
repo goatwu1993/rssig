@@ -74,7 +74,7 @@ fn chain() -> &'static Chain {
             SerialNumber::from(1u32),
             validity(),
             Name::from_str("CN=rssig RSA-2052 test root").unwrap(),
-            SubjectPublicKeyInfoOwned::from_key(root_key.verifying_key()).unwrap(),
+            SubjectPublicKeyInfo::from_key(root_key.verifying_key()).unwrap(),
             &root_key,
         )
         .unwrap()
@@ -90,7 +90,7 @@ fn chain() -> &'static Chain {
             SerialNumber::from(2u32),
             validity(),
             Name::from_str("CN=rssig RSA-2052 test signer").unwrap(),
-            SubjectPublicKeyInfoOwned::from_key(signer_key.verifying_key()).unwrap(),
+            SubjectPublicKeyInfo::from_key(signer_key.verifying_key()).unwrap(),
             &root_key,
         )
         .unwrap();
@@ -112,10 +112,8 @@ fn chain() -> &'static Chain {
 
 /// A current CRL of `root` that lists nothing, signed with its key.
 fn crl(root: &Certificate, root_key: &RsaSigner<sha2::Sha256>) -> Vec<u8> {
-    use x509_cert::{
-        Version,
-        crl::{CertificateList, TbsCertList},
-    };
+    use crate::x509_model::{CertificateList, TbsCertList};
+    use x509_cert::Version;
     let algorithm = root.signature_algorithm.clone();
     let tbs = TbsCertList {
         version: Version::V2,
@@ -124,8 +122,8 @@ fn crl(root: &Certificate, root_key: &RsaSigner<sha2::Sha256>) -> Vec<u8> {
         this_update: tm(NOW - 100),
         next_update: Some(tm(NOW + 1000)),
         revoked_certificates: None,
-        crl_extensions: Some(vec![x509_cert::ext::Extension {
-            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.20"),
+        crl_extensions: Some(vec![crate::x509_model::Extension {
+            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.20").into(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new([2, 1, 1]).unwrap(),
         }]),

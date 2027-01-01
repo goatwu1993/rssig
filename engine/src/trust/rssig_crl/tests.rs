@@ -1,10 +1,10 @@
 use super::*;
 use crate::trust::LoadedCrl;
 use crate::trust::crl_reading::{Malformation, Unjudged};
+use crate::x509_model::Extension;
+use crate::x509_model::TbsCertList;
 use ::der::Decode;
 use alloc::{string::ToString, vec, vec::Vec};
-use x509_cert::crl::TbsCertList;
-use x509_cert::ext::Extension;
 
 /// A CRL without nextUpdate that lists the test signer, as in
 /// `revocation/tests.rs`.
@@ -17,7 +17,7 @@ fn base() -> CertificateList {
 
 fn extension(oid: &str, critical: bool, value: &[u8]) -> Extension {
     Extension {
-        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid),
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid).into(),
         critical,
         extn_value: ::der::asn1::OctetString::new(value).unwrap(),
     }
@@ -176,7 +176,8 @@ fn each_reading_is_reachable() {
         (
             "mismatched signature algorithms",
             edited(|tbs| {
-                tbs.signature.oid = ::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3")
+                tbs.signature.oid =
+                    ::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3").into()
             }),
             malformed("SignatureAlgorithmMismatch"),
         ),
@@ -1264,8 +1265,8 @@ fn each_rule_reads_as_webpki_reads_it() {
 /// CRL-076: every value the reader reads may hold 65,535 octets or more, and
 /// webpki takes one so long only as the CRL, its tbsCertList and its list of
 /// entries: each reading without that bound is what the reader gives a short
-/// value. The rows of the serial and the OID show the reader alone: the
-/// decoding before it refuses both (CRL-T172, ALG-T009).
+/// value. The row of the serial shows the reader alone: the
+/// decoding before it refuses it (CRL-T172).
 #[test]
 fn a_value_of_a_crl_may_be_of_any_length() {
     let long = [0; SIZE_LIMIT];
@@ -1595,18 +1596,29 @@ fn a_crl_with_two_encodings_of_one_extension_id_is_refused_before_the_reader() {
     for (list, with) in lists {
         for pair in [[&shortest[..], &padded[..]], [&padded[..], &shortest[..]]] {
             let der = with(&pair).der();
-            assert!(CertificateList::from_der(&der).is_ok(), "{list}: x509-cert");
+            assert!(
+                x509_cert::crl::CertificateList::from_der(&der).is_ok(),
+                "{list}: x509-cert"
+            );
             assert_eq!(reading(&der), CrlReading::Admitted, "{list}: the reader");
             let error = LoadedCrl::load(&der).err().expect(list);
-            assert_eq!(error.to_string(), "malformed OID", "{list}");
+            let error = error.to_string();
+            assert!(
+                error.starts_with("malformed OID at DER byte "),
+                "{list}: {error}"
+            );
         }
-        let repeated = with(&[&shortest, &shortest]).der();
-        assert!(crate::oid::crl_from_der(&repeated).is_ok(), "{list}");
-        assert_eq!(
-            reading(&repeated),
-            malformed("ExtensionValueInvalid"),
-            "{list}"
-        );
+        // 1.2.3, an OID of two octets (ALG-T009).
+        let short = private(&[0x2a, 0x03], None, &[0x05, 0x00]);
+        for twice in [&shortest, &short] {
+            let repeated = with(&[twice, twice]).der();
+            assert!(crate::oid::crl_from_der(&repeated).is_ok(), "{list}");
+            assert_eq!(
+                reading(&repeated),
+                malformed("ExtensionValueInvalid"),
+                "{list}"
+            );
+        }
     }
 }
 

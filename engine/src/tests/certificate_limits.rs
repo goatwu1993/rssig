@@ -8,11 +8,11 @@ use super::{
     signature_policy::pe_content, *,
 };
 use crate::trust::path_forge::{self as forge, Cert, tlv};
+use crate::x509_model::Extension;
 use crate::{
     domain::{SignaturePolicy, VerificationError},
     format::Format,
 };
-use x509_cert::ext::Extension;
 
 /// The most octets of a certificate's issuer or subject.
 const NAME: usize = 1 << 20;
@@ -469,7 +469,7 @@ fn padded(text: &str) -> Vec<u8> {
 fn revoking(issuer: &[u8], key: u8, serial: &[u8], extensions: Vec<Extension>) -> Vec<u8> {
     crate::trust::crl_under(issuer, key, extensions, |tbs| {
         let at = Duration::from_secs(NOW - 60);
-        tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+        tbs.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
             serial_number: SerialNumber::new(serial).unwrap(),
             revocation_date: Time::UtcTime(::der::asn1::UtcTime::from_unix_duration(at).unwrap()),
             crl_entry_extensions: None,
@@ -523,7 +523,7 @@ fn a_crl_whose_point_is_named_past_the_cap_still_revokes() {
     leaf.serial = tlv(2, &[5, 6, 7]);
     let file = forged(&leaf, &[]);
     let scoped = Extension {
-        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28"),
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28").into(),
         critical: true,
         extn_value: ::der::asn1::OctetString::new(point(&padded("point"))).unwrap(),
     };

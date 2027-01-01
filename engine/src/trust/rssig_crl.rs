@@ -73,7 +73,7 @@ use super::rssig_path::{Reading, read_time};
 use ::der::Encode;
 use alloc::{borrow::Cow, collections::BTreeSet};
 
-use x509_cert::crl::CertificateList;
+use crate::x509_model::CertificateList;
 
 /// The reader's verdict on the CRL `crl`, decoded from `bytes`.
 ///
@@ -365,8 +365,8 @@ pub(super) fn without_next_update_of_length(
         copy.tbs_cert_list
             .crl_extensions
             .get_or_insert_with(alloc::vec::Vec::new)
-            .push(x509_cert::ext::Extension {
-                extn_id: ObjectIdentifier::new_unwrap("1.2.3.4"),
+            .push(crate::x509_model::Extension {
+                extn_id: ObjectIdentifier::new_unwrap("1.2.3.4").into(),
                 critical: false,
                 extn_value: OctetString::new(alloc::vec![0; octets]).unwrap(),
             });

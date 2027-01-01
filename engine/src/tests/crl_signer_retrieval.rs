@@ -59,8 +59,8 @@ enum Held {
 use Held::*;
 
 /// An authorityKeyIdentifier that names key `key`.
-fn naming(key: u8) -> x509_cert::ext::Extension {
-    x509_cert::ext::Extension {
+fn naming(key: u8) -> crate::x509_model::Extension {
+    crate::x509_model::Extension {
         extn_id: "2.5.29.35".parse().unwrap(),
         critical: false,
         extn_value: ::der::asn1::OctetString::new(seq(&[tlv(0x80, &[key; 4])])).unwrap(),
@@ -72,7 +72,7 @@ fn crl(issuer: &str, key: u8, listed: impl IntoIterator<Item = u8>) -> Vec<u8> {
     crl_under(&forge::name(issuer), key, vec![naming(key)], |tbs| {
         let listed = listed
             .into_iter()
-            .map(|serial| x509_cert::crl::RevokedCert {
+            .map(|serial| crate::x509_model::RevokedCert {
                 serial_number: SerialNumber::from(serial),
                 revocation_date: tm(NOW - 100),
                 crl_entry_extensions: None,
@@ -325,7 +325,7 @@ fn a_limit_ends_the_run_before_other_keys_crls_are_read() {
         cert.der()
     }));
     let listing = crl_under(&forge::name("Y"), 58, vec![naming(NAMED)], |tbs| {
-        tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+        tbs.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
             serial_number: SerialNumber::from(20u8),
             revocation_date: tm(NOW - 100),
             crl_entry_extensions: None,
@@ -387,7 +387,7 @@ fn other_keys_crls_cost_no_search_where_the_source_has_the_issuers_own() {
 fn a_signer_of_too_many_relative_points_waits_for_no_source() {
     let (_, issuer, other) = keys(1);
     let scope = tlv(0xa0, &tlv(0xa0, &tlv(0x86, b"http://a/")));
-    let scope = x509_cert::ext::Extension {
+    let scope = crate::x509_model::Extension {
         extn_id: "2.5.29.28".parse().unwrap(),
         critical: true,
         extn_value: ::der::asn1::OctetString::new(seq(&[scope])).unwrap(),
@@ -436,7 +436,7 @@ fn a_signer_of_too_many_relative_points_waits_for_no_source() {
 fn another_keys_partition_keeps_no_source_from_being_asked() {
     let (_, _, other) = keys(0);
     let scope = tlv(0xa0, &tlv(0xa0, &tlv(0x86, b"http://a/")));
-    let scope = x509_cert::ext::Extension {
+    let scope = crate::x509_model::Extension {
         extn_id: "2.5.29.28".parse().unwrap(),
         critical: true,
         extn_value: ::der::asn1::OctetString::new(seq(&[scope])).unwrap(),
@@ -478,10 +478,10 @@ fn another_keys_partition_keeps_no_source_from_being_asked() {
     // Nor does it wait beside a CRL that may be the issuer's own and no CRL
     // from a source replaces: the failure is the one without a source.
     use ::der::Decode as _;
-    let mut own = x509_cert::crl::CertificateList::from_der(&own(0, false)).unwrap();
+    let mut own = crate::x509_model::CertificateList::from_der(&own(0, false)).unwrap();
     let sha1 = ::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.4.1");
-    own.signature_algorithm.oid = sha1;
-    own.tbs_cert_list.signature.oid = sha1;
+    own.signature_algorithm.oid = sha1.into();
+    own.tbs_cert_list.signature.oid = sha1.into();
     let mut store = TrustStore::default();
     store
         .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
@@ -981,7 +981,7 @@ fn a_body_of_the_issuers_own_that_does_not_load_keeps_another_key_from_clearing(
         let mut body = crl_under(&forge::name("X0"), issuer, vec![naming(issuer)], |tbs| {
             tbs.this_update = tm(NOW - 500);
             tbs.next_update = Some(tm(until));
-            tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+            tbs.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
                 serial_number: SerialNumber::from(signer),
                 revocation_date: tm(NOW - 600),
                 crl_entry_extensions: None,
@@ -1069,7 +1069,7 @@ fn an_unused_point_of_another_signatures_signer_is_reported() {
             let crl = crl_under(&forge::name("X1"), issuer, vec![naming(issuer)], |tbs| {
                 tbs.this_update = tm(NOW - 900);
                 tbs.next_update = Some(tm(NOW - 500));
-                tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+                tbs.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(signer),
                     revocation_date: tm(NOW - 950),
                     crl_entry_extensions: None,
@@ -1130,7 +1130,7 @@ fn some_reasons(tag: u8) -> Vec<u8> {
 /// point is [`some_reasons`] of a PrintableString.
 fn partition_of(issuer: &str, key: u8, listed: Option<u8>) -> Vec<u8> {
     let names = [acme(0x0c), tlv(0xa4, &forge::name(issuer))].concat();
-    let scope = x509_cert::ext::Extension {
+    let scope = crate::x509_model::Extension {
         extn_id: "2.5.29.28".parse().unwrap(),
         critical: true,
         extn_value: ::der::asn1::OctetString::new(seq(&[tlv(0xa0, &tlv(0xa0, &names))])).unwrap(),
@@ -1138,7 +1138,7 @@ fn partition_of(issuer: &str, key: u8, listed: Option<u8>) -> Vec<u8> {
     crl_under(&forge::name(issuer), key, vec![naming(key), scope], |tbs| {
         tbs.this_update = tm(NOW - 5000);
         tbs.revoked_certificates = listed.map(|serial| {
-            vec![x509_cert::crl::RevokedCert {
+            vec![crate::x509_model::RevokedCert {
                 serial_number: SerialNumber::from(serial),
                 revocation_date: tm(NOW - 6000),
                 crl_entry_extensions: None,
@@ -1336,7 +1336,7 @@ fn an_rdp_usage_after_openssls_reading_failed_one_asks_no_source() {
     let listing = |serial: u8| {
         crl_under(&forge::name("R"), 70, vec![naming(70)], |tbs| {
             tbs.this_update = tm(NOW - 5);
-            tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+            tbs.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
                 serial_number: SerialNumber::from(serial),
                 revocation_date: tm(NOW - 100),
                 crl_entry_extensions: None,
@@ -1486,7 +1486,7 @@ fn a_tsa_openssls_reading_alone_rejects_hides_no_limit() {
     let unsigned = vec![attr(cms::COUNTERSIGN, counter), attr(cms::NESTED, nested)];
     let file = attach(base, &over(&id(&signer, 10), &held, unsigned), true);
     let listing = crl_under(&forge::name("X1"), 58, vec![naming(NAMED)], |tbs| {
-        tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+        tbs.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
             serial_number: SerialNumber::from(10u8),
             revocation_date: tm(NOW - 100),
             crl_entry_extensions: None,
@@ -1568,7 +1568,7 @@ fn a_limit_after_the_source_gave_up_is_the_result() {
         numbered(cert, key)
     }));
     let listing = crl_under(&forge::name("Y"), 58, vec![naming(NAMED)], |tbs| {
-        tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+        tbs.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
             serial_number: SerialNumber::from(31u8),
             revocation_date: tm(NOW - 100),
             crl_entry_extensions: None,
@@ -1708,7 +1708,7 @@ fn a_body_that_did_not_load_has_no_source_asked_about_the_next_signature() {
     let nested = signature_below(0, 1, Whole, &[]);
     let file = pe_of(&signature(0, Pointed, &[nested]));
     let (_, issuer, _) = keys(0);
-    let dated = |when: u64, extra: Vec<x509_cert::ext::Extension>| {
+    let dated = |when: u64, extra: Vec<crate::x509_model::Extension>| {
         let extensions = [vec![naming(issuer)], extra].concat();
         crl_under(&forge::name("X0"), issuer, extensions, |tbs| {
             tbs.this_update = tm(when);
@@ -1719,7 +1719,7 @@ fn a_body_that_did_not_load_has_no_source_asked_about_the_next_signature() {
     let value = seq(&[tlv(0xa0, &tlv(0xa0, &uri))]);
     let partition = dated(
         NOW - 50,
-        vec![x509_cert::ext::Extension {
+        vec![crate::x509_model::Extension {
             extn_id: "2.5.29.28".parse().unwrap(),
             critical: true,
             extn_value: ::der::asn1::OctetString::new(value).unwrap(),
@@ -1929,7 +1929,7 @@ fn a_timestamp_judged_without_a_body_spares_no_limit() {
         }
         let own = crl_under(&acme(UTF8), 60, vec![naming(60)], |_| {});
         let listing = crl_under(&acme(PRINTABLE), NAMED, vec![naming(NAMED)], |tbs| {
-            tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+            tbs.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
                 serial_number: SerialNumber::from(10u8),
                 revocation_date: tm(NOW - 100),
                 crl_entry_extensions: None,
@@ -2024,7 +2024,7 @@ fn a_limit_met_for_a_body_that_did_not_load_still_refuses_the_file() {
     ));
     let listing = crl_under(&forge::name("R"), 3, vec![], |tbs| {
         tbs.this_update = tm(NOW - 50);
-        tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+        tbs.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
             serial_number: x509_cert::serial_number::SerialNumber::new(&[11]).unwrap(),
             revocation_date: tm(NOW - 60),
             crl_entry_extensions: None,
@@ -2154,7 +2154,7 @@ fn a_partition_left_unused_for_a_name_keeps_no_source_from_being_asked() {
             Ok(CrlResponse::new().with_crl(SourcedCrl::new(self.0.clone())))
         }
     }
-    let at = |when: u64, listed: bool, key: u8, extra: Vec<x509_cert::ext::Extension>| {
+    let at = |when: u64, listed: bool, key: u8, extra: Vec<crate::x509_model::Extension>| {
         crl_under(
             &forge::name("X0"),
             key,
@@ -2162,7 +2162,7 @@ fn a_partition_left_unused_for_a_name_keeps_no_source_from_being_asked() {
             |tbs| {
                 tbs.this_update = tm(when);
                 if listed {
-                    tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+                    tbs.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
                         serial_number: SerialNumber::from(signer),
                         revocation_date: tm(NOW - 100),
                         crl_entry_extensions: None,
@@ -2176,7 +2176,7 @@ fn a_partition_left_unused_for_a_name_keeps_no_source_from_being_asked() {
         let attribute = seq(&[vec![6, 3, 0x55, 4, 3], tlv(0x0c, text)]);
         let name = tlv(0xa4, &seq(&[tlv(0x31, &attribute)]));
         let value = seq(&[tlv(0xa0, &tlv(0xa0, &[uri.clone(), name].concat()))]);
-        let idp = x509_cert::ext::Extension {
+        let idp = crate::x509_model::Extension {
             extn_id: "2.5.29.28".parse().unwrap(),
             critical: true,
             extn_value: ::der::asn1::OctetString::new(value).unwrap(),
@@ -2488,7 +2488,7 @@ fn a_partition_named_after_the_issuer_leaves_its_other_certificates_to_ask_about
             }
             let turn = self.asked.len() - 2;
             let name = tlv(0xa4, &forge::name("R"));
-            let scope = x509_cert::ext::Extension {
+            let scope = crate::x509_model::Extension {
                 extn_id: "2.5.29.28".parse().unwrap(),
                 critical: true,
                 extn_value: ::der::asn1::OctetString::new(seq(&[tlv(0xa0, &tlv(0xa0, &name))]))
@@ -2497,7 +2497,7 @@ fn a_partition_named_after_the_issuer_leaves_its_other_certificates_to_ask_about
             let partition = crl_under(&forge::name("R"), ROOT, vec![naming(ROOT), scope], |tbs| {
                 tbs.this_update = tm(NOW - [50, 40][turn]);
                 let listed = self.lists[turn].iter();
-                let listed = listed.map(|serial| x509_cert::crl::RevokedCert {
+                let listed = listed.map(|serial| crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(*serial),
                     revocation_date: tm(NOW - 100),
                     crl_entry_extensions: None,
@@ -2568,7 +2568,7 @@ fn a_full_crl_of_the_compared_name_leaves_the_issuers_other_certificates_to_ask_
                 }),
                 _ => crl_under(&forge::name("R"), ROOT, vec![naming(ROOT)], |tbs| {
                     tbs.this_update = tm(NOW - 40);
-                    let listed = ISSUERS.map(|serial| x509_cert::crl::RevokedCert {
+                    let listed = ISSUERS.map(|serial| crate::x509_model::RevokedCert {
                         serial_number: SerialNumber::from(serial),
                         revocation_date: tm(NOW - 100),
                         crl_entry_extensions: None,

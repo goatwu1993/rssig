@@ -99,9 +99,9 @@ pub(super) const FAULTS: &[&str] = &[
 /// The one extension with `oid` in a TSA certificate's extensions; panics
 /// unless exactly one has it.
 fn extension<'a>(
-    exts: &'a mut [x509_cert::ext::Extension],
+    exts: &'a mut [crate::x509_model::Extension],
     oid: &str,
-) -> &'a mut x509_cert::ext::Extension {
+) -> &'a mut crate::x509_model::Extension {
     let mut found = exts.iter_mut().filter(|e| e.extn_id.to_string() == oid);
     let ext = found.next().unwrap();
     assert!(found.next().is_none(), "{oid} repeated");
@@ -115,7 +115,7 @@ const MALFORMED_VALUE: [u8; 4] = [0x30, 0x02, 0x05, 0x00];
 
 /// Replaces only the value of the one extension with `oid`, keeping its place
 /// and critical flag.
-fn malform(exts: &mut [x509_cert::ext::Extension], oid: &str) {
+fn malform(exts: &mut [crate::x509_model::Extension], oid: &str) {
     extension(exts, oid).extn_value =
         ::der::asn1::OctetString::new(MALFORMED_VALUE.to_vec()).unwrap();
 }
@@ -184,7 +184,7 @@ fn artifact(fault: &str) -> Vec<u8> {
     // default arm takes only the faults listed as editing nothing, so a new
     // fault with neither fails here instead of copying tsa-good.exe's
     // certificate.
-    let edit: Option<fn(&mut Vec<x509_cert::ext::Extension>)> = match policy_fault {
+    let edit: Option<fn(&mut Vec<crate::x509_model::Extension>)> = match policy_fault {
         // No extension: a bit set among the five unused ones, not DER.
         "unique-id-unused-bits" => {
             tsa.cert.tbs_certificate.issuer_unique_id =
@@ -201,7 +201,7 @@ fn artifact(fault: &str) -> Vec<u8> {
         }),
         "malformed-ski" => Some(|exts| {
             exts.retain(|e| e.extn_id.to_string() != "2.5.29.14");
-            exts.push(x509_cert::ext::Extension {
+            exts.push(crate::x509_model::Extension {
                 extn_id: "2.5.29.14".parse().unwrap(),
                 critical: false,
                 extn_value: ::der::asn1::OctetString::new(MALFORMED_VALUE.to_vec()).unwrap(),
@@ -213,7 +213,7 @@ fn artifact(fault: &str) -> Vec<u8> {
         "malformed-ku" => Some(|exts| malform(exts, "2.5.29.15")),
         "malformed-eku" => Some(|exts| malform(exts, "2.5.29.37")),
         "critical-sct" => Some(|exts| {
-            exts.push(x509_cert::ext::Extension {
+            exts.push(crate::x509_model::Extension {
                 extn_id: certificate_paths::SCT_LIST_OID.parse().unwrap(),
                 critical: true,
                 extn_value: ::der::asn1::OctetString::new(certificate_paths::sct_list()).unwrap(),
@@ -221,7 +221,7 @@ fn artifact(fault: &str) -> Vec<u8> {
         }),
         "critical-sct-eku-missing" => Some(|exts| {
             exts.retain(|e| e.extn_id.to_string() != "2.5.29.37");
-            exts.push(x509_cert::ext::Extension {
+            exts.push(crate::x509_model::Extension {
                 extn_id: certificate_paths::SCT_LIST_OID.parse().unwrap(),
                 critical: true,
                 extn_value: ::der::asn1::OctetString::new(certificate_paths::sct_list()).unwrap(),
@@ -247,7 +247,7 @@ fn artifact(fault: &str) -> Vec<u8> {
         // TSA-006: a subjectAltName with the one dNSName the `tsa` field of
         // these tokens names or misses.
         "good-san" | "san-mismatch" => Some(|exts| {
-            exts.push(x509_cert::ext::Extension {
+            exts.push(crate::x509_model::Extension {
                 extn_id: "2.5.29.17".parse().unwrap(),
                 critical: false,
                 extn_value: ::der::asn1::OctetString::new(seq(&[tlv(0x82, TSA_DNS_NAME)])).unwrap(),
@@ -643,7 +643,10 @@ fn good_pair(name: &str) -> String {
 /// (`good_pair`) in each of its certificate sets, except that in every set the
 /// TSA certificate's TBSCertificate is the one `undo` turns back into the
 /// pair's.
-fn only_the_tsa_certificate_differs(name: &str, undo: impl Fn(&mut x509_cert::TbsCertificate)) {
+fn only_the_tsa_certificate_differs(
+    name: &str,
+    undo: impl Fn(&mut crate::x509_model::TbsCertificate),
+) {
     let pair = good_pair(name);
     let (good, bad) = (tsa_certificate_sets(&pair), tsa_certificate_sets(name));
     // The good RFC 3161 fixture has the signature's set and its token's; the
@@ -780,7 +783,7 @@ fn each_malformed_tsa_certificate_differs_only_by_the_extension_value() {
 fn each_noncritical_tsa_eku_fixture_differs_only_by_the_flag_and_listed_usages() {
     use ::der::Decode;
     use x509_cert::ext::pkix::ExtendedKeyUsage;
-    let usages = |ext: &x509_cert::ext::Extension| {
+    let usages = |ext: &crate::x509_model::Extension| {
         ExtendedKeyUsage::from_der(ext.extn_value.as_bytes())
             .unwrap()
             .0
@@ -897,14 +900,14 @@ mod tsa_name {
     /// `tsa_identity()`'s certificate, with a subjectAltName holding `names`
     /// when given. The signature is left as it is: the matcher reads names
     /// only.
-    fn certificate(names: Option<&[Vec<u8>]>) -> x509_cert::Certificate {
+    fn certificate(names: Option<&[Vec<u8>]>) -> crate::x509_model::Certificate {
         let mut cert = tsa_identity().cert;
         if let Some(names) = names {
             cert.tbs_certificate
                 .extensions
                 .as_mut()
                 .unwrap()
-                .push(x509_cert::ext::Extension {
+                .push(crate::x509_model::Extension {
                     extn_id: "2.5.29.17".parse().unwrap(),
                     critical: false,
                     extn_value: ::der::asn1::OctetString::new(seq(names)).unwrap(),
@@ -916,14 +919,14 @@ mod tsa_name {
     /// Adds a subjectAltName extension whose value is `value`, decodable or
     /// not.
     fn with_alt_name_value(
-        mut cert: x509_cert::Certificate,
+        mut cert: crate::x509_model::Certificate,
         value: Vec<u8>,
-    ) -> x509_cert::Certificate {
+    ) -> crate::x509_model::Certificate {
         cert.tbs_certificate
             .extensions
             .as_mut()
             .unwrap()
-            .push(x509_cert::ext::Extension {
+            .push(crate::x509_model::Extension {
                 extn_id: "2.5.29.17".parse().unwrap(),
                 critical: false,
                 extn_value: ::der::asn1::OctetString::new(value).unwrap(),
@@ -935,7 +938,7 @@ mod tsa_name {
         tlv(0xa4, &Name::from_str(name).unwrap().to_der().unwrap())
     }
 
-    fn check(general_names: &[u8], cert: &x509_cert::Certificate) -> anyhow::Result<()> {
+    fn check(general_names: &[u8], cert: &crate::x509_model::Certificate) -> anyhow::Result<()> {
         check_tsa_name(
             &tlv(0xa0, general_names),
             &DecodedCertificate::from_certificate(cert.clone()),

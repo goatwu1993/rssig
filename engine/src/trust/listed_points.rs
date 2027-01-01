@@ -555,7 +555,7 @@ impl CertificateScope {
 
     /// [`certificate_defect`] of the certificate.
     pub(super) fn defect(&self, cert: &DecodedCertificate) -> Option<CertificateDefect> {
-        *self.defect.get_or_init(|| certificate_defect(cert))
+        self.defect.get_or_init(|| certificate_defect(cert)).clone()
     }
 
     fn points(&self, cert: &DecodedCertificate) -> &ListedPoints {

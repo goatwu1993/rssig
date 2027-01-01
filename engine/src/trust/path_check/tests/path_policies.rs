@@ -84,7 +84,7 @@ fn a_certificate_whose_names_differ_only_in_ascii_case_is_self_issued() {
         (subject.to_uppercase(), true),
         (alloc::format!("{subject}x"), false),
     ] {
-        cert.tbs_certificate.issuer = x509_cert::name::Name::from_str(&issuer).unwrap();
+        cert.tbs_certificate.issuer = crate::x509_model::Name::from_str(&issuer).unwrap();
         assert_ne!(cert.tbs_certificate.issuer, cert.tbs_certificate.subject);
         assert_eq!(self_issued_as(&cert), self_issued, "{issuer}");
     }
@@ -121,7 +121,7 @@ fn a_malformed_policy_extension_is_rejected_as_its_certificates_defect() {
         else {
             panic!("a malformed policy extension is not an extension defect");
         };
-        let error = certificate_defect_error(&cert, defect);
+        let error = certificate_defect_error(&cert, &defect);
         assert_eq!(
             error.message,
             "certificate extension 2.5.29.32 names a policy twice"
@@ -145,7 +145,7 @@ fn a_malformed_policy_failure_is_worded_by_the_extension_it_names() {
         (*DecodedCertificate::decode(&std::fs::read(&path).unwrap()).unwrap()).clone();
     cert.tbs_certificate.extensions.as_mut().unwrap().insert(
         0,
-        x509_cert::ext::Extension {
+        crate::x509_model::Extension {
             extn_id: "2.5.29.36".parse().unwrap(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new([0x30, 0x00]).unwrap(),
@@ -161,7 +161,7 @@ fn a_malformed_policy_failure_is_worded_by_the_extension_it_names() {
         panic!("a malformed policy extension is not an extension defect");
     };
     assert_eq!(
-        certificate_defect_error(&cert, defect).message,
+        certificate_defect_error(&cert, &defect).message,
         "certificate extension 2.5.29.32 names a policy twice"
     );
 }

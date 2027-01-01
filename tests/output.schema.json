@@ -968,15 +968,20 @@
     },
     "FailureExtensionReport": {
       "type": "object",
-      "required": ["oid", "critical"],
+      "required": ["critical"],
       "properties": {
         "oid": {"$ref": "#/$defs/Oid"},
+        "oid_length": {"$ref": "#/$defs/Count"},
+        "oid_sha256": {"$ref": "#/$defs/Sha256"},
         "critical": {"type": "boolean"},
         "value_der_hex": {"$ref": "#/$defs/Hex"},
         "value_length": {"$ref": "#/$defs/Count"},
         "value_sha256": {"$ref": "#/$defs/Sha256"}
       },
-      "oneOf": [{"required": ["value_der_hex"]}, {"required": ["value_length", "value_sha256"]}]
+      "allOf": [
+        {"oneOf": [{"required": ["oid"]}, {"required": ["oid_length", "oid_sha256"]}]},
+        {"oneOf": [{"required": ["value_der_hex"]}, {"required": ["value_length", "value_sha256"]}]}
+      ]
     },
     "Details": {
       "description": "What an error tells of its own case. Any member may be absent, and others may come: a caller reads each by its name. docs/problems.md has the form of a value that could not be serialized, which this schema leaves out: no value rssig writes is one.",
@@ -1002,7 +1007,7 @@
         "entry": {"$ref": "#/$defs/Count"},
         "expected": {"$ref": "#/$defs/QuotedHex"},
         "extended_digest": {"$ref": "#/$defs/DigestReport"},
-        "extension": {"$ref": "#/$defs/Oid"},
+        "extension": {"anyOf": [{"$ref": "#/$defs/Oid"}, {"$ref": "#/$defs/Measured"}]},
         "failure": {"type": "string"},
         "file": {"$ref": "#/$defs/QuotedText"},
         "file_hex": {"$ref": "#/$defs/Hex"},

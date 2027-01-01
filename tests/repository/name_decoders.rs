@@ -22,7 +22,7 @@ use crate::tasks::{read, root};
 /// The types `der` may decode anywhere, as they hold no RDN and no name, by the
 /// last segment of their path. A decoder of any other type, a type parameter
 /// included, is reported.
-const NO_NAME: [&str; 17] = [
+const NO_NAME: [&str; 18] = [
     "AttributeTypeAndValue",
     "BasicConstraints",
     "BitStringRef",
@@ -33,6 +33,7 @@ const NO_NAME: [&str; 17] = [
     "KeyUsage",
     "ObjectIdentifier",
     "OctetString",
+    "Oid",
     "SerialNumber",
     "String",
     "SubjectKeyIdentifier",
@@ -85,18 +86,45 @@ const READ_FROM: [(&str, &str); 3] = [("der", "0.7.10"), ("spki", "0.7.3"), ("x5
 /// written as well, and its calls are not judged.
 const GENERIC: [&str; 2] = ["as_type", "decoded"];
 
+/// What the engine's own certificate, CRL and Name read and write their fields
+/// with (PATH-033), where x509-cert's types did it in x509-cert: the functions
+/// that only a decoder or an encoder of the whole calls, which is judged, and
+/// what each may call it with: the reader or the writer it is given, and not
+/// octets of its own.
+const MODEL: [(&str, [&str; 2]); 2] = [
+    (
+        "x509_model::<impl at engine/src/x509_model.rs>::decode_value",
+        ["NestedReader<'_, R>", ">::decode_value::<R>"],
+    ),
+    (
+        "x509_model::<impl at engine/src/x509_model.rs>::encode_value",
+        ["::encode::<impl ::Writer>", "::encode_value::<impl Writer>"],
+    ),
+];
+
+/// The types of x509-cert and of the engine's model, besides `TbsCert*`, that a
+/// reader of an extension by its type could be added to.
+const X509: [&str; 6] = [
+    "Certificate",
+    "CertificateInner",
+    "CertificateList",
+    "Extension",
+    "RevokedCert",
+    "Self",
+];
+
 /// Where the engine may: the function and the call. `rustc` writes only as much
 /// of a function's path as tells it from the others it compiled, so a listed
 /// path stands for each of its ends (`is`): a second function of a listed name
 /// is written with more path, which is not an end of it, but for one at the
 /// crate's root, which `sharing` finds. The paths in a call are listed without
 /// their modules (`short`).
-const LISTED: [(&str, &str); 27] = [
+const LISTED: [(&str, &str); 33] = [
     // `universal_string`: a certificate, a CRL, a GeneralName and a Name, each
     // from a copy with its RDNs in order.
     (
         "universal_string::decode_certificate",
-        "<CertificateInner as Decode<'_>>::from_der",
+        "<Certificate as Decode<'_>>::from_der",
     ),
     (
         "universal_string::decode_crl",
@@ -104,12 +132,19 @@ const LISTED: [(&str, &str); 27] = [
     ),
     (
         "universal_string::name_from_der",
-        "<RdnSequence as Decode<'_>>::from_der",
+        "<Name as Decode<'_>>::from_der",
     ),
     // `set_order`: an extension that holds names, and the property the fuzz
     // target asserts, which reads each as it was written too.
     ("set_order::extension_value", "<T as Decode<'_>>::from_der"),
     ("set_order::check::same", "<T as Decode<'_>>::from_der"),
+    // The same property, of the engine's types against x509-cert's.
+    ("set_order::check", "<Name as Decode<'_>>::from_der"),
+    ("set_order::check", "<RdnSequence as Decode<'_>>::from_der"),
+    (
+        "set_order::check::as_x509_cert",
+        "<X as Decode<'_>>::from_der",
+    ),
     // `set_order::judge`, by `judged_as`: the same of a certificate's, its names
     // dropped as they are read, and what it reads them by, from the copy it puts in order.
     ("set_order::judged_as", "<R as Decode<'_>>::from_der"),
@@ -121,6 +156,10 @@ const LISTED: [(&str, &str); 27] = [
     (
         "set_order::read_name",
         "<GeneralName as Decode<'_>>::decode::<R>",
+    ),
+    (
+        "set_order::read_compared_rdn",
+        "<RelativeDistinguishedName as Decode<'_>>::from_der",
     ),
     (
         "set_order::read_subtree",
@@ -184,6 +223,16 @@ const LISTED: [(&str, &str); 27] = [
         "set_order::issuing_point",
         "ContextSpecific::<RelativeDistinguishedName>::decode_implicit::<'_, SliceReader<'_>>",
     ),
+    // The engine's own readers of one extension: a call of either is judged by
+    // the type it names.
+    (
+        "x509_model::<impl at engine/src/x509_model.rs>::get",
+        "TbsCertificate::filter::<'_, T>",
+    ),
+    (
+        "x509_model::<impl at engine/src/x509_model.rs>::filter::{closure#1}",
+        "<T as Decode<'_>>::from_der",
+    ),
     // `GENERIC`.
     ("report::decoded", "<T as Decode<'_>>::from_der"),
     (
@@ -202,16 +251,12 @@ const LISTED: [(&str, &str); 27] = [
 /// (`enclosing`), the call, and on how many lines of MIR the function and its
 /// closures have it, in each build that has it, so that one more does not pass. A call
 /// is on one line; a function value is on several, so list a call in its place.
-const ENCODED: [(&str, &str, usize); 20] = [
+const ENCODED: [(&str, &str, usize); 22] = [
     // `universal_string`, which puts the tag back.
-    (
-        "universal_string::name_der",
-        "<RdnSequence as Encode>::to_der",
-        1,
-    ),
+    ("universal_string::name_der", "<Name as Encode>::to_der", 1),
     (
         "universal_string::certificate_der",
-        "<CertificateInner as Encode>::to_der",
+        "<Certificate as Encode>::to_der",
         1,
     ),
     (
@@ -288,21 +333,23 @@ const ENCODED: [(&str, &str, usize); 20] = [
     // The parameters of an algorithm or a key.
     (
         "trust::loaded_crl::<impl at engine/src/trust/loaded_crl.rs>::load_as",
-        "<AlgorithmIdentifier<Any> as Encode>::to_der",
+        "<AlgorithmIdentifier as Encode>::to_der",
         1,
     ),
     (
         "trust::issuer_key::issuer_identity",
-        "<SubjectPublicKeyInfo<Any, BitString> as Encode>::to_der",
+        "<SubjectPublicKeyInfo as Encode>::to_der",
         1,
     ),
     (
         "cms::verify_signer_inner",
-        "<SubjectPublicKeyInfo<Any, BitString> as Encode>::to_der",
+        "<SubjectPublicKeyInfo as Encode>::to_der",
         1,
     ),
     // The property the fuzz target asserts, of a name decoded as it was given.
-    ("set_order::check", "<RdnSequence as Encode>::to_der", 1),
+    ("set_order::check", "<Name as Encode>::to_der", 1),
+    ("set_order::check::as_x509_cert", "<T as Encode>::to_der", 1),
+    ("set_order::check::as_x509_cert", "<X as Encode>::to_der", 1),
 ];
 
 /// Whether the function `rustc` wrote is the listed one: the path or an end of
@@ -497,8 +544,8 @@ fn reported(qualifier: &str, method: &str, generics: &str) -> bool {
     let (on, on_arguments) = named(qualifier);
     match method {
         "decode_as" | "decode_into" | "decode_msg" => decodes_given(),
-        // x509-cert decodes an extension of the type asked for.
-        "get" | "filter" => on == "TbsCertificateInner" && decodes_given(),
+        // Each decodes an extension of the type asked for.
+        "get" | "filter" => (on.starts_with("TbsCert") || X509.contains(&on)) && decodes_given(),
         "decode_explicit" | "decode_implicit" => {
             on == "ContextSpecific" && !on_arguments.iter().all(|ty| holds_no_name(ty))
         }
@@ -554,7 +601,11 @@ fn encodes(qualifier: &str, method: &str, generics: &str) -> bool {
 /// `function` without what an edit elsewhere in its file moves: the place of
 /// an `impl`, and the closures in it, which are read as the function's own.
 fn enclosing(function: &str) -> String {
-    let function = function.split("::{closure#").next().unwrap_or_default();
+    placeless(function.split("::{closure#").next().unwrap_or_default())
+}
+
+/// `function` without the place in its file of the `impl` it is in.
+fn placeless(function: &str) -> String {
     let Some((before, rest)) = function.split_once("<impl at ") else {
         return function.to_owned();
     };
@@ -650,7 +701,7 @@ fn decoders(mir: &str) -> Read {
                 judged = !arguments(generics).iter().all(|ty| holds_no_name(ty));
             }
             if judged {
-                read.found.insert((function.to_owned(), short(call)));
+                read.found.insert((placeless(function), short(call)));
             }
         }
     });
@@ -832,12 +883,23 @@ fn the_compiled_engine_decodes_and_encodes_a_name_only_where_listed() {
     let target = builds("engine");
     let (mut seen, mut instantiated) = ([false; LISTED.len()], BTreeSet::new());
     let mut written = [false; ENCODED.len()];
+    let mut model = [false; MODEL.len()];
+    let of_the_model = |function: &str, call: &str| {
+        let function = enclosing(function);
+        MODEL.iter().position(|(model, [within, end])| {
+            *model == function && (call.contains(within) || call.ends_with(end))
+        })
+    };
     for (flags, assertions) in engine_builds() {
         let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
         let mir = mir(root(), &target, "rssig-engine", &flags, assertions);
         let read = decoders(&mir);
         let mut unlisted = Vec::new();
         for (function, call) in &read.found {
+            if let Some(at) = of_the_model(function, call) {
+                model[at] = true;
+                continue;
+            }
             let listed = LISTED
                 .iter()
                 .position(|(path, listed)| is(function, path) && call == listed);
@@ -862,6 +924,10 @@ fn the_compiled_engine_decodes_and_encodes_a_name_only_where_listed() {
         let shared = sharing(functions, ENCODED.map(|(path, _, _)| path));
         assert!(shared.is_empty(), "rename one of each: {shared:#?}");
         for ((function, call), count) in encoders {
+            if let Some(at) = of_the_model(&function, &call) {
+                model[at] = true;
+                continue;
+            }
             let listed = ENCODED.iter().position(|(path, listed, lines)| {
                 is(&function, path) && call == *listed && count == *lines
             });
@@ -890,6 +956,7 @@ fn the_compiled_engine_decodes_and_encodes_a_name_only_where_listed() {
         .filter_map(|(site, written)| (!written).then_some(site))
         .collect();
     assert!(gone.is_empty(), "listed and not found: {gone:#?}");
+    assert_eq!(model, [true; MODEL.len()], "a model that reads no field");
     assert_eq!(
         instantiated,
         BTreeSet::from(GENERIC),

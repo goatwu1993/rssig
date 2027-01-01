@@ -8,25 +8,23 @@ use super::policy;
 use crate::domain::{ErrorCode, Stage, VerificationError};
 use crate::report::DecodedCertificate;
 use crate::set_order;
+use crate::x509_model::{Certificate, Oid};
 use ::der::oid::AssociatedOid;
 use alloc::{format, vec, vec::Vec};
-use x509_cert::{
-    Certificate,
-    ext::pkix::{AuthorityKeyIdentifier, SubjectKeyIdentifier},
-};
+use x509_cert::ext::pkix::{AuthorityKeyIdentifier, SubjectKeyIdentifier};
 
 /// What a path certificate holds that fails the path.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum CertificateDefect {
     /// PATH-014: the extension occurs more than once.
-    Repeated(::der::asn1::ObjectIdentifier),
+    Repeated(Oid),
     /// PATH-013: the extension's value does not decode, with the words of
     /// the message that names it (PATH-028: for a policy extension that is
     /// DER of its type, the RFC 5280 rule it breaks; PATH-038: for a
     /// cRLDistributionPoints, a point with neither a name nor a CRL issuer).
-    Malformed(::der::asn1::ObjectIdentifier, &'static str),
+    Malformed(Oid, &'static str),
     /// PATH-006: the extension is critical and rssig does not process it.
-    UnknownCritical(::der::asn1::ObjectIdentifier),
+    UnknownCritical(Oid),
     /// PATH-050: the issuer name holds no attribute.
     EmptyIssuer,
 }
@@ -87,26 +85,26 @@ const PROCESSED_EXTENSIONS: [::der::asn1::ObjectIdentifier; 10] = {
 /// process (`PROCESSED_EXTENSIONS`). RFC 5280 section 4.2: a certificate
 /// with one must be rejected. rssig judges this itself, so a path builder
 /// that comes to keep another extension does not loosen it.
-fn unknown_critical_extension(cert: &Certificate) -> Option<::der::asn1::ObjectIdentifier> {
+fn unknown_critical_extension(cert: &Certificate) -> Option<Oid> {
     cert.tbs_certificate
         .extensions
         .iter()
         .flatten()
-        .find(|e| e.critical && !PROCESSED_EXTENSIONS.contains(&e.extn_id))
-        .map(|e| e.extn_id)
+        .find(|e| e.critical && !PROCESSED_EXTENSIONS.iter().any(|id| e.extn_id == *id))
+        .map(|e| e.extn_id.clone())
 }
 
 /// PATH-014: the first extension of `cert` whose OID an earlier extension of
 /// the certificate carries, whatever the extension and whether or not the two
 /// values are equal (RFC 5280 section 4.2).
-fn repeated_extension(cert: &Certificate) -> Option<::der::asn1::ObjectIdentifier> {
+fn repeated_extension(cert: &Certificate) -> Option<Oid> {
     let mut seen = alloc::collections::BTreeSet::new();
     cert.tbs_certificate
         .extensions
         .iter()
         .flatten()
-        .find(|e| !seen.insert(e.extn_id))
-        .map(|e| e.extn_id)
+        .find(|e| !seen.insert(&e.extn_id))
+        .map(|e| e.extn_id.clone())
 }
 
 /// PATH-013: the first extension of `cert` that rssig or its path builder decodes and
@@ -117,18 +115,19 @@ fn repeated_extension(cert: &Certificate) -> Option<::der::asn1::ObjectIdentifie
 /// nor a CRL issuer (PATH-038). OpenSSL and BoringSSL mark a certificate invalid
 /// for an extension that does not decode, and OpenSSL for such a point too
 /// (`setup_dp`); an extension neither decodes is PATH-006's.
-fn malformed_extension(
-    cert: &Certificate,
-) -> Option<(::der::asn1::ObjectIdentifier, &'static str)> {
+fn malformed_extension(cert: &Certificate) -> Option<(Oid, &'static str)> {
     // PATH-028: the policy extensions, as policy processing reads them.
-    let defect = |oid: ::der::asn1::ObjectIdentifier, value: &[u8]| {
+    let defect = |oid: &Oid, value: &[u8]| {
         certificate_extension_defect(oid, value).or_else(|| policy::defect(oid.as_bytes(), value))
     };
     cert.tbs_certificate
         .extensions
         .iter()
         .flatten()
-        .find_map(|e| Some((e.extn_id, defect(e.extn_id, e.extn_value.as_bytes())??)))
+        .find_map(|e| {
+            let words = defect(&e.extn_id, e.extn_value.as_bytes())??;
+            Some((e.extn_id.clone(), words))
+        })
 }
 
 /// What a configured root holds that fails the paths of its subject and key:
@@ -151,36 +150,33 @@ pub(super) fn root_defect(root: &Certificate) -> Option<CertificateDefect> {
 /// root's extensions say is judged: not a distribution point that names no
 /// CRL (PATH-038), a policy extension (PATH-028) or an unknown critical one
 /// (PATH-006).
-fn undecodable_extension(root: &Certificate) -> Option<::der::asn1::ObjectIdentifier> {
+fn undecodable_extension(root: &Certificate) -> Option<Oid> {
     root.tbs_certificate
         .extensions
         .iter()
         .flatten()
         .find(|e| {
-            certificate_extension_defect(e.extn_id, e.extn_value.as_bytes())
+            certificate_extension_defect(&e.extn_id, e.extn_value.as_bytes())
                 == Some(Some(policy::DOES_NOT_DECODE))
                 || lists_no_der_oid(e)
         })
-        .map(|e| e.extn_id)
+        .map(|e| e.extn_id.clone())
 }
 
 /// Whether `extension` is an extKeyUsage that decodes and lists a purpose
 /// that is no DER OID.
-fn lists_no_der_oid(extension: &x509_cert::ext::Extension) -> bool {
+fn lists_no_der_oid(extension: &crate::x509_model::Extension) -> bool {
     use ::der::Decode;
     use x509_cert::ext::pkix::ExtendedKeyUsage;
     extension.extn_id == ExtendedKeyUsage::OID
         && ExtendedKeyUsage::from_der(extension.extn_value.as_bytes())
-            .is_ok_and(|eku| !eku.0.iter().all(crate::oid::is_der_oid))
+            .is_ok_and(|eku| !eku.0.iter().all(|oid| crate::oid::is_exact(oid.as_bytes())))
 }
 
 /// How `value` fails as the extension `oid`, one of the eight PATH-013
 /// names, in the words of the message for it: `None` for any other
 /// extension, `Some(None)` when it holds.
-fn certificate_extension_defect(
-    oid: ::der::asn1::ObjectIdentifier,
-    value: &[u8],
-) -> Option<Option<&'static str>> {
+fn certificate_extension_defect(oid: &Oid, value: &[u8]) -> Option<Option<&'static str>> {
     use ::der::Decode;
     use x509_cert::ext::pkix::{
         BasicConstraints, CrlDistributionPoints, ExtendedKeyUsage, KeyUsage, NameConstraints,
@@ -194,7 +190,8 @@ fn certificate_extension_defect(
         )
     }
     let judged = |decodes: bool| Some((!decodes).then_some(policy::DOES_NOT_DECODE));
-    match oid {
+    // const-oid holds each of them.
+    match oid.held()? {
         BasicConstraints::OID => as_type::<BasicConstraints>(value),
         KeyUsage::OID => as_type::<KeyUsage>(value),
         ExtendedKeyUsage::OID => as_type::<ExtendedKeyUsage>(value),
@@ -280,8 +277,8 @@ pub(crate) fn check_judged(id: u8, value: &[u8]) -> Option<Option<&'static str>>
         33 => (!policy::mappings_decode(value)).then_some(policy::DOES_NOT_DECODE),
         _ => return None,
     };
-    let oid = ::der::asn1::ObjectIdentifier::from_bytes(&[0x55, 0x1d, id]).ok()?;
-    let judged = certificate_extension_defect(oid, value)
+    let oid = Oid::from(::der::asn1::ObjectIdentifier::from_bytes(&[0x55, 0x1d, id]).ok()?);
+    let judged = certificate_extension_defect(&oid, value)
         .or_else(|| policy::defect(oid.as_bytes(), value))?;
     assert_eq!(judged, whole, "2.5.29.{id}: {value:02x?}");
     Some(whole)
@@ -291,29 +288,15 @@ pub(crate) fn check_judged(id: u8, value: &[u8]) -> Option<Option<&'static str>>
 /// has `defect`.
 pub(super) fn certificate_defect_error(
     cert: &DecodedCertificate,
-    defect: CertificateDefect,
+    defect: &CertificateDefect,
 ) -> VerificationError {
-    let (oid, reason, message) = match defect {
-        CertificateDefect::Repeated(oid) => (
-            crate::oid::dotted(&oid),
-            "repeated_extension",
-            format!(
-                "certificate extension {} occurs more than once",
-                crate::oid::dotted(&oid)
-            ),
-        ),
-        CertificateDefect::Malformed(oid, words) => (
-            crate::oid::dotted(&oid),
-            "malformed_extension",
-            format!("certificate extension {} {words}", crate::oid::dotted(&oid)),
-        ),
+    let (oid, reason, words) = match defect {
+        CertificateDefect::Repeated(oid) => (oid, "repeated_extension", "occurs more than once"),
+        CertificateDefect::Malformed(oid, words) => (oid, "malformed_extension", *words),
         CertificateDefect::UnknownCritical(oid) => (
-            crate::oid::dotted(&oid),
+            oid,
             "unknown_critical_extension",
-            format!(
-                "certificate extension {} is critical and rssig does not process it",
-                crate::oid::dotted(&oid)
-            ),
+            "is critical and rssig does not process it",
         ),
         CertificateDefect::EmptyIssuer => {
             return with_certificate(
@@ -327,12 +310,16 @@ pub(super) fn certificate_defect_error(
             );
         }
     };
+    let message = format!(
+        "certificate extension {} {words}",
+        crate::quoted::oid_in_words(oid)
+    );
     let error = VerificationError::new(
         ErrorCode::CertificateChainInvalid,
         Stage::CertificateChain,
         message,
     );
-    with_extension_defect(error, cert, reason, &oid)
+    with_extension_defect(error, cert, reason, crate::quoted::oid(oid))
 }
 
 /// PATH-013's names for a certificate's extension defect: `reason`,
@@ -343,10 +330,12 @@ pub(super) fn with_extension_defect(
     error: VerificationError,
     cert: &DecodedCertificate,
     reason: &str,
-    oid: &str,
+    oid: impl Into<serde_json::Value>,
 ) -> VerificationError {
     with_certificate(
-        error.detail("reason", reason).detail("extension", oid),
+        error
+            .detail("reason", reason)
+            .detail("extension", oid.into()),
         cert,
     )
 }

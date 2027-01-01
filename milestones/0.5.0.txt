@@ -46,6 +46,7 @@ if-ready PATH-T089
 required TEST-T084
 if-ready ALG-T003
 if-ready ALG-T017
+required ALG-T018
 if-ready CRL-T079
 if-ready CRL-T141
 if-ready CRL-T164

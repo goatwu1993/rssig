@@ -5,21 +5,16 @@
 use super::*;
 use crate::trust::issuer_key::issuer_identity;
 use crate::trust::loading::RefusedCrl;
+use crate::x509_model::tests::{CertificateBuilder, Profile};
+use crate::x509_model::{
+    Certificate, CertificateList, Extension, Name, RevokedCert, SubjectPublicKeyInfo, TbsCertList,
+};
 use ::der::asn1::{BitString, GeneralizedTime, ObjectIdentifier, OctetString};
 use ::der::{Decode, Encode};
 use alloc::{string::String, vec, vec::Vec};
 use core::str::FromStr;
 use p256::ecdsa::{DerSignature, Signature, SigningKey, signature::Signer};
-use x509_cert::{
-    Certificate, Version,
-    builder::{Builder, CertificateBuilder, Profile},
-    crl::{CertificateList, RevokedCert, TbsCertList},
-    ext::Extension,
-    name::Name,
-    serial_number::SerialNumber,
-    spki::SubjectPublicKeyInfoOwned,
-    time::{Time, Validity},
-};
+use x509_cert::{Version, serial_number::SerialNumber, time::Time, time::Validity};
 
 std::thread_local! {
     /// For each discount [`confirm_discount`] proved on this thread, the time
@@ -82,7 +77,7 @@ fn certificate(
             not_after: at(NOW + 10_000),
         },
         name(subject),
-        SubjectPublicKeyInfoOwned::from_key(*subject_key.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(*subject_key.verifying_key()).unwrap(),
         issuer_key,
     )
     .unwrap();
@@ -142,20 +137,20 @@ fn crl(issuer: &str, key: &SigningKey, content: Crl) -> LoadedCrl {
     };
     // webpki requires crlExtensions: a cRLNumber.
     let mut extensions = vec![Extension {
-        extn_id: ObjectIdentifier::new_unwrap("2.5.29.20"),
+        extn_id: ObjectIdentifier::new_unwrap("2.5.29.20").into(),
         critical: content.critical_number,
         extn_value: OctetString::new([2, 1, 1]).unwrap(),
     }];
     if content.delta {
         extensions.push(Extension {
-            extn_id: ObjectIdentifier::new_unwrap("2.5.29.27"),
+            extn_id: ObjectIdentifier::new_unwrap("2.5.29.27").into(),
             critical: true,
             extn_value: OctetString::new([2, 1, 1]).unwrap(),
         });
     }
     if let Some(value) = content.authority_key {
         extensions.push(Extension {
-            extn_id: ObjectIdentifier::new_unwrap("2.5.29.35"),
+            extn_id: ObjectIdentifier::new_unwrap("2.5.29.35").into(),
             critical: false,
             extn_value: OctetString::new(value).unwrap(),
         });
@@ -168,14 +163,14 @@ fn crl(issuer: &str, key: &SigningKey, content: Crl) -> LoadedCrl {
         let point = tlv(0xa0, &tlv(0xa0, &uri));
         let value = tlv(0x30, &[point, vec![0x81, 1, 0xff]].concat());
         extensions.push(Extension {
-            extn_id: ObjectIdentifier::new_unwrap("2.5.29.28"),
+            extn_id: ObjectIdentifier::new_unwrap("2.5.29.28").into(),
             critical: true,
             extn_value: OctetString::new(value).unwrap(),
         });
     }
     if let Some(value) = content.scope {
         extensions.push(Extension {
-            extn_id: ObjectIdentifier::new_unwrap("2.5.29.28"),
+            extn_id: ObjectIdentifier::new_unwrap("2.5.29.28").into(),
             critical: true,
             extn_value: OctetString::new(value).unwrap(),
         });
@@ -194,7 +189,7 @@ fn crl(issuer: &str, key: &SigningKey, content: Crl) -> LoadedCrl {
             revocation_date: at(NOW - 200),
             crl_entry_extensions: reason.map(|reason| {
                 vec![Extension {
-                    extn_id: ObjectIdentifier::new_unwrap("2.5.29.21"),
+                    extn_id: ObjectIdentifier::new_unwrap("2.5.29.21").into(),
                     critical: false,
                     extn_value: OctetString::new([0x0a, 1, reason]).unwrap(),
                 }]
@@ -203,12 +198,13 @@ fn crl(issuer: &str, key: &SigningKey, content: Crl) -> LoadedCrl {
         .collect();
     let tbs = TbsCertList {
         version: Version::V2,
-        signature: x509_cert::spki::AlgorithmIdentifierOwned {
+        signature: crate::x509_model::AlgorithmIdentifier {
             oid: ObjectIdentifier::new_unwrap(if content.unverifiable {
                 "1.2.840.10045.4.3.1"
             } else {
                 "1.2.840.10045.4.3.2"
-            }),
+            })
+            .into(),
             parameters: content.null_parameters.then(::der::Any::null),
         },
         issuer: name(issuer),
@@ -396,7 +392,7 @@ fn with_extension(
     let mut certificate = Certificate::from_der(certificate).unwrap();
     let tbs = &mut certificate.tbs_certificate;
     tbs.extensions.get_or_insert_with(Vec::new).push(Extension {
-        extn_id: ObjectIdentifier::new_unwrap(oid),
+        extn_id: ObjectIdentifier::new_unwrap(oid).into(),
         critical: false,
         extn_value: OctetString::new(value).unwrap(),
     });
@@ -1144,7 +1140,7 @@ fn signer_with(extensions: &[(&str, Vec<u8>)]) -> Certificate {
             .extensions
             .get_or_insert_with(Vec::new)
             .push(Extension {
-                extn_id: ObjectIdentifier::new_unwrap(oid),
+                extn_id: ObjectIdentifier::new_unwrap(oid).into(),
                 critical: false,
                 extn_value: OctetString::new(value.clone()).unwrap(),
             });
@@ -1937,11 +1933,11 @@ fn with_p384(certificate: &CertificateDer<'_>, subject: bool) -> CertificateDer<
     let mut made = Certificate::from_der(certificate).unwrap();
     let signature = if subject {
         made.tbs_certificate.subject_public_key_info =
-            SubjectPublicKeyInfoOwned::from_key(*other.verifying_key()).unwrap();
+            SubjectPublicKeyInfo::from_key(*other.verifying_key()).unwrap();
         let signature: Signature = key(1).sign(&made.tbs_certificate.to_der().unwrap());
         signature.to_der().as_bytes().to_vec()
     } else {
-        made.signature_algorithm.oid = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
+        made.signature_algorithm.oid = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3").into();
         made.tbs_certificate.signature = made.signature_algorithm.clone();
         let signature: Signature384 = other.sign(&made.tbs_certificate.to_der().unwrap());
         signature.to_der().as_bytes().to_vec()
@@ -1960,7 +1956,7 @@ fn an_old_key_of_another_algorithm_is_predicted() {
     let old = with_p384(&certificate("CA", 21, &key(4), "root", &key(1), true), true);
     let respelled = with_p384(&certificate("CA", 20, &key(2), "ca", &key(4), true), false);
     let renewed = with_p384(&certificate("CA", 20, &key(2), "CA", &key(4), true), false);
-    let new_key = SubjectPublicKeyInfoOwned::from_key(*key(2).verifying_key()).unwrap();
+    let new_key = SubjectPublicKeyInfo::from_key(*key(2).verifying_key()).unwrap();
     for new in [respelled, renewed] {
         let mut case = renewed_under_path_length(current());
         case.intermediates = vec![new, old.clone()];
@@ -2194,9 +2190,9 @@ fn an_ambiguous_rollover_of_two_algorithms_is_counted_unconfirmed() {
         let mut made = Certificate::from_der(certificate).unwrap();
         if let Some(seed) = subject {
             made.tbs_certificate.subject_public_key_info =
-                SubjectPublicKeyInfoOwned::from_key(*other(seed).verifying_key()).unwrap();
+                SubjectPublicKeyInfo::from_key(*other(seed).verifying_key()).unwrap();
         }
-        made.signature_algorithm.oid = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
+        made.signature_algorithm.oid = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3").into();
         made.tbs_certificate.signature = made.signature_algorithm.clone();
         let signature: Signature384 = other(issuer).sign(&made.tbs_certificate.to_der().unwrap());
         made.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
@@ -2204,7 +2200,7 @@ fn an_ambiguous_rollover_of_two_algorithms_is_counted_unconfirmed() {
     };
     let crl_by_384 = |seed: u8| {
         let mut made = CertificateList::from_der(&crl("X", &key(1), current()).bytes).unwrap();
-        made.signature_algorithm.oid = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
+        made.signature_algorithm.oid = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3").into();
         made.tbs_cert_list.signature = made.signature_algorithm.clone();
         let signature: Signature384 = other(seed).sign(&made.tbs_cert_list.to_der().unwrap());
         made.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
@@ -2375,7 +2371,7 @@ fn webpkis_limit_of_signature_checks_is_no_status() {
 #[test]
 fn another_path_hides_no_issuer_that_may_not_issue() {
     let another = |byte: u8| {
-        let key = SubjectPublicKeyInfoOwned::from_key(*key(byte).verifying_key()).unwrap();
+        let key = SubjectPublicKeyInfo::from_key(*key(byte).verifying_key()).unwrap();
         key.to_der().unwrap()
     };
     let new = certificate("CA", 20, &key(2), "CA", &key(4), true);
@@ -2592,7 +2588,7 @@ fn an_issuer_without_crl_sign_is_found_where_the_roots_key_stands_again() {
 /// (CRL-008).
 #[test]
 fn another_path_hides_no_certificate_its_issuer_did_not_sign() {
-    let another = SubjectPublicKeyInfoOwned::from_key(*key(9).verifying_key()).unwrap();
+    let another = SubjectPublicKeyInfo::from_key(*key(9).verifying_key()).unwrap();
     for signer in [1, 7] {
         let made = |issuer: &str, limit: Option<u8>| {
             let lower = certificate("CA", 20, &key(2), "CA", &key(4), true);
@@ -2861,7 +2857,7 @@ fn webpki_ends_as_predicted_where_a_renewed_key_meets_each_other_difference() {
         Scope,
     }
     let point = directory("point");
-    let another = SubjectPublicKeyInfoOwned::from_key(*key(9).verifying_key()).unwrap();
+    let another = SubjectPublicKeyInfo::from_key(*key(9).verifying_key()).unwrap();
     let another = another.to_der().unwrap();
     // The subjects from the signer's issuer up.
     for (cas, limited_at, limit) in [
@@ -3162,6 +3158,25 @@ fn a_partition_without_a_name_is_proved_by_no_name() {
     for flags in [USERS_ONLY, CAS_ONLY] {
         let partition = with_scope(scoped(&[], self::name("CA")), tlv(0x30, flags));
         assert!(!scope_name_holds(&partition, &signer_with(&[])));
+    }
+}
+
+/// CRL-056: of a CRL's points, webpki reads a fullName alone.
+#[test]
+fn a_point_is_named_in_full_by_a_full_name_alone() {
+    let relative = tlv(0x30, &relative_name("sec10"));
+    let read =
+        extension_value::<x509_cert::ext::pkix::crl::dp::IssuingDistributionPoint>(&relative);
+    assert!(read.unwrap().distribution_point.is_some());
+    for (value, in_full) in [
+        (tlv(0x30, &tlv(0xa0, &tlv(0xa0, &uri("mine.crl")))), true),
+        (relative, false),
+        (tlv(0x30, USERS_ONLY), false),
+        (tlv(0x30, &[]), false),
+        (vec![5, 0], false),
+    ] {
+        let partition = with_scope(scoped(&[], self::name("CA")), value);
+        assert_eq!(names_point_in_full(&partition), in_full);
     }
 }
 
@@ -3532,7 +3547,7 @@ fn a_relative_partition_that_lists_the_signer_or_is_another_issuers_is_caught() 
 fn by_another_key(signer_crl: Crl, recorded: &SigningKey) -> Case {
     let mut case = chain(current(), current());
     case.crls[0] = crl("CA", &key(4), signer_crl);
-    let spki = SubjectPublicKeyInfoOwned::from_key(*recorded.verifying_key()).unwrap();
+    let spki = SubjectPublicKeyInfo::from_key(*recorded.verifying_key()).unwrap();
     case.by_another_key = vec![(0, spki.to_der().unwrap())];
     case
 }

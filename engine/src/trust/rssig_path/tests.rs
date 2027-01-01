@@ -54,7 +54,7 @@ pub(crate) mod forge {
 
     /// A key's whole SubjectPublicKeyInfo.
     pub(crate) fn spki(byte: u8) -> Vec<u8> {
-        x509_cert::spki::SubjectPublicKeyInfoOwned::from_key(*key(byte).verifying_key())
+        crate::x509_model::SubjectPublicKeyInfo::from_key(*key(byte).verifying_key())
             .unwrap()
             .to_der()
             .unwrap()

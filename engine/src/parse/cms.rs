@@ -1,9 +1,9 @@
 use super::{Error, ErrorKind, error::DecodeError};
 use crate::der::{self, Node};
+use crate::x509_model::Certificate;
 use ::der::Decode;
 use alloc::{string::String, vec::Vec};
 use anyhow::{Context, Result, anyhow, ensure};
-use x509_cert::Certificate;
 
 pub(crate) const SIGNED_DATA: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 7, 2];
 
@@ -86,7 +86,15 @@ impl<'a> CertificateChoice<'a> {
         self.x509
     }
 
-    pub fn x509(&self) -> Option<&Certificate> {
+    /// Whether the choice is an X.509 certificate, decoded, and not one of the
+    /// opaque alternatives. `x509::Certificate::from_der` of
+    /// [`as_der`](Self::as_der) (feature `verify-core`) reads its fields.
+    pub fn is_x509(&self) -> bool {
+        self.x509.is_some()
+    }
+
+    #[cfg(feature = "verify-core")]
+    pub(crate) fn x509(&self) -> Option<&Certificate> {
         self.x509.as_ref()
     }
 }
