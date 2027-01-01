@@ -39,5 +39,5 @@ done_when:
   - "a listed file of no supported format stays `unsupported_format`, with a case"
   - a real catalog of Microsoft and a file it lists verify, by a command docs/release.md can repeat
 ask: []
-waits_for: [CAT-T003]
+waits_for: []
 ```

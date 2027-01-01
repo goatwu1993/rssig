@@ -406,10 +406,10 @@ it.
   decides whether to enforce it. The committed cases pin a truncated optional
   header and an out-of-range `e_lfanew`. A missing `MZ` is reached only when
   the PE parser is selected, explicitly or as the default of `parse`, since
-  `verify`'s detection reports such input as `unsupported_format` ([CLI-005](cli.md#cli-005-input-of-no-supported-format-is-unsupported_format-and-a-security-catalog-is-named)). No case names PE-005 for it:
+  `verify`'s detection reports such input as `unsupported_format` ([CLI-005](cli.md#cli-005-input-of-no-supported-format-is-unsupported_format)). No case names PE-005 for it:
   `unsupported_input_is_reported_by_detection_not_by_an_explicit_parser` in
   `engine/tests/format_selection.rs` pins it through `verify_pe`, and the case
-  that parses `unsupported-format-catalog.cat` with `parse`'s default
+  that parses a security catalog with `parse`'s default
   (`invalid_pe` at `pe`), which is INSPECT-007's. No case yet pins a truncated
   COFF header, an unsupported magic, NumberOfRvaAndSizes below 5, a bad SizeOfHeaders, a section gap or overlap,
   or a section running into the certificate table; PE-T003 in `TODO.md` adds

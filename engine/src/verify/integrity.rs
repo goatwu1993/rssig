@@ -7,7 +7,9 @@ use alloc::vec::Vec;
 use anyhow::Result;
 
 pub(super) struct Integrity {
-    pub hash: Hash,
+    /// The algorithm of the content digest; `None` for a security catalog,
+    /// whose trust list is no digest of a file.
+    pub hash: Option<Hash>,
     pub appx: Option<Box<AppxReport>>,
     pub image_digest: Option<DigestReport>,
     pub package_digest: Option<DigestReport>,
@@ -124,6 +126,20 @@ fn bind(
     allow_sha1: bool,
     convert: &dyn Fn(anyhow::Error) -> Failure,
 ) -> core::result::Result<Integrity, Fault> {
+    // Each of a catalog's signatures is over a trust list of its own
+    // (CAT-002), and no file is compared with it (CAT-001).
+    if let Container::Catalog(_) = container {
+        tagged(sd.catalog_members(), ErrorCode::MalformedCms, Stage::Cms)?;
+        return Ok(Integrity {
+            hash: None,
+            appx: None,
+            image_digest: None,
+            package_digest: None,
+            script_digest: None,
+            extended_digest: None,
+            page_hashes: None,
+        });
+    }
     #[cfg(not(feature = "msi"))]
     let is_msi = false;
     #[cfg(feature = "msi")]
@@ -308,7 +324,7 @@ fn bind(
         });
     }
     Ok(Integrity {
-        hash,
+        hash: Some(hash),
         appx,
         image_digest: (!is_package && !is_script).then(|| image_digest.clone()),
         package_digest: is_package.then(|| image_digest.clone()),
@@ -343,6 +359,8 @@ fn digest_container(container: &mut Container<'_, '_>, hash: Hash) -> Result<Dig
         Container::Navx(navx) => (navx.digest(hash), None),
         Container::Powershell(script) => (script.digest(hash), None),
         Container::Wsh(script) => (script.digest(hash), None),
+        // `bind` returns before it asks for one.
+        Container::Catalog(_) => anyhow::bail!("a security catalog has no content digest"),
     };
     Ok(Digested {
         computed,

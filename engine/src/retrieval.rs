@@ -2108,10 +2108,10 @@ mod tests {
         let store = store();
         let trusted = VerifyOptions::trusted(&store, 1800000000);
         let integrity = VerifyOptions::integrity_only(1800000000);
-        let catalog = include_bytes!("../../tests/fixtures/unsupported-format-catalog.cat");
+        let list = include_bytes!("../../tests/fixtures/unsupported-format-root-list.stl");
         let good = include_bytes!("../../tests/fixtures/good-crl-discovery.exe");
         for (bytes, options, code) in [
-            (&catalog[..], &trusted, ErrorCode::UnsupportedFormat),
+            (&list[..], &trusted, ErrorCode::UnsupportedFormat),
             (&good[..], &integrity, ErrorCode::Configuration),
         ] {
             let plain = verify_with_crl_source(bytes, None, options, &mut Never).unwrap_err();

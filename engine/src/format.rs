@@ -1,11 +1,11 @@
 //! Input classification shared by the CLI and byte-oriented verification API.
-//! Binary magic outranks filename hints; text hints outrank signature markers.
-//! Input that matches no supported format is `unsupported_format` at `input`,
-//! naming a format it recognises but does not verify (CLI-005).
+//! Binary magic outranks filename hints; text hints outrank signature markers,
+//! and those outrank the shape of a security catalog, which has no magic.
+//! Input that matches no supported format is `unsupported_format` at `input`
+//! (CLI-005).
 use crate::{
-    der,
     domain::{ErrorCode, Stage, VerificationError, VerifiedFormat},
-    parse::markers,
+    parse::{catalog, markers},
     wsh::{self, Kind},
 };
 
@@ -20,6 +20,8 @@ pub enum Format {
     Wsh(Kind),
     Appx,
     Rdp,
+    /// A security catalog (`.cat`), verified by its own signature (CAT-001).
+    Catalog,
 }
 
 impl Format {
@@ -36,6 +38,7 @@ impl Format {
             Self::Wsh(Kind::Wsf) => VerifiedFormat::WsfAuthenticode,
             Self::Appx => VerifiedFormat::AppxAuthenticode,
             Self::Rdp => VerifiedFormat::RdpSignedSettings,
+            Self::Catalog => VerifiedFormat::CatalogAuthenticode,
         }
     }
 }
@@ -56,69 +59,14 @@ fn binary(bytes: &[u8]) -> Option<Format> {
     }
 }
 
-/// szOID_CTL (1.3.6.1.4.1.311.10.1): the eContentType of a certificate trust
-/// list, which a security catalog is and a root-list STL also is.
-const CTL: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 10, 1];
-/// szOID_CATALOG_LIST (1.3.6.1.4.1.311.12.1.1): the CTL subjectUsage that makes
-/// a trust list a security catalog.
-const CATALOG_LIST: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 12, 1, 1];
-
-/// A security catalog: a DER ContentInfo holding SignedData whose
-/// eContentType is szOID_CTL and whose CTL subjectUsage lists
-/// szOID_CATALOG_LIST. Only the headers up to that usage are read; the rest of
-/// the trust list and the signature are neither parsed nor checked.
-fn is_catalog(bytes: &[u8]) -> bool {
-    let lists_catalog_usage = || -> anyhow::Result<bool> {
-        let outer = der::fields(der::one(bytes, 0x30)?, 2)?;
-        if !der::oid(outer[0], crate::parse::cms::SIGNED_DATA) {
-            return Ok(false);
-        }
-        let mut signed_data = der::one(outer[1].expect(0xa0)?.body, 0x30)?.body;
-        der::take(&mut signed_data)?.expect(2)?;
-        der::take(&mut signed_data)?.expect(0x31)?;
-        let mut content_info = der::take(&mut signed_data)?.expect(0x30)?.body;
-        if !der::oid(der::take(&mut content_info)?, CTL) {
-            return Ok(false);
-        }
-        // The CTL, held directly (legacy PKCS#7) or in an OCTET STRING (CMS).
-        let mut explicit = der::one(content_info, 0xa0)?.body;
-        let mut content = der::take(&mut explicit)?;
-        anyhow::ensure!(explicit.is_empty(), "trailing DER data");
-        if content.tag == 4 {
-            content = der::one(content.body, 0x30)?;
-        }
-        let mut ctl = content.expect(0x30)?.body;
-        let mut usage = der::take(&mut ctl)?;
-        if usage.tag == 2 {
-            usage = der::take(&mut ctl)?;
-        }
-        Ok(usage
-            .expect(0x30)?
-            .children()?
-            .into_iter()
-            .any(|oid| der::oid(oid, CATALOG_LIST)))
-    };
-    lists_catalog_usage().unwrap_or(false)
-}
-
-/// The error for input of no supported format, naming a recognised one.
-fn unsupported(bytes: &[u8]) -> VerificationError {
-    if is_catalog(bytes) {
-        VerificationError::new(
-            ErrorCode::UnsupportedFormat,
-            Stage::Input,
-            "unsupported format: a security catalog (SignedData of a certificate trust list); \
-             catalog verification is not implemented",
-        )
-        .detail("recognized_format", "security_catalog")
-    } else {
-        VerificationError::new(
-            ErrorCode::UnsupportedFormat,
-            Stage::Input,
-            "unsupported format: the input matches no supported format (PE, MSI/MSP, CAB, \
-             NAVX, PowerShell, WSH, RDP or MSIX/AppX)",
-        )
-    }
+/// The error for input of no supported format.
+fn unsupported() -> VerificationError {
+    VerificationError::new(
+        ErrorCode::UnsupportedFormat,
+        Stage::Input,
+        "unsupported format: the input matches no supported format (PE, MSI/MSP, CAB, \
+         NAVX, PowerShell, WSH, RDP, MSIX/AppX or a security catalog)",
+    )
 }
 
 #[cfg(test)]
@@ -127,9 +75,8 @@ pub(crate) fn is_binary(bytes: &[u8]) -> bool {
 }
 
 /// Classify bytes using binary magic, then an optional filename's extension,
-/// then text signature markers. Input that matches none is `unsupported_format`
-/// at `input`, with `details.recognized_format` naming a security catalog (CLI-005);
-/// a file that starts with `MZ` is a PE, however
+/// then text signature markers, then the shape of a security catalog. Input
+/// that matches none is `unsupported_format` at `input` (CLI-005); a file that starts with `MZ` is a PE, however
 /// broken. Supply a filename, not a filesystem path. Detection does not
 /// validate the input.
 pub fn detect(bytes: &[u8], filename: Option<&str>) -> Result<Format, VerificationError> {
@@ -167,8 +114,10 @@ pub fn detect(bytes: &[u8], filename: Option<&str>) -> Result<Format, Verificati
         Ok(Format::PowershellXml)
     } else if found.any(&[markers::RDP_SIGNSCOPE, markers::RDP_SIGNATURE]) {
         Ok(Format::Rdp)
+    } else if catalog::is_catalog(bytes) {
+        Ok(Format::Catalog)
     } else {
-        Err(unsupported(bytes))
+        Err(unsupported())
     }
 }
 
@@ -248,6 +197,7 @@ pub(crate) mod oracle {
         let detected = detect(bytes, None);
         match (classify(bytes), &detected) {
             (None, Err(error)) => assert_eq!(error.code, ErrorCode::UnsupportedFormat),
+            (None, Ok(Format::Catalog)) => {}
             (Some(Ok(old)), Ok(new)) => assert_eq!(old, *new),
             (Some(Err(old)), Err(new)) => {
                 assert_eq!((old.code, old.stage), (new.code, new.stage));
@@ -271,6 +221,7 @@ pub(crate) mod oracle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parse::catalog::{CATALOG_LIST, CTL};
     use alloc::{vec, vec::Vec};
 
     #[test]
@@ -307,10 +258,18 @@ mod tests {
         }
     }
 
-    fn named(bytes: &[u8]) -> Option<serde_json::Value> {
-        let error = detect(bytes, None).unwrap_err();
-        assert_eq!(error.code, ErrorCode::UnsupportedFormat);
-        error.details().get("recognized_format").cloned()
+    fn is_detected(bytes: &[u8]) -> bool {
+        match detect(bytes, None) {
+            Ok(format) => {
+                assert_eq!(format, Format::Catalog);
+                true
+            }
+            Err(error) => {
+                assert_eq!(error.code, ErrorCode::UnsupportedFormat);
+                assert!(error.details().is_empty());
+                false
+            }
+        }
     }
 
     fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
@@ -346,39 +305,36 @@ mod tests {
     }
 
     #[test]
-    fn only_a_ctl_of_catalog_usage_is_named_a_security_catalog() {
+    fn only_a_ctl_of_catalog_usage_is_a_security_catalog() {
         let catalog = signed_data(CTL, &[]);
-        assert_eq!(named(&catalog), Some("security_catalog".into()));
-        // Another eContentType, such as SpcIndirectDataContent, is not named.
-        assert_eq!(named(&signed_data(crate::cms::INDIRECT, &[])), None);
+        assert!(is_detected(&catalog));
+        // Another eContentType, such as SpcIndirectDataContent, is none.
+        assert!(!is_detected(&signed_data(crate::cms::INDIRECT, &[])));
         // Neither is a catalog with trailing bytes or cut short.
-        assert_eq!(named(&signed_data(CTL, &[0])), None);
-        assert_eq!(named(&catalog[..catalog.len() - 1]), None);
-        // A BER indefinite length is not DER, so the catalog is not named.
+        assert!(!is_detected(&signed_data(CTL, &[0])));
+        assert!(!is_detected(&catalog[..catalog.len() - 1]));
+        // A BER indefinite length is not DER.
         let mut ber = catalog.clone();
         ber[1] = 0x80;
         ber.extend([0, 0]);
-        assert_eq!(named(&ber), None);
-        // The CTL may carry a version, or sit in an OCTET STRING (CMS).
-        assert_eq!(
-            named(&signed_data_of(CTL, ctl(CATALOG_LIST, true), &[])),
-            Some("security_catalog".into())
-        );
-        assert_eq!(
-            named(&signed_data_of(CTL, tlv(4, &ctl(CATALOG_LIST, false)), &[])),
-            Some("security_catalog".into())
-        );
+        assert!(!is_detected(&ber));
+        // The CTL may carry a version, or sit in an OCTET STRING (CMS): its
+        // own reader refuses both (CAT-003).
+        for list in [ctl(CATALOG_LIST, true), tlv(4, &ctl(CATALOG_LIST, false))] {
+            assert!(is_detected(&signed_data_of(CTL, list, &[])));
+        }
         // A CTL of another usage, such as a root list (szOID_ROOT_LIST_SIGNER
         // in authroot.stl), is a trust list but not a catalog.
         let root_list = [43, 6, 1, 4, 1, 130, 55, 10, 3, 9];
-        assert_eq!(
-            named(&signed_data_of(CTL, ctl(&root_list, false), &[])),
-            None
-        );
+        assert!(!is_detected(&signed_data_of(
+            CTL,
+            ctl(&root_list, false),
+            &[]
+        )));
         // A ContentInfo of another type is not SignedData.
         let mut data = catalog.clone();
         data[12] ^= 1;
-        assert_eq!(named(&data), None);
+        assert!(!is_detected(&data));
     }
 
     /// Bytes no binary magic claims: zeros, xorshift noise, and runs of
@@ -472,15 +428,12 @@ mod tests {
         assert_eq!(error.code, ErrorCode::InvalidWsh);
     }
 
-    /// A catalog is named only where detection finds no format: binary magic
-    /// and a filename hint still decide, so this changes no other result.
+    /// A catalog is detected only where no other format matches: binary magic
+    /// and a filename hint still decide.
     #[test]
-    fn a_catalog_is_named_only_where_no_format_matches() {
+    fn a_catalog_is_detected_only_where_no_other_format_matches() {
         let catalog = signed_data(CTL, &[]);
         assert_eq!(detect(&catalog, Some("x.ps1")).unwrap(), Format::Powershell);
-        assert_eq!(
-            detect(&catalog, Some("x.cat")).unwrap_err().details()["recognized_format"],
-            "security_catalog"
-        );
+        assert_eq!(detect(&catalog, Some("x.cat")).unwrap(), Format::Catalog);
     }
 }

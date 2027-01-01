@@ -1,6 +1,6 @@
 //! What `verify` reports for an input that matches no supported format
 //! (CLI-005): `unsupported_format` at `input`,
-//! naming a security catalog, and never `invalid_pe` for bytes without `MZ`.
+//! and never `invalid_pe` for bytes without `MZ`.
 use super::support::*;
 use rssig_engine::{
     domain::{ErrorCode, Stage},
@@ -8,7 +8,7 @@ use rssig_engine::{
 };
 
 /// szOID_CTL, the eContentType of a certificate trust list; a security
-/// catalog is one whose subjectUsage lists szOID_CATALOG_LIST.
+/// catalog is one whose subjectUsage is szOID_CATALOG_LIST.
 const CTL: &str = "1.3.6.1.4.1.311.10.1";
 
 fn fixture_bytes(name: &str) -> Vec<u8> {
@@ -18,25 +18,6 @@ fn fixture_bytes(name: &str) -> Vec<u8> {
             .join(name),
     )
     .unwrap()
-}
-
-/// The fixture is what the case assumes: a DER SignedData whose
-/// eContentType is szOID_CTL and whose CTL subjectUsage, its first field,
-/// lists szOID_CATALOG_LIST (1.3.6.1.4.1.311.12.1.1).
-#[test]
-fn the_catalog_fixture_is_signed_data_carrying_a_catalog_ctl() {
-    let bytes = fixture_bytes("unsupported-format-catalog.cat");
-    let signed = SignedData::parse(&bytes).unwrap();
-    assert_eq!(signed.content_type().to_string(), CTL);
-    assert_eq!(signed.signer_infos().len(), 1);
-    // The CTL itself, `SEQUENCE { SEQUENCE { OID szOID_CATALOG_LIST } ...`,
-    // with no `[0]` wrapper; the offset assumes a CTL under 128 bytes.
-    let content = signed.content_der().unwrap();
-    assert_eq!(content[0], 0x30);
-    let usage = [
-        0x30, 0x0c, 0x06, 0x0a, 0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x0c, 0x01, 0x01,
-    ];
-    assert_eq!(&content[2..2 + usage.len()], usage);
 }
 
 /// The text fixtures carry no binary magic, no signature marker and no
@@ -50,43 +31,11 @@ fn the_text_fixtures_match_no_supported_format() {
         assert_eq!(error.code, ErrorCode::UnsupportedFormat, "{name}");
         assert!(error.details().is_empty(), "{name}");
     }
-    let catalog = fixture_bytes("unsupported-format-catalog.cat");
-    let error =
-        rssig_engine::format::detect(&catalog, Some("unsupported-format-catalog.cat")).unwrap_err();
-    assert_eq!(error.details()["recognized_format"], "security_catalog");
 }
 
+/// A trust list with a root-list usage, as authroot.stl has, is no catalog.
 #[test]
-fn a_security_catalog_is_an_unsupported_format_named_as_a_catalog() {
-    for arguments in [INTEGRITY, TRUSTED] {
-        let output = run_fixture("unsupported-format-catalog.cat", arguments);
-        expect_failure(
-            &output,
-            1,
-            "unsupported_format",
-            "Unsupported input format",
-            Some("input"),
-            Some("security catalog"),
-        );
-        let error = &output.json["results"][0]["error"];
-        assert_eq!(
-            error["details"],
-            serde_json::json!({"recognized_format": "security_catalog"})
-        );
-        // The error is the file's, not a signature's: no signature is listed
-        // beside it.
-        assert!(output.json["results"][0].get("signatures").is_none());
-        let typed = output.failure();
-        assert_eq!(typed.code, ErrorCode::UnsupportedFormat);
-        assert_eq!(typed.stage, Stage::Input);
-        assert_eq!(typed.details()["recognized_format"], "security_catalog");
-    }
-}
-
-/// The same trust list with a root-list usage, as in authroot.stl, is not a
-/// catalog: it is unsupported and unnamed.
-#[test]
-fn a_trust_list_of_another_usage_is_an_unsupported_format_without_a_name() {
+fn a_trust_list_of_another_usage_is_an_unsupported_format() {
     let output = run_fixture("unsupported-format-root-list.stl", INTEGRITY);
     expect_failure(
         &output,
@@ -102,8 +51,8 @@ fn a_trust_list_of_another_usage_is_an_unsupported_format_without_a_name() {
     );
     assert!(output.failure().details().is_empty());
     // The fixture is a well-formed CTL whose usage, szOID_ROOT_LIST_SIGNER,
-    // is all that keeps it from being named: the same bytes with that usage
-    // replaced by szOID_CATALOG_LIST (an OID of the same length) are named.
+    // is all that keeps it from being a catalog: the same bytes with that usage
+    // replaced by szOID_CATALOG_LIST (an OID of the same length) are one.
     let root_list = fixture_bytes("unsupported-format-root-list.stl");
     let signed = SignedData::parse(&root_list).unwrap();
     assert_eq!(signed.content_type().to_string(), CTL);
@@ -120,12 +69,14 @@ fn a_trust_list_of_another_usage_is_an_unsupported_format_without_a_name() {
         .unwrap();
     let mut swapped = root_list.clone();
     swapped[at..at + usage.len()].copy_from_slice(&catalog_usage);
-    let named = rssig_engine::format::detect(&swapped, None).unwrap_err();
-    assert_eq!(named.details()["recognized_format"], "security_catalog");
+    assert_eq!(
+        rssig_engine::format::detect(&swapped, None).unwrap(),
+        rssig_engine::format::Format::Catalog
+    );
 }
 
 #[test]
-fn text_of_no_supported_format_is_an_unsupported_format_without_a_name() {
+fn text_of_no_supported_format_is_an_unsupported_format() {
     for name in ["unsupported-format.mof", "not-pe.bin"] {
         let output = run_fixture(name, INTEGRITY);
         expect_failure(

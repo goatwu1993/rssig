@@ -149,8 +149,8 @@ The members of an entry of `signatures`:
 | `verified` | always | Whether this signature verified completely under the policy. |
 | `nested_depth` | always | 0 for a primary signature, one more for each nesting level. |
 | `parent` | a nested signature | The position, in the same list, of the signature whose nested-signature attribute carries this one. |
-| `digest_algorithm` | a verified signature | The algorithm of the content digest the signature signs ([CLI-012](#cli-012-output-names-a-value-by-its-documented-word-never-by-rusts)). |
-| `digests` | a verified signature that signs a digest of the file | `image`, `package`, `script`, `extended` and `page_hashes`, each `{algorithm, value}` and each written only when the format and the signature have it: `value` is the signed digest, which the file's content was found to have. An RDP signature has no `digests`. |
+| `digest_algorithm` | a verified signature | The algorithm of the content digest the signature signs, or a security catalog's signer's ([CLI-012](#cli-012-output-names-a-value-by-its-documented-word-never-by-rusts)). |
+| `digests` | a verified signature that signs a digest of the file | `image`, `package`, `script`, `extended` and `page_hashes`, each `{algorithm, value}` and each written only when the format and the signature have it: `value` is the signed digest, which the file's content was found to have. An RDP signature and a security catalog's have no `digests`. |
 | `signer` | a verified signature | The signer's certificate, `{sha256, subject}` ([CLI-013](#cli-013-a-signature-and-a-timestamp-name-their-signer-and-each-certificate-of-their-path)). |
 | `path` | a verified signature, when `policy.trust` is `roots` | The signer's certificate path, the signer first and the configured root last ([CLI-013](#cli-013-a-signature-and-a-timestamp-name-their-signer-and-each-certificate-of-their-path)). |
 | `time` | a verified signature, when `policy.trust` is `roots` | The time the path was judged at: `at`, in seconds since the Unix epoch, and `from`, which is `timestamp` (the signature's verified timestamp gave it) or `validation_time` (the signature has no timestamp, or its signer has the lifetime-signing EKU; [validation time](validation-time.md)). |
@@ -246,10 +246,11 @@ open, and a reader ignores a `code` it does not know.
 | `revocation_not_checked` | a file | Revocation was not checked (`policy.revocation` is `none`; POLICY-008, POLICY-011). | none |
 | `unsigned_settings` | an RDP file | The file has settings its signature does not cover, which `rdp.unsigned_settings` lists. | none |
 | `catalog_not_verified` | a package | The package's code-integrity catalog was not verified: `appx.code_integrity_catalog.signature_verified` is `false`. | none |
+| `no_file_checked` | a security catalog | No file was checked against the catalog's members: only its own signature was verified ([CAT-001](cat-decisions.md#cat-001-a-security-catalog-given-as-a-file-verifies-by-its-own-signature-and-warns)). | none |
 | `decided_without_next_update` | a signature | A CRL without nextUpdate decided a certificate's revocation status. Such a CRL claims no expiry, so it is current however old it is ([CRL-002](crl.md#crl-002-a-crl-without-nextupdate-is-current)), and the warning names it ([CRL-069](crl.md#crl-069-a-crl-without-nextupdate-that-decides-a-status-is-named-in-a-warning)). | `path` (`signer` or `timestamp`: which path of the signature the certificate is on, or relied on it), `certificate_sha256` (as `path` names the certificate), `crl_sha256`, `crl_signer_sha256` (only when the certificate is on the own path of a CRL signer whose CRL decided a status on `path`, [CRL-007](crl.md#crl-007-a-crl-may-be-signed-by-any-certified-key-of-the-certificates-issuer): that signer's certificate) |
 | `revoked_after_signing` | a signature | A CRL lists a certificate that was accepted: a timestamped signer listed after the signing time for a reason that states no compromise ([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid), [TIME-016](time.md#time-016-an-accepted-result-names-the-newest-listing-time-015-discounted)), or a TSA listed after its token's time ([TIME-017](time.md#time-017-a-tsa-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-stays-valid)). | `path`, `certificate_sha256`, `crl_sha256`, `revocation_time`, `invalidity_time` (when the listing has an invalidityDate), `reason` (`unspecified`, `affiliation_changed`, `superseded` or `cessation_of_operation`) |
 
-The order is fixed. A file's warnings come in the order of the first four
+The order is fixed. A file's warnings come in the order of the first five
 rows. A signature's are those of its signer's path and then those of its
 timestamp's path; of each path the `decided_without_next_update` entries come
 before the `revoked_after_signing` ones, each kind in the order of the path's
@@ -349,7 +350,7 @@ Entries are numbered from most to least important, in the tiers of [CRL decision
 | [CLI-002](#cli-002-a-command-that-is-wrong-or-leaves-the-policy-open-is-refused-before-any-file-is-verified) | A command that is wrong or leaves the policy open is refused before any file is verified | Observed | acceptance |
 | [CLI-003](#cli-003-a-run-whose-output-cannot-be-written-exits-2) | A run whose output cannot be written exits 2 | Observed | acceptance |
 | [CLI-004](#cli-004-a-files-format-is-chosen-by-its-magic-then-its-name-then-the-signature-in-its-text) | A file's format is chosen by its magic, then its name, then the signature in its text | Observed | acceptance |
-| [CLI-005](#cli-005-input-of-no-supported-format-is-unsupported_format-and-a-security-catalog-is-named) | Input of no supported format is `unsupported_format`, and a security catalog is named | Observed | diagnostics |
+| [CLI-005](#cli-005-input-of-no-supported-format-is-unsupported_format) | Input of no supported format is `unsupported_format` | Observed | diagnostics |
 | [CLI-006](#cli-006-the-outermost-typed-layer-of-an-errors-chain-gives-its-code-stage-message-and-details) | The outermost typed layer of an error's chain gives its code, stage, message and details | Observed | diagnostics |
 | [CLI-007](#cli-007-an-errors-causes-are-every-context-it-passed-through-outermost-first) | An error's `causes` are every context it passed through, outermost first | Observed | diagnostics |
 | [CLI-008](#cli-008-an-input-that-cannot-be-read-is-that-files-read_failed) | An input that cannot be read is that file's `read_failed` | Observed | diagnostics |
@@ -415,7 +416,8 @@ On Linux and macOS the binary also exits 2, and runs nothing, when stdout was cl
 
 1. the first bytes: MSI, NAVX, CAB, a ZIP as MSIX/AppX, and `MZ` as PE;
 2. the ending of the file's name, for MSIX/AppX, a script or an RDP file; a name never makes a file a PE, MSI, CAB or NAVX;
-3. a signature marker anywhere in the text: WSH, PowerShell, PowerShell XML, then RDP.
+3. a signature marker anywhere in the text: WSH, PowerShell, PowerShell XML, then RDP;
+4. the shape of a security catalog (CLI-005), which has no magic.
 
 The first that answers decides, and no other format is tried when its parser refuses the file. So a file with a magic is read as what it is under any name, and a signed script under a name that says nothing is found by its marker.
 
@@ -429,9 +431,9 @@ The first that answers decides, and no other format is tried when its parser ref
 
 ## Tier 3: result diagnostics
 
-### CLI-005: Input of no supported format is `unsupported_format`, and a security catalog is named
+### CLI-005: Input of no supported format is `unsupported_format`
 
-Where CLI-004 finds no format, the error is `unsupported_format` at `input`, and no parser's error stands for a format the file never claimed. A security catalog is named in `details.recognized_format`: a DER SignedData whose content is a certificate trust list with the usage szOID_CATALOG_LIST. Only the headers up to that usage are read, so naming it says nothing of the rest. A trust list of another usage, trailing bytes and a BER length are not named. A catalog stays rejected (CAT-T003).
+Where CLI-004 finds no format, the error is `unsupported_format` at `input`, and no parser's error stands for a format the file never claimed. A security catalog is a DER SignedData whose content is a certificate trust list with the usage szOID_CATALOG_LIST. Only the headers up to that usage are read to choose the format; the list's own reader refuses what else is wrong in it (CAT-003). A trust list of another usage, trailing bytes and a BER length make no catalog.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -440,7 +442,7 @@ Where CLI-004 finds no format, the error is `unsupported_format` at `input`, and
   - Microsoft, [Catalog Files and Digital Signatures](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/catalog-files) (2024-11-05), says what a catalog is, and [CryptMsgEncodeAndSignCTL](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-cryptmsgencodeandsignctl) (2018-12-05) how a trust list is signed; neither gives an OID.
   - osslsigncode (`osslsigncode.h:195`, `:498`) and relic (`lib/authenticode/structs.go:38-39`) give the two OIDs. relic knows a catalog by the content type alone (`signers/cat/signer.go:56`); osslsigncode (`cat.c`) and jsign (`CatalogFile.java:88-97`) open any SignedData as one.
   - **Departure from all three:** the usage is required, because a root list such as authroot.stl has the same content type, and is no catalog.
-- **Unit tests:** `only_a_ctl_of_catalog_usage_is_named_a_security_catalog` and `a_catalog_is_named_only_where_no_format_matches` in `engine/src/format.rs`; `unsupported_input_is_reported_by_detection_not_by_an_explicit_parser` in `engine/tests/format_selection.rs`; `a_security_catalog_is_an_unsupported_format_named_as_a_catalog` and `a_trust_list_of_another_usage_is_an_unsupported_format_without_a_name` in `tests/cli/format_detection.rs`.
+- **Unit tests:** `only_a_ctl_of_catalog_usage_is_a_security_catalog` and `a_catalog_is_detected_only_where_no_other_format_matches` in `engine/src/format.rs`; `unsupported_input_is_reported_by_detection_not_by_an_explicit_parser` in `engine/tests/format_selection.rs`; `a_trust_list_of_another_usage_is_an_unsupported_format` in `tests/cli/format_detection.rs`.
 
 ### CLI-006: The outermost typed layer of an error's chain gives its code, stage, message and details
 

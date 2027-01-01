@@ -20,6 +20,8 @@
 //! ```
 
 pub(crate) mod cab;
+#[cfg(feature = "verify-core")]
+pub(crate) mod catalog;
 pub(crate) mod cms;
 mod error;
 pub(crate) mod markers;

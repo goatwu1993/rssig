@@ -1965,6 +1965,9 @@ pub enum VerifiedFormat {
     AppxAuthenticode,
     #[serde(rename = "rdp_signed_settings")]
     RdpSignedSettings,
+    /// A security catalog, verified by its own signature.
+    #[serde(rename = "catalog_authenticode")]
+    CatalogAuthenticode,
 }
 impl VerifiedFormat {
     /// The name the JSON result writes.
@@ -1981,6 +1984,7 @@ impl VerifiedFormat {
             Self::WsfAuthenticode => "wsf_authenticode",
             Self::AppxAuthenticode => "appx_authenticode",
             Self::RdpSignedSettings => "rdp_signed_settings",
+            Self::CatalogAuthenticode => "catalog_authenticode",
         }
     }
 }
@@ -2099,6 +2103,9 @@ pub enum Warning {
     /// A package's code-integrity catalog was not verified
     /// (`appx.code_integrity_catalog.signature_verified` is false).
     CatalogNotVerified,
+    /// The file is a security catalog (CAT-001): its signature was verified,
+    /// and no file was checked against its members.
+    NoFileChecked,
 }
 /// One digest of a file that a signature signs (`digests`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

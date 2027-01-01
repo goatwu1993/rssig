@@ -60,10 +60,10 @@ the caller allows it (`--allow-sha1`, library
 `VerifyOptions::allow_sha1`). That digest is the image digest of a PE, the
 package digest of an MSI, MSP, CAB or NAVX package, the script
 digest of a PowerShell, PowerShell XML, VBScript, JScript or WSF script, and,
-for RDP signed settings, which have no format digest, the SignerInfo digest of
-the canonical settings. Without the opt-in the verification fails
+for RDP signed settings and a security catalog, which have no format digest, the
+SignerInfo digest of the canonical settings or of the trust list. Without the opt-in the verification fails
 `weak_algorithm` before the digest is compared: at `image_digest`,
-`package_digest` or `script_digest` for the first three, at `cms` for RDP.
+`package_digest` or `script_digest` for the first three, at `cms` for the last two.
 With it, the file verifies as it does under SHA-256 and the result names
 `sha1` (`digest_algorithm`, and the `algorithm` of `digests.image`,
 `digests.package` or `digests.script`). The opt-in permits a digest and nothing else: a key below 2048
@@ -76,7 +76,7 @@ The same opt-in decides a timestamp's SHA-1 digests: an RFC 3161 token's
 messageImprint, and the SignerInfo digest of a token's or a PKCS#9
 countersignature's signer. Without it each is `weak_algorithm` at
 `timestamp`; with it the digest is allowed, and the result does not name it
-(TSA-T016). An Authenticode SignerInfo is different. Its content digest
+(TSA-T016). An Authenticode SignerInfo over a digest of the file is different. Its content digest
 is judged first, so one that digests with SHA-1 is reached without the opt-in
 only over a content digest that is not SHA-1, a signature
 [CMS-018](cms.md#cms-018-an-authenticode-signature-names-one-digest-algorithm-its-signers)

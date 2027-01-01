@@ -228,7 +228,7 @@ fn warnings_come_in_the_documented_order() {
     );
 
     let options = VerifyOptions::integrity_only(1_800_000_000);
-    let files: [(&[u8], _); 2] = [
+    let files: [(&[u8], _); 3] = [
         (
             include_bytes!("../../../tests/fixtures/good.rdp"),
             Warning::UnsignedSettings,
@@ -236,6 +236,10 @@ fn warnings_come_in_the_documented_order() {
         (
             include_bytes!("../../../tests/fixtures/good-appx-catalog.msix"),
             Warning::CatalogNotVerified,
+        ),
+        (
+            include_bytes!("../../../tests/fixtures/good.cat"),
+            Warning::NoFileChecked,
         ),
     ];
     for (file, last) in files {

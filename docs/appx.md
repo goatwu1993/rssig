@@ -358,8 +358,8 @@ An optional CodeIntegrity catalog is authenticated as package content through
 `AXPC`/`AXCI`, but its own catalog signature, membership, and Windows code-integrity
 policy are not independently verified. Its report explicitly sets
 `signature_verified: false`, and the file's `warnings` then hold
-`{"code": "catalog_not_verified"}`. This feature does not implement standalone/detached
-catalog verification, automatic catalog discovery, Windows publisher policy,
+`{"code": "catalog_not_verified"}`. This feature does not implement
+catalog membership, automatic catalog discovery, Windows publisher policy,
 Microsoft Store acceptance, installation checks, OCSP, or Windows policy parity.
 
 ## JSON and errors

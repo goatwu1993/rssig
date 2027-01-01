@@ -223,6 +223,7 @@ fn embedded(bytes: &[u8], name: &str) -> Option<(Vec<Signature>, &'static str)> 
         Format::Pe => one(Pe::parse(bytes).ok()?.signature().ok()?),
         Format::Msi => one(Msi::parse(bytes).ok()?.signature()),
         Format::Cab => one(Cab::parse(bytes).ok()?.signature()),
+        Format::Catalog => one(bytes),
         Format::Navx => one(Navx::parse(bytes).ok()?.signature()),
         Format::Powershell => one(Powershell::parse(bytes).ok()?.signature()),
         Format::PowershellXml => one(Powershell::parse_xml(bytes).ok()?.signature()),

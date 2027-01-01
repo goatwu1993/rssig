@@ -334,12 +334,13 @@ every listed URI and keeps 16 failure entries per certificate in its report
 (LIMIT-002, CRL-039): once the store retains 32 MiB of roots and CRLs, or 64 CRLs,
 supplied ones included, no further certificate is asked, so `--fetch-crls`
 with 64 supplied CRLs fetches nothing. AIA fetching, HTTPS and LDAP retrieval, OCSP,
-catalog signatures, delta/indirect CRLs, RSA-PSS, arbitrary PE section layouts,
+catalog membership, delta/indirect CRLs, RSA-PSS, arbitrary PE section layouts,
 Windows-specific trust lists, and Windows policy parity are not implemented.
-A security catalog is rejected as `unsupported_format` with
-`details.recognized_format: security_catalog`, and any other input of no supported format
-(a MOF file, plain text) as `unsupported_format` without a name
-([CLI-005](cli.md#cli-005-input-of-no-supported-format-is-unsupported_format-and-a-security-catalog-is-named)).
+A security catalog given as a file is verified by its own signature, and a warning says that no file was checked against it
+([CAT-001](cat-decisions.md#cat-001-a-security-catalog-given-as-a-file-verifies-by-its-own-signature-and-warns)); a file is not
+verified through one (CAT-T004). Input of no supported format
+(a MOF file, plain text) is `unsupported_format`
+([CLI-005](cli.md#cli-005-input-of-no-supported-format-is-unsupported_format)).
 A PE certificate table may hold one WIN_CERTIFICATE, a revision 2.0 PKCS#7
 entry: a second that repeats its revision and type is
 `duplicate_certificate_entry`

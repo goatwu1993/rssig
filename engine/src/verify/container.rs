@@ -6,7 +6,8 @@ use crate::msi::Msi;
 
 use super::tagged;
 use crate::{
-    cab::Cab, der, domain::*, format::Format, navx::Navx, pe::Pe, powershell::Powershell, wsh::Wsh,
+    cab::Cab, der, domain::*, format::Format, navx::Navx, parse::catalog, pe::Pe,
+    powershell::Powershell, wsh::Wsh,
 };
 use alloc::borrow::Cow;
 use anyhow::Result;
@@ -20,6 +21,8 @@ pub(super) enum Container<'a, 'p> {
     Navx(Navx<'a>),
     Powershell(Powershell<'a>),
     Wsh(Wsh<'a>),
+    /// A security catalog, which is its own SignedData.
+    Catalog(&'a [u8]),
     #[cfg(feature = "msi")]
     Msi(&'p Msi<'a>),
 }
@@ -45,6 +48,18 @@ where
             Container::Cab(cab) => Cow::Borrowed(cab.signature()),
             Container::Powershell(script) => Cow::Owned(script.signature().to_vec()),
             Container::Wsh(script) => Cow::Owned(script.signature().to_vec()),
+            Container::Catalog(bytes) => {
+                // CAT-004.
+                if catalog::is_unsigned(bytes) {
+                    return Err(VerificationError::new(
+                        ErrorCode::Unsigned,
+                        Stage::Cms,
+                        "the security catalog has no signer",
+                    )
+                    .into());
+                }
+                Cow::Borrowed(*bytes)
+            }
         })
     }
 }
@@ -59,7 +74,12 @@ pub(super) fn cms_der(certificate: &[u8], format: Format) -> Result<&[u8]> {
     let node = tagged(der::take(&mut rest), ErrorCode::MalformedCms, Stage::Cms)?;
     if matches!(
         format,
-        Format::Powershell | Format::PowershellXml | Format::Wsh(_) | Format::Appx | Format::Navx
+        Format::Powershell
+            | Format::PowershellXml
+            | Format::Wsh(_)
+            | Format::Appx
+            | Format::Navx
+            | Format::Catalog
     ) && !rest.is_empty()
     {
         return Err(VerificationError::new(

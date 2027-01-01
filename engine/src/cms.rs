@@ -1,5 +1,8 @@
 use crate::domain::{ErrorCode, Stage, VerificationError};
-use crate::parse::CertificateLimit;
+use crate::parse::{
+    CertificateLimit,
+    catalog::{self, CTL},
+};
 use crate::report::DecodedCertificate;
 use crate::trust::NameDigest;
 use crate::{
@@ -138,8 +141,9 @@ impl<'a> SignedData<'a> {
     }
 
     pub fn verify(&self, signer: Node<'a>, allow_sha1: bool) -> Result<Signer<'a, '_>> {
-        // Authenticode hashes the contents of the sequence, RFC 3161 hashes its full encoding.
-        let content = if self.content_type == INDIRECT {
+        // Authenticode hashes the contents of the sequence, and so does a
+        // catalog (CAT-002); RFC 3161 hashes its full encoding.
+        let content = if [INDIRECT, CTL].contains(&self.content_type) {
             self.content.body
         } else {
             self.content.full
@@ -194,17 +198,27 @@ impl<'a> SignedData<'a> {
     }
     /// CMS-018: an Authenticode SignedData names one digest algorithm, that
     /// of its one signer (`signer`, CMS-017), and its SpcIndirectDataContent
-    /// digests the file (`content`) with the same algorithm.
-    pub fn authenticode_digest_algorithms(&self, signer: Hash, content: Hash) -> Result<()> {
+    /// digests the file (`content`) with the same algorithm. A catalog's
+    /// trust list digests no file (`None`).
+    pub fn authenticode_digest_algorithms(
+        &self,
+        signer: Hash,
+        content: Option<Hash>,
+    ) -> Result<()> {
         ensure!(
             self.digest_algorithms == [signer],
             "Authenticode SignedData digestAlgorithms must hold the signer's digest algorithm alone"
         );
         ensure!(
-            content == signer,
+            content.is_none_or(|content| content == signer),
             "Authenticode signed content digest algorithm must be the signer's"
         );
         Ok(())
+    }
+    /// How many members the trust list of a security catalog has (CAT-003).
+    pub fn catalog_members(&self) -> Result<usize> {
+        ensure!(self.content_type == CTL, "not a security catalog signature");
+        catalog::read(self.content).context("catalog trust list")
     }
     fn indirect_digest(&self) -> Result<(Hash, &'a [u8])> {
         let indirect = der::fields(self.content, 2)?;
@@ -666,6 +680,11 @@ fn sha1_signer_refused(expected: Expected<'_>) -> VerificationError {
             ErrorCode::WeakAlgorithm,
             Stage::Timestamp,
             "SHA-1 timestamp signer digest requires --allow-sha1",
+        ),
+        Expected::Content(CTL) => (
+            ErrorCode::WeakAlgorithm,
+            Stage::Cms,
+            "SHA-1 security catalog signature requires --allow-sha1",
         ),
         // An RDP signature's id-data, the only other content a signer here
         // signs.

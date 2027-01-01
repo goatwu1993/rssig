@@ -108,6 +108,7 @@ general_subtree
 public_values_eq
 
 # osslsigncode
+cat_sign_content
 DIRENT_MAX_DEPTH
 appx_compare_hashes
 appx_extract_hashes

@@ -76,7 +76,7 @@ vocabularies! {
     (verified_format, VerifiedFormat:
     PeAuthenticode, MsiAuthenticode, CabAuthenticode, NavxAuthenticode,
     PowershellAuthenticode, PowershellXmlAuthenticode, VbscriptAuthenticode,
-    JscriptAuthenticode, WsfAuthenticode, AppxAuthenticode, RdpSignedSettings),
+    JscriptAuthenticode, WsfAuthenticode, AppxAuthenticode, RdpSignedSettings, CatalogAuthenticode),
     (inspected_format, InspectedFormat: Pe, Cms, Cab, Navx),
     (revocation_method, RevocationMethod: Crl),
     (dated_revocation_reason, DatedRevocationReason: Unspecified, AffiliationChanged, Superseded, CessationOfOperation),

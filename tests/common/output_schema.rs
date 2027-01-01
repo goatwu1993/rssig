@@ -172,6 +172,7 @@ fn a_document_that_contradicts_itself_is_refused() {
     let rdp = printed(&["verify"], "good-rdp-unsigned-change.rdp");
     let package = printed(&["verify"], "good-appx-catalog.msix");
     let bundle = printed(&["verify"], "good.appxbundle");
+    let catalog = printed(&["verify"], "good.cat");
     let unparsed = printed(&["parse"], "root.der");
     let revoked = printed_with(
         &["verify"],
@@ -308,6 +309,22 @@ fn a_document_that_contradicts_itself_is_refused() {
             ],
         ),
         (&package, vec![("/warnings".into(), json!([]))]),
+        (&catalog, vec![("/warnings".into(), json!([]))]),
+        (
+            &catalog,
+            vec![(
+                "/signatures/0/digests".into(),
+                accepted["results"][0]["signatures"][0]["digests"].clone(),
+            )],
+        ),
+        (
+            &accepted,
+            vec![("/warnings".into(), warning("no_file_checked"))],
+        ),
+        (
+            &rejected,
+            vec![("/warnings".into(), warning("no_file_checked"))],
+        ),
         (&bundle, vec![(format!("{member}/certificates"), pem)]),
         (&bundle, vec![(format!("{member}/crls"), crls)]),
         (

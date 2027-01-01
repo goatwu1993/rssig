@@ -38,7 +38,7 @@ that verify (rows (g) to (i) and (n) of `held_memory_figures`, `engine/src/tests
 
 What a file that verifies for its integrity only, with one short certificate, holds and takes:
 
-> **Memory.** At most 24 MiB and, times the octets of the file: 2 for a NAVX file, 3 for a CAB, 5 for a PE,
+> **Memory.** At most 24 MiB and, times the octets of the file: 2 for a NAVX file and a security catalog, 3 for a CAB, 5 for a PE,
 > 6 for PowerShell, VBScript and JScript text and 20 for RDP. A WSF file, all of it XML, has the 40 times
 > [above](#what-reading-a-structure-holds). A package or bundle holds at most 4 times its
 > octets, its signature and XML counted as they expand (the file's octets where that is less), with its largest
@@ -77,6 +77,7 @@ one run on 2026-12-31 on four cores, MB of 2^20 octets:
 | a NAVX of 128 MB | 128 MB | 132 MB | 279 MB | 0.20 s | 7.4 s |
 | a CAB of 65,535 folders and 65,535 files | 2.2 MB | 6 MB | 30 MB | 0.00 s | 1.1 s |
 | a CAB of 14,900,000 data blocks | 128 MB | 132 MB | 407 MB | 0.24 s | 7.4 s |
+| a catalog of 22,000,000 members (2027-01-01) | 128 MB | 131 MB | 279 MB | 1.32 s | 7.4 s |
 | a PE of 65,535 sections | 2.6 MB | 8 MB | 36 MB | 0.01 s | 1.1 s |
 | a PE of 64 signatures of page hashes | 125 MB | 311 MB | 649 MB | 0.50 s | 7.3 s |
 | a PowerShell script in UTF-8 | 128 MB | 260 MB | 791 MB | 1.65 s | 7.4 s |

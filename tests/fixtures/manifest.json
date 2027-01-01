@@ -559,22 +559,88 @@
       ]
     },
     {
-      "file": "unsupported-format-catalog.cat",
-      "sha256": "c2ad4a2809e0b0978455e05831ddeeec88e878f698239107615faf83f82f512f",
-      "bytes": 1128,
-      "description": "Synthetic security-catalog-shaped DER: ContentInfo SignedData whose eContentType is szOID_CTL, holding a minimal certificate trust list whose subjectUsage is szOID_CATALOG_LIST, with no members, signed by the test publisher key. Not a Microsoft or third-party catalog. rssig does not verify catalogs (CAT-T003); verify reports unsupported_format naming security_catalog.",
+      "file": "good.cat",
+      "sha256": "13fa1835fc35496fee5fffbb6003b3a00d62fb8bb87ba4351b6086fe32b3ef9a",
+      "bytes": 1287,
+      "description": "Synthetic security catalog of version 2: ContentInfo SignedData whose content is a certificate trust list of usage szOID_CATALOG_LIST, listing one made-up file by its SHA-256, and by its SHA-1 as a tag alone, signed by the test publisher. Not a Microsoft or third-party catalog; never install it.",
       "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_catalog_fixtures",
       "cases": [
-        "cli-005-catalog",
         "inspect-003-cms-of-a-catalog",
-        "inspect-007-catalog-as-pe"
+        "inspect-007-catalog-as-pe",
+        "cat-001-trusted",
+        "policy-009-cat-integrity-only",
+        "policy-008-cat-without-revocation",
+        "path-001-cat-unrelated-root",
+        "crl-016-cat-revoked"
+      ]
+    },
+    {
+      "file": "bad-cat-member.cat",
+      "sha256": "7b2390785bcef44a58cd7bde332f10f6e357fe3523d9648b7de75fbaad0e9348",
+      "bytes": 1287,
+      "description": "good.cat with one bit of its member's digest changed after signing.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_catalog_fixtures",
+      "cases": [
+        "cat-002-changed-member",
+        "cat-002-changed-member-integrity-only"
+      ]
+    },
+    {
+      "file": "bad-cat-trailing.cat",
+      "sha256": "dcfc964d68b49bd150533d0892d841c43232a3bb1204ee698bb112ad054095ab",
+      "bytes": 1288,
+      "description": "good.cat with one zero byte after it.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_catalog_fixtures",
+      "cases": [
+        "cli-005-catalog-trailing-data"
+      ]
+    },
+    {
+      "file": "good-cat-nested.cat",
+      "sha256": "2b8121742665aa61afc7b40e0ed72c92e5fb1ee6556b932140f4deef38c18b69",
+      "bytes": 2600,
+      "description": "good.cat with a nested signature of a second test publisher, over a trust list of its own that lists another file.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_catalog_fixtures",
+      "cases": [
+        "cms-013-cat-nested"
+      ]
+    },
+    {
+      "file": "legacy-cat-sha1.cat",
+      "sha256": "b33563cfbb09ec0689e1178a3b9bbe31e72750e0889089182ea13ce8663c1f2a",
+      "bytes": 1608,
+      "description": "Synthetic security catalog of version 1, whose one member is a SHA-1 digest, signed with RSA and SHA-1 by the test RSA publisher. Never install it.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_catalog_fixtures",
+      "cases": [
+        "alg-001-cat-sha1-denied",
+        "alg-001-cat-sha1-allowed"
+      ]
+    },
+    {
+      "file": "bad-cat-no-members.cat",
+      "sha256": "c2ad4a2809e0b0978455e05831ddeeec88e878f698239107615faf83f82f512f",
+      "bytes": 1128,
+      "description": "Synthetic security catalog whose trust list ends after its subjectAlgorithm, so that it lists no member, signed by the test publisher.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_catalog_fixtures",
+      "cases": [
+        "cat-003-no-members"
+      ]
+    },
+    {
+      "file": "unsigned.cat",
+      "sha256": "03b380bc58a02a03a5c4718c66b63667e2082f3c4cb602f8bbf1c390e14abcc4",
+      "bytes": 268,
+      "description": "The trust list of good.cat in a SignedData with no digest algorithm, no certificate and no SignerInfo, as makecat writes one before signing.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_catalog_fixtures",
+      "cases": [
+        "cat-004-no-signer"
       ]
     },
     {
       "file": "unsupported-format-root-list.stl",
       "sha256": "1d5f02cce0321555b924cb6063ad47803d37ab3b235355b4d70679e54aaac2a3",
       "bytes": 1130,
-      "description": "Counterpart of unsupported-format-catalog.cat whose CTL subjectUsage is szOID_ROOT_LIST_SIGNER (1.3.6.1.4.1.311.10.3.9), as in a root-list STL, instead of szOID_CATALOG_LIST. Not a Microsoft file. verify reports unsupported_format without a format name.",
+      "description": "Counterpart of bad-cat-no-members.cat whose trust list's subjectUsage is szOID_ROOT_LIST_SIGNER (1.3.6.1.4.1.311.10.3.9), as in a root-list STL, instead of szOID_CATALOG_LIST. Not a Microsoft file. verify reports unsupported_format.",
       "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_catalog_fixtures",
       "cases": [
         "cli-005-root-list-ctl"
@@ -584,7 +650,7 @@
       "file": "unsupported-format.mof",
       "sha256": "953eb502e7bcbf0755d048f7504c4db49bd6dabfdd61a95244f85214251b59fd",
       "bytes": 99,
-      "description": "Synthetic inert MOF-shaped text with no signature; never compile it. Matches no supported format, so verify reports unsupported_format without a format name.",
+      "description": "Synthetic inert MOF-shaped text with no signature; never compile it. Matches no supported format, so verify reports unsupported_format.",
       "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_catalog_fixtures",
       "cases": [
         "cli-005-mof"

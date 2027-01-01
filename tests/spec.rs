@@ -3129,6 +3129,7 @@ fn every_kind_trusted_verification_accepts_is_accepted_without_revocation() {
         "Rdp",
         "Appx",
         "Appx (bundle)",
+        "Catalog",
     ];
     assert_eq!(
         kinds,
