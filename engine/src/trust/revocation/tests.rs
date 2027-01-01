@@ -472,6 +472,37 @@ fn a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() {
     assert!(good(&[removed(), expired]));
 }
 
+/// CRL-016: a listing that does not count beside the CRL that releases the
+/// certificate is counted for the log. The releasing CRL's own is not, nor
+/// that of a copy of it: the release is logged apart.
+#[test]
+fn a_listing_beside_the_crl_that_releases_is_logged_as_ignored() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let removed = || {
+        LoadedCrl::load(include_bytes!(
+            "../../../../tests/fixtures/crl-root-remove-from-crl.crl"
+        ))
+        .unwrap()
+    };
+    let expired = || {
+        LoadedCrl::load(include_bytes!(
+            "../../../../tests/fixtures/crl-root-expired-revoked.crl"
+        ))
+        .unwrap()
+    };
+    for (crls, ignored) in [
+        (vec![removed()], 0),
+        (vec![removed(), removed()], 0),
+        (vec![removed(), expired()], 1),
+        (vec![expired(), removed()], 1),
+    ] {
+        let evidence = evidence_signed_at(&cert, true, &crls, &[], None);
+        assert!(matches!(evidence.outcome, Outcome::Good(_)));
+        assert!(evidence.released);
+        assert_eq!(evidence.ignored_listings, ignored);
+    }
+}
+
 /// A CRL's certificateIssuer, critical as RFC 5280 has it, of these
 /// GeneralNames.
 fn certificate_issuer(names: &[u8]) -> crate::x509_model::Extension {
@@ -4478,11 +4509,8 @@ fn a_universal_string_issuer_matches_its_scope_names() {
     placeholder.clear();
 }
 
-#[test]
-fn unreadable_certificate_points_never_discard_a_partition() {
-    // One name x509-cert cannot decode fails the whole extension: the
-    // match is unknown, so the partition is neither set aside as out of
-    // scope nor are its listings dropped.
+/// A signer whose cRLDistributionPoints does not decode.
+fn signer_with_unreadable_points() -> Certificate {
     let mut cert = signer(include_bytes!(
         "../../../../tests/fixtures/crl-leaf-crl-dp.exe"
     ));
@@ -4494,11 +4522,37 @@ fn unreadable_certificate_points_never_discard_a_partition() {
         .find(|e| e.extn_id.to_string() == "2.5.29.31")
         .unwrap()
         .extn_value = ::der::asn1::OctetString::new(vec![0x04, 0x00]).unwrap();
+    cert
+}
+
+#[test]
+fn unreadable_certificate_points_never_discard_a_partition() {
+    // One name x509-cert cannot decode fails the whole extension: the
+    // match is unknown, so the partition is neither set aside as out of
+    // scope nor are its listings dropped.
+    let cert = signer_with_unreadable_points();
     let matching = tbs(include_bytes!(
         "../../../../tests/fixtures/crl-issuer-idp-match-revoked.crl"
     ));
     assert_eq!(authority_for(&matching, &cert, true), None);
     assert!(listing_in_scope(&matching, &cert, true));
+}
+
+/// The certificate is the cause where its own points cannot be read, not the
+/// CRL scoped to one, and no source is asked: no CRL it returns would mend it.
+#[test]
+fn unreadable_certificate_points_are_named_and_no_source_is_asked() {
+    let partition = LoadedCrl::load(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-match.crl"
+    ))
+    .unwrap();
+    let cert = signer_with_unreadable_points();
+    let evidence = evidence_signed_at(&cert, true, &[partition], &[], None);
+    assert_eq!(
+        unusable(&evidence.outcome),
+        (UNUSABLE, "certificate_distribution_points".into())
+    );
+    assert!(completable_path(&[evidence]).is_none());
 }
 
 #[test]
