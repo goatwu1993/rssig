@@ -543,7 +543,8 @@ fn tbs_cert_list<'a>(
 }
 
 /// An Extension's extnID, critical flag and extnValue's octets (webpki
-/// `x509.rs`, `Extension::from_der`).
+/// `x509.rs`, `Extension::from_der`). A `critical FALSE` written out is read
+/// (CRL-T167).
 fn extension<'a>(reader: &mut Reader<'a>) -> Result<(&'a [u8], bool, &'a [u8]), Fault> {
     let id = reader.expect(OID)?;
     let critical = optional_boolean(reader)?;
@@ -735,7 +736,8 @@ fn entry(der: &mut Reader<'_>, rules: Rules) -> Result<(), Fault> {
     let mut reason = None;
     let mut invalidity = None;
     let mut seen = Seen::default();
-    // A critical reasonCode or invalidityDate is admitted (CRL-T067).
+    // A critical reasonCode or invalidityDate is admitted (CRL-T067), and so
+    // is an invalidityDate that is a UTCTime (CRL-T167).
     loop {
         nested(
             &mut list,

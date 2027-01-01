@@ -68,7 +68,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T167` | CRL-T166 fix: Judge every fetched body that does not load after the path search |
+| `CRL` | `CRL-T171` | CRL-T170 fix: Decide whether a CRL holding a value of 65,535 octets or more is usable (owner decision) |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T089` | PATH-T088 test: Pin a file whose first path, inside an email constraint, fails later |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
@@ -387,13 +387,21 @@ that.
   the report records a spelling that looks like the point but differs byte
   for byte. Record such a spelling as the point as listed, or screen it out
   (found in PR #141 review; predates CRL-T057).
-- [ ] **CRL-T096** docs: Compare CRL-056's reading rules with OpenSSL and Bouncy Castle.
-  Except for a point relative to the issuer and a role-only partition, CRL-056 cites only webpki 0.103.16, which rssig's
-  reader matches, and RFC 5280. Cite, rule by rule, what OpenSSL and Bouncy Castle do at the commits in
-  docs/decisions.md, and open a task for each rule where they reject or admit otherwise (found in PR #174 review).
 - [ ] **CRL-T153** fix: Decide whether a role-only partition decides alone (owner decision).
   OpenSSL and Bouncy Castle use a CRL scoped by onlyContainsUserCerts or onlyContainsCACerts alone for a certificate of
   that role; rssig's reader refuses it as webpki does (CRL-056, "Sources"). Using it accepts more: ask first.
+- [ ] **CRL-T167** fix: Decide whether a UTCTime invalidityDate or a `critical FALSE` bars a CRL (owner decision).
+  rssig uses both. OpenSSL refuses the first, Bouncy Castle a FALSE written out on a CRL extension (CRL-056, "Sources").
+  Refusing one can accept more: with `--fetch-crls` a newer CRL may decide (CRL-016, CRL-052). The first is CRL-071's.
+- [ ] **CRL-T168** fix: Decide whether a CRL past three rules of the RFC 5280 profile is usable (owner decision).
+  A version above v2, a cRLNumber negative or over 20 octets, an undefined reasonCode: OpenSSL and Bouncy Castle use
+  each, rssig refuses it as webpki does (CRL-056, "Sources"). Using one accepts more.
+- [ ] **CRL-T169** feat: Decide whether a CRL with onlySomeReasons counts for its reasons (owner decision).
+  rssig refuses it alone, as webpki does. Bouncy Castle collects reasons over CRLs until all are covered; OpenSSL does
+  so only with `X509_V_FLAG_EXTENDED_CRL_SUPPORT`, off by default (CRL-056, "Sources"). Using it accepts more.
+- [ ] **CRL-T170** fix: Decide whether a CRL holding a value of 65,535 octets or more is usable (owner decision).
+  The reader takes webpki's bound for every value but the CRL, its tbsCertList and its list of entries. RFC 5280 has
+  none, and OpenSSL and Bouncy Castle use such a CRL (CRL-056, "Sources"). Using it accepts more.
 - [ ] **CRL-T154** docs: State the CRL rules that cases pin and no entry states.
   When a CRL with a nextUpdate is current, its boundaries included (`crl-012-next-update-exact` and three beside it),
   and that a named partition excluding the certificate's role leaves it unknown (`crl-013-dp-ca-scope-excludes-signer`).
