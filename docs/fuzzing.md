@@ -123,7 +123,7 @@ The seeding script, the Makefile, and CI all read it.
 rustup toolchain install nightly --profile minimal
 cargo install cargo-fuzz --version 0.13.2 --locked
 
-make fuzz                         # seed, then 30 seconds per target
+make fuzz                         # seed, then 30 seconds per target after it has loaded its corpus
 make fuzz FUZZ_SECONDS=3600       # longer local run
 make fuzz FUZZ_TARGETS=parse_pe   # one target
 make fuzz FUZZ_JOBS=4             # four targets at a time, each up to a core and 2 GiB
@@ -140,6 +140,17 @@ fails; the failures are listed at the end. Each line of output starts with its
 target's name, so `grep '^parse_pe: '` reads one target of a saved log
 (`every_target_runs_and_each_that_failed_is_named`). `make fuzz-cmin` takes
 `FUZZ_JOBS` too.
+
+`FUZZ_SECONDS` count from the end of the loading, when libFuzzer prints `INITED`.
+Its own `-max_total_time` counts the loading too: until BUILD-T080 three targets
+ended every six-hourly run read (53036764082, 52938490317, 52836391271) before they
+tried a new input, `verify_trusted`, `verify_logged` and `verify_retrieval`, whose
+loading took 208 to 275, 87 to 106 and 168 to 203 seconds of a run of 60. So
+`fuzz/each-target.sh` ends a target with libFuzzer's `-stop_file`, gives it `-reload=0`
+(else it runs the seeds just copied a second time in those seconds), and a target that
+tried no input but those of its corpus fails
+(`a_target_has_its_seconds_after_it_has_loaded_its_corpus`). Nothing but the job's
+timeout bounds the loading.
 
 `make fuzz-seed` (or `fuzz/seed-corpus.sh`) copies committed fixtures into
 `fuzz/corpus/<target>/`. The corpus, `fuzz/artifacts/`, and `fuzz/target/` are
@@ -185,7 +196,7 @@ time (`FUZZ_JOBS`), so all targets share one build:
 | --- | --- | --- |
 | Schedule on `main` every six hours, at 02:13, 08:13, 14:13 and 20:13 UTC | 60 seconds | Restored, minimized, saved |
 | Weekly schedule on `main`, Mondays 03:17 UTC | 900 seconds, or the most a manual run may ask for if less | Restored, minimized, saved |
-| Manual dispatch | `seconds` input, at most 16,200 divided by the rounds of four targets (`the_rounds_of_targets_share_270_minutes`): 270 minutes of fuzzing, leaving 75 of the 345-minute job for the build, cache and minimization | Restored, minimized, saved |
+| Manual dispatch | `seconds` input, at most 16,200 divided by the rounds of four targets (`the_rounds_of_targets_share_270_minutes`): 270 minutes of fuzzing, leaving 75 of the 345-minute job for the build, the loading of each corpus, the cache and minimization | Restored, minimized, saved |
 
 Four at a time are not four times the work on GitHub's machine. In run 53044165671
 (2026-12-31) a target made about half the runs a second it made alone in run
@@ -408,6 +419,7 @@ shows that nothing crashed.
 | 2026-12-08 | 12 minutes of `match_tsa_name` (TSA-T005), 4 cores, Linux x86-64, about 2.0 million executions from its first 13 seeds (before the `edge-empty-field` seed, and with subjectAltName values unframed); coverage grew from 2,319 to 3,646 edges and the corpus to 1,294 inputs | No panics, timeouts, or memory-limit failures in the engine or its properties. An earlier run found a panic in the target's own harness on an empty `tsa` field, fixed before merge (`an_empty_tsa_field_is_malformed_in_the_target`). |
 | 2026-12-09 | 5 minutes of `match_tsa_name` after its subjectAltName values were framed as `extnValue` OCTET STRINGs, same host, about 0.25 million executions from its 14 seeds; coverage grew from 2,386 to 3,371 edges | No panics, timeouts, or memory-limit failures. |
 | 2026-12-31 | Run 53044165671: 300 seconds per target, all 27, four at a time, GitHub's machine, 45 minutes in all | `verify_trusted` timed out while it loaded its corpus and was not fuzzed: the machine's load, no defect of the engine (BUILD-T079). No panics or memory-limit failures. |
+| 2026-12-31 | Run 53053380181: the same with 20 seconds an input, 43 minutes in all | No panics, timeouts, or memory-limit failures. `verify_trusted` only loaded its corpus, in 372 seconds, and tried no new input (fixed by BUILD-T080). |
 
 Short runs find shallow bugs only. An absence of findings here is not evidence
 that deeper states are safe.

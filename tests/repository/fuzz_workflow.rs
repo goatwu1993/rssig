@@ -786,6 +786,7 @@ done
 [ "$(ls | grep -c '^running-')" -le 2 ] || echo "too many"
 echo "$*"
 cat ../lines
+if [ "$2" = run ]; then printf '#3\tINITED cov: 1\nDone 4 runs in 1 second(s)\n'; fi
 printf 'no newline' >&2
 rm "running-$target"
 case "$target" in one | three) exit 1 ;; esac
@@ -813,9 +814,11 @@ case "$target" in one | three) exit 1 ;; esac
     };
 
     for (rule, command, flags) in [
-        ("fuzz", "run", "-max_total_time=7 -flag"),
+        ("fuzz", "run", "-flag -reload=0 -stop_file="),
         ("fuzz-cmin", "cmin", "-flag"),
     ] {
+        let ends = ["#3\tINITED cov: 1", "Done 4 runs in 1 second(s)"];
+        let ends = if command == "run" { &ends[..] } else { &[] };
         let (passed, printed) = run(rule, "one two three four", "2");
         assert!(!passed, "{rule}");
         let mut lines: Vec<&str> = printed.lines().collect();
@@ -831,9 +834,15 @@ case "$target" in one | three) exit 1 ;; esac
         }
         let targets: Vec<&str> = by_target.keys().copied().collect();
         assert_eq!(targets, ["four", "one", "three", "two"], "{rule}");
-        for (target, lines) in by_target {
+        for (target, mut lines) in by_target {
+            // Each target has a file of its own, in a directory of the run.
+            if let Some((start, file)) = lines[0].split_once("-stop_file=") {
+                assert!(file.ends_with(&format!("/{target}.stop")), "{file}");
+                lines[0] = &lines[0][..start.len() + "-stop_file=".len()];
+            }
             let mut expected = vec![format!("fuzz {command} --target host {target} -- {flags}")];
             expected.extend(long.clone());
+            expected.extend(ends.iter().map(|&line| line.to_owned()));
             expected.push("no newline".to_owned());
             assert!(lines == expected, "{rule}: {target}");
         }
@@ -842,6 +851,65 @@ case "$target" in one | three) exit 1 ;; esac
         // `xargs -P 0` would run all at once.
         assert!(!run(rule, "four", "0").0, "{rule}");
     }
+}
+
+/// `FUZZ_SECONDS` count from the end of the loading of a target's corpus, which can
+/// take longer than they are, and a target that tried no input but those of its
+/// corpus fails by name, though libFuzzer calls that a success.
+#[cfg(unix)]
+#[test]
+fn a_target_has_its_seconds_after_it_has_loaded_its_corpus() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("repository-fuzz-loading-{}", std::process::id()));
+    let _remove = crate::Scratch::new(&dir);
+    let cargo = dir.join("cargo");
+    // The seconds are written `01`, which the workflow's check lets through.
+    // `slow` loads for longer than it may fuzz. `early` ends at the end of its
+    // loading, `never` before it. Each says if it is stopped too soon or never.
+    let script = r#"#!/bin/sh
+[ "$2" = run ] || exit 0
+target="$5"
+for word in "$@"; do stop="${word#-stop_file=}"; done
+case "$target" in
+never) echo "Done 3 runs in 0 second(s)"; exit 0 ;;
+slow) sleep 2 ;;
+esac
+[ ! -s "$stop" ] || echo "stopped while it loaded"
+printf '#3\tINITED cov: 1\n'
+[ "$target" != early ] || { echo "Done 3 runs in 0 second(s)"; exit 0; }
+sleep 0.5
+[ ! -s "$stop" ] || echo "stopped early"
+turns=0
+while [ ! -s "$stop" ] && [ "$turns" -lt 1000 ]; do sleep 0.01; turns=$((turns + 1)); done
+[ -s "$stop" ] || echo "not stopped"
+echo "Done 12 runs in 3 second(s)"
+"#;
+    crate::stand_in(&cargo, script);
+    let output = std::process::Command::new("make")
+        .args(["-s", "--no-print-directory", "-o", "fuzz-seed", "fuzz"])
+        .args(["FUZZ_HOST=host", "FUZZ_SECONDS=01", "FUZZ_JOBS=4"])
+        .arg(format!("FUZZ_CARGO={}", cargo.display()))
+        .arg("FUZZ_TARGETS=slow early never quick")
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .expect("make runs");
+    assert!(!output.status.success());
+    let printed = String::from_utf8(output.stdout).unwrap();
+    let mut lines: Vec<&str> = printed.lines().collect();
+    assert_eq!(lines.pop(), Some("fuzz targets failed: early never"));
+    lines.sort_unstable();
+    let expected = [
+        "early: #3\tINITED cov: 1",
+        "early: Done 3 runs in 0 second(s)",
+        "early: tried no input but those of its corpus",
+        "never: Done 3 runs in 0 second(s)",
+        "never: tried no input but those of its corpus",
+        "quick: #3\tINITED cov: 1",
+        "quick: Done 12 runs in 3 second(s)",
+        "slow: #3\tINITED cov: 1",
+        "slow: Done 12 runs in 3 second(s)",
+    ];
+    assert_eq!(lines, expected);
 }
 
 /// The corpus is seeded, or an excluded fixture taken out of it, and the targets are

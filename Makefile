@@ -351,6 +351,7 @@ build: ## Build the binary
 # Fuzzing is optional and separate from `make test`: it needs rustup, a nightly
 # toolchain and cargo-fuzz. See docs/fuzzing.md. fuzz/targets.txt is the single
 # target list; CI runs these same targets.
+# From the end of the loading of a target's corpus.
 FUZZ_SECONDS ?= 30
 # Targets at a time. Each may take a core and the memory FUZZ_FLAGS allows.
 FUZZ_JOBS ?= 1
@@ -380,14 +381,13 @@ fuzz-seed:
 # Run every target even after a failure, then report all that failed.
 .PHONY: fuzz
 fuzz: check-fuzz-tools fuzz-seed fuzz-build ## Fuzz every target for FUZZ_SECONDS, FUZZ_JOBS at a time (needs nightly; CI)
-	@printf '%s\n' $(FUZZ_TARGETS) | ./fuzz/each-target.sh $(FUZZ_JOBS) \
-		$(FUZZ_CARGO) fuzz run --target $(FUZZ_HOST) {} -- \
-		-max_total_time=$(FUZZ_SECONDS) $(FUZZ_FLAGS)
+	@printf '%s\n' $(FUZZ_TARGETS) | ./fuzz/each-target.sh $(FUZZ_JOBS) $(FUZZ_SECONDS) \
+		$(FUZZ_CARGO) fuzz run --target $(FUZZ_HOST) {} -- $(FUZZ_FLAGS)
 
 # Shrink each local corpus to the inputs that still add coverage.
 .PHONY: fuzz-cmin
 fuzz-cmin: check-fuzz-tools fuzz-purge fuzz-build ## Shrink each local fuzz corpus to the inputs that still add coverage
-	@printf '%s\n' $(FUZZ_TARGETS) | ./fuzz/each-target.sh $(FUZZ_JOBS) \
+	@printf '%s\n' $(FUZZ_TARGETS) | ./fuzz/each-target.sh $(FUZZ_JOBS) 0 \
 		$(FUZZ_CARGO) fuzz cmin --target $(FUZZ_HOST) {} -- $(FUZZ_FLAGS)
 
 .PHONY: fuzz-purge
