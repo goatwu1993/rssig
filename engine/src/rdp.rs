@@ -755,7 +755,7 @@ mod tests {
         let middle = Cert::ca("middle", 3, "root", 1);
         let crl = crate::trust::crl_under(&forge::name("root"), 1, vec![], |crl| {
             crl.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
-                serial_number: 16u8.into(),
+                serial_number: crate::x509_model::tests::listed(16u8.into()),
                 revocation_date: crl.this_update,
                 crl_entry_extensions: None,
             }]);

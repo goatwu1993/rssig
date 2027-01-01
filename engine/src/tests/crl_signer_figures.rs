@@ -645,7 +645,9 @@ fn own_keys(paths: u16, signers: u16, naming: u16, keys: Keys) -> (Vec<u8>, Vec<
             extn_value: ::der::asn1::OctetString::new(seq(&[tlv(0x80, &[key; 4])])).unwrap(),
         };
         let revoked = |n| crate::x509_model::RevokedCert {
-            serial_number: x509_cert::serial_number::SerialNumber::new(&serial(n)).unwrap(),
+            serial_number: crate::x509_model::tests::listed(
+                x509_cert::serial_number::SerialNumber::new(&serial(n)).unwrap(),
+            ),
             revocation_date: tm(NOW - 500),
             crl_entry_extensions: None,
         };
@@ -1018,7 +1020,9 @@ impl Judged {
         let listing = |issuer: &str, key: u8, listed: &[u16], more: Vec<_>| {
             let naming = extension("2.5.29.35", false, seq(&[tlv(0x80, &[key; 4])]));
             let revoked = |n: &u16| crate::x509_model::RevokedCert {
-                serial_number: x509_cert::serial_number::SerialNumber::new(&serial(*n)).unwrap(),
+                serial_number: crate::x509_model::tests::listed(
+                    x509_cert::serial_number::SerialNumber::new(&serial(*n)).unwrap(),
+                ),
                 revocation_date: tm(NOW - 500),
                 crl_entry_extensions: None,
             };

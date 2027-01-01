@@ -252,6 +252,11 @@ where
     }
 }
 
+/// A certificate's serial number as a CRL lists it.
+pub(crate) fn listed(serial: SerialNumber) -> ::der::asn1::Int {
+    ::der::asn1::Int::new(serial.as_bytes()).unwrap()
+}
+
 /// What the engine reads with the model: a certificate or a CRL.
 fn read<T: for<'a> Decode<'a> + Encode>(der: &[u8]) -> Result<Vec<u8>, Error> {
     T::from_der(der)?.to_der()
@@ -263,6 +268,8 @@ fn read<T: for<'a> Decode<'a> + Encode>(der: &[u8]) -> Result<Vec<u8>, Error> {
 /// one x509-cert refuses; and for an RDN that repeats an attribute, which it
 /// reads (PATH-048). Over each certificate and CRL fixture, and over two
 /// of them with each octet changed and cut at each octet.
+/// A CRL that lists a serial number over 21 octets is read where x509-cert
+/// refuses it (CRL-076).
 #[test]
 fn the_model_reads_what_x509_cert_reads() {
     fn compare(what: &str, der: &[u8]) -> bool {
@@ -281,9 +288,11 @@ fn the_model_reads_what_x509_cert_reads() {
             tag: Tag::ObjectIdentifier,
         };
         let malformed = |error: &Error| [ErrorKind::OidMalformed, length].contains(&error.kind());
+        let long_serial = Tag::Integer.value_error().kind();
         pairs.into_iter().fold(false, |any, (model, x509_cert)| {
             match (&model, &x509_cert) {
                 (Err(error), _) | (_, Err(error)) if malformed(error) => {}
+                (Ok(_), Err(error)) if error.kind() == long_serial && lists_long_serial(der) => {}
                 (_, Err(error)) if error.kind() == ErrorKind::SetDuplicate => {}
                 _ => {
                     let kind = |error: Error| error.kind();
@@ -316,6 +325,49 @@ fn the_model_reads_what_x509_cert_reads() {
             assert!(!compare(&std::format!("{name} cut at {at}"), &der[..at]));
         }
         assert!(read > der.len(), "{name}: {read} changed ones read");
+    }
+}
+
+/// Whether a CRL lists a serial number longer than x509-cert reads.
+fn lists_long_serial(der: &[u8]) -> bool {
+    CertificateList::from_der(der).is_ok_and(|crl| {
+        let mut entries = crl.tbs_cert_list.revoked_certificates.iter().flatten();
+        entries.any(|entry| entry.serial_number.as_bytes().len() > 21)
+    })
+}
+
+/// CRL-076: an entry's serial number is read and written at any length and of
+/// any sign, in its shortest form alone.
+#[test]
+fn a_crl_may_list_a_serial_number_of_any_length() {
+    let tlv = |tag: u8, body: &[u8]| {
+        let mut der = OctetString::new(body).unwrap().to_der().unwrap();
+        der[0] = tag;
+        der
+    };
+    for length in [2, 20, 21, 22, 127, 128, 70_000] {
+        for (first, second, shortest) in [
+            (0x01, 0x01, true),
+            (0x81, 0x01, true),
+            (0x00, 0x80, true),
+            (0xff, 0x7f, true),
+            (0x00, 0x7f, false),
+            (0xff, 0x80, false),
+        ] {
+            let mut serial = std::vec![0x01; length];
+            serial[..2].copy_from_slice(&[first, second]);
+            let fields = [tlv(0x02, &serial), tlv(0x17, b"270101000000Z")];
+            let der = tlv(0x30, &fields.concat());
+            let read = RevokedCert::from_der(&der);
+            if shortest {
+                let read = read.unwrap();
+                assert_eq!(read.serial_number.as_bytes(), serial);
+                assert_eq!(read.to_der().unwrap(), der);
+            } else {
+                let refused = Tag::Integer.non_canonical_error().kind();
+                assert_eq!(read.unwrap_err().kind(), refused, "{first:#x} of {length}");
+            }
+        }
     }
 }
 

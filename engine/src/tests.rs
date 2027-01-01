@@ -676,14 +676,18 @@ fn crl_listing(revoked: bool, expired: bool, others: u32) -> Vec<u8> {
     let id = identity();
     let mut entries: Vec<RevokedCert> = (0..others)
         .map(|other| RevokedCert {
-            serial_number: x509_cert::serial_number::SerialNumber::from(100_000 + other),
+            serial_number: crate::x509_model::tests::listed(
+                x509_cert::serial_number::SerialNumber::from(100_000 + other),
+            ),
             revocation_date: tm(NOW - 50),
             crl_entry_extensions: None,
         })
         .collect();
     if revoked {
         entries.push(RevokedCert {
-            serial_number: id.cert.tbs_certificate.serial_number.clone(),
+            serial_number: crate::x509_model::tests::listed(
+                id.cert.tbs_certificate.serial_number.clone(),
+            ),
             revocation_date: tm(NOW - 50),
             crl_entry_extensions: None,
         });

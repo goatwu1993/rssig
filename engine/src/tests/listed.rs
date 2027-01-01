@@ -377,7 +377,9 @@ fn a_source_is_asked_about_the_signature_that_may_list_the_file() {
     };
     let missing = answer(None);
     let listing = answer(Some(vec![crate::x509_model::RevokedCert {
-        serial_number: party.id.cert.tbs_certificate.serial_number.clone(),
+        serial_number: crate::x509_model::tests::listed(
+            party.id.cert.tbs_certificate.serial_number.clone(),
+        ),
         revocation_date: tm(NOW - 200),
         crl_entry_extensions: None,
     }]));

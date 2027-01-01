@@ -301,7 +301,9 @@ fn revoking_crl(count: usize) -> Vec<u8> {
         (0..number).map(one).collect()
     };
     let entry = |n: usize| crate::x509_model::RevokedCert {
-        serial_number: SerialNumber::new(&revoked_serial(n)).unwrap(),
+        serial_number: crate::x509_model::tests::listed(
+            SerialNumber::new(&revoked_serial(n)).unwrap(),
+        ),
         revocation_date: tm(NOW - 60),
         crl_entry_extensions: Some(extensions(4, 32)),
     };

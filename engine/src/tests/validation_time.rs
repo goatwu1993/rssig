@@ -1168,7 +1168,9 @@ fn listings_scoped(
                 entries
                     .iter()
                     .map(|entry| RevokedCert {
-                        serial_number: SerialNumber::from(entry.serial),
+                        serial_number: crate::x509_model::tests::listed(SerialNumber::from(
+                            entry.serial,
+                        )),
                         revocation_date: tm(entry.revoked_at),
                         crl_entry_extensions: entry_extensions(entry),
                     })
@@ -1523,7 +1525,11 @@ fn time_committed_crls_are_signed_and_scoped() {
             .flatten()
             .map(|entry| entry.serial_number.clone())
             .collect();
-        let expected: Vec<_> = revoked.into_iter().map(SerialNumber::from).collect();
+        let expected: Vec<_> = revoked
+            .into_iter()
+            .map(SerialNumber::from)
+            .map(crate::x509_model::tests::listed)
+            .collect();
         assert_eq!(serials, expected, "{name}");
     }
     // The revoked intermediate is the one valid at the rollover signing time.
@@ -1615,7 +1621,7 @@ fn revoked_after_signing_crls_are_dated_against_their_files() {
         for (found, entry) in entries.iter().zip(&listed) {
             assert_eq!(
                 found.serial_number,
-                SerialNumber::from(entry.serial),
+                crate::x509_model::tests::listed(SerialNumber::from(entry.serial)),
                 "{name}"
             );
             assert_eq!(
@@ -1730,7 +1736,7 @@ fn revoked_after_signing_crls_are_dated_against_their_files() {
                 .collect::<Vec<_>>(),
             listed
                 .map(|(serial, revoked_at)| (
-                    SerialNumber::from(serial),
+                    crate::x509_model::tests::listed(SerialNumber::from(serial)),
                     revoked_at,
                     (Some(4), None),
                     1

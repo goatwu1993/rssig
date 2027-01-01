@@ -11,11 +11,12 @@
 //! Only what holds such an OID is defined here. The rest of a field (a serial
 //! number, a time, a name value) is x509-cert's or `der`'s own type, and the
 //! derive is the one x509-cert uses, so all else decodes, fails and encodes as
-//! theirs, but for an RDN that repeats an attribute, which is read (PATH-048):
+//! theirs, but for an RDN that repeats an attribute, which is read (PATH-048),
+//! and a serial number of any length that a CRL lists (CRL-076):
 //! `the_model_reads_what_x509_cert_reads`. The names, purposes
 //! and key identifier of an extension are read with the types of `extensions`.
 #[cfg(feature = "verify-core")]
-use ::der::{Decode, Error, oid::AssociatedOid};
+use ::der::{Decode, Error, asn1::Int, oid::AssociatedOid};
 use ::der::{
     DecodeValue, DerOrd, EncodeValue, ErrorKind, FixedTag, Header, Length, Reader, Sequence, Tag,
     ValueOrd, Writer,
@@ -352,7 +353,8 @@ pub(crate) struct Certificate {
 #[cfg(feature = "verify-core")]
 #[derive(Clone, Debug, Eq, PartialEq, Sequence, ValueOrd)]
 pub(crate) struct RevokedCert {
-    pub(crate) serial_number: SerialNumber,
+    /// One over the 21 octets of a certificate's names no certificate read here.
+    pub(crate) serial_number: Int,
     pub(crate) revocation_date: Time,
     pub(crate) crl_entry_extensions: Option<Vec<Extension>>,
 }

@@ -30,7 +30,7 @@ fn long(crl: &mut CertificateList) {
     entries[0].crl_entry_extensions = Some(vec![reason(4)]);
     let own = entries[0].clone();
     let other = |serial: u32| RevokedCert {
-        serial_number: SerialNumber::from(0x5000_0000 + serial),
+        serial_number: crate::x509_model::tests::listed(SerialNumber::from(0x5000_0000 + serial)),
         ..own.clone()
     };
     entries.splice(0..0, (0..OTHERS / 2).map(other));
@@ -122,7 +122,7 @@ fn listing(entries: &[(&[u8], u64, u8)]) -> LoadedCrl {
             entries
                 .iter()
                 .map(|&(octets, date, code)| RevokedCert {
-                    serial_number: serial(octets),
+                    serial_number: crate::x509_model::tests::listed(serial(octets)),
                     revocation_date: at(date),
                     crl_entry_extensions: Some(vec![reason(code)]),
                 })
@@ -340,7 +340,9 @@ fn an_entrys_date_before_1970_is_its_own_whatever_the_order() {
     let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
     entries.push(entries[0].clone());
     for (entry, serial) in entries.iter_mut().zip([9, 5]) {
-        entry.serial_number = x509_cert::serial_number::SerialNumber::new(&[serial]).unwrap();
+        entry.serial_number = crate::x509_model::tests::listed(
+            x509_cert::serial_number::SerialNumber::new(&[serial]).unwrap(),
+        );
     }
     let mut der = crl.to_der().unwrap();
     let first = der

@@ -451,7 +451,7 @@ pub(super) fn store_with_crl(next_update: u64, revoked: &[u32]) -> TrustStore {
 /// [`store_with_crl`], the CRL's thisUpdate `this_update`.
 fn store_with_crl_from(this_update: u64, next_update: u64, revoked: &[u32]) -> TrustStore {
     let entry = |serial: &u32| crate::x509_model::RevokedCert {
-        serial_number: SerialNumber::from(*serial),
+        serial_number: crate::x509_model::tests::listed(SerialNumber::from(*serial)),
         revocation_date: tm(NOW - 50),
         crl_entry_extensions: None,
     };

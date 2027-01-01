@@ -148,7 +148,7 @@ pub(super) fn write(out: &mut Generated) {
             None,
             vec![],
             Some(vec![crate::x509_model::RevokedCert {
-                serial_number: signer_serial.clone(),
+                serial_number: crate::x509_model::tests::listed(signer_serial.clone()),
                 revocation_date: tm(AT - 200),
                 crl_entry_extensions: None,
             }]),

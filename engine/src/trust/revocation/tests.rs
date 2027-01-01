@@ -291,7 +291,8 @@ fn a_revocations_entries_are_read_from_the_crl_it_names() {
         let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
         entries[0].crl_entry_extensions = Some(vec![reason(1)]);
         let mut other = entries[0].clone();
-        other.serial_number = x509_cert::serial_number::SerialNumber::from(0u32);
+        other.serial_number =
+            crate::x509_model::tests::listed(x509_cert::serial_number::SerialNumber::from(0u32));
         entries.insert(0, other);
     });
     let crls = [LoadedCrl::load(REMOVED).unwrap(), revoking];
@@ -368,7 +369,8 @@ fn a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() {
     let issuer_entry = edited(REMOVED, |crl| {
         let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
         let mut other = entries[0].clone();
-        other.serial_number = x509_cert::serial_number::SerialNumber::from(3u32);
+        other.serial_number =
+            crate::x509_model::tests::listed(x509_cert::serial_number::SerialNumber::from(3u32));
         other.crl_entry_extensions = Some(vec![crl_extension("2.5.29.29", true, &[0x30, 0])]);
         entries.insert(0, other);
     });
@@ -381,7 +383,8 @@ fn a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() {
     let beside_critical = edited(REMOVED, |crl| {
         let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
         let mut other = entries[0].clone();
-        other.serial_number = x509_cert::serial_number::SerialNumber::from(3u32);
+        other.serial_number =
+            crate::x509_model::tests::listed(x509_cert::serial_number::SerialNumber::from(3u32));
         other.crl_entry_extensions = Some(vec![crl_extension(
             "2.5.29.24",
             true,
@@ -543,7 +546,9 @@ fn listing_crl(
                 .extend_from_slice(extensions);
             let first = tbs.revoked_certificates.as_ref().unwrap()[0].clone();
             let entry = |(serial, extensions): &(u32, Vec<_>)| crate::x509_model::RevokedCert {
-                serial_number: x509_cert::serial_number::SerialNumber::from(*serial),
+                serial_number: crate::x509_model::tests::listed(
+                    x509_cert::serial_number::SerialNumber::from(*serial),
+                ),
                 crl_entry_extensions: (!extensions.is_empty()).then(|| extensions.clone()),
                 ..first.clone()
             };
@@ -1077,7 +1082,8 @@ fn a_crl_without_next_update_revokes_only_when_usable() {
     // Another entry webpki rejects makes the whole CRL unusable.
     let mut other = base.clone();
     let mut indirect_entry = other.revoked_certificates.as_ref().unwrap()[0].clone();
-    indirect_entry.serial_number = x509_cert::serial_number::SerialNumber::from(4242u32);
+    indirect_entry.serial_number =
+        crate::x509_model::tests::listed(x509_cert::serial_number::SerialNumber::from(4242u32));
     indirect_entry.crl_entry_extensions = Some(vec![extension("2.5.29.29", false, &[0x30, 0])]);
     other
         .revoked_certificates
@@ -1824,7 +1830,8 @@ fn listed_after_signing_reads_every_reason_and_both_dates() {
         entries[0].revocation_date = at(AT - 60);
         entries[0].crl_entry_extensions = Some(vec![reason(4)]);
         let mut other = entries[0].clone();
-        other.serial_number = x509_cert::serial_number::SerialNumber::from(0x7f_u8);
+        other.serial_number =
+            crate::x509_model::tests::listed(x509_cert::serial_number::SerialNumber::from(0x7f_u8));
         other.crl_entry_extensions = Some(vec![crl_extension("2.5.29.21", true, &[0x0a, 1, 1])]);
         entries.push(other);
     });
@@ -2778,7 +2785,8 @@ fn a_crl_without_next_update_is_judged_by_its_other_defects() {
         entries[0].crl_entry_extensions =
             Some(vec![crl_extension("2.5.29.21", false, &[0x0a, 1, 8])]);
         let mut other = entries[0].clone();
-        other.serial_number = x509_cert::serial_number::SerialNumber::from(3u32);
+        other.serial_number =
+            crate::x509_model::tests::listed(x509_cert::serial_number::SerialNumber::from(3u32));
         other.crl_entry_extensions = Some(vec![crl_extension("2.5.29.21", true, &[0x0a, 1, 1])]);
         entries.push(other);
     });
@@ -2886,7 +2894,9 @@ fn equally_new_crls_are_chosen_by_content_not_by_order() {
         crl.tbs_cert_list.this_update = at(AT - 50);
         crl.tbs_cert_list.next_update = next_update.map(at);
         crl.tbs_cert_list.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
-            serial_number: x509_cert::serial_number::SerialNumber::from(other_serial),
+            serial_number: crate::x509_model::tests::listed(
+                x509_cert::serial_number::SerialNumber::from(other_serial),
+            ),
             revocation_date: at(AT - 60),
             crl_entry_extensions: None,
         }]);
@@ -2958,7 +2968,9 @@ fn tied_crl(next_update: Option<u64>, serials: &[u32], key: Option<&[u8]>) -> Lo
             serials
                 .iter()
                 .map(|&serial| crate::x509_model::RevokedCert {
-                    serial_number: x509_cert::serial_number::SerialNumber::from(serial),
+                    serial_number: crate::x509_model::tests::listed(
+                        x509_cert::serial_number::SerialNumber::from(serial),
+                    ),
                     revocation_date: at(AT - 60),
                     crl_entry_extensions: None,
                 })
@@ -3333,7 +3345,7 @@ fn only_a_usable_covering_crl_clears_a_listing_without_next_update() {
         crl.tbs_cert_list.next_update = None;
         crl.tbs_cert_list.this_update = at(AT - 50);
         crl.tbs_cert_list.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
-            serial_number: serial.clone(),
+            serial_number: crate::x509_model::tests::listed(serial.clone()),
             revocation_date: at(AT - 60),
             crl_entry_extensions: None,
         }]);
@@ -3964,7 +3976,9 @@ fn a_relative_partition_counts_beside_other_crls_as_any_usable_crl_does() {
         edited(base, |crl| {
             crl.tbs_cert_list.this_update = at(this_update);
             let entries = reasons.iter().map(|code| crate::x509_model::RevokedCert {
-                serial_number: cert.tbs_certificate.serial_number.clone(),
+                serial_number: crate::x509_model::tests::listed(
+                    cert.tbs_certificate.serial_number.clone(),
+                ),
                 revocation_date: at(AT - 90),
                 crl_entry_extensions: code.map(|code| vec![reason(code)]),
             });

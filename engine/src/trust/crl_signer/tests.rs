@@ -41,7 +41,9 @@ fn crl(issuer: &str, key: u8, edit: impl FnOnce(&mut TbsCertList)) -> Vec<u8> {
 /// The entry of the leaf, revoked at `date` for reason `code`.
 fn leaf_listed(date: u64, code: u8) -> Vec<RevokedCert> {
     vec![RevokedCert {
-        serial_number: x509_cert::serial_number::SerialNumber::from(LEAF),
+        serial_number: crate::x509_model::tests::listed(
+            x509_cert::serial_number::SerialNumber::from(LEAF),
+        ),
         revocation_date: at(date),
         crl_entry_extensions: Some(vec![reason(code)]),
     }]
@@ -796,7 +798,9 @@ fn listing(issuer: &str, key: u8, this_update: u64, listed: Option<u8>) -> Vec<u
         tbs.this_update = at(this_update);
         tbs.revoked_certificates = listed.map(|serial| {
             vec![RevokedCert {
-                serial_number: x509_cert::serial_number::SerialNumber::from(serial),
+                serial_number: crate::x509_model::tests::listed(
+                    x509_cert::serial_number::SerialNumber::from(serial),
+                ),
                 revocation_date: at(this_update - 10),
                 crl_entry_extensions: None,
             }]
@@ -1443,7 +1447,9 @@ fn releasing(issuer: &str, key: u8, this_update: u64, serial: u8) -> Vec<u8> {
     crl(issuer, key, |tbs| {
         tbs.this_update = at(this_update);
         tbs.revoked_certificates = Some(vec![RevokedCert {
-            serial_number: x509_cert::serial_number::SerialNumber::from(serial),
+            serial_number: crate::x509_model::tests::listed(
+                x509_cert::serial_number::SerialNumber::from(serial),
+            ),
             revocation_date: at(this_update - 10),
             crl_entry_extensions: Some(vec![reason(8)]),
         }]);
@@ -3002,7 +3008,9 @@ fn own_keys_work(named: u16, paths: u8) -> [usize; 2] {
     crls.push(listing("X", CA, AT - 100, None));
     crls.push(crl("R", ROOT, |tbs| {
         let revoked = |n: u8| RevokedCert {
-            serial_number: x509_cert::serial_number::SerialNumber::from(100 + n),
+            serial_number: crate::x509_model::tests::listed(
+                x509_cert::serial_number::SerialNumber::from(100 + n),
+            ),
             ..leaf_listed(AT - 90, 1).remove(0)
         };
         let revoked: Vec<_> = (0..paths - 1).map(revoked).collect();

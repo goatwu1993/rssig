@@ -1216,7 +1216,7 @@ fn write_crl_named(
         next_update: Some(tm(window.1)),
         revoked_certificates: revoked.map(|serial| {
             vec![crate::x509_model::RevokedCert {
-                serial_number: SerialNumber::from(serial),
+                serial_number: crate::x509_model::tests::listed(SerialNumber::from(serial)),
                 revocation_date: tm(NOW - 50),
                 crl_entry_extensions: None,
             }]
@@ -1247,7 +1247,9 @@ fn write_scoped_crl(
     });
     let entries = revoked.map(|cert| {
         vec![crate::x509_model::RevokedCert {
-            serial_number: cert.tbs_certificate.serial_number.clone(),
+            serial_number: crate::x509_model::tests::listed(
+                cert.tbs_certificate.serial_number.clone(),
+            ),
             revocation_date: tm(NOW - 50),
             crl_entry_extensions: None,
         }]
@@ -1280,7 +1282,7 @@ fn write_scoped_crl_revoking(
     let entries = serials
         .iter()
         .map(|serial| crate::x509_model::RevokedCert {
-            serial_number: SerialNumber::from(*serial),
+            serial_number: crate::x509_model::tests::listed(SerialNumber::from(*serial)),
             revocation_date: tm(NOW - 50),
             crl_entry_extensions: None,
         })
@@ -1730,7 +1732,9 @@ fn generate(out: &mut Files) {
                 None,
                 vec![octets_extension(id, false, tlv(5, &[]))],
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: scoped.tbs_certificate.serial_number.clone(),
+                    serial_number: crate::x509_model::tests::listed(
+                        scoped.tbs_certificate.serial_number.clone(),
+                    ),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
                 }]),
@@ -1757,7 +1761,9 @@ fn generate(out: &mut Files) {
             None,
             vec![],
             Some(vec![crate::x509_model::RevokedCert {
-                serial_number: scoped.tbs_certificate.serial_number.clone(),
+                serial_number: crate::x509_model::tests::listed(
+                    scoped.tbs_certificate.serial_number.clone(),
+                ),
                 revocation_date: tm(NOW - 50),
                 crl_entry_extensions: None,
             }]),
@@ -1782,7 +1788,9 @@ fn generate(out: &mut Files) {
                 tlv(5, &[]),
             )],
             Some(vec![crate::x509_model::RevokedCert {
-                serial_number: scoped.tbs_certificate.serial_number.clone(),
+                serial_number: crate::x509_model::tests::listed(
+                    scoped.tbs_certificate.serial_number.clone(),
+                ),
                 revocation_date: tm(NOW - 50),
                 crl_entry_extensions: None,
             }]),
@@ -1805,7 +1813,9 @@ fn generate(out: &mut Files) {
                 tlv(5, &[]),
             )],
             Some(vec![crate::x509_model::RevokedCert {
-                serial_number: scoped.tbs_certificate.serial_number.clone(),
+                serial_number: crate::x509_model::tests::listed(
+                    scoped.tbs_certificate.serial_number.clone(),
+                ),
                 revocation_date: tm(NOW - 250),
                 crl_entry_extensions: None,
             }]),
@@ -1854,7 +1864,9 @@ fn generate(out: &mut Files) {
                 tlv(5, &[]),
             )],
             Some(vec![crate::x509_model::RevokedCert {
-                serial_number: ca.tbs_certificate.serial_number.clone(),
+                serial_number: crate::x509_model::tests::listed(
+                    ca.tbs_certificate.serial_number.clone(),
+                ),
                 revocation_date: tm(NOW - 50),
                 crl_entry_extensions: None,
             }]),
@@ -1879,7 +1891,7 @@ fn generate(out: &mut Files) {
                 None,
                 Vec::new(),
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: serial,
+                    serial_number: crate::x509_model::tests::listed(serial),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
                 }]),
@@ -1901,7 +1913,9 @@ fn generate(out: &mut Files) {
         None,
         Vec::new(),
         Some(vec![crate::x509_model::RevokedCert {
-            serial_number: scoped.tbs_certificate.serial_number.clone(),
+            serial_number: crate::x509_model::tests::listed(
+                scoped.tbs_certificate.serial_number.clone(),
+            ),
             revocation_date: tm(NOW - 50),
             crl_entry_extensions: None,
         }]),
@@ -1978,7 +1992,9 @@ fn generate(out: &mut Files) {
             None,
             Vec::new(),
             Some(vec![crate::x509_model::RevokedCert {
-                serial_number: scoped.tbs_certificate.serial_number.clone(),
+                serial_number: crate::x509_model::tests::listed(
+                    scoped.tbs_certificate.serial_number.clone(),
+                ),
                 revocation_date: tm(NOW - 250),
                 crl_entry_extensions: None,
             }]),
@@ -2045,7 +2061,9 @@ fn generate(out: &mut Files) {
         None,
         Vec::new(),
         Some(vec![crate::x509_model::RevokedCert {
-            serial_number: scoped.tbs_certificate.serial_number.clone(),
+            serial_number: crate::x509_model::tests::listed(
+                scoped.tbs_certificate.serial_number.clone(),
+            ),
             revocation_date: tm(NOW - 54),
             crl_entry_extensions: None,
         }]),
@@ -2142,7 +2160,9 @@ fn generate(out: &mut Files) {
                 extn_value: OctetString::new(role_repeated()).unwrap(),
             }],
             Some(vec![crate::x509_model::RevokedCert {
-                serial_number: scoped.tbs_certificate.serial_number.clone(),
+                serial_number: crate::x509_model::tests::listed(
+                    scoped.tbs_certificate.serial_number.clone(),
+                ),
                 revocation_date: tm(NOW - 250),
                 crl_entry_extensions: None,
             }]),
@@ -2162,7 +2182,7 @@ fn generate(out: &mut Files) {
             None,
             vec![],
             Some(vec![crate::x509_model::RevokedCert {
-                serial_number: SerialNumber::from(124u32),
+                serial_number: crate::x509_model::tests::listed(SerialNumber::from(124u32)),
                 revocation_date: tm(NOW - 250),
                 crl_entry_extensions: None,
             }]),
@@ -2181,7 +2201,7 @@ fn generate(out: &mut Files) {
             None,
             vec![],
             Some(vec![crate::x509_model::RevokedCert {
-                serial_number: SerialNumber::from(120u32),
+                serial_number: crate::x509_model::tests::listed(SerialNumber::from(120u32)),
                 revocation_date: tm(NOW - 250),
                 crl_entry_extensions: Some(vec![crate::x509_model::Extension {
                     extn_id: "2.5.29.21".parse().unwrap(),
@@ -2273,7 +2293,7 @@ fn generate(out: &mut Files) {
             extn_value: OctetString::new(value).unwrap(),
         });
         let revoked = revoked.iter().map(|serial| crate::x509_model::RevokedCert {
-            serial_number: SerialNumber::from(*serial),
+            serial_number: crate::x509_model::tests::listed(SerialNumber::from(*serial)),
             revocation_date: tm(NOW - 50),
             crl_entry_extensions: None,
         });
@@ -3250,7 +3270,7 @@ fn generate(out: &mut Files) {
             revoked_certificates: listing.map(
                 |(serial_number, revocation_date, crl_entry_extensions)| {
                     vec![crate::x509_model::RevokedCert {
-                        serial_number,
+                        serial_number: crate::x509_model::tests::listed(serial_number),
                         revocation_date,
                         crl_entry_extensions,
                     }]
@@ -3290,7 +3310,7 @@ fn generate(out: &mut Files) {
             next_update: Some(tm(NOW + 1000)),
             revoked_certificates: listed.then(|| {
                 vec![crate::x509_model::RevokedCert {
-                    serial_number: serial(&leaf),
+                    serial_number: crate::x509_model::tests::listed(serial(&leaf)),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
                 }]
@@ -4990,7 +5010,10 @@ fn assert_crl(name: &str, issuer: &Certificate, scope: Option<&[u8]>, revoked: &
         .flatten()
         .map(|r| r.serial_number.clone())
         .collect();
-    let expected: Vec<_> = revoked.iter().map(|s| SerialNumber::from(*s)).collect();
+    let expected: Vec<_> = revoked
+        .iter()
+        .map(|s| crate::x509_model::tests::listed(SerialNumber::from(*s)))
+        .collect();
     assert_eq!(serials, expected, "{name}");
 }
 

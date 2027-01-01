@@ -220,7 +220,7 @@ fn two_crls_are_compared_once_for_every_path_and_search() {
     let listed = |code: Option<u8>| {
         code.map(|code| {
             vec![RevokedCert {
-                serial_number: serial.clone(),
+                serial_number: crate::x509_model::tests::listed(serial.clone()),
                 revocation_date: at(AT - 60),
                 crl_entry_extensions: Some(vec![reason(code)]),
             }]

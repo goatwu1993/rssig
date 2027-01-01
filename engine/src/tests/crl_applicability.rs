@@ -95,7 +95,7 @@ fn crl_without_crl_number(
 /// an unknown critical extension.
 fn crl_with_entry_extension() -> Vec<u8> {
     let entry = crate::x509_model::RevokedCert {
-        serial_number: SerialNumber::from(999u32),
+        serial_number: crate::x509_model::tests::listed(SerialNumber::from(999u32)),
         revocation_date: tm(NOW - 50),
         crl_entry_extensions: Some(vec![crate::x509_model::Extension {
             extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("1.2.3.4").into(),
@@ -144,7 +144,7 @@ fn crl_with_extensions(
         Some(aki_value(root_ski)),
         extra.to_vec(),
         Some(vec![crate::x509_model::RevokedCert {
-            serial_number: SerialNumber::from(999u32),
+            serial_number: crate::x509_model::tests::listed(SerialNumber::from(999u32)),
             revocation_date: tm(NOW - 50),
             crl_entry_extensions: Some(entry.to_vec()),
         }]),
@@ -154,7 +154,7 @@ fn crl_with_extensions(
 /// An entry listing `serial` with reasonCode removeFromCRL (8), non-critical.
 fn remove_from_crl(serial: u32) -> crate::x509_model::RevokedCert {
     crate::x509_model::RevokedCert {
-        serial_number: SerialNumber::from(serial),
+        serial_number: crate::x509_model::tests::listed(SerialNumber::from(serial)),
         revocation_date: tm(NOW - 60),
         crl_entry_extensions: Some(vec![crate::x509_model::Extension {
             extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21").into(),
@@ -215,7 +215,7 @@ fn crl_listing(
 /// revoked ten seconds before [`remove_from_crl`]'s entry.
 fn key_compromise(serial: u32) -> crate::x509_model::RevokedCert {
     crate::x509_model::RevokedCert {
-        serial_number: SerialNumber::from(serial),
+        serial_number: crate::x509_model::tests::listed(SerialNumber::from(serial)),
         revocation_date: tm(NOW - 70),
         crl_entry_extensions: Some(vec![crate::x509_model::Extension {
             extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21").into(),
@@ -885,7 +885,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 Some(vec![0x30, 0x05, 0x80]),
                 vec![],
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(2u32),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
                 }]),
@@ -920,7 +920,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 NOW - 200,
                 Some(NOW + 1000),
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(2u32),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                     revocation_date: tm(NOW - 250),
                     crl_entry_extensions: None,
                 }]),
@@ -935,7 +935,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 NOW - 200,
                 None,
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(2u32),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                     revocation_date: tm(NOW - 250),
                     crl_entry_extensions: None,
                 }]),
@@ -961,7 +961,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 &root_ski,
                 NOW - 100,
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(2u32),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                     revocation_date: tm(NOW - 150),
                     crl_entry_extensions: None,
                 }]),
@@ -1025,7 +1025,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 None,
                 vec![extension_of("2.5.29.20", false, &[2, 1, 2])],
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(2u32),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                     revocation_date: tm(NOW - 250),
                     crl_entry_extensions: None,
                 }]),
@@ -1041,7 +1041,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 None,
                 vec![extension_of("2.5.29.20", false, &[2, 1, 2])],
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(2u32),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                     revocation_date: tm(NOW - 60),
                     crl_entry_extensions: None,
                 }]),
@@ -1152,7 +1152,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                     extn_value: ::der::asn1::OctetString::new([0x30, 3, 0x81, 1, 0xff]).unwrap(),
                 }],
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(2u32),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                     revocation_date: tm(NOW - 150),
                     crl_entry_extensions: None,
                 }]),
@@ -1249,7 +1249,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 None,
                 vec![],
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(2u32),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                     revocation_date: tm(NOW - 60),
                     crl_entry_extensions: None,
                 }]),
@@ -1268,7 +1268,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 None,
                 vec![],
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(2u32),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                     revocation_date: tm(NOW - 150),
                     crl_entry_extensions: None,
                 }]),
@@ -1290,7 +1290,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 None,
                 vec![],
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(2u32),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
                 }]),
@@ -1307,7 +1307,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 None,
                 vec![],
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(2u32),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
                 }]),
@@ -1341,7 +1341,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 None,
                 vec![],
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(2u32),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
                 }]),
@@ -1360,7 +1360,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 None,
                 vec![],
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(2u32),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                     revocation_date: tm(NOW - 150),
                     crl_entry_extensions: None,
                 }]),
@@ -1418,7 +1418,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 Some(vec![
                     remove_from_crl(2),
                     crate::x509_model::RevokedCert {
-                        serial_number: SerialNumber::from(3u32),
+                        serial_number: crate::x509_model::tests::listed(SerialNumber::from(3u32)),
                         revocation_date: tm(NOW - 60),
                         crl_entry_extensions: Some(vec![crate::x509_model::Extension {
                             extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.24").into(),
@@ -1544,7 +1544,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 vec![],
                 Some(vec![
                     crate::x509_model::RevokedCert {
-                        serial_number: SerialNumber::from(2u32),
+                        serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                         revocation_date: tm(NOW - 60),
                         crl_entry_extensions: None,
                     },
@@ -1751,7 +1751,7 @@ pub(super) fn write(out: &mut Generated) {
             root_crl_with_aki(
                 aki,
                 Some(vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(2u32),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(2u32)),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
                 }]),

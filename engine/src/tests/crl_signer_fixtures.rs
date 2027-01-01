@@ -114,7 +114,7 @@ fn crl(
     let entries: Vec<RevokedCert> = revoked
         .iter()
         .map(|serial| RevokedCert {
-            serial_number: SerialNumber::from(*serial),
+            serial_number: crate::x509_model::tests::listed(SerialNumber::from(*serial)),
             revocation_date: tm(issued - 50),
             crl_entry_extensions: matches!(form, Form::Releases).then(|| {
                 vec![Extension {
