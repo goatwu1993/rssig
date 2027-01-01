@@ -695,6 +695,19 @@ BUILD-T076.
 - Why: the hand-written section of 0.4.0 (PR #559) took six rounds of review.
 - Not measured: a release cut this way.
 
+### 30: what `any` leaves unread is not asked about (2027-01-01)
+
+- What a session does differently: a change that accepts more only because, under
+  `--signatures any`, a signature refused, or refused sooner, leaves something unread
+  ([POLICY-001](policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify),
+  "Left unread") is decided without asking, and listed in the pull request.
+  Anything else that accepts more is still asked first.
+- Owner, 2027-01-01: "yes open the pr for the any rule", to the coordinating
+  session's proposal, after "i found may question is due to the sig amy sig all,
+  do you have any suggestion".
+- Why: on one day three pull requests asked it (#572, #593, #592), the last three
+  times, and each answer was to allow it.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known

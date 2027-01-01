@@ -15,7 +15,7 @@ AGENTS.md, "Ask the owner first", has the list. In detail:
 
 | Point | Asked | Not asked |
 |---|---|---|
-| acceptance | an option that lets a file pass which main rejects | an option that loosens no check |
+| acceptance | an option that lets a file pass which main rejects | an option that loosens no check; what `--signatures any` leaves unread ([POLICY-001](../../../docs/policy.md), "Left unread"), whose newly accepted cases are `covers` of the owner's answer of 2027-01-01 |
 | CI (`.github/workflows/`, a toolchain file CI would read) | a check, a scheduled run included, runs less often or checks less; a permission beyond read; a secret; a third-party action no workflow uses yet; an action off its pinned commit; a job on `pull_request_target` or a self-hosted runner | added run time |
 | a skill | who decides, how a change is reviewed, what merges; a check or step removed or weakened | a clearer wording, one more check |
 

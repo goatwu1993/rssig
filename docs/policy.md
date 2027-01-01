@@ -145,6 +145,20 @@ that fails the file (`resource_limit_exceeded`, and the nesting limit). Each mem
 MSIX/AppX bundle applies the policy to its own signatures, and every member
 must verify. Timestamps are not alternatives (TSA-004).
 
+**Left unread.** Under `any`, what the refusal of a signature leaves unread,
+uncounted or unsearched is set aside with it: the rest of its checks and of its
+timestamp, and what is nested in it where it is set aside whole or its unsigned
+attributes cannot be read. What is nested in any other refused signature is still
+checked, and a fatal failure there fails the file. A failure or a limit that only the
+unread part would have met does not fail the file, which passes only as above, and
+the room it would have used under a limit stays for other signatures and later files.
+
+A change that, under `any`, accepts more only because it refuses a signature, or
+refuses it sooner, is listed in its pull request and not asked first. Still asked: a check dropped or
+loosened, a fatal failure made a signature's own, skipping what is nested in a
+refused signature that is not set aside whole and whose unsigned attributes can be
+read, and a path or CRL by which a signature refused today verifies.
+
 - **Status:** Decided
 - **Decided by:** owner, PR #72 (POLICY-T001); owner, PR #280 (CMS-T008,
   2026-12-15: several primaries come only from PE certificate-table entries
@@ -152,7 +166,8 @@ must verify. Timestamps are not alternatives (TSA-004).
   SignerInfo fails the file, CMS-017); owner, PR #292 (CMS-T010, 2026-12-15:
   an Authenticode primary SignedData whose version is not 1 fails the file,
   CMS-010); owner, PR #294 (PE-T005, 2026-12-15: a PE certificate table
-  holds one entry, PE-008, so several primaries come only from RDP signers)
+  holds one entry, PE-008, so several primaries come only from RDP signers);
+  owner, PR #601 ("Left unread", 2027-01-01: "yes open the pr for the any rule")
 - **Pins:** acceptance
 - **Sources:**
   - No RFC defines nested Authenticode signatures, and OpenSSL 3a3f1356 and
