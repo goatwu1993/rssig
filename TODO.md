@@ -92,7 +92,7 @@ that.
 | `TEST` | `TEST-T085` | TEST-T084 test: Run OpenSSL and Bouncy Castle on what the cases hold, and list each difference |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T075` | DOC-T074 docs: Close the gaps the cold-start audit before 0.5.0 found (owner decision) |
-| `BUILD` | `BUILD-T082` | BUILD-T081 build: Try each mutant on the quick tests first in `make mutants` |
+| `BUILD` | `BUILD-T083` | BUILD-T082 build: Fail `make pr-check` when a commit holds a conflict marker |
 
 ## P0 — Verification correctness and bounded work
 
@@ -321,14 +321,6 @@ that.
   (`X509CRLImpl.hasUnsupportedCriticalExtension`) rejects it as an unsupported
   critical extension, and RFC 5280 section 5.2.1 requires it non-critical.
   From CRL-T063, which left it out of CRL-052.
-- [ ] **CRL-T067** fix: Decide whether a CRL with a critical reasonCode or invalidityDate entry extension is usable.
-  webpki accepts both (`crl/types.rs:730-739`); OpenSSL marks the whole CRL
-  unhandled-critical for any critical entry extension but certificateIssuer
-  (`x_crl.c:198-201`); Bouncy Castle rejects only the certificate's own entry
-  with an unsupported critical extension (`checkCRLEntryCriticalExtensions`).
-  Found in the review of PR #130. CRL-016's removeFromCRL release (PR #150) does not apply in a CRL with a critical
-  entry extension (`lists_releasing`): the CRL is still used and its listing revokes. The answer here must keep CRL-016
-  consistent with it.
 - [ ] **CRL-T069** fix: Rank an unusable partition for another point below the certificate's own CRL failure.
   Such a partition (one with a feature webpki rejects, so its scope is not
   trusted) is reported as a replaceable `invalid_crl`, which outranks the
@@ -1199,6 +1191,9 @@ that.
 - [ ] **BUILD-T011** build: Install `thumbv7em-none-eabi` in CI's `package` job.
   Without it `make package-check` skips the packaged engine's no_std builds there (BUILD-T010); the job's
   `dtolnay/rust-toolchain` step needs `targets: thumbv7em-none-eabi`.
+- [ ] **BUILD-T082** build: Fail `make pr-check` when a commit holds a conflict marker.
+  With `<<<<<<<` and `>>>>>>>` left in `docs/crl.md` by a rebase, `make pr-check` and the `repository` and
+  `spec` tests passed. Found in the rebase of CRL-T067.
 
 ### LIB
 

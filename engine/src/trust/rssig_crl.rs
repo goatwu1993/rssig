@@ -736,7 +736,7 @@ fn entry(der: &mut Reader<'_>, rules: Rules) -> Result<(), Fault> {
     let mut reason = None;
     let mut invalidity = None;
     let mut seen = Seen::default();
-    // A critical reasonCode or invalidityDate is admitted (CRL-T067), and so
+    // A critical reasonCode or invalidityDate is admitted (CRL-072), and so
     // is an invalidityDate that is a UTCTime (CRL-T167).
     loop {
         nested(
