@@ -1,7 +1,7 @@
 //! The rules asked of a CRL's fields each time, as before LIMIT-T046:
 //! each finds the extension, decodes it and compares every name, by
 //! rssig's reading of them or by OpenSSL's too (CRL-T147).
-use crate::set_order::extension_value;
+use crate::set_order::{self, extension_value};
 use crate::trust::listed_points::{Coverage, Coverages, Reading};
 use crate::trust::loaded_crl::*;
 use crate::trust::*;
@@ -10,6 +10,7 @@ use crate::x509_model::TbsCertList;
 use crate::x509_model::extensions::{
     CrlDistributionPoints, DistributionPoint, IssuerAltName, IssuingDistributionPoint,
 };
+use ::der::oid::AssociatedOid;
 
 fn points(tbs: &TbsCertList) -> impl Iterator<Item = &Extension> {
     tbs.crl_extensions
@@ -88,11 +89,32 @@ fn whole(names: Vec<PointName>) -> Vec<Name> {
     Name::all(names, &[], &[])
 }
 
-/// A certificate's points, read as PATH-013 judges them.
+/// A certificate's points, read as PATH-013 judges them, and whether the tag
+/// that stands for a UniversalString is one in them (PATH-034): in a value
+/// x509-cert reads only from the copy it is judged by.
 fn certificate_points(
     cert: &Certificate,
 ) -> Result<Option<(bool, CrlDistributionPoints)>, ::der::Error> {
-    crate::set_order::extension(&cert.tbs_certificate)
+    let Some(points) = set_order::only(&cert.tbs_certificate, CrlDistributionPoints::OID)? else {
+        return Ok(None);
+    };
+    let value = points.extn_value.as_bytes();
+    if let Ok(points) = set_order::certificate_extension_value(value) {
+        return Ok(Some((false, points)));
+    }
+    let copy = set_order::judged_copy(value, set_order::Shape::DistributionPoints);
+    set_order::certificate_extension_value(&copy).map(|points| Some((true, points)))
+}
+
+/// `name`, of points [`certificate_points`] read, as the file writes it.
+fn as_the_file(name: PointName, stands_in: bool) -> PointName {
+    match name {
+        PointName::Directory(name) if stands_in => {
+            let der = set_order::restored(name.der().to_vec(), set_order::Shape::Name);
+            PointName::Directory(CanonicalName::new(der))
+        }
+        name => name,
+    }
 }
 
 /// The points of `points`, each with its fields as written.
@@ -113,6 +135,7 @@ fn with_fields(
 
 fn matches(
     (point, fields): &(DistributionPoint, Vec<u8>),
+    stands_in: bool,
     scope: Option<&[Name]>,
     cert: &Certificate,
     crl_issuer: &CanonicalName,
@@ -123,9 +146,9 @@ fn matches(
         Some(names) => {
             let directories: Vec<CanonicalName> = names
                 .iter()
-                .filter_map(|name| match name {
-                    GeneralName::DirectoryName(name) => Some(comparable(name)),
-                    _ => None,
+                .filter_map(|name| match as_the_file(PointName::of(name)?, stands_in) {
+                    PointName::Directory(name) => Some(name),
+                    PointName::Other(_) => None,
                 })
                 .collect();
             let same = |name: &CanonicalName| match reading {
@@ -152,6 +175,8 @@ fn matches(
                 }
             }
         }
+        let names = names.into_iter();
+        let names = names.map(|name| as_the_file(name, stands_in)).collect();
         let names = Name::all(names, fields, base.der());
         scope.is_none_or(|scope| any_of(scope, &names, reading))
     })
@@ -160,13 +185,14 @@ fn matches(
 /// Whether each name of the issuer and of the points is plain.
 fn plain_certificate(cert: &Certificate) -> bool {
     let points = certificate_points(cert).ok().flatten();
-    let points = points.map(|(_, points)| points.0).unwrap_or_default();
+    let (stands_in, points) = points.map_or((false, vec![]), |(tag, points)| (tag, points.0));
     let mut listed = points.iter().flat_map(|point| {
         let named = point.distribution_point.iter();
         let issuers = point.crl_issuer.iter().flatten();
         named
             .flat_map(|name| point_names(name, &[0x30, 0]))
             .chain(issuers.filter_map(PointName::of))
+            .map(move |name| as_the_file(name, stands_in))
     });
     read_name(&cert.tbs_certificate.issuer).plain() && listed.all(|name| name.plain())
 }
@@ -237,14 +263,14 @@ fn listing_in_scope(
     let Some(scope) = scope else {
         return true;
     };
-    let points = match certificate_points(cert) {
-        Ok(points) => points.map(|(_, points)| points.0).unwrap_or_default(),
+    let (stands_in, points) = match certificate_points(cert) {
+        Ok(points) => points.map_or((false, vec![]), |(tag, points)| (tag, points.0)),
         Err(_) => return true,
     };
     let crl_issuer = read_name(&tbs.issuer);
     with_fields(cert, points)
         .iter()
-        .any(|point| matches(point, Some(&scope), cert, &crl_issuer, reading))
+        .any(|point| matches(point, stands_in, Some(&scope), cert, &crl_issuer, reading))
         || names_issuer(&scope, cert, reading).unwrap_or(true)
 }
 
@@ -262,6 +288,7 @@ fn authority_for(
         return Some(false);
     }
     let listed = certificate_points(cert).ok()?;
+    let stands_in = listed.as_ref().is_some_and(|(tag, _)| *tag);
     let listed = listed.map(|(_, points)| points.0);
     let crl_issuer = read_name(&tbs.issuer);
     let names = scope.iter().flatten();
@@ -273,7 +300,16 @@ fn authority_for(
     let listed = with_fields(cert, listed.unwrap_or_default());
     let matched: Vec<DistributionPoint> = listed
         .into_iter()
-        .filter(|point| matches(point, scope.as_deref(), cert, &crl_issuer, reading))
+        .filter(|point| {
+            matches(
+                point,
+                stands_in,
+                scope.as_deref(),
+                cert,
+                &crl_issuer,
+                reading,
+            )
+        })
         .map(|(point, _)| point)
         .collect();
     let plain = |p: &DistributionPoint| {

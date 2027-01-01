@@ -35,7 +35,7 @@
 //! frees them after each check of a certificate (`crypto/x509/x509_vfy.c`,
 //! `:1407-1441` and `:1534`).
 use crate::der::Node;
-use crate::set_order::extension;
+use crate::set_order::{WrittenPoint, distribution_points, extension, written_points};
 
 use super::{
     CanonicalName, DecodedCertificate,
@@ -43,17 +43,15 @@ use super::{
     extensions::{CertificateDefect, certificate_defect, has_extension},
     issuer_key::{IssuerIdentity, issuer_identity},
     loaded_crl::{
-        CrlScope, IssuingPoint, LoadedCrl, PointName, ScopeNames, comparable, point_names,
-        read_name, subject_name,
+        CrlScope, IssuingPoint, LoadedCrl, PointName, ScopeNames, read_name, subject_name,
+        written_names_of, written_point_names, written_rdn,
     },
     names::{NameDigest, NameDigests, Sorted, rdns_apart},
     path_check::same_name,
     rssig_path::name_header,
     written_names::{issuer_alt_names, relative_name},
 };
-use crate::x509_model::extensions::{
-    CrlDistributionPoints, DistributionPoint, DistributionPointName, GeneralName,
-};
+use crate::x509_model::extensions::CrlDistributionPoints;
 use ::der::oid::AssociatedOid;
 use alloc::{boxed::Box, rc::Rc, string::String, vec, vec::Vec};
 use anyhow::Result;
@@ -300,26 +298,19 @@ struct RelativeName {
 }
 
 impl RelativeName {
-    fn of(
-        point: usize,
-        base: Option<CanonicalName>,
-        rdn: &crate::x509_model::extensions::RelativeDistinguishedName,
-        written: Option<&[u8]>,
-    ) -> Option<Self> {
-        use ::der::Encode;
+    fn of(point: usize, base: Option<CanonicalName>, rdn: Vec<u8>, written: Option<&[u8]>) -> Self {
         #[cfg(test)]
         super::counts::add(&super::counts::CERT_NAMES_READ, 1);
-        let rdn = rdn.to_der().ok()?;
         let alone = CanonicalName::new([&name_header(rdn.len())[..], &rdn].concat());
         let prepared: Option<Box<[u8]>> = alone.prepared_octets().map(Into::into);
         let openssl = written.and_then(rdns_apart).map(Into::into);
-        Some(Self {
+        Self {
             point,
             base,
             rdn,
             openssl: openssl.filter(|form| prepared.as_ref().is_some_and(|own| own != form)),
             prepared,
-        })
+        }
     }
 
     /// Whether OpenSSL finds the name, expanded as in [`Self::is_in`], equal
@@ -589,17 +580,16 @@ impl CertificateScope {
     /// Whether each name of the certificate's issuer and of its points is
     /// [`PointName::plain`].
     fn plain(&self, cert: &DecodedCertificate) -> bool {
-        use crate::x509_model::extensions::CrlDistributionPoints;
         *self.plain.get_or_init(|| {
-            let points = extension::<CrlDistributionPoints>(&cert.tbs_certificate);
+            let points = distribution_points(&cert.tbs_certificate);
             let points = points.ok().flatten();
-            let mut points = points.iter().flat_map(|(_, points)| &points.0);
+            let mut points = points.iter().flat_map(|points| written_points(points));
             self.issuer(cert).plain()
                 && points.all(|point| {
                     // A relative name as one RDN of its own.
-                    let named = point.distribution_point.iter();
-                    let named = named.flat_map(|name| point_names(name, &[0x30, 0]));
-                    let issuers = point.crl_issuer.iter().flatten().filter_map(PointName::of);
+                    let named = point.name.into_iter();
+                    let named = named.flat_map(|name| written_point_names(name, &[0x30, 0]));
+                    let issuers = point.crl_issuer.into_iter().flat_map(written_names_of);
                     named.chain(issuers).all(|name| name.plain())
                 })
         })
@@ -665,8 +655,8 @@ impl ListedPoints {
     fn of(cert: &DecodedCertificate) -> Self {
         #[cfg(test)]
         super::counts::add(&super::counts::CERT_POINTS_READ, 1);
-        let points = match extension::<CrlDistributionPoints>(&cert.tbs_certificate) {
-            Ok(Some((_, points))) => points.0,
+        let value = match distribution_points(&cert.tbs_certificate) {
+            Ok(Some(value)) => value,
             Ok(None) => return Self::default(),
             // One unsupported name fails the whole extension.
             Err(_) => {
@@ -676,7 +666,7 @@ impl ListedPoints {
                 };
             }
         };
-        let as_written = points_with_x400_addresses(cert, &points);
+        let points: Vec<WrittenPoint<'_>> = written_points(&value).collect();
         let (mut directories, mut others, mut crl_issuers) = (vec![], vec![], vec![]);
         let (mut openssl, mut openssl_crl_issuers) = (vec![], vec![]);
         let mut relative = Vec::new();
@@ -684,11 +674,11 @@ impl ListedPoints {
         for (at, point) in points.iter().enumerate() {
             let mut issuers = point
                 .crl_issuer
-                .iter()
-                .flatten()
+                .into_iter()
+                .flat_map(written_names_of)
                 .filter_map(|name| match name {
-                    GeneralName::DirectoryName(name) => Some(comparable(name)),
-                    _ => None,
+                    PointName::Directory(name) => Some(name),
+                    PointName::Other(_) => None,
                 });
             let first = issuers.next();
             crl_issuers.extend(
@@ -696,34 +686,31 @@ impl ListedPoints {
                     .iter()
                     .cloned()
                     .chain(issuers)
-                    // One that does not encode matches nothing.
-                    .filter(|name| !name.der().is_empty())
                     .inspect(|name| {
                         let form = name.openssl().map(|form| [&[0], form].concat());
                         openssl_crl_issuers.extend(form.map(|form| (form, at)));
                     })
                     .map(|name| (name.octets(), at)),
             );
-            let name = match &point.distribution_point {
+            let name = match point.name {
                 None => ListedName::Absent,
-                Some(DistributionPointName::FullName(names)) => {
-                    for name in full_name(names, as_written.get(at)) {
+                Some(names) if names.tag == 0xa0 => {
+                    for name in written_names_of(names) {
                         openssl.extend(name.openssl().map(|form| (form, at)));
                         match name {
-                            PointName::Directory(name) if name.der().is_empty() => {}
                             PointName::Directory(name) => directories.push((name.octets(), at)),
                             PointName::Other(name) => others.push((name, at)),
                         }
                     }
                     ListedName::Full
                 }
-                Some(DistributionPointName::NameRelativeToCRLIssuer(rdn)) => {
+                Some(rdn) => {
                     relative.push((at, first, rdn));
                     ListedName::Relative
                 }
             };
             read.push(ListedPoint {
-                has_reasons: point.reasons.is_some(),
+                has_reasons: point.has_reasons,
                 has_crl_issuer: point.crl_issuer.is_some(),
                 name,
             });
@@ -735,7 +722,7 @@ impl ListedPoints {
         // The points as written, for the order of a relative name's attributes.
         let written = match relative.is_empty() {
             true => Vec::new(),
-            false => written_points(cert),
+            false => listed_as_written(cert),
         };
         Self {
             unreadable: false,
@@ -748,9 +735,9 @@ impl ListedPoints {
             relative_count,
             relative: relative
                 .into_iter()
-                .filter_map(|(at, base, rdn)| {
+                .map(|(at, base, rdn)| {
                     let written = written.get(at).and_then(|point| relative_name(point.body));
-                    RelativeName::of(at, base, rdn, written)
+                    RelativeName::of(at, base, written_rdn(rdn), written)
                 })
                 .collect(),
         }
@@ -1195,57 +1182,13 @@ fn authority_for(
 /// a value of [`SIZE_LIMIT`] octets.
 ///
 /// [`SIZE_LIMIT`]: super::rssig_path::reader::SIZE_LIMIT
-fn written_points(cert: &crate::x509_model::Certificate) -> Vec<Node<'_>> {
+fn listed_as_written(cert: &DecodedCertificate) -> Vec<Node<'_>> {
     let mut extensions = cert.tbs_certificate.extensions.iter().flatten();
     extensions
         .find(|extension| extension.extn_id == CrlDistributionPoints::OID)
         .and_then(|points| crate::der::one(points.extn_value.as_bytes(), 0x30).ok())
         .and_then(|points| points.children().ok())
         .unwrap_or_default()
-}
-
-/// [`written_points`] when a name of `points`, as decoded, may be
-/// an x400Address, which stands there as an iPAddress
-/// (`crate::set_order::readable`); none otherwise.
-pub(super) fn points_with_x400_addresses<'a>(
-    cert: &'a crate::x509_model::Certificate,
-    points: &[DistributionPoint],
-) -> Vec<Node<'a>> {
-    let may_hold_one = |point: &DistributionPoint| match &point.distribution_point {
-        Some(DistributionPointName::FullName(names)) => names
-            .iter()
-            .any(|name| matches!(name, GeneralName::IpAddress(_))),
-        _ => false,
-    };
-    match points.iter().any(may_hold_one) {
-        true => written_points(cert),
-        false => Vec::new(),
-    }
-}
-
-/// The names of a point's fullName, an x400Address as `written`, the point,
-/// has it, and so never equal to an iPAddress of its contents (CRL-010).
-pub(super) fn full_name<'a>(
-    names: &'a [GeneralName],
-    written: Option<&Node<'a>>,
-) -> impl Iterator<Item = PointName> + 'a {
-    // distributionPoint `[0]`, and the fullName `[0]` in it.
-    let mut written = written
-        .and_then(|point| {
-            crate::der::take(&mut { point.body })
-                .ok()?
-                .expect(0xa0)
-                .ok()
-        })
-        .and_then(|name| crate::der::one(name.body, 0xa0).ok())
-        .map_or(&[][..], |names| names.body);
-    names.iter().filter_map(move |name| {
-        let as_written = crate::der::take(&mut written).ok();
-        match as_written.filter(|name| name.tag == 0xa3) {
-            Some(x400_address) => Some(PointName::Other(x400_address.full.to_vec())),
-            None => PointName::of(name),
-        }
-    })
 }
 
 const _: () = assert!(crate::der::MAX_CHILDREN * 4 >= super::rssig_path::reader::SIZE_LIMIT);

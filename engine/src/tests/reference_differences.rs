@@ -399,7 +399,7 @@ pub(super) fn write(out: &mut Generated) {
     // An AuthorityKeyIdentifier of the root, its issuer named by an x400Address.
     let root_serial = held(&crate::oid::certificate_from_der(&root_der).unwrap()).serial;
     let root_serial = tlv(0x82, der::one(&root_serial, 2).unwrap().body);
-    let x400_issuer = seq(&[tlv(0xa1, &x400_address()), root_serial]);
+    let x400_issuer = seq(&[tlv(0xa1, &x400_address()), root_serial.clone()]);
 
     // One defect or form in a signer that the root issued.
     let points = seq(&[
@@ -449,9 +449,18 @@ pub(super) fn write(out: &mut Generated) {
                 seq(&[point_of(&x400_address())]),
             )],
         ),
-        // PATH-013: a directoryName whose commonName is a UniversalString.
+        // PATH-034: a point named by a UniversalString.
         (
-            "bad-difference-leaf-san-universal-string.exe",
+            "good-leaf-point-universal-string.exe",
+            vec![extension(
+                CRL_DISTRIBUTION_POINTS,
+                false,
+                seq(&[seq(&[directory_point(0x1c, &ucs4(POINT_NAME))])]),
+            )],
+        ),
+        // PATH-034: a directoryName whose commonName is a UniversalString.
+        (
+            "good-leaf-san-universal-string.exe",
             vec![extension(
                 SUBJECT_ALT_NAME,
                 false,
@@ -555,9 +564,16 @@ pub(super) fn write(out: &mut Generated) {
     )]);
     let made = signer_with(root, p256_key(&key(SIGNER_KEY)), subject, &[]);
     out.put(
-        "bad-difference-leaf-universal-string-pair.exe",
+        "good-leaf-universal-strings-in-one-rdn.exe",
         pe_of(&made, &[]),
     );
+    // The same in the name of an issuer: a UniversalString that the tag it is
+    // read under moves past the BMPString beside it.
+    let unit = |tag, text: &[u8]| seq(&[oid(&[0x55, 4, 11]), tlv(tag, text)]);
+    let units = [unit(0x1c, &ucs4("a")), unit(0x1e, &[0, b'b', 0, b'c'])];
+    let name = seq(&[tlv(0x31, &units.concat())]);
+    let bytes = chain(out, &root_name, &name, &name);
+    out.put("good-issuer-universal-string-in-one-rdn.exe", bytes);
     // PATH-049: a [0] after the signer's key, where [1] may stand.
     let made = certificate_with(
         50,
@@ -638,6 +654,21 @@ pub(super) fn write(out: &mut Generated) {
         (
             "bad-difference-ca-constraint-minimum-zero.exe",
             excluded(vec![tlv(0x82, b"example.com"), tlv(0x80, &[0])]),
+            vec![],
+        ),
+        // PATH-034, PATH-022: the signer's subject, and another name, as
+        // UniversalStrings.
+        (
+            "bad-ca-excludes-a-universal-string-name.exe",
+            excluded(vec![directory_name(
+                0x1c,
+                &ucs4("rssig difference publisher"),
+            )]),
+            vec![],
+        ),
+        (
+            "good-ca-excludes-another-universal-string-name.exe",
+            excluded(vec![directory_name(0x1c, &ucs4("rssig another publisher"))]),
             vec![],
         ),
         // PATH-022.
@@ -753,6 +784,16 @@ pub(super) fn write(out: &mut Generated) {
         .to_der()
         .unwrap();
     let indirect = seq(&[tlv(0x84, &[0xff])]);
+    let named_point = extension(
+        ISSUING_DISTRIBUTION_POINT,
+        true,
+        seq(&[directory_point(0x0c, POINT_NAME.as_bytes())]),
+    );
+    let names_root_so = seq(&[
+        der::one(&names_root, 0x30).unwrap().body.to_vec(),
+        tlv(0xa1, &directory_name(0x1c, &ucs4("rssig test root"))),
+        root_serial,
+    ]);
     let another_ca = extension(
         CERTIFICATE_ISSUER,
         true,
@@ -907,6 +948,38 @@ pub(super) fn write(out: &mut Generated) {
                 ..clean.clone()
             },
         ),
+        // PATH-034: for the point of `good-leaf-point-universal-string.exe`.
+        (
+            "crl-root-point-of-a-universal-string.crl",
+            Crl {
+                extensions: with(named_point.clone()),
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-point-of-a-universal-string-revoking.crl",
+            Crl {
+                entries: vec![entry(&plain.serial, &[])],
+                extensions: with(named_point),
+                ..clean.clone()
+            },
+        ),
+        // PATH-034: an authorityCertIssuer of a UniversalString.
+        (
+            "crl-root-aki-universal-string.crl",
+            Crl {
+                extensions: with(extension(AUTHORITY_KEY, false, names_root_so.clone())),
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-aki-universal-string-revoking.crl",
+            Crl {
+                entries: vec![entry(&listed, &[])],
+                extensions: with(extension(AUTHORITY_KEY, false, names_root_so)),
+                ..clean.clone()
+            },
+        ),
         // CRL-010: for the point of `good-crl-point-x400-address.exe`, and for
         // an iPAddress of the same contents.
         (
@@ -1019,6 +1092,15 @@ fn scope_of(name: &[u8]) -> Vec<u8> {
     extension(ISSUING_DISTRIBUTION_POINT, true, point_of(name))
 }
 
+/// A directoryName of `CN=` and a value of this tag.
+fn directory_name(tag: u8, content: &[u8]) -> Vec<u8> {
+    tlv(0xa4, &common_name(tag, content))
+}
+/// A distributionPoint of that name alone.
+fn directory_point(tag: u8, content: &[u8]) -> Vec<u8> {
+    tlv(0xa0, &tlv(0xa0, &directory_name(tag, content)))
+}
+const POINT_NAME: &str = "rssig point";
 const REVOKING_POINT: &str = "http://crl.example.invalid/revoking.crl";
 const CLEAN_POINT: &str = "http://crl.example.invalid/clean.crl";
 const POINT: &str = "http://crl.example.invalid/point.crl";

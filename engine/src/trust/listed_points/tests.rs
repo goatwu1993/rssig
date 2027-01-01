@@ -246,6 +246,17 @@ const UNREAD: [u8; 14] = [0x31, 12, 0x30, 10, 6, 3, 0x55, 4, 3, 0x1e, 3, 0, 0x61
 /// so its name compares by its octets.
 const OCTETS: [u8; 12] = [0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0xdc, 1, 0x61];
 
+/// A commonName `x` in UCS-4 under `tag`.
+fn universal_attribute(tag: u8) -> Vec<u8> {
+    let value = tlv(tag, &[0, 0, 0, b'x']);
+    tlv(0x30, &[&[6, 3, 0x55, 4, 3][..], &value].concat())
+}
+
+/// `directory("x")`, its commonName [`universal_attribute`].
+fn universal(tag: u8) -> Vec<u8> {
+    tlv(0xa4, &tlv(0x30, &tlv(0x31, &universal_attribute(tag))))
+}
+
 fn unread_name() -> Vec<u8> {
     tlv(0xa4, &tlv(0x30, &UNREAD))
 }
@@ -311,6 +322,12 @@ fn lists() -> Vec<Vec<Extension>> {
             tlv(0xa0, &tlv(0xa1, &OCTETS[2..])),
             issued_by(&[tlv(0xa4, &tlv(0x30, &OCTETS)), directory("X")]),
         ]),
+        // A UniversalString, which is read (PATH-034), in each of the three, and
+        // one of those octets under the tag that stands for it, which is not.
+        listed(&[full_name(&[universal(0x1c)])]),
+        listed(&[full_name(&[universal(0xdc)])]),
+        listed(&[relative("sub"), issued_by(&[universal(0x1c)])]),
+        listed(&[tlv(0xa0, &tlv(0xa1, &universal_attribute(0x1c)))]),
         // Neither a name nor a cRLIssuer (PATH-038).
         listed(&[reasons()]),
         listed(&[]),
@@ -388,6 +405,7 @@ fn scoped() -> Vec<LoadedCrl> {
             of(&[&OCTETS, &OCTETS]),
             of(&[sub]),
             of(&[x, x, sub]),
+            of(&[x, &forge::name("x")[2..]]),
             expanded("X", "sub"),
             expanded("x", " Sub"),
             expanded("other", "sub"),
@@ -427,6 +445,24 @@ fn what_is_kept_of_a_certificates_points_answers_as_a_fresh_reading_does() {
             said.get(&answer).is_some_and(|n| *n >= 10),
             "{answer:?}: {said:?}"
         );
+    }
+}
+
+/// PATH-034: a name relative to the CRL's issuer that is a UniversalString is
+/// matched by its text, and one of those octets under the stand-in tag is not.
+#[test]
+fn a_relative_name_of_a_universal_string_is_matched_by_its_text() {
+    let names = [&forge::name("X")[2..], &forge::name("x")[2..]].concat();
+    let scope = tlv(0x30, &full_name(&[tlv(0xa4, &tlv(0x30, &names))]));
+    let crl = crl_under(&forge::name("X"), 2, vec![point(&scope)], |_| {});
+    let crl = numbered(&crl).unwrap();
+    for (tag, covers) in [(0x1c, true), (0xdc, false)] {
+        let name = tlv(0xa0, &tlv(0xa1, &universal_attribute(tag)));
+        let listed = [listing(&[listed(&[name])])];
+        let (_, cert, _) = chain_under(&forge::name("X"), 1, &listed);
+        let coverage = assert_as_fresh(&crl, &cert, "a relative name");
+        let said = (coverage.authority, coverage.covers);
+        assert_eq!(said, (Some(covers), covers), "{tag:#x}");
     }
 }
 

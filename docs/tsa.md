@@ -339,16 +339,15 @@ applies to a path certificate's subjectAltName (one function,
 `trust::subject_alt_name_decodes`), so integrity-only verification does not
 accept a subjectAltName that trusted verification rejects. Every
 subjectAltName is searched, and each decodes whole before any of its entries
-compares, so a malformed entry after the matching one still fails. The `tsa`
-field alone also reads a UniversalString (UCS-4) in a directoryName, which
-the subjectAltName decoder refuses ([PATH-034](path.md#path-034-a-name-with-a-universalstring-is-read-as-ucs-4-text-and-written-as-it-was-read)),
-so it matches a subject written as a UTF8String of the same text, and refuses
-a directoryName holding a BMPString or UTF8String value that is no Unicode
+compares, so a malformed entry after the matching one still fails. Both read a
+UniversalString (UCS-4, [PATH-034](path.md#path-034-a-name-with-a-universalstring-is-read-as-ucs-4-text-and-written-as-it-was-read)),
+so a directoryName matches one written as a UTF8String of the same text, and the
+`tsa` field refuses a directoryName holding a BMPString or UTF8String value that is no Unicode
 text, as OpenSSL refuses the TSTInfo and as the subjectAltName decoder does
 ([PATH-040](path.md#path-040-a-name-holding-a-bmpstring-or-utf8string-that-is-no-unicode-text-refuses-what-holds-it)). This
 decoding is stricter than OpenSSL's in ways that only reject more, among them:
 an x400Address must be DER at every depth; a dNSName, rfc822Name or URI must be
-IA5; an ediPartyName's DirectoryString has no BMPString or UniversalString; an
+IA5; an ediPartyName's DirectoryString has no BMPString; an
 OID (an otherName's type-id, a registeredID) has no arc of 2^128 or more
 (PATH-033); and, in the subjectAltName alone, an RDN cannot repeat an attribute
 (PATH-048). The unit tests pin these; the list is not exhaustive.
@@ -385,7 +384,10 @@ built, so integrity-only mode checks it too.
   const-oid refuses failed the token;
   owner, PR #606 (2027-01-02, Claude conversation, TSA-T006, "Read any number
   (Recommended)"): a subjectAltName is searched however many names it has, as
-  OpenSSL does, where more than 16,384 failed the token
+  OpenSSL does, where more than 16,384 failed the token; owner,
+  PR #596 (2027-01-01, Claude conversation, PATH-T050, "Shared RDNs and
+  extensions"): a subjectAltName searched may write a UniversalString too, and
+  ("Read all three") a `tsa` field that is an ediPartyName
 - **Pins:** acceptance
 - **Sources:**
   - RFC 3161 section 2.4.2 ([rfc/rfc3161.txt](rfc/rfc3161.txt), lines
@@ -511,7 +513,8 @@ other results. A PKCS#9 countersignature is not held to it.
   (2026-12-30, in the Claude conversation, "Allow it for TSA-011", for a file
   that passes by size or by an open CRL source); an x400Address by the owner,
   PR #597 (2027-01-01, in the Claude conversation, PATH-T012, "Keep refusing it
-  there")
+  there"); an ediPartyName with a UniversalString (PATH-034) by the owner, PR #596
+  (2027-01-01, in the Claude conversation, PATH-T050, "Read all three")
 - **Pins:** acceptance
 - **Sources:**
   - RFC 3161 section 2.4.2 requires the attribute; RFC 5816 allows the second;

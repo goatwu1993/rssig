@@ -1332,6 +1332,46 @@ mod tsa_name {
         check(&dns, &cert).unwrap();
     }
 
+    /// PATH-034: a UniversalString in a directoryName of the subjectAltName is
+    /// found by its text, in an RDN of two attributes too, and one in an
+    /// ediPartyName by its DER; one that is no Unicode text fails the extension,
+    /// and the `tsa` field.
+    #[test]
+    fn a_universal_string_in_the_subject_alt_name_is_searched() {
+        let named = |tag: u8, value: &[u8]| {
+            let organization = seq(&[oid(&[85, 4, 10]), tlv(0x0c, b"o")]);
+            let common = seq(&[oid(&[85, 4, 3]), tlv(tag, value)]);
+            [
+                tlv(0xa4, &seq(&[tlv(0x31, &common)])),
+                tlv(0xa4, &seq(&[tlv(0x31, &[common, organization].concat())])),
+            ]
+        };
+        let party = |value: &[u8]| tlv(0xa5, &tlv(0xa1, &tlv(0x1c, value)));
+        let ucs4 = named(0x1c, &[0, 0, 0, b'a']);
+        for (written, text) in ucs4.iter().zip(named(0x0c, b"A")) {
+            let cert = certificate(Some(std::slice::from_ref(written)));
+            check(&text, &cert).unwrap();
+            check(written, &cert).unwrap();
+            let other = check(&directory_name("CN=b"), &cert);
+            assert_eq!(reason(other).as_deref(), MISMATCH);
+        }
+        let dns = tlv(0x82, b"tsa.example.invalid");
+        let beside = party(&[0, 0, 0, b'a']);
+        let cert = certificate(Some(&[beside.clone(), dns.clone()]));
+        check(&dns, &cert).unwrap();
+        check(&beside, &cert).unwrap();
+        // Another text of as many octets.
+        let other = check(&party(&[0, 0, 0, b'b']), &cert);
+        assert_eq!(reason(other).as_deref(), MISMATCH);
+        let error = format!("{:#}", check(&party(&[0, 0, 0xd8, 0]), &cert).unwrap_err());
+        assert!(error.contains("0xa5 does not decode"), "{error}");
+        let [short, pair] = named(0x1c, &[0, 0, 0]);
+        for malformed in [short, pair, party(&[0, 0, 0xd8, 0])] {
+            let cert = certificate(Some(&[dns.clone(), malformed]));
+            assert_eq!(reason(check(&dns, &cert)).as_deref(), MALFORMED);
+        }
+    }
+
     /// A subjectAltName that has to be searched and does not decode fails
     /// the token, as OpenSSL's `X509_get_ext_d2i` does, even when a later
     /// one would match; a subject that matches first needs no search.

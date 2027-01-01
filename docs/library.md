@@ -1228,6 +1228,22 @@ TSTInfo `tsa` of that form (`invalid_timestamp`) and a CRL whose authorityKeyIde
 `ErrorCode::CrlFetchDenied` for a point named so, as for any name that is no URI, and no longer
 `ErrorCode::InvalidCertificate`. No signature changes.
 
+#### A UniversalString is read in an RDN of several attributes and in an extension
+
+A certificate, CRL or token with one in an RDN of several attributes was refused
+(`malformed_cms`, `invalid_timestamp` for a token or a certificate only a token
+holds, a configuration error for a root or a supplied CRL), and a
+certificate with one in a name of its subjectAltName, nameConstraints,
+authorityKeyIdentifier or cRLDistributionPoints failed its path, as a token failed
+with one in an ediPartyName of its `tsa` field or an ESSCertID's issuer. All are read
+now, as OpenSSL reads them
+([PATH-034](path.md#path-034-a-name-with-a-universalstring-is-read-as-ucs-4-text-and-written-as-it-was-read)),
+so such a signature can verify, a name constraint so written is applied, and a
+CRL so written can decide or revoke. A CRL whose authorityKeyIdentifier has one was
+`invalid_crl`. `crl_distribution_points` gives `ErrorCode::CrlFetchDenied` for a point
+named so, as for any name that is no URI, and no longer `ErrorCode::InvalidCertificate`.
+No signature changes.
+
 #### A CRL with an invalidityDate that is a UTCTime is refused
 
 A CRL with one in any entry was used and is now `ErrorCode::InvalidCrl` with
@@ -2826,7 +2842,7 @@ verified.
 #### A UniversalString name value is read
 
 rssig reads a name that holds a UniversalString as OpenSSL does, and refuses a malformed value or a
-primitive private-class tag 28 (PATH-034, PATH-T006, PATH-T050).
+primitive private-class tag 28 (PATH-034, PATH-T006).
 
 #### A certificate report holds the bytes the certificate was decoded from
 

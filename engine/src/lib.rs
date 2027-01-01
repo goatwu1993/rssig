@@ -405,6 +405,9 @@ pub fn fuzz_signing_certificate(input: &[u8]) {
 /// (LIMIT-T061); and unless an issuingDistributionPoint and an
 /// authorityKeyIdentifier read one name at a time are as decoded whole
 /// (LIMIT-T054); and unless x509-cert reads the same but for an OID (PATH-033).
+/// An extension that holds a UniversalString is compared with what
+/// its copy of stand-in tags decodes as, and a GeneralName or an
+/// authorityKeyIdentifier that does is not compared (PATH-034).
 /// Over 8 KiB nothing is read, as x509-cert's own sort is the oracle and is
 /// quadratic. Exists only with the fuzzing-only `fuzzing` feature, for the
 /// `order_names` fuzz target (LIMIT-T051). Not a supported interface.

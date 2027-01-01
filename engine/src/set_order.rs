@@ -36,6 +36,7 @@ use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
 use crate::der::{Node, take};
+use crate::universal_string::{PLACEHOLDER, UNIVERSAL_STRING, text};
 #[cfg(feature = "verify-core")]
 use crate::x509_model::extensions::{
     AuthorityKeyIdentifier, CrlDistributionPoints, DistributionPointName, GeneralName,
@@ -71,24 +72,87 @@ pub(crate) enum Shape {
     AuthorityKey,
 }
 
-/// Writes in `copy`, which is made from `der` when there is none yet, the
-/// attributes of each RDN of `der` that are out of order, in order.
-pub(crate) fn put_in_order(der: &[u8], shape: Shape, copy: &mut Option<Vec<u8>>) {
+/// Writes in `copy`, which is made from `der` when there is none yet, each RDN
+/// of `der` as `der` 0.7 reads it: a UniversalString value under its stand-in
+/// tag (`crate::universal_string`), then the attributes in order.
+pub(crate) fn make_readable(der: &[u8], shape: Shape, copy: &mut Option<Vec<u8>>) {
     each_rdn(der, shape, &mut |rdn| {
-        if let Some(attributes) = sorted(rdn, shape) {
-            let mut at = rdn.as_ptr() as usize - der.as_ptr() as usize;
-            let copy = copy.get_or_insert_with(|| der.to_vec());
-            for attribute in attributes {
-                copy[at..at + attribute.len()].copy_from_slice(attribute);
-                at += attribute.len();
-            }
+        if !retag(der, rdn, (UNIVERSAL_STRING, PLACEHOLDER), shape, copy) {
+            put_in_order(der, rdn, shape, copy);
         }
     });
 }
 
+/// `der`, an encoding of `shape` written from what [`make_readable`] had read,
+/// with each UniversalString under its own tag and its RDN in the order of that.
+#[cfg(feature = "verify-core")]
+pub(crate) fn restored(der: Vec<u8>, shape: Shape) -> Vec<u8> {
+    let mut copy = None;
+    each_rdn(&der, shape, &mut |rdn| {
+        retag(&der, rdn, (PLACEHOLDER, UNIVERSAL_STRING), shape, &mut copy);
+    });
+    copy.unwrap_or(der)
+}
+
+/// Gives each value of the RDN `rdn` of `der` that is the text of a
+/// UniversalString under the tag `from` the tag `to`, and puts the RDN in order
+/// by it. Whether there was one.
+fn retag(
+    der: &[u8],
+    rdn: &[u8],
+    (from, to): (u8, u8),
+    shape: Shape,
+    copy: &mut Option<Vec<u8>>,
+) -> bool {
+    let start = offset(der, rdn);
+    let mut any = false;
+    for value in elements(rdn).filter_map(value_of) {
+        if value.tag == from && text(value.body).is_some() {
+            copy.get_or_insert_with(|| der.to_vec())[offset(der, value.full)] = to;
+            any = true;
+        }
+    }
+    if any && let Some(copy) = copy {
+        let rdn = &mut copy[start..start + rdn.len()];
+        // `der` has no UniversalString, so cannot say that one decodes; what it
+        // wrote does.
+        if let Some(attributes) = sorted(rdn, (to == PLACEHOLDER).then_some(shape)) {
+            let attributes = attributes.concat();
+            rdn.copy_from_slice(&attributes);
+        }
+    }
+    any
+}
+
+/// The value of an attribute that is a type and a value.
+fn value_of(attribute: Node<'_>) -> Option<Node<'_>> {
+    let mut parts = attribute.expect(0x30).ok()?.body;
+    take(&mut parts).ok()?;
+    let value = take(&mut parts).ok()?;
+    parts.is_empty().then_some(value)
+}
+
+/// The offset of `part`, a sub-slice, in `whole`.
+fn offset(whole: &[u8], part: &[u8]) -> usize {
+    part.as_ptr() as usize - whole.as_ptr() as usize
+}
+
+/// Writes the attributes of the RDN `rdn` of `der` in order, when they are not.
+fn put_in_order(der: &[u8], rdn: &[u8], shape: Shape, copy: &mut Option<Vec<u8>>) {
+    if let Some(attributes) = sorted(rdn, Some(shape)) {
+        let mut at = offset(der, rdn);
+        let copy = copy.get_or_insert_with(|| der.to_vec());
+        for attribute in attributes {
+            copy[at..at + attribute.len()].copy_from_slice(attribute);
+            at += attribute.len();
+        }
+    }
+}
+
 /// The attributes of an RDN of these contents in DER order; `None` when they
-/// are in it, or when one does not decode as the type `shape` is read by.
-fn sorted(rdn: &[u8], shape: Shape) -> Option<Vec<&[u8]>> {
+/// are in it, or, given a `shape`, when one does not decode as the type that is
+/// read by.
+fn sorted(rdn: &[u8], shape: Option<Shape>) -> Option<Vec<&[u8]>> {
     let (mut count, mut in_order) = (0usize, true);
     let (mut rest, mut before) = (rdn, &[][..]);
     while !rest.is_empty() {
@@ -103,7 +167,7 @@ fn sorted(rdn: &[u8], shape: Shape) -> Option<Vec<&[u8]>> {
     // As many as there are: a list that grew would take twice the room.
     let mut attributes = Vec::with_capacity(count);
     attributes.extend(elements(rdn).map(|attribute| attribute.full));
-    let decodes = |attribute: &&[u8]| attribute_decodes(attribute, shape);
+    let decodes = |attribute: &&[u8]| shape.is_none_or(|shape| attribute_decodes(attribute, shape));
     if !attributes.iter().all(decodes) {
         return None;
     }
@@ -136,6 +200,7 @@ fn elements(mut body: &[u8]) -> impl Iterator<Item = Node<'_>> {
 }
 
 /// What the walk to the names of an encoding comes to.
+#[derive(Clone, Copy)]
 enum Part<'a> {
     /// The contents of an RDN.
     Rdn(&'a [u8]),
@@ -263,7 +328,45 @@ fn each_of_point_name<'a>(field: Node<'a>, visit: &mut impl FnMut(Part<'a>)) {
 #[cfg(feature = "verify-core")]
 fn in_order(der: &[u8], shape: Shape) -> Cow<'_, [u8]> {
     let mut copy = None;
-    put_in_order(der, shape, &mut copy);
+    each_rdn(der, shape, &mut |rdn| {
+        put_in_order(der, rdn, shape, &mut copy)
+    });
+    copy.map_or(Cow::Borrowed(der), Cow::Owned)
+}
+
+/// The value of an extension that holds names, or a name alone, as the copy it
+/// is judged by: each RDN as [`make_readable`] writes it, and each
+/// UniversalString of an ediPartyName, for which x509-cert has no type, a
+/// UTF8String of as many NULs (PATH-034), and an x400Address as [`readable`] has
+/// it. Only whether the copy decodes may be
+/// asked of it: what compares a name takes the octets of the file. A value with
+/// a name under the stand-in tag itself is no UniversalString's, and OpenSSL
+/// reads none: beside one, a UniversalString is left, which `der` refuses.
+#[cfg(feature = "verify-core")]
+pub(crate) fn judged_copy(der: &[u8], shape: Shape) -> Cow<'_, [u8]> {
+    let (mut stands_in, mut copy) = (false, None);
+    each_rdn(der, shape, &mut |rdn| {
+        stands_in |= elements(rdn)
+            .filter_map(value_of)
+            .any(|value| value.tag == PLACEHOLDER);
+    });
+    if stands_in || matches!(shape, Shape::IssuerAltNames | Shape::IssuingPoint) {
+        return readable(der, shape);
+    }
+    make_readable(der, shape, &mut copy);
+    each_part(der, shape, &mut |part| {
+        address_as_ip(der, part, &mut copy);
+        let Part::Other(name) = part else { return };
+        let party = if name.tag == 0xa5 { name.body } else { &[] };
+        for value in elements(party).filter_map(|field| elements(field.body).next()) {
+            if value.tag == UNIVERSAL_STRING && text(value.body).is_some() {
+                let copy = copy.get_or_insert_with(|| der.to_vec());
+                copy[offset(der, value.full)] = crate::universal_string::UTF8_STRING;
+                let at = offset(der, value.body);
+                copy[at..at + value.body.len()].fill(0);
+            }
+        }
+    });
     copy.map_or(Cow::Borrowed(der), Cow::Owned)
 }
 
@@ -272,29 +375,37 @@ fn in_order(der: &[u8], shape: Shape) -> Cow<'_, [u8]> {
 /// contents of an iPAddress (PATH-013; PATH-T012, owner, 2027-01-01). Nothing
 /// changes length, and one that is malformed stays, which x509-cert refuses.
 /// Who compares the names takes an x400Address from the value as it is written
-/// (`crate::trust`, `full_name`). In an issuerAltName and a CRL's
+/// ([`written_points`]). In an issuerAltName and a CRL's
 /// issuingDistributionPoint it stays too, as `crate::trust::written_names`
 /// reads the names of one that fails.
 #[cfg(feature = "verify-core")]
 fn readable(der: &[u8], shape: Shape) -> Cow<'_, [u8]> {
-    /// An x400Address, `[3]` constructed, and an iPAddress, `[7]` primitive.
-    const X400_ADDRESS: u8 = 0xa3;
-    const IP_ADDRESS: u8 = 0x87;
     if matches!(shape, Shape::IssuerAltNames | Shape::IssuingPoint) {
         return in_order(der, shape);
     }
     let mut copy = None;
-    put_in_order(der, shape, &mut copy);
+    each_rdn(der, shape, &mut |rdn| {
+        put_in_order(der, rdn, shape, &mut copy)
+    });
     each_part(der, shape, &mut |part| {
-        if let Part::Other(name) = part
-            && name.tag == X400_ADDRESS
-            && crate::trust::x400_address_decodes(name)
-        {
-            let at = name.full.as_ptr() as usize - der.as_ptr() as usize;
-            copy.get_or_insert_with(|| der.to_vec())[at] = IP_ADDRESS;
-        }
+        address_as_ip(der, part, &mut copy);
     });
     copy.map_or(Cow::Borrowed(der), Cow::Owned)
+}
+
+/// Gives `part` of `der`, if it is a well-formed x400Address, the tag of an
+/// iPAddress.
+#[cfg(feature = "verify-core")]
+fn address_as_ip(der: &[u8], part: Part<'_>, copy: &mut Option<Vec<u8>>) {
+    /// An x400Address, `[3]` constructed, and an iPAddress, `[7]` primitive.
+    const X400_ADDRESS: u8 = 0xa3;
+    const IP_ADDRESS: u8 = 0x87;
+    if let Part::Other(name) = part
+        && name.tag == X400_ADDRESS
+        && crate::trust::x400_address_decodes(name)
+    {
+        copy.get_or_insert_with(|| der.to_vec())[offset(der, name.full)] = IP_ADDRESS;
+    }
 }
 
 /// An extension whose value holds names.
@@ -462,7 +573,7 @@ pub(crate) fn judge_general_name(der: &[u8]) -> Result<(), ::der::Error> {
 /// `value`, of `shape`, made [`readable`] and read as `R`.
 #[cfg(feature = "verify-core")]
 fn judged_as<R: for<'a> ::der::Decode<'a>>(value: &[u8], shape: Shape) -> Result<R, ::der::Error> {
-    let read = R::from_der(&readable(value, shape))?;
+    let read = R::from_der(&judged_copy(value, shape))?;
     // A name alone is refused for its text before it is judged
     // (`crate::universal_string`, PATH-040).
     if !matches!(
@@ -523,20 +634,67 @@ pub(crate) fn issuing_point<T, N: FromIterator<T>>(
 }
 
 /// A CRL's authorityKeyIdentifier as [`extension_value`] decodes it, but for its
-/// authorityCertIssuer, which is left out, and what `name` makes of each name of
-/// that, as [`issuing_point`] reads them. One with a name that is no Unicode
-/// text is read, and the name matches its own bytes only, since the CRL's
+/// authorityCertIssuer, which is left out, and what `name` makes of the octets of
+/// each Name of that, its directoryNames, as [`issuing_point`] reads them. One
+/// with a UniversalString is read (PATH-034). One with a name that is no Unicode
+/// text is read too, and the name matches its own bytes only, since the CRL's
 /// signature decides whose it is (CRL-044).
 #[cfg(feature = "verify-core")]
 pub(crate) fn authority_key<T, N: FromIterator<T>>(
     value: &[u8],
-    name: impl FnMut(&GeneralName) -> Option<T>,
+    name: impl FnMut(&[u8]) -> T,
 ) -> Result<(AuthorityKeyIdentifier, Option<N>), ::der::Error> {
     use ::der::Decode;
-    let value = readable(value, Shape::AuthorityKey);
-    let KeyIdentifier(key) = KeyIdentifier::from_der(&value)?;
-    let issuers = field(&value, 1).map(|names| each_name(names, name));
-    Ok((key, issuers.transpose()?))
+    let KeyIdentifier(key) = KeyIdentifier::from_der(&judged_copy(value, Shape::AuthorityKey))?;
+    let value = in_order(value, Shape::AuthorityKey);
+    let issuers = field(&value, 1).map(|names| {
+        let names = elements(names.body).filter_map(crate::trust::directory_name);
+        names.map(name).collect()
+    });
+    Ok((key, issuers))
+}
+
+/// A DistributionPoint of a certificate, by the octets of its fields.
+#[cfg(feature = "verify-core")]
+#[derive(Clone, Copy)]
+pub(crate) struct WrittenPoint<'a> {
+    /// The fullName, `[0]` of GeneralNames, or the nameRelativeToCRLIssuer,
+    /// `[1]` of an RDN's attributes.
+    pub(crate) name: Option<Node<'a>>,
+    pub(crate) has_reasons: bool,
+    pub(crate) crl_issuer: Option<Node<'a>>,
+}
+
+/// The cRLDistributionPoints of `tbs`, each RDN that `der` decodes in order (a
+/// comparison sorts one with a UniversalString), if it has one; its
+/// error when it is repeated or [`judge`] fails it. [`written_points`] gives its
+/// points. The decoder holds no UniversalString (PATH-034), so no decoded value
+/// tells what a point names.
+#[cfg(feature = "verify-core")]
+pub(crate) fn distribution_points(
+    tbs: &crate::x509_model::TbsCertificate,
+) -> Result<Option<Cow<'_, [u8]>>, ::der::Error> {
+    use ::der::oid::AssociatedOid;
+    let Some(points) = only(tbs, CrlDistributionPoints::OID)? else {
+        return Ok(None);
+    };
+    let value = points.extn_value.as_bytes();
+    judge::<CrlDistributionPoints>(value)?;
+    Ok(Some(in_order(value, Shape::DistributionPoints)))
+}
+
+/// The points of what [`distribution_points`] gave.
+#[cfg(feature = "verify-core")]
+pub(crate) fn written_points(value: &[u8]) -> impl Iterator<Item = WrittenPoint<'_>> {
+    let points = elements(value).next().map_or(&[][..], |points| points.body);
+    elements(points).map(|point| {
+        let field = |wanted| elements(point.body).find(|field| number(field) == Some(wanted));
+        WrittenPoint {
+            name: field(0).and_then(|name| elements(name.body).next()),
+            has_reasons: field(1).is_some(),
+            crl_issuer: field(2),
+        }
+    })
 }
 
 /// The field `wanted` of `value`, which decodes, as `der` finds it: past those
@@ -1033,6 +1191,9 @@ pub(crate) mod elements {
 /// LIMIT-T061). And unless a Name that either type reads whole is one
 /// [`judge_compared_name`] takes. And unless [`issuing_point`] and [`authority_key`] give the
 /// fields and names, or the error, decoding the value whole does (LIMIT-T054).
+/// An extension that holds a UniversalString is compared with what its
+/// [`judged_copy`] decodes as, and a GeneralName or an authorityKeyIdentifier
+/// that does is not compared: x509-cert does not read it (PATH-034).
 /// `None`, unread, for more
 /// octets than `der` sorts in a moment, as it is the oracle.
 #[cfg(any(
@@ -1114,8 +1275,21 @@ pub(crate) fn check(der: &[u8]) -> Option<()> {
             let names = key.authority_cert_issuer.take();
             (key, names)
         });
-        let read = authority_key(der, |name| Some(name.clone()));
-        assert_eq!(read, whole, "authorityKeyIdentifier");
+        // x509-cert refuses a UniversalString, which is read (PATH-034).
+        if *judged_copy(der, Shape::AuthorityKey) == *readable(der, Shape::AuthorityKey) {
+            let whole = whole.map(|(key, names)| {
+                let names = names.map(|names| {
+                    let names = names.into_iter().filter_map(|name| match name {
+                        GeneralName::DirectoryName(name) => ::der::Encode::to_der(&name).ok(),
+                        _ => None,
+                    });
+                    names.collect::<Vec<_>>()
+                });
+                (key, names)
+            });
+            let read = authority_key(der, <[u8]>::to_vec);
+            assert_eq!(read, whole, "authorityKeyIdentifier");
+        }
     }
     fn value(der: &[u8]) {
         by_name(der);
@@ -1160,7 +1334,9 @@ pub(crate) fn check(der: &[u8]) -> Option<()> {
     extension_as_x509_cert::<_, pkix::name::GeneralName>(&readable(der, Shape::GeneralName), &name);
     // But for a repeated attribute, past which only the engine reads (PATH-048).
     let failed = name.as_ref().err();
-    if failed.is_none_or(|error| error.kind() != ::der::ErrorKind::SetDuplicate) {
+    if *judged_copy(der, Shape::GeneralName) == *readable(der, Shape::GeneralName)
+        && failed.is_none_or(|error| error.kind() != ::der::ErrorKind::SetDuplicate)
+    {
         assert_eq!(judge_general_name(der).as_ref().err(), failed);
     }
     let certificate = same::<Certificate>(der, Shape::Certificate);

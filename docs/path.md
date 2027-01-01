@@ -851,8 +851,8 @@ to a CRL's issuer, holding a BMPString or UTF8String that is no Unicode text
   - Not followed: rssig decodes each value with `x509-cert` 0.2, or as it
     does but for an OID (PATH-033), as strict DER, as RFC 5280 section 4.1 requires of a certificate; OpenSSL's d2i
     also accepts some BER (a BOOLEAN TRUE other than 0xFF, a non-minimal
-    INTEGER). And `x509-cert`'s DirectoryString has no BMPString or
-    UniversalString, so an ediPartyName in a subjectAltName,
+    INTEGER). And `x509-cert`'s DirectoryString has no BMPString, so an
+    ediPartyName in a subjectAltName,
     authorityKeyIdentifier or cRLDistributionPoints that uses one does not
     decode, where OpenSSL accepts it; nor does an authorityKeyIdentifier whose
     authorityCertSerialNumber is longer than `x509-cert`'s 20-octet serial
@@ -3333,9 +3333,9 @@ CRL-060), and a key or signature of such an algorithm verifies nothing.
 
 ### PATH-034: A name with a UniversalString is read as UCS-4 text and written as it was read
 
-A certificate's issuer or subject, a CRL's issuer, and a directoryName
-holding a TSTInfo `tsa` name may write an attribute value as a UniversalString
-(tag 0x1C, X.680 clause 41: UCS-4, four octets a character, big endian). RFC
+A certificate's issuer or subject, a CRL's issuer, a TSTInfo `tsa` name, an
+ESSCertID's issuer and the names of an extension may write an attribute value as a UniversalString, in an
+RDN of any number of attributes, and an ediPartyName its text (tag 0x1C, X.680 clause 41: UCS-4, four octets a character, big endian). RFC
 5280 section 7.1 makes support for it optional; rssig supports it as OpenSSL
 does, in one boundary (`engine/src/universal_string.rs`):
 
@@ -3349,8 +3349,10 @@ does, in one boundary (`engine/src/universal_string.rs`):
   (`a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary`)
   pins that no other production code decodes a name with x509-cert, or writes
   an `issuer`, a `subject`, a CRL or a certificate back with it, in the
-  spellings the code has; the name of an extension (an authorityKeyIdentifier's
-  authorityCertIssuer) is outside it, being never re-tagged.
+  spellings the code has. The names of the four extensions below are never
+  written back: whether the value decodes is asked of such a copy (`judged_copy`,
+  `engine/src/set_order.rs`), and what a name matches, excludes or points to is
+  read from the file's octets.
 - It reads as text where rssig compares names as text: a CRL's issuer against
   a certificate's (CRL-041) and a TSTInfo `tsa` directoryName against the TSA
   certificate's subject (TSA-006) take the UCS-4 text, and an RDN that holds one
@@ -3388,11 +3390,10 @@ does, in one boundary (`engine/src/universal_string.rs`):
   `crypto/asn1/tasn_dec.c:268-271`). The agent's call, decided without asking
   (AGENTS.md, "Ask the owner first", 2026-12-10), so it may change without the
   owner; the owner's decision is the rest of this entry.
-- It leaves a UniversalString in an RDN of several attributes as it is, so
-  x509-cert refuses it as before: `der` sorts the attributes of an RDN as it
-  decodes (by type, then by tag), and the placeholder tag could move the value
-  past another of its type, so the RDN would be written back in another order
-  than the file's. PATH-T050 tracks reading it.
+- In an RDN of several attributes the placeholder tag can move the value past
+  another of its type, as `der` sorts them, so the attributes are put in order
+  again once its own tag is back, and a report lists them in that order
+  (`a_universal_string_in_a_multi_valued_rdn_is_read_and_written_back`).
 - A name that holds a value under 0xDC does not decode as a name, so where
   rssig compares names (CRL-041, TSA-006; an authorityKeyIdentifier's
   authorityCertIssuer too) it compares by its own bytes only
@@ -3404,22 +3405,26 @@ does, in one boundary (`engine/src/universal_string.rs`):
   bytes, so a value under 0xDC there does not refuse it, as before
   (`a_general_name_with_the_placeholder_tag_still_decodes`).
 
-What it leaves as it was: a UniversalString in an extension (a directoryName in
-subjectAltName, nameConstraints, authorityKeyIdentifier or
-cRLDistributionPoints, or an ediPartyName) does not decode, so that extension
-is malformed as before (PATH-013; PATH-T050 tracks reading it), but for the
-names of a CRL's issuingDistributionPoint and a certificate's issuerAltName,
-which are read to match a partition's scope (CRL-010, CRL-T130), and of a CRL
-entry's certificateIssuer, which are read to tell whose certificate the entry
-lists (CRL-016); and the AppX Publisher check does not read a UniversalString
+In an extension (subjectAltName, nameConstraints, authorityKeyIdentifier or
+cRLDistributionPoints) a UniversalString that is no Unicode text, or that
+stands beside a name value under 0xDC, leaves the value undecoded (PATH-013).
+The names of a CRL's issuingDistributionPoint and a certificate's issuerAltName
+are read by CRL-010's reader, and those of a CRL entry's certificateIssuer by
+CRL-016's.
+
+What it leaves as it was: the AppX Publisher check does not read a UniversalString
 subject as text: it is keyed by its tag and bytes, as any value that check has
 no text for (APPX-T008 decides what that key becomes).
 
 - **Status:** Decided
 - **Decided by:** owner, 2026-12-10 (Claude conversation, relayed by the
   parent session, PATH-T006, "1 A": read the UniversalString name and compare
-  it as OpenSSL 3a3f1356 does, PR #249); the PRIVATE 28 refusal and the multi-valued
-  RDN limit are the agent's, told with the PR.
+  it as OpenSSL 3a3f1356 does, PR #249); an RDN of several attributes and the
+  names of extensions, owner, 2027-01-01 (Claude conversation, PATH-T050, PR
+  #596, "Shared RDNs and extensions"); a CRL point named relative to its CRL's
+  issuer, and an ediPartyName of a `tsa` field or an ESSCertID's issuer, owner,
+  the same day (PATH-T050, PR #596, "Read all three"); the PRIVATE 28 refusal is the agent's,
+  told with the PR.
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 section 7.1 ([rfc/rfc5280.txt](rfc/rfc5280.txt)): "Implementations
@@ -3451,11 +3456,16 @@ no text for (APPX-T008 decides what that key becomes).
 - **Unit tests:** `a_ucs4_value_reads_as_text`,
   `a_name_with_a_universal_string_decodes_and_encodes_as_it_was_written`,
   `a_malformed_universal_string_is_left_for_x509_cert_to_refuse`,
-  `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`,
+  `a_universal_string_in_a_multi_valued_rdn_is_read_and_written_back`,
   `a_name_of_many_rdns_is_walked_to_its_last_value`,
   `the_placeholder_tag_in_a_name_is_refused` and
-  `an_extension_name_with_a_universal_string_does_not_decode`
+  `an_extension_name_with_a_universal_string_is_judged_to_decode`
   (`engine/src/universal_string.rs`),
+  `a_universal_string_in_the_subject_alt_name_is_searched`
+  (`engine/src/tests/timestamp_structure.rs`),
+  `what_is_kept_of_a_certificates_points_answers_as_a_fresh_reading_does`,
+  `a_relative_name_of_a_universal_string_is_matched_by_its_text`
+  (`engine/src/trust/listed_points/tests.rs`),
   `a_certificate_or_crl_with_a_universal_string_is_written_back_as_it_was_read`
   (`engine/src/tests/universal_names.rs`),
   `a_universal_string_subject_is_keyed_by_its_own_tag_not_the_placeholder`

@@ -860,6 +860,15 @@ mod tests {
                 "{utf8_text:?} and {universal_text:?}"
             );
         }
+        // Beside another attribute of its RDN, for a signer's issuer too (CMS-003).
+        let organization = (&[0x55, 4, 10][..], UTF8, "o");
+        let shared = name(&[&[(CN, UNIVERSAL, "\0\0\0a"), organization]]);
+        for (text, matched) in [("A", true), ("b", false)] {
+            let other = name(&[&[(CN, UTF8, text), organization]]);
+            assert_eq!(names_match(&shared, &other), matched, "{text}");
+            let [a, b] = [&shared, &other].map(|name| super::NameDigest::of_signer(name));
+            assert_eq!(a == b, matched, "{text}");
+        }
         // An RDN without one folds ASCII only too, in a name that has another
         // RDN with one, so the comparison is the same whatever a name holds
         // (CRL-T127; PATH-T051 asked whether it should be).
@@ -965,8 +974,7 @@ mod tests {
     #[test]
     fn a_name_with_a_placeholder_tag_value_compares_by_its_bytes() {
         let two = |common_name: &str, tag: u8| {
-            // Two RDNs: a UniversalString in an RDN of several attributes does
-            // not read (PATH-034).
+            // Two RDNs, so that the order of their attributes is the file's.
             let rdn = |oid: &[u8], tag: u8, value: &[u8]| {
                 tlv(0x31, &tlv(0x30, &[tlv(6, oid), tlv(tag, value)].concat()))
             };
@@ -1255,6 +1263,13 @@ mod tests {
             );
             let prefix = |der: &[u8]| CanonicalName::new(der.to_vec()).prefix().unwrap();
             assert!(prefix(&a).begins_with(&prefix(&b)), "{oid:02x?}");
+            // Beside a UniversalString, in either order of the two (PATH-034).
+            let beside = [(oid, UTF8, "Acme"), (CN, 0x1c, "\0\0\0A")];
+            let reversed = [(CN, UTF8, "a"), (oid, PRINTABLE, "ACME")];
+            assert!(
+                names_match(&name(&[&beside]), &name(&[&reversed])),
+                "{oid:02x?}"
+            );
             // The OID it is without the padding is another.
             let plain = name(&[&[(CN, UTF8, "Acme")]]);
             assert!(!names_match(&a, &plain), "{oid:02x?}");

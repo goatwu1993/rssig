@@ -15,7 +15,7 @@ title and checkbox.
 - What a countersignature's basicConstraints or keyUsage gives (PATH-T021).
 - Keys compare as encoded (PATH-T065).
 - BER that OpenSSL takes (a TRUE other than 0xFF, a non-minimal INTEGER) fails.
-- An ediPartyName with a BMPString or UniversalString does not decode.
+- An ediPartyName with a BMPString does not decode.
 - An empty keyUsage decodes and is PATH-008's.
 
 ## Before adding a test

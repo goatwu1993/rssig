@@ -281,6 +281,42 @@ fn the_decoder_is_handed_every_rdn_in_order() {
     assert_given_in_order(&places(), 16_500);
 }
 
+/// The same of UniversalStrings (PATH-034), which the tag each is read under puts
+/// in another order beside a BMPString: the answer is right without it, since
+/// `der` sorts too, and only its time is not.
+#[test]
+fn x509_cert_is_handed_an_rdn_of_universal_strings_in_order() {
+    use crate::set_order::{Shape, judged_copy};
+    const COUNT: u32 = 300;
+    // `count` organizationalUnits of one length: under `tag`, or a BMPString.
+    let attributes = |tag: u8| {
+        let unit = move |n: u32| {
+            let tag = if n.is_multiple_of(3) { 0x1e } else { tag };
+            seq(&[oid(&[85, 4, 11]), tlv(tag, &n.to_be_bytes())])
+        };
+        (0..COUNT).map(unit).collect::<Vec<_>>()
+    };
+    let mut expected = attributes(0xdc);
+    expected.sort();
+    let expected = expected.concat();
+    let mut written = attributes(0x1c);
+    for turn in 0..3 {
+        match turn {
+            0 => written.sort(),
+            1 => written.reverse(),
+            _ => written.rotate_left(7),
+        }
+        let rdn = written.concat();
+        assert!(
+            of(Kind::Name)(&name_of(&rdn)) == name_of(&expected),
+            "{turn}"
+        );
+        let names = seq(&[directory_of(&rdn)]);
+        let judged = judged_copy(&names, Shape::GeneralNames);
+        assert!(*judged == seq(&[directory_of(&expected)]), "{turn}");
+    }
+}
+
 /// `der` sorts an RDN before it reads what comes next, so what follows, whole
 /// or not, changes nothing; nor does a field where none is expected, which
 /// `der` may pass over (`ContextSpecific::decode_with`).
@@ -745,10 +781,10 @@ fn an_extension_with_a_name_that_is_no_unicode_text_is_not_read() {
             assert_ne!(judged(&value), Some(true), "{id} {value:02x?}");
             if id == 35 {
                 let (key, names): (_, Option<Vec<_>>) =
-                    authority_key(&value, |name| Some(name.clone())).unwrap();
+                    authority_key(&value, <[u8]>::to_vec).unwrap();
                 assert_eq!(key.key_identifier.unwrap().as_bytes(), [1]);
-                // The name beside it too.
-                assert_eq!(names.map(|names| names.len()), Some(2));
+                // The URI beside it is no directoryName.
+                assert_eq!(names.map(|names| names.len()), Some(1));
             }
         }
     }
