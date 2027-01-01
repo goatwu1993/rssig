@@ -3112,6 +3112,44 @@ fn generate(out: &mut Files) {
         let crl = seq(&[tbs, algorithm, signature.to_der().unwrap()]);
         put(out, format!("crl-issuer-{file}-before-1970.crl"), crl);
     }
+    // CRL-076: the issuer's CRL with an extension rssig does not know, whose
+    // value is one octet longer than webpki takes.
+    for (file, critical, listed) in [
+        ("long-extension", false, false),
+        ("long-extension-revoked-leaf", false, true),
+        ("long-critical-extension", true, false),
+    ] {
+        let extension = |oid: &str, critical, value: &[u8]| Extension {
+            extn_id: oid.parse().unwrap(),
+            critical,
+            extn_value: OctetString::new(value).unwrap(),
+        };
+        let tbs = x509_cert::crl::TbsCertList {
+            version: x509_cert::Version::V2,
+            signature: ca.signature_algorithm.clone(),
+            issuer: ca.tbs_certificate.subject.clone(),
+            // Newer than `crl-issuer-revoked-leaf-before-1970.crl`.
+            this_update: tm(NOW - 50),
+            next_update: Some(tm(NOW + 1000)),
+            revoked_certificates: listed.then(|| {
+                vec![x509_cert::crl::RevokedCert {
+                    serial_number: serial(&leaf),
+                    revocation_date: tm(NOW - 50),
+                    crl_entry_extensions: None,
+                }]
+            }),
+            crl_extensions: Some(vec![
+                extension("2.5.29.20", false, &[2, 1, 1]),
+                extension("1.2.3.4.5", critical, &vec![0; 65_535]),
+            ]),
+        };
+        let tbs = tbs.to_der().unwrap();
+        let signature: Signature = ca_key.sign(&tbs);
+        let signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+        let algorithm = ca.signature_algorithm.to_der().unwrap();
+        let crl = seq(&[tbs, algorithm, signature.to_der().unwrap()]);
+        put(out, format!("crl-issuer-{file}.crl"), crl);
+    }
     let mut lower = ca.clone();
     lower.tbs_certificate.issuer = name("upper");
     // Cross-signing: the AKI names the new issuer's key (PATH-039).

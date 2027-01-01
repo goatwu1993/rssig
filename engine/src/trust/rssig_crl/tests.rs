@@ -256,13 +256,20 @@ fn a_stand_in_that_does_not_encode_is_not_judged() {
 /// CRL-016: only a CRL refused as delta or indirect is read again, and its
 /// issuingDistributionPoint is held to its fields' order (CRL-067) and its
 /// extensions to one each (CRL-060) as in the first reading, and each
-/// invalidityDate to a GeneralizedTime (CRL-071).
+/// invalidityDate to a GeneralizedTime (CRL-071). One with a
+/// value of 65,535 octets is not read (CRL-076).
 #[test]
 fn the_entries_of_a_delta_or_indirect_crl_are_read_if_nothing_else_is_wrong() {
     let delta = ce(27, Some(&[0xff]), &[0x02, 0x01, 0x01]);
     let point = |fields: &[u8]| ce(28, Some(&[0xff]), &tlv(0x30, fields));
     let unknown = ce(46, None, &[0x05, 0x00]);
+    let of_length = |octets: usize| ce(46, None, &vec![0; octets]);
+    // The list around the extension is longer, and held to the same bound.
+    let (longest, long) = (of_length(SIZE_LIMIT - 400), of_length(SIZE_LIMIT));
     for (extensions, read_again) in [
+        (vec![CRL_NUMBER, &delta, &longest], true),
+        (vec![CRL_NUMBER, &delta, &long], false),
+        (vec![CRL_NUMBER, &point(&[0x84, 1, 0xff]), &long], false),
         (vec![CRL_NUMBER, &delta], true),
         (vec![CRL_NUMBER, &point(&[0x84, 1, 0xff])], true),
         (vec![CRL_NUMBER, &delta, &point(&[0x81, 1, 0xff])], true),
@@ -336,13 +343,8 @@ fn a_crl_too_large_for_its_stand_in_is_not_judged_for_that() {
             );
             assert_eq!(encoded.unwrap_err().kind(), ::der::ErrorKind::Overflow);
         } else {
-            // Judged: here rejected for its crlExtensions of 65,535 octets
-            // or more, as the same CRL with nextUpdate is.
-            assert_eq!(
-                reading,
-                CrlReading::Rejected(CrlDefect::MalformedExtensions),
-                "{len}"
-            );
+            // Judged, and used whatever the length of its extension (CRL-076).
+            assert_eq!(reading, CrlReading::Admitted, "{len}");
             assert_eq!(encoded, Ok(DER_MAX));
         }
     }
@@ -1259,11 +1261,95 @@ fn each_rule_reads_as_webpki_reads_it() {
     }
 }
 
-/// The size limits (`MAX_SIZE` and the reader's own): a CRL, its
-/// tbsCertList and its list of entries may hold 65,535 octets or more; an
-/// entry, the issuer and crlExtensions may not.
+/// CRL-076: every value the reader reads may hold 65,535 octets or more, and
+/// webpki takes one so long only as the CRL, its tbsCertList and its list of
+/// entries: each reading without that bound is what the reader gives a short
+/// value. The rows of the serial and the OID show the reader alone: the
+/// decoding before it refuses both (CRL-T172, ALG-T009).
 #[test]
-fn the_crl_and_its_entries_may_be_large_and_nothing_else_may() {
+fn a_value_of_a_crl_may_be_of_any_length() {
+    let long = [0; SIZE_LIMIT];
+    let noncritical = ce(46, None, &long);
+    let point = |name: &[u8]| extended(&[CRL_NUMBER, &ce(28, None, &tlv(0x30, &tlv(0xa0, name)))]);
+    let mut issuer = Parts::new();
+    issuer.issuer = tlv(0x30, &long);
+    let mut algorithm = Parts::new();
+    algorithm.inner = tlv(0x30, &long);
+    algorithm.outer = algorithm.inner.clone();
+    let mut signature = Parts::new();
+    signature.signature = tlv(0x03, &long);
+    let mut serial = Parts::new();
+    serial.entries =
+        Parts::with_entries(&[&tlv(0x30, &cat(&[&tlv(0x02, &[1; SIZE_LIMIT]), TIME]))]);
+    let mut version = Parts::new();
+    version.version = tlv(0x02, &[1; SIZE_LIMIT]);
+    // webpki refuses it for the extension, rssig for the later date (CRL-071).
+    let mut utc = extended(&[CRL_NUMBER, &noncritical]);
+    utc.entries = with_entry_extensions(&[&ce(24, None, &tlv(0x17, b"250101000000Z"))]).entries;
+    for (name, parts, reading) in [
+        ("issuer", issuer, CrlReading::Admitted),
+        ("AlgorithmIdentifier", algorithm, CrlReading::Admitted),
+        ("signature", signature, CrlReading::Admitted),
+        ("serial", serial, CrlReading::Admitted),
+        (
+            "extension",
+            extended(&[CRL_NUMBER, &noncritical]),
+            CrlReading::Admitted,
+        ),
+        (
+            "extension's OID",
+            extended(&[
+                CRL_NUMBER,
+                &tlv(0x30, &cat(&[&tlv(0x06, &[1; SIZE_LIMIT]), &[4, 0]])),
+            ]),
+            CrlReading::Admitted,
+        ),
+        (
+            "fullName",
+            point(&tlv(0xa0, &tlv(0x86, &long))),
+            CrlReading::Admitted,
+        ),
+        (
+            "nameRelativeToCRLIssuer",
+            point(&tlv(0xa1, &long)),
+            CrlReading::Admitted,
+        ),
+        (
+            "entry extension",
+            with_entry_extensions(&[&noncritical]),
+            CrlReading::Admitted,
+        ),
+        // Any other rule holds, and names its own defect.
+        (
+            "critical extension",
+            extended(&[CRL_NUMBER, &ce(46, Some(&[0xff]), &long)]),
+            CrlReading::Rejected(CrlDefect::UnknownCriticalExtension),
+        ),
+        (
+            "critical entry extension",
+            with_entry_extensions(&[&ce(46, Some(&[0xff]), &long)]),
+            CrlReading::Rejected(CrlDefect::UnknownCriticalExtension),
+        ),
+        (
+            "cRLNumber",
+            extended(&[&ce(20, None, &tlv(0x02, &[1; SIZE_LIMIT]))]),
+            CrlReading::Rejected(CrlDefect::InvalidCrlNumber),
+        ),
+        ("version", version, malformed("BadDer")),
+        (
+            "extension, and a UTCTime as the invalidityDate",
+            utc,
+            malformed("BadDerTime"),
+        ),
+    ] {
+        let der = parts.der();
+        assert_eq!(verdict(&der), reading, "{name}");
+        let webpki = crate::trust::webpki_crl::verdict(&der);
+        assert_eq!(webpki_reading(&der), webpki, "{name}");
+        assert!(matches!(webpki, CrlReading::Rejected(_)), "{name}");
+        assert_eq!(has_long_value(&der), webpki != reading, "{name}");
+    }
+    // A list of entries so long is no such value: webpki reads it too.
     let entries: Vec<Vec<u8>> = (0..5000).map(|_| entry(&[])).collect();
     let refs: Vec<&[u8]> = entries.iter().map(Vec::as_slice).collect();
     let mut parts = Parts::new();
@@ -1271,37 +1357,14 @@ fn the_crl_and_its_entries_may_be_large_and_nothing_else_may() {
     let der = parts.der();
     assert!(der.len() > 0x1_0000);
     assert_eq!(verdict(&der), CrlReading::Admitted);
-    let mut parts = Parts::new();
-    parts.issuer = tlv(0x30, &vec![0x05; 0xffff]);
-    assert_eq!(verdict(&parts.der()), malformed("BadDer"));
-    let mut parts = Parts::new();
-    parts.extensions = Parts::with_extensions(&[CRL_NUMBER, &ce(46, None, &vec![0; 0xffff])]);
-    assert_eq!(
-        verdict(&parts.der()),
-        CrlReading::Rejected(CrlDefect::MalformedExtensions)
-    );
-    let mut parts = Parts::new();
-    parts.entries = Parts::with_entries(&[&tlv(
-        0x30,
-        &cat(&[
-            &[0x02, 0x01, 0x01],
-            TIME,
-            &tlv(0x30, &ce(46, None, &vec![0; 0xffff])),
-        ]),
-    )]);
-    assert_eq!(
-        verdict(&parts.der()),
-        malformed("TrailingData(RevokedCertEntry)")
-    );
-    // The CRL, its tbsCertList and its entries refuse a value of 2^32 - 1
-    // octets or more (webpki `der.rs`, `MAX_DER_SIZE`): no test can hold
-    // one, so the bound is pinned as a value, and the limit is shown to
-    // decide where the octets are present.
+    assert!(!has_long_value(&der));
+    // The bound of all of them, 2^32 - 1 octets: no test can hold so many, so
+    // it is pinned as a value, and shown to decide where the octets are present.
     assert_eq!(MAX_SIZE, 0xffff_ffff);
     let three = [0x30, 0x03, 0x00, 0x00, 0x00];
-    assert!(Reader::new(&three).expect_limited(SEQUENCE, 4).is_ok());
+    assert!(Reader::with_limit(&three, 4).expect(SEQUENCE).is_ok());
     assert_eq!(
-        Reader::new(&three).expect_limited(SEQUENCE, 3),
+        Reader::with_limit(&three, 3).expect(SEQUENCE),
         Err(PathError::BadDer)
     );
 }

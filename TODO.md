@@ -68,7 +68,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T171` | CRL-T170 fix: Decide whether a CRL holding a value of 65,535 octets or more is usable (owner decision) |
+| `CRL` | `CRL-T173` | CRL-T172 fix: Decide if a CRL that lists a serial number over 21 octets is usable (owner decision) |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T089` | PATH-T088 test: Pin a file whose first path, inside an email constraint, fails later |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
@@ -377,9 +377,12 @@ that.
 - [ ] **CRL-T169** feat: Decide whether a CRL with onlySomeReasons counts for its reasons (owner decision).
   rssig refuses it alone, as webpki does. Bouncy Castle collects reasons over CRLs until all are covered; OpenSSL does
   so only with `X509_V_FLAG_EXTENDED_CRL_SUPPORT`, off by default (CRL-056, "Sources"). Using it accepts more.
-- [ ] **CRL-T170** fix: Decide whether a CRL holding a value of 65,535 octets or more is usable (owner decision).
-  The reader takes webpki's bound for every value but the CRL, its tbsCertList and its list of entries. RFC 5280 has
-  none, and OpenSSL and Bouncy Castle use such a CRL (CRL-056, "Sources"). Using it accepts more.
+- [ ] **CRL-T171** fix: Decide if a delta or indirect CRL with a long value is set aside (owner decision).
+  Beside a full CRL, CRL-016 discounts a delta CRL's removeFromCRL and another CA's entry in an indirect CRL, but not
+  where a value CRL-076 names has 65,535 octets or more, as before CRL-T170. Discounting them there accepts more.
+- [ ] **CRL-T172** fix: Decide if a CRL that lists a serial number over 21 octets is usable (owner decision).
+  `x509-cert` refuses to decode it, so the command stops at loading it; OpenSSL and Bouncy Castle read it
+  (CRL-056, "Sources"). Using it accepts more (CRL-076). Found by the review of PR #590.
 - [ ] **CRL-T155** test: Give the retrieval fuzz target a source that names the URL a body came from.
   `fetched_from` in `engine/src/retrieval.rs` screens a URL a source names beside the point. `verify_retrieval` names
   none, and no other target reaches it. Found by the review of BUILD-T050 (PR #473).

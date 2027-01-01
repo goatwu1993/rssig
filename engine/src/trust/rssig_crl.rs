@@ -6,13 +6,15 @@
 //! It admits and rejects exactly the CRLs webpki 0.103.16's
 //! `BorrowedCertRevocationList::from_der` and `to_owned` do, every entry
 //! read, with the same error at the same place (CRL-056, CRL-057), but for
-//! five rules webpki lacks (`Rules::Rssig`): a CRL, or an entry, that repeats
+//! six rules of its own (`Rules::Rssig`): a CRL, or an entry, that repeats
 //! an extension is rejected (CRL-060), and so is an issuingDistributionPoint
 //! whose fields are out of order or repeated (CRL-067), and an invalidityDate
 //! that is a UTCTime (CRL-071); and one that names its
 //! point relative to the CRL's issuer is admitted (CRL-056), which webpki
 //! refuses as it does one that names no point, and so is one with a date before
-//! 1970 (CRL-071), which webpki does not read. The rejection is part
+//! 1970 (CRL-071), which webpki does not read, and one with a value of 65,535
+//! octets or longer (CRL-076), which webpki takes only as the CRL, its
+//! tbsCertList and its list of entries. The rejection is part
 //! of what is reported (`crl_reading.rs`). The rules, in the order they are checked,
 //! with webpki's source for each:
 //!
@@ -59,12 +61,12 @@
 //! reader departs alike, and the spot names the task that decides it. With
 //! the test-only `crl-differential` feature, webpki reads every CRL this
 //! reader reads and any difference but the predicted differences (CRL-T094,
-//! CRL-060, CRL-067, CRL-056, CRL-071) panics (`crl_differential.rs`).
+//! CRL-060, CRL-067, CRL-056, CRL-071, CRL-076) panics (`crl_differential.rs`).
 use super::crl_reading::{CrlDefect, CrlReading, Malformation, Unjudged};
 use super::rssig_path::PathError;
 use super::rssig_path::reader::{
-    CONTEXT_0, INTEGER, OCTET_STRING, OID, Reader, SEQUENCE, UTC_TIME, nested, nonnegative_integer,
-    optional_boolean, read_all, small_unsigned, whole_octets,
+    CONTEXT_0, INTEGER, OCTET_STRING, OID, Reader, SEQUENCE, SIZE_LIMIT, UTC_TIME, nested,
+    nonnegative_integer, optional_boolean, read_all, read_whole, small_unsigned, whole_octets,
 };
 use super::rssig_path::{Reading, read_time};
 #[cfg(test)]
@@ -162,7 +164,7 @@ pub(super) fn reading(der: &[u8]) -> CrlReading {
 }
 
 /// The verdict of the reader without rssig's own rules (CRL-060, CRL-067,
-/// CRL-071 and the relative name of CRL-056): what webpki reads `der` as, which the CRL
+/// CRL-071, CRL-076 and the relative name of CRL-056): what webpki reads `der` as, which the CRL
 /// differential predicts for a CRL one of them reads otherwise, and the
 /// revocation cross-check for one webpki cannot be handed.
 #[cfg(any(
@@ -193,6 +195,17 @@ pub(super) fn named_in_full(der: &[u8]) -> Option<alloc::vec::Vec<u8>> {
     Some(named)
 }
 
+/// Whether webpki reads `der` otherwise for a value longer than it takes
+/// (CRL-076): it then refuses the CRL there, and reads nothing after it.
+#[cfg(any(
+    test,
+    feature = "crl-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
+pub(super) fn has_long_value(der: &[u8]) -> bool {
+    read_by(der, Rules::WebpkiOfAnyLength) != webpki_reading(der)
+}
+
 fn read_by(der: &[u8], rules: Rules) -> CrlReading {
     match certificate_list(der, rules) {
         Ok(()) => CrlReading::Admitted,
@@ -208,20 +221,29 @@ enum Rules {
     /// repeated (CRL-067), or an invalidityDate that is a UTCTime (CRL-071), is
     /// rejected, and one that names its point relative
     /// to the CRL's issuer is admitted (CRL-056), as is one with a date before
-    /// 1970 (CRL-071).
+    /// 1970 (CRL-071) or a long value (CRL-076).
     Rssig,
     /// rssig's, but a delta CRL, an indirect one and one that names no
-    /// distribution point are read to the end ([`entries_are_read`]).
+    /// distribution point are read to the end ([`entries_are_read`]), and one
+    /// with a long value is not (CRL-076).
     Entries,
     /// webpki 0.103.16's alone, which repeats only the
     /// issuingDistributionPoint, reasonCode and invalidityDate refuse, and
-    /// which takes no point but a fullName and no date before 1970.
+    /// which takes no point but a fullName, no date before 1970 and no long
+    /// value.
     #[cfg(any(
         test,
         feature = "crl-differential",
         all(feature = "revocation-crosscheck", debug_assertions)
     ))]
     Webpki,
+    /// webpki's, without its bound on a value ([`has_long_value`]).
+    #[cfg(any(
+        test,
+        feature = "crl-differential",
+        all(feature = "revocation-crosscheck", debug_assertions)
+    ))]
+    WebpkiOfAnyLength,
 }
 
 impl Rules {
@@ -251,8 +273,35 @@ impl Rules {
                 feature = "crl-differential",
                 all(feature = "revocation-crosscheck", debug_assertions)
             ))]
-            Self::Webpki => super::rssig_path::FROM_1970,
+            Self::Webpki | Self::WebpkiOfAnyLength => super::rssig_path::FROM_1970,
         }
+    }
+
+    /// A value of this many octets or more is refused (CRL-076).
+    fn limit(self) -> usize {
+        match self {
+            #[cfg(any(
+                test,
+                feature = "crl-differential",
+                all(feature = "revocation-crosscheck", debug_assertions)
+            ))]
+            Self::Webpki => SIZE_LIMIT,
+            // What a delta or an indirect CRL lists keeps counting where a
+            // value is longer (CRL-T171).
+            Self::Entries => SIZE_LIMIT,
+            _ => MAX_SIZE,
+        }
+    }
+
+    /// Whether a point named relative to the CRL's issuer is refused, as
+    /// webpki does (CRL-056).
+    #[cfg(any(
+        test,
+        feature = "crl-differential",
+        all(feature = "revocation-crosscheck", debug_assertions)
+    ))]
+    fn refuses_relative_point(self) -> bool {
+        matches!(self, Self::Webpki | Self::WebpkiOfAnyLength)
     }
 }
 
@@ -337,10 +386,9 @@ pub(super) fn without_next_update_of_length(
     (crl, bytes)
 }
 
-/// A value of this many octets or more is refused in the three places
-/// webpki reads with its largest limit (`der.rs`, `MAX_DER_SIZE`): the CRL,
-/// its tbsCertList and its list of entries. Every other value has the
-/// reader's own limit (`reader.rs`, `SIZE_LIMIT`).
+/// A value of this many octets or more is refused (CRL-076): webpki's largest
+/// limit (`der.rs`, `MAX_DER_SIZE`), which it has for the CRL, its tbsCertList
+/// and its list of entries alone.
 const MAX_SIZE: usize = 0xffff_ffff;
 
 /// The ENUMERATED tag (a reasonCode).
@@ -471,12 +519,15 @@ impl Fault {
 /// Read the CRL `der` (rules 1 to 6 of the module documentation).
 fn certificate_list(der: &[u8], rules: Rules) -> Result<(), Fault> {
     let outer = Fault::TrailingData(Structure::CertRevocationList);
-    let entries = read_all(der, outer.clone(), |reader| {
+    let whole = |value| Reader::with_limit(value, rules.limit());
+    let entries = read_whole(whole(der), outer.clone(), |reader| {
         let value = reader
             .expect_limited(SEQUENCE, MAX_SIZE)
             .map_err(|_| outer.clone())?;
-        let (tbs, algorithm) = read_all(value, outer.clone(), signed_data)?;
-        let (point, entries) = read_all(tbs, BAD_DER, |tbs| tbs_cert_list(tbs, algorithm, rules))?;
+        let (tbs, algorithm) = read_whole(whole(value), outer.clone(), signed_data)?;
+        let (point, entries) = read_whole(whole(tbs), BAD_DER, |tbs| {
+            tbs_cert_list(tbs, algorithm, rules)
+        })?;
         if let Some(point) = point {
             issuing_distribution_point(point, rules)?;
         }
@@ -484,7 +535,7 @@ fn certificate_list(der: &[u8], rules: Rules) -> Result<(), Fault> {
     })?;
     // Every entry, which webpki reads only once the CRL has read whole
     // (`to_owned`). A serial listed more than once is admitted (CRL-064).
-    let mut list = Reader::new(entries);
+    let mut list = whole(entries);
     while !list.at_end() {
         nested(
             &mut list,
@@ -639,7 +690,7 @@ fn issuing_distribution_point(value: &[u8], rules: Rules) -> Result<(), Fault> {
     // Only the first SEQUENCE is read: octets after it in the extension's
     // value are not looked at, as in webpki (CRL-057).
     nested(
-        &mut Reader::new(value),
+        &mut Reader::with_limit(value, rules.limit()),
         SEQUENCE,
         Fault::TrailingData(Structure::IssuingDistributionPoint),
         |fields| {
@@ -675,14 +726,14 @@ fn issuing_distribution_point(value: &[u8], rules: Rules) -> Result<(), Fault> {
     // whose names `loaded_crl.rs` reads (CRL-056); none, or a relative one
     // that holds nothing and so names no point, is unsupported; any other is
     // malformed. Octets after the name are not looked at.
-    match point.map(|point| (point, Reader::new(point).tlv())) {
+    match point.map(|point| (point, Reader::with_limit(point, rules.limit()).tlv())) {
         Some((_, Ok((0xa0, _)))) => Ok(()),
         #[cfg(any(
             test,
             feature = "crl-differential",
             all(feature = "revocation-crosscheck", debug_assertions)
         ))]
-        Some((point, Ok((0xa1, name)))) if rules == Rules::Webpki && !name.is_empty() => {
+        Some((point, Ok((0xa1, name)))) if rules.refuses_relative_point() && !name.is_empty() => {
             Err(Fault::IssuerRelativePoint(point.as_ptr() as usize))
         }
         Some((_, Ok((0xa1, name)))) if !name.is_empty() => Ok(()),
@@ -740,7 +791,7 @@ fn entry(der: &mut Reader<'_>, rules: Rules) -> Result<(), Fault> {
     if extensions.is_empty() {
         return Ok(());
     }
-    let mut list = Reader::new(extensions);
+    let mut list = Reader::with_limit(extensions, rules.limit());
     let mut reason = None;
     let mut invalidity = None;
     let mut seen = Seen::default();

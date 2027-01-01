@@ -643,9 +643,8 @@ fn what_a_failure_holds_of_a_crl_is_bounded() {
             serde_json::to_string(&report.display).unwrap().len()
         })
         .unwrap();
-    // Longer than the CRL reader reads (65,534 octets): a CRL it rejects
-    // still revokes beside a usable one, so only the CRL's own length
-    // bounds a value.
+    // Longer than any value of a certificate: only the CRL's own length bounds
+    // one of a CRL (CRL-076).
     const LONGEST: usize = 70_000;
     let largest = [32, 33, LONGEST]
         .into_iter()

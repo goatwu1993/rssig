@@ -12788,7 +12788,11 @@
         "path-014-bad-root-repeated-ski-beside-a-clean-copy",
         "path-014-bad-root-repeated-ski-before-a-clean-copy",
         "path-014-bad-root-repeated-ski-fetch-asks-nothing",
-        "path-014-good-root-of-another-key-repeats-ski"
+        "path-014-good-root-of-another-key-repeats-ski",
+        "crl-076-good-long-extension",
+        "crl-076-good-long-extension-supersedes-an-older-listing",
+        "crl-076-bad-long-extension-revoked-leaf",
+        "crl-076-bad-long-critical-extension"
       ]
     },
     {
@@ -14406,7 +14410,8 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-071-bad-revocation-date-before-1970"
+        "crl-071-bad-revocation-date-before-1970",
+        "crl-076-good-long-extension-supersedes-an-older-listing"
       ]
     },
     {
@@ -14439,6 +14444,55 @@
       },
       "cases": [
         "crl-071-good-other-revoked-before-1970"
+      ]
+    },
+    {
+      "file": "crl-issuer-long-extension.crl",
+      "sha256": "71aefc10482e16fd21d27b25558a4cc45ebc325ac23922beabf7609124ea3d70",
+      "bytes": 65743,
+      "description": "CRL-076: a CRL of the PATH-T001 issuer (key 41), correctly signed, with an extension 1.2.3.4.5 of 65,535 zero octets, not critical. Expected outcome under path-root.der: good-path-basic.exe verifies, also beside the older crl-issuer-revoked-leaf-before-1970.crl.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-076-good-long-extension",
+        "crl-076-good-long-extension-supersedes-an-older-listing"
+      ]
+    },
+    {
+      "file": "crl-issuer-long-extension-revoked-leaf.crl",
+      "sha256": "09b6806ded0dfcac41b6f3df96b4ec47288c645e9105381f53edf658577c1687",
+      "bytes": 65767,
+      "description": "CRL-076: a CRL of the PATH-T001 issuer (key 41), correctly signed, with the extension of crl-issuer-long-extension.crl and one entry, the signer's. Expected outcome under path-root.der: certificate_revoked.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-076-bad-long-extension-revoked-leaf"
+      ]
+    },
+    {
+      "file": "crl-issuer-long-critical-extension.crl",
+      "sha256": "a0625c6e3efb0217a8c4ab1ebf7819cde4a73e64a94131f3127aedd05c5cb43a",
+      "bytes": 65746,
+      "description": "CRL-076: a CRL of the PATH-T001 issuer (key 41), correctly signed, with the extension of crl-issuer-long-extension.crl marked critical. Expected outcome under path-root.der: invalid_crl.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-076-bad-long-critical-extension"
       ]
     },
     {
@@ -15133,7 +15187,11 @@
         "path-023-good-rollover-beside-a-cross-certificate-with-empty-constraints",
         "path-023-good-rollover-beside-a-root-with-empty-constraints",
         "path-039-good-rollover-beside-a-cross-certificate-without-ski",
-        "path-014-good-fetch-completes-a-path-beside-a-revoked-one-to-a-root-that-repeats-ski"
+        "path-014-good-fetch-completes-a-path-beside-a-revoked-one-to-a-root-that-repeats-ski",
+        "crl-076-good-long-extension",
+        "crl-076-good-long-extension-supersedes-an-older-listing",
+        "crl-076-bad-long-extension-revoked-leaf",
+        "crl-076-bad-long-critical-extension"
       ]
     },
     {
@@ -15395,7 +15453,11 @@
         "path-014-bad-root-repeated-ski-beside-a-clean-copy",
         "path-014-bad-root-repeated-ski-before-a-clean-copy",
         "path-014-good-fetch-completes-a-path-beside-a-revoked-one-to-a-root-that-repeats-ski",
-        "path-014-good-root-of-another-key-repeats-ski"
+        "path-014-good-root-of-another-key-repeats-ski",
+        "crl-076-good-long-extension",
+        "crl-076-good-long-extension-supersedes-an-older-listing",
+        "crl-076-bad-long-extension-revoked-leaf",
+        "crl-076-bad-long-critical-extension"
       ]
     },
     {

@@ -13,8 +13,8 @@
 //! read), apart from a CRL or entry that repeats an extension (CRL-060) and
 //! an issuingDistributionPoint with a field out of order or repeated
 //! (CRL-067), which webpki reads past, and an issuingDistributionPoint that
-//! names its point relative to the CRL's issuer (CRL-056), which webpki
-//! refuses. It gives each rejection the [`CrlDefect`] webpki's
+//! names its point relative to the CRL's issuer (CRL-056), a date before 1970
+//! (CRL-071) and a long value (CRL-076), which webpki refuses. It gives each rejection the [`CrlDefect`] webpki's
 //! error maps to,
 //! and, for [`CrlDefect::UnsupportedOrMalformed`], the [`Malformation`]
 //! webpki's error stands for (such as `bad_der` or

@@ -1192,6 +1192,13 @@ set aside before its own path work, so a file that only that work took past the
 verification budget can now verify by another signature. A refused file leaves
 its report room, and an open CRL source, to a later one.
 
+#### A CRL with a value of 65,535 octets or more is used
+
+A CRL with so long an extension, name or signature was `invalid_crl` at `revocation`.
+It is now used as any other
+([CRL-076](crl.md#crl-076-a-crl-is-usable-however-long-a-value-in-it-is)), so a file can
+verify by it, or fail with what it lists. No API changes.
+
 #### A security catalog verifies by its own signature
 
 A security catalog (`.cat`) was `ErrorCode::UnsupportedFormat` with
