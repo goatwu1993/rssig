@@ -1367,9 +1367,9 @@ fn verdict(code: u8, certificate: Option<&DecodedCertificate>) -> Result<(), Pat
             (3, Some(certificate)) => PathRejection::LacksCertSign(certificate),
             (6, Some(certificate)) => PathRejection::CertificateDefect(
                 certificate,
-                super::CertificateDefect::Repeated(::der::asn1::ObjectIdentifier::new_unwrap(
-                    "2.5.29.15",
-                )),
+                super::CertificateDefect::Repeated(
+                    ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.15").into(),
+                ),
             ),
             (7, Some(certificate)) => PathRejection::IssuedAfterSigning { certificate, at },
             (10, Some(certificate)) => PathRejection::ChainCarriesEku(certificate),

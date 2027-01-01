@@ -161,6 +161,7 @@ tsa-011-good-a-later-id-of-no-certificate accept signature accept TSA-011
 
 [rssig refuses, both accept]
 alg-001-cab-sha1-denied weak_algorithm accept accept ALG-001
+alg-001-cat-sha1-denied weak_algorithm accept accept ALG-001
 alg-001-msi-good-sha1 weak_algorithm accept accept ALG-001
 alg-001-navx-sha1-denied weak_algorithm accept accept ALG-001
 alg-001-powershell-sha1-denied weak_algorithm accept accept ALG-001
@@ -189,6 +190,7 @@ cab-004-pe-data-type malformed_cms accept accept CAB-004
 cab-004-pe-data-type-integrity-only malformed_cms accept accept CAB-004
 cab-005-nonzero-padding-before-digest malformed_cms accept accept CAB-005
 cab-005-nonzero-padding-integrity-only malformed_cms accept accept CAB-005
+cat-003-no-members malformed_cms accept accept CAT-003
 cli-010-a-body-past-the-retained-crl-cap revocation_unknown accept accept CRL-062
 cli-010-a-certificate-reached-with-the-retained-crls-full revocation_unknown accept accept LIMIT-002
 cms-002-bad-ecdsa-parameters invalid_signature accept accept CMS-002
@@ -433,7 +435,6 @@ path-026-a-purpose-of-64-octets-is-written invalid_eku accept accept PATH-007
 path-026-a-purpose-of-65-octets-is-given-by-length-and-digest invalid_eku accept accept PATH-007
 path-026-a-usage-failure-counts-a-17th-purpose invalid_eku accept accept PATH-007
 path-026-a-usage-failure-lists-16-purposes-whole invalid_eku accept accept PATH-007
-path-033-bad-leaf-extension-oid-of-two-octets malformed_cms accept accept PATH-033 ALG-T009
 path-033-crl-with-a-wide-arc-extension-id-revokes-beside-a-good-crl certificate_revoked accept accept PATH-033
 path-034-bad-leaf-universal-strings-in-one-rdn malformed_cms accept accept PATH-034 PATH-T050
 path-045-bad-leaf-unique-id-unused-bits certificate_chain_invalid accept accept PATH-045
@@ -604,7 +605,6 @@ crl-061-a-crl-with-an-empty-body-line-beside-a-good-crl-leaves-status-unknown re
 crl-061-a-crl-with-unused-base64-bits-set-after-a-good-crl-leaves-status-unknown revocation_unknown accept revocation CRL-061
 crl-061-a-crl-with-unused-base64-bits-set-beside-a-good-crl-leaves-status-unknown revocation_unknown accept revocation CRL-061
 crl-061-an-outer-length-padded-body-beside-a-good-crl-leaves-status-unknown revocation_unknown accept revocation CRL-061
-crl-061-refused-const-oid-body-beside-a-good-crl-leaves-status-unknown revocation_unknown revocation accept CRL-061
 crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown revocation_unknown revocation accept CRL-061
 crl-071-utctime-invalidity-date-of-another-certificate-refused invalid_crl revocation accept CRL-071
 crl-073-next-update-exact crl_expired accept revocation CRL-073

@@ -560,14 +560,16 @@ impl PathEvaluator<'_, '_> {
                 format_args!(
                     "candidate path rejected: certificate {:?} {}",
                     crate::report::name_display(&cert.tbs_certificate.subject),
-                    match defect {
+                    match &defect {
                         CertificateDefect::Repeated(oid) =>
-                            format!("repeats extension {}", crate::oid::dotted(&oid)),
-                        CertificateDefect::Malformed(oid, words) =>
-                            format!("has extension {} that {words}", crate::oid::dotted(&oid)),
+                            format!("repeats extension {}", crate::quoted::oid_in_words(oid)),
+                        CertificateDefect::Malformed(oid, words) => format!(
+                            "has extension {} that {words}",
+                            crate::quoted::oid_in_words(oid)
+                        ),
                         CertificateDefect::UnknownCritical(oid) => format!(
                             "has critical extension {} that rssig does not process",
-                            crate::oid::dotted(&oid)
+                            crate::quoted::oid_in_words(oid)
                         ),
                         CertificateDefect::EmptyIssuer => "has an empty issuer name".into(),
                     }
@@ -1094,7 +1096,7 @@ pub(super) fn path_error(
         // an extension (PATH-014), whose extension does not decode
         // (PATH-013), that has a critical extension rssig does not process
         // (PATH-006) or whose issuer name is empty (PATH-050).
-        certificate_defect_error(cert, *defect)
+        certificate_defect_error(cert, defect)
     } else {
         failure.report.clone()
     };
@@ -1306,7 +1308,10 @@ fn policy_rejection(
                 .find(|e| e.extn_id == oid)
                 .and_then(|e| policy::defect(oid.as_bytes(), e.extn_value.as_bytes()).flatten())
                 .unwrap_or(policy::DOES_NOT_DECODE);
-            PathRejection::CertificateDefect(certificate, CertificateDefect::Malformed(oid, words))
+            PathRejection::CertificateDefect(
+                certificate,
+                CertificateDefect::Malformed(oid.into(), words),
+            )
         }
         (failure, certificate) => PathRejection::Policy(failure, certificate),
     }

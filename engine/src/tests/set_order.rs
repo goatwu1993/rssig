@@ -835,9 +835,9 @@ fn on_processor() -> Duration {
 #[test]
 #[ignore = "measures; run by hand in a release build"]
 fn set_order_figures() {
+    use crate::x509_model::AttributeTypeAndValue;
     use ::der::Decode;
     use set_aside_figures::{each_row, given_row};
-    use x509_cert::attr::AttributeTypeAndValue;
     /// Members that fit in the 65,535 octets the path builder reads of a
     /// certificate.
     const CERTIFICATE: usize = 7_200;
@@ -1039,7 +1039,7 @@ fn set_order_figures() {
                 };
                 // The SignerInfo spells the issuer in DER order (CMS-003).
                 named.cert.tbs_certificate.issuer =
-                    x509_cert::name::Name::from_der(&wide_name(count, Order::Der)).unwrap();
+                    crate::x509_model::Name::from_der(&wide_name(count, Order::Der)).unwrap();
                 of_pe(
                     &pe_signed(&named, &[signer, ca], vec![]),
                     Some(&trust()),

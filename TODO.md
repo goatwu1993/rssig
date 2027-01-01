@@ -73,7 +73,7 @@ that.
 | `PATH` | `PATH-T089` | PATH-T088 test: Pin a file whose first path, inside an email constraint, fails later |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
 | `CMS` | `CMS-T026` | CMS-T025 test: Give the specification's cases paths that do not name the checkout |
-| `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
+| `ALG` | `ALG-T019` | ALG-T018 fix: Read an OID const-oid cannot hold inside an extension's value |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
 | `LIMIT` | `LIMIT-T089` | LIMIT-T088 fix: Refuse or read once a package's deflated entries of blocks that hold nothing |
 | `POLICY` | `POLICY-T017` | POLICY-T016 fix: Decide if a CRL source is asked where a bundle's binding lacks just a CRL (owner decision) |
@@ -1205,23 +1205,9 @@ that.
 
 ### ALG
 
-- [ ] **ALG-T009** fix: Read the valid DER OIDs in a certificate or CRL that const-oid cannot hold.
-  Owner decision (2026-12-10, Claude conversation, ALG-T008; recorded in PATH-033): read any valid
-  DER OID in a certificate or CRL exactly, as OpenSSL and Bouncy Castle do; a reject-to-accept move, approved.
-  x509-cert refuses the whole certificate or CRL for a valid DER OID (X.690 8.19) of
-  fewer than three or more than 39 content octets, with a first sub-identifier of
-  120 or more, or with an arc of five octets whose last is 0x10 or more or of six
-  or more, in an AlgorithmIdentifier, a name attribute's type or an extension id,
-  because its `ObjectIdentifier` holds at most 39 octets. Reading them needs a
-  decoder that holds an OID as its octets in place of x509-cert's (an own
-  certificate and CRL model, or one of x509-cert's types with a wider OID; the
-  engine reads x509-cert's types in `trust.rs` and its modules and in `report.rs`), and the
-  `oid::certificate_from_der` and `oid::crl_from_der` boundary is where it goes.
-  The fixtures `bad-cert-oid-{short,long,root-2,six-octet-arc}.exe` and their
-  `path-033-name-oid-*-const-oid-refuses` cases pin today's refusal only: their certificates are rewritten and
-  not re-signed, so they would fail on signature once read. This task builds re-signed fixtures with a matching
-  root, one per class and position (an algorithm, a name attribute, an extension id) and for a CRL, and flips the cases to accepted.
-  From PR #238 (ALG-T008).
+- [ ] **ALG-T018** fix: Read an OID const-oid cannot hold inside an extension's value.
+  One in a certificate's extension (a policy's is read) or a `tsa` name fails its path or token; in a CRL's key id
+  or its signer's extension it hides a revocation. Owner decision (PR #580): merge ALG-T009, then read them.
 
 ## P2 — Interoperability and existing-format coverage
 

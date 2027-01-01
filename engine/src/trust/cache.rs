@@ -374,7 +374,7 @@ pub(super) struct ReadRoots {
 }
 
 /// A configured root and its extension that does not decode (PATH-013).
-pub(super) type UndecodableRoot = (DecodedCertificate, ::der::asn1::ObjectIdentifier);
+pub(super) type UndecodableRoot = (DecodedCertificate, crate::x509_model::Oid);
 
 impl ReadRoots {
     fn new(key: Arc<Vec<CertificateDer<'static>>>) -> Self {

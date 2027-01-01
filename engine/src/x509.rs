@@ -55,7 +55,7 @@ struct HeldCertificate {
     der: Arc<[u8]>,
     sha256: String,
     /// Shared as `der` is: a result holds one decoding of a certificate.
-    certificate: Arc<x509_cert::Certificate>,
+    certificate: Arc<crate::x509_model::Certificate>,
 }
 
 impl Certificate {
@@ -164,7 +164,7 @@ impl Certificate {
     /// made of those octets: nothing is decoded or hashed again.
     pub(crate) fn shared(
         der: Arc<[u8]>,
-        certificate: Arc<x509_cert::Certificate>,
+        certificate: Arc<crate::x509_model::Certificate>,
         sha256: &str,
     ) -> Self {
         Self(Arc::new(HeldCertificate {
@@ -176,7 +176,7 @@ impl Certificate {
 
     /// The decoded certificate, for the engine's own judgements.
     #[cfg(feature = "appx")]
-    pub(crate) fn decoded(&self) -> &x509_cert::Certificate {
+    pub(crate) fn decoded(&self) -> &crate::x509_model::Certificate {
         &self.0.certificate
     }
 
@@ -193,7 +193,7 @@ impl Certificate {
         CertificateReport::new(&self.0.certificate, &self.0.der)
     }
 
-    fn tbs(&self) -> &x509_cert::TbsCertificate {
+    fn tbs(&self) -> &crate::x509_model::TbsCertificate {
         &self.0.certificate.tbs_certificate
     }
 }
@@ -212,10 +212,10 @@ struct HeldCrl {
     /// Shared with the trust store that held it, when one did.
     der: Arc<[u8]>,
     sha256: String,
-    issuer: x509_cert::name::Name,
+    issuer: crate::x509_model::Name,
     dates: crate::early_time::CrlDates,
-    signature_algorithm: ::der::asn1::ObjectIdentifier,
-    extensions: Vec<x509_cert::ext::Extension>,
+    signature_algorithm: crate::x509_model::Oid,
+    extensions: Vec<crate::x509_model::Extension>,
 }
 
 impl Crl {
@@ -249,9 +249,9 @@ impl Crl {
     /// is `sha256`, in hex: nothing is decoded or hashed again.
     pub(crate) fn of(
         der: Arc<[u8]>,
-        tbs: &x509_cert::crl::TbsCertList,
+        tbs: &crate::x509_model::TbsCertList,
         dates: crate::early_time::CrlDates,
-        signature_algorithm: &::der::asn1::ObjectIdentifier,
+        signature_algorithm: &crate::x509_model::Oid,
         sha256: String,
     ) -> Self {
         Self(Arc::new(HeldCrl {
@@ -259,7 +259,7 @@ impl Crl {
             sha256,
             issuer: tbs.issuer.clone(),
             dates,
-            signature_algorithm: *signature_algorithm,
+            signature_algorithm: signature_algorithm.clone(),
             extensions: tbs.crl_extensions.clone().unwrap_or_default(),
         }))
     }

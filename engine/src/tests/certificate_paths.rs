@@ -1,7 +1,8 @@
 //! PATH-T001 maintenance builders: public deterministic keys, inert signed PE files.
 use super::*;
+use crate::x509_model::Extension;
 use ::der::asn1::{ObjectIdentifier, OctetString};
-use x509_cert::ext::{Extension, pkix::BasicConstraints};
+use x509_cert::ext::pkix::BasicConstraints;
 
 /// CRL-T001 distribution-point fixtures. First the single-point signer: the point
 /// it lists, another point, and the issuer CRL partitions as (label, scope,
@@ -736,7 +737,7 @@ pub(super) fn certificate(
             not_after: tm(NOW + 10000),
         },
         name(subject),
-        SubjectPublicKeyInfoOwned::from_key(*subject_key.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(*subject_key.verifying_key()).unwrap(),
         issuer_key,
     )
     .unwrap();
@@ -803,6 +804,13 @@ pub(super) fn extension(cert: &mut Certificate, oid: &str, critical: bool, value
         });
     }
 }
+/// The subject of the certificate ALG-T009 adds to a file, on no path.
+const UNUSED: &str = "unused";
+/// Whether `cert` names an algorithm no reader here knows, so that the checks
+/// of a fixture's keys and signatures have nothing to ask of it.
+fn of_unknown_algorithm(cert: &Certificate) -> bool {
+    cert.tbs_certificate.subject == name(UNUSED) && cert.signature_algorithm.oid.held().is_none()
+}
 /// Whether `name` is a fixture of PATH-033 that rssig does not read: a
 /// certificate with a padded OID, which is no DER OID.
 fn is_refused_oid_fixture(name: &str) -> bool {
@@ -838,11 +846,10 @@ fn ber_take(input: &[u8]) -> (&[u8], &[u8], &[u8]) {
     )
 }
 /// An extension whose id is exactly the octets `id`, whatever they read as
-/// (ALG-T008): const-oid keeps the octets it is given and writes them back
-/// unchanged, so this builds an id that is no DER OID.
+/// (ALG-T008), so also an id that is no DER OID.
 pub(super) fn octets_extension(id: &[u8], critical: bool, value: Vec<u8>) -> Extension {
     Extension {
-        extn_id: ObjectIdentifier::from_bytes(id).unwrap(),
+        extn_id: crate::x509_model::Oid::unchecked(id),
         critical,
         extn_value: OctetString::new(value).unwrap(),
     }
@@ -914,7 +921,7 @@ fn email_subject() -> Name {
         tlv(0x16, b"publisher@mail.invalid"),
     ]);
     subject.0.push(
-        x509_cert::name::RelativeDistinguishedName::from_der(&tlv(0x31, &attribute)).unwrap(),
+        crate::x509_model::RelativeDistinguishedName::from_der(&tlv(0x31, &attribute)).unwrap(),
     );
     subject
 }
@@ -1142,10 +1149,8 @@ fn write_crl_named(
     window: (u64, u64),
     issuer_name: Name,
 ) {
-    use x509_cert::{
-        Version,
-        crl::{CertificateList, TbsCertList},
-    };
+    use crate::x509_model::{CertificateList, TbsCertList};
+    use x509_cert::Version;
     let algorithm = issuer.signature_algorithm.clone();
     let mut crl_extensions = vec![Extension {
         extn_id: "2.5.29.20".parse().unwrap(),
@@ -1175,7 +1180,7 @@ fn write_crl_named(
         this_update: tm(window.0),
         next_update: Some(tm(window.1)),
         revoked_certificates: revoked.map(|serial| {
-            vec![x509_cert::crl::RevokedCert {
+            vec![crate::x509_model::RevokedCert {
                 serial_number: SerialNumber::from(serial),
                 revocation_date: tm(NOW - 50),
                 crl_entry_extensions: None,
@@ -1206,7 +1211,7 @@ fn write_scoped_crl(
         extn_value: OctetString::new(value).unwrap(),
     });
     let entries = revoked.map(|cert| {
-        vec![x509_cert::crl::RevokedCert {
+        vec![crate::x509_model::RevokedCert {
             serial_number: cert.tbs_certificate.serial_number.clone(),
             revocation_date: tm(NOW - 50),
             crl_entry_extensions: None,
@@ -1239,7 +1244,7 @@ fn write_scoped_crl_revoking(
     };
     let entries = serials
         .iter()
-        .map(|serial| x509_cert::crl::RevokedCert {
+        .map(|serial| crate::x509_model::RevokedCert {
             serial_number: SerialNumber::from(*serial),
             revocation_date: tm(NOW - 50),
             crl_entry_extensions: None,
@@ -1417,9 +1422,9 @@ fn generate(out: &mut Files) {
     // to 32 bits and prints as commonName and subjectKeyIdentifier: read as
     // written (PATH-033).
     let attribute = |id: &[u8], text: &str| {
-        x509_cert::name::RelativeDistinguishedName::try_from(vec![
-            x509_cert::attr::AttributeTypeAndValue {
-                oid: ObjectIdentifier::from_bytes(id).unwrap(),
+        crate::x509_model::RelativeDistinguishedName::try_from(vec![
+            crate::x509_model::AttributeTypeAndValue {
+                oid: crate::x509_model::Oid::unchecked(id),
                 value: ::der::Any::new(::der::Tag::Utf8String, text.as_bytes()).unwrap(),
             },
         ])
@@ -1441,6 +1446,49 @@ fn generate(out: &mut Files) {
         changed.tbs_certificate.subject.0.push(attribute(id, text));
         sign(&mut changed, &ca_key);
         write_pe(out, file, &changed, core::slice::from_ref(&ca));
+    }
+    // ALG-T009: for each class of valid DER OID that const-oid refuses, the
+    // narrow change of `good-path-basic.exe` whose signer has it as the type of
+    // one more attribute of its subject and as the id of one more extension,
+    // noncritical, and which carries one more certificate, on no path, that
+    // names it as its signature's and its key's algorithm.
+    for (class, id, _) in super::certificate_oids::refused_by_const_oid() {
+        let mut changed = leaf.clone();
+        changed
+            .tbs_certificate
+            .subject
+            .0
+            .push(attribute(&id, class));
+        let extensions = changed.tbs_certificate.extensions.as_mut().unwrap();
+        extensions.push(octets_extension(&id, false, tlv(5, &[])));
+        sign(&mut changed, &ca_key);
+        let mut unused = certificate(UNUSED, 160, &other_key, "issuer", &ca_key, false);
+        let id = crate::x509_model::Oid::unchecked(&id);
+        unused.tbs_certificate.signature.oid = id.clone();
+        unused.tbs_certificate.subject_public_key_info.algorithm.oid = id.clone();
+        unused.signature_algorithm.oid = id;
+        sign(&mut unused, &ca_key);
+        write_pe(
+            out,
+            &format!("good-path-cert-oid-{class}"),
+            &changed,
+            &[ca.clone(), unused],
+        );
+    }
+    // ALG-T009: such an extension id, critical: an extension rssig does not
+    // process (PATH-006).
+    // The longer one an error gives by its length and SHA-256 (LIMIT-013).
+    for (class, id) in [("short", &[0x2a, 0x03][..]), ("long", &[0x2a; 65])] {
+        let mut changed = leaf.clone();
+        let extensions = changed.tbs_certificate.extensions.as_mut().unwrap();
+        extensions.push(octets_extension(id, true, tlv(5, &[])));
+        sign(&mut changed, &ca_key);
+        write_pe(
+            out,
+            &format!("bad-path-leaf-critical-extension-oid-{class}"),
+            &changed,
+            core::slice::from_ref(&ca),
+        );
     }
     // The same for an OID inside an extension's value, which no decoder here
     // checks: the CA's extKeyUsage lists codeSigning and a purpose written
@@ -1579,33 +1627,35 @@ fn generate(out: &mut Files) {
             revoked.then_some(&scoped),
         );
     }
-    // ALG-T008 (PATH-033): the issuer's CRL that revokes the same signer, a
-    // full CRL (no issuingDistributionPoint) with a non-critical extension whose
-    // id is the valid DER OID 2.5.29.4294967310 (`55 1d 90 80 80 80 0e`, which
-    // const-oid prints as 2.5.29.14). It is read as written and revokes; a
-    // verifier that refused its extension would not load it, and a second
-    // current CRL of the issuer that lists nothing would decide the signer good.
-    put(
-        out,
-        "crl-issuer-extension-oid-wide-arc-revoked.crl",
-        crl_applicability::crl_full(
-            &ca.tbs_certificate.subject.to_string(),
-            &ca_key,
-            NOW - 100,
-            Some(NOW + 1000),
-            None,
-            vec![octets_extension(
-                &[0x55, 0x1d, 0x90, 0x80, 0x80, 0x80, 0x0e],
-                false,
-                tlv(5, &[]),
-            )],
-            Some(vec![x509_cert::crl::RevokedCert {
-                serial_number: scoped.tbs_certificate.serial_number.clone(),
-                revocation_date: tm(NOW - 50),
-                crl_entry_extensions: None,
-            }]),
-        ),
-    );
+    // ALG-T008, ALG-T009 (PATH-033): the issuer's CRL that revokes the same
+    // signer, a full CRL (no issuingDistributionPoint) with a non-critical
+    // extension whose id is a valid DER OID const-oid misreads (2.5.29.4294967310,
+    // `55 1d 90 80 80 80 0e`, printed 2.5.29.14) or refuses (1.2.3, `2a 03`). It
+    // is read as written and revokes; a verifier that refused its extension
+    // would not load it, and a second current CRL of the issuer that lists
+    // nothing would decide the signer good.
+    for (label, id) in [
+        ("wide-arc", &[0x55, 0x1d, 0x90, 0x80, 0x80, 0x80, 0x0e][..]),
+        ("short", &[0x2a, 0x03][..]),
+    ] {
+        put(
+            out,
+            format!("crl-issuer-extension-oid-{label}-revoked.crl"),
+            crl_applicability::crl_full(
+                &ca.tbs_certificate.subject.to_string(),
+                &ca_key,
+                NOW - 100,
+                Some(NOW + 1000),
+                None,
+                vec![octets_extension(id, false, tlv(5, &[]))],
+                Some(vec![crate::x509_model::RevokedCert {
+                    serial_number: scoped.tbs_certificate.serial_number.clone(),
+                    revocation_date: tm(NOW - 50),
+                    crl_entry_extensions: None,
+                }]),
+            ),
+        );
+    }
     // ALG-T008 (PATH-033): the same CRL with its extension id padded, `55 1d 80
     // 0e` (keyUsage's arc 15 with a padding 0x80 octet, no DER OID): refused
     // when a source returns it, so it adds nothing, and leaves the issuer's
@@ -1624,7 +1674,7 @@ fn generate(out: &mut Files) {
                 false,
                 tlv(5, &[]),
             )],
-            Some(vec![x509_cert::crl::RevokedCert {
+            Some(vec![crate::x509_model::RevokedCert {
                 serial_number: scoped.tbs_certificate.serial_number.clone(),
                 revocation_date: tm(NOW - 50),
                 crl_entry_extensions: None,
@@ -1647,7 +1697,7 @@ fn generate(out: &mut Files) {
                 false,
                 tlv(5, &[]),
             )],
-            Some(vec![x509_cert::crl::RevokedCert {
+            Some(vec![crate::x509_model::RevokedCert {
                 serial_number: scoped.tbs_certificate.serial_number.clone(),
                 revocation_date: tm(NOW - 250),
                 crl_entry_extensions: None,
@@ -1696,7 +1746,7 @@ fn generate(out: &mut Files) {
                 false,
                 tlv(5, &[]),
             )],
-            Some(vec![x509_cert::crl::RevokedCert {
+            Some(vec![crate::x509_model::RevokedCert {
                 serial_number: ca.tbs_certificate.serial_number.clone(),
                 revocation_date: tm(NOW - 50),
                 crl_entry_extensions: None,
@@ -1721,7 +1771,7 @@ fn generate(out: &mut Files) {
                 Some(NOW + 1000),
                 None,
                 Vec::new(),
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: serial,
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
@@ -1743,7 +1793,7 @@ fn generate(out: &mut Files) {
         Some(NOW + 1000),
         None,
         Vec::new(),
-        Some(vec![x509_cert::crl::RevokedCert {
+        Some(vec![crate::x509_model::RevokedCert {
             serial_number: scoped.tbs_certificate.serial_number.clone(),
             revocation_date: tm(NOW - 50),
             crl_entry_extensions: None,
@@ -1820,7 +1870,7 @@ fn generate(out: &mut Files) {
             Some(NOW + 1000),
             None,
             Vec::new(),
-            Some(vec![x509_cert::crl::RevokedCert {
+            Some(vec![crate::x509_model::RevokedCert {
                 serial_number: scoped.tbs_certificate.serial_number.clone(),
                 revocation_date: tm(NOW - 250),
                 crl_entry_extensions: None,
@@ -1887,7 +1937,7 @@ fn generate(out: &mut Files) {
         Some(NOW + 1000),
         None,
         Vec::new(),
-        Some(vec![x509_cert::crl::RevokedCert {
+        Some(vec![crate::x509_model::RevokedCert {
             serial_number: scoped.tbs_certificate.serial_number.clone(),
             revocation_date: tm(NOW - 54),
             crl_entry_extensions: None,
@@ -1979,12 +2029,12 @@ fn generate(out: &mut Files) {
             NOW - 200,
             Some(NOW + 1000),
             None,
-            vec![x509_cert::ext::Extension {
+            vec![crate::x509_model::Extension {
                 extn_id: "2.5.29.28".parse().unwrap(),
                 critical: true,
                 extn_value: OctetString::new(role_repeated()).unwrap(),
             }],
-            Some(vec![x509_cert::crl::RevokedCert {
+            Some(vec![crate::x509_model::RevokedCert {
                 serial_number: scoped.tbs_certificate.serial_number.clone(),
                 revocation_date: tm(NOW - 250),
                 crl_entry_extensions: None,
@@ -2004,7 +2054,7 @@ fn generate(out: &mut Files) {
             Some(NOW + 1000),
             None,
             vec![],
-            Some(vec![x509_cert::crl::RevokedCert {
+            Some(vec![crate::x509_model::RevokedCert {
                 serial_number: SerialNumber::from(124u32),
                 revocation_date: tm(NOW - 250),
                 crl_entry_extensions: None,
@@ -2023,10 +2073,10 @@ fn generate(out: &mut Files) {
             Some(NOW + 1000),
             None,
             vec![],
-            Some(vec![x509_cert::crl::RevokedCert {
+            Some(vec![crate::x509_model::RevokedCert {
                 serial_number: SerialNumber::from(120u32),
                 revocation_date: tm(NOW - 250),
-                crl_entry_extensions: Some(vec![x509_cert::ext::Extension {
+                crl_entry_extensions: Some(vec![crate::x509_model::Extension {
                     extn_id: "2.5.29.21".parse().unwrap(),
                     critical: false,
                     extn_value: OctetString::new([0x0a, 1, 8]).unwrap(),
@@ -2115,7 +2165,7 @@ fn generate(out: &mut Files) {
             critical: true,
             extn_value: OctetString::new(value).unwrap(),
         });
-        let revoked = revoked.iter().map(|serial| x509_cert::crl::RevokedCert {
+        let revoked = revoked.iter().map(|serial| crate::x509_model::RevokedCert {
             serial_number: SerialNumber::from(*serial),
             revocation_date: tm(NOW - 50),
             crl_entry_extensions: None,
@@ -3073,7 +3123,7 @@ fn generate(out: &mut Files) {
             Some((serial(&ca), written[0], Some(vec![invalid]))),
         ),
     ] {
-        let tbs = x509_cert::crl::TbsCertList {
+        let tbs = crate::x509_model::TbsCertList {
             version: x509_cert::Version::V2,
             signature: ca.signature_algorithm.clone(),
             issuer: ca.tbs_certificate.subject.clone(),
@@ -3081,7 +3131,7 @@ fn generate(out: &mut Files) {
             next_update: Some(dates[1].unwrap_or(tm(NOW + 1000))),
             revoked_certificates: listing.map(
                 |(serial_number, revocation_date, crl_entry_extensions)| {
-                    vec![x509_cert::crl::RevokedCert {
+                    vec![crate::x509_model::RevokedCert {
                         serial_number,
                         revocation_date,
                         crl_entry_extensions,
@@ -4153,7 +4203,7 @@ fn certificate_paths_fixtures_preserve_image_cms_and_certificate_signatures() {
             let sd = cms::SignedData::parse(envelope).unwrap();
             plain(&sd.certs)
         };
-        for cert in &certs {
+        for cert in certs.iter().filter(|cert| !of_unknown_algorithm(cert)) {
             // An issuer as the path builder finds one (PATH-037).
             let named = |issuer: &Certificate| {
                 crate::trust::CanonicalName::new(cert.tbs_certificate.issuer.to_der().unwrap())
@@ -4366,13 +4416,13 @@ fn envelope_of(extension: &str, bytes: &[u8]) -> Vec<u8> {
 fn every_path_certificate_and_crl_uses_recorded_keys() {
     use ::der::{Decode, Encode};
     let keys = generated_keys();
-    let recorded: Vec<(p256::ecdsa::VerifyingKey, SubjectPublicKeyInfoOwned)> = keys
+    let recorded: Vec<(p256::ecdsa::VerifyingKey, SubjectPublicKeyInfo)> = keys
         .iter()
         .map(|byte| {
             let verifying = *key(*byte).verifying_key();
             (
                 verifying,
-                SubjectPublicKeyInfoOwned::from_key(verifying).unwrap(),
+                SubjectPublicKeyInfo::from_key(verifying).unwrap(),
             )
         })
         .collect();
@@ -4380,25 +4430,30 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
     // needs its hash here before its signer can be told apart.
     let ecdsa_sha256 = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2");
     // The recorded key that signed `tbs`, by its index.
-    let signer_of = |what: &str, algorithm: &ObjectIdentifier, tbs: &[u8], signature: &[u8]| {
-        assert_eq!(*algorithm, ecdsa_sha256, "{what}: not ecdsa-with-SHA256");
-        recorded.iter().position(|(_, spki)| {
-            crypto::verify_spki(
-                &spki.to_der().unwrap(),
-                crypto::Hash::Sha256,
-                algorithm.as_bytes(),
-                tbs,
-                signature,
-            )
-            .is_ok()
-        })
-    };
+    let signer_of =
+        |what: &str, algorithm: &crate::x509_model::Oid, tbs: &[u8], signature: &[u8]| {
+            assert_eq!(*algorithm, ecdsa_sha256, "{what}: not ecdsa-with-SHA256");
+            recorded.iter().position(|(_, spki)| {
+                crypto::verify_spki(
+                    &spki.to_der().unwrap(),
+                    crypto::Hash::Sha256,
+                    algorithm.as_bytes(),
+                    tbs,
+                    signature,
+                )
+                .is_ok()
+            })
+        };
     let mut found = std::collections::BTreeSet::new();
     let (mut certificates_checked, mut crls_checked) = (0, 0);
     for (name, bytes) in files() {
         let certificates = match name.rsplit_once('.').map(|(_, ext)| ext) {
             Some("der") if !name.starts_with("path-chain-") => {
-                vec![crate::universal_string::decode_certificate(bytes).unwrap()]
+                match name.contains("-oid-padded") {
+                    // PATH-033: no certificate to rssig, as the files below.
+                    true => vec![x509_cert::Certificate::from_der(bytes).unwrap().into()],
+                    false => vec![crate::universal_string::decode_certificate(bytes).unwrap()],
+                }
             }
             // A run of certificates: a fuzz seed (TEST-T037).
             Some("der") => {
@@ -4456,7 +4511,7 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
                     let (signature, _, rest) = ber_take(rest);
                     assert!(rest.is_empty(), "{name}: three parts");
                     let algorithm =
-                        x509_cert::spki::AlgorithmIdentifierOwned::from_der(algorithm).unwrap();
+                        crate::x509_model::AlgorithmIdentifier::from_der(algorithm).unwrap();
                     let signature = BitString::from_der(signature).unwrap();
                     let signer =
                         signer_of(name, &algorithm.oid, tbs, signature.as_bytes().unwrap());
@@ -4471,7 +4526,10 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
             Some("pem") => Certificate::load_pem_chain(bytes).unwrap(),
             other => panic!("{name}: no key check for {other:?} files"),
         };
-        for cert in certificates {
+        for cert in certificates
+            .iter()
+            .filter(|cert| !of_unknown_algorithm(cert))
+        {
             let subject = &cert.tbs_certificate.subject;
             let spki = &cert.tbs_certificate.subject_public_key_info;
             // The point decoded, so a recorded key in compressed form still
@@ -4736,8 +4794,8 @@ fn the_repeated_extension_cases_rest_on_one_repeat_in_one_certificate() {
 /// production verifies them), carries exactly this critical
 /// issuingDistributionPoint value or none, and revokes exactly these serials.
 fn assert_crl(name: &str, issuer: &Certificate, scope: Option<&[u8]>, revoked: &[u32]) {
+    use crate::x509_model::CertificateList;
     use ::der::Decode;
-    use x509_cert::crl::CertificateList;
     let bytes = committed(name);
     let crl = CertificateList::from_der(&bytes).unwrap();
     let tbs = &crl.tbs_cert_list;
@@ -5263,7 +5321,7 @@ fn crl_distribution_point_forms_decode_as_intended() {
     );
     // Per CRL: its name, then onlyContainsUserCerts and onlyContainsCACerts.
     let scope = |file: &str| -> (NameForm, bool, bool) {
-        use x509_cert::crl::CertificateList;
+        use crate::x509_model::CertificateList;
         let crl = CertificateList::from_der(&committed(file)).unwrap();
         let value = crl
             .tbs_cert_list
@@ -6557,7 +6615,7 @@ fn the_signer_profile_cases_rest_on_one_change() {
     let sorted = |cert: &Certificate| {
         let mut cert = cert.clone();
         let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
-        extensions.sort_by_key(|e| e.extn_id);
+        extensions.sort_by_key(|e| e.extn_id.clone());
         cert
     };
     let leaf = sorted(&leaf);
@@ -6589,7 +6647,7 @@ fn the_signer_profile_cases_rest_on_one_change() {
             seq(&[tlv(0x82, name.as_bytes())]),
             "{label}"
         );
-        assert_eq!(tbs.subject.is_empty(), !has_subject, "{label}");
+        assert_eq!(tbs.subject.0.is_empty(), !has_subject, "{label}");
         tbs.subject = leaf.tbs_certificate.subject.clone();
         assert_eq!(tbs, leaf.tbs_certificate, "{label}");
     }

@@ -52,7 +52,7 @@ fn leaf(
             not_after: tm(NOW + 10000),
         },
         Name::from_str("CN=rssig test publisher").unwrap(),
-        SubjectPublicKeyInfoOwned::from_key(*key.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(*key.verifying_key()).unwrap(),
         issuer_key,
     )
     .unwrap();
@@ -93,7 +93,7 @@ fn untrusted() -> &'static Identity {
                 not_after: tm(NOW + 10000),
             },
             name.clone(),
-            SubjectPublicKeyInfoOwned::from_key(*root_key.verifying_key()).unwrap(),
+            SubjectPublicKeyInfo::from_key(*root_key.verifying_key()).unwrap(),
             &root_key,
         )
         .unwrap()
@@ -834,7 +834,7 @@ fn crl_retrieval_asks_nothing_while_a_signature_fails_under_either_policy() {
         .extensions
         .as_mut()
         .unwrap()
-        .push(x509_cert::ext::Extension {
+        .push(crate::x509_model::Extension {
             extn_id: "2.5.29.31".parse().unwrap(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new(seq(&[seq(&[single_uri_point(

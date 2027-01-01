@@ -243,7 +243,7 @@ For a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   most 15 times the octets of the file and its roots, and 24 MiB, however it
   ends, but for two kinds held to the 40 times: a certificate filled by one
   RDN, whose attributes are held together, and one filled by very many
-  extensions, whose list `x509-cert` holds. Of the directoryNames TSA-006 compares
+  extensions, whose list is held whole. Of the directoryNames TSA-006 compares
   with a token's `tsa` field only digests are held, and they are read once for
   every token that asks the same certificate, as an RDP file's can (LIMIT-T068).
 - **What a result holds.** For each certificate it gives (a signer, those a
@@ -287,7 +287,7 @@ For a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
 - **Time.** Decoding and reporting take at most 1 s, and 1 s for each MiB of the
   file, or 30 s beside a store's CRLs, on a shared machine of four cores: a
   measurement to compare with, which no test pins. Path searches have no bound
-  by the file's octets, only their own limits (LIMIT-001). The four rows (a), RDP
+  by the file's octets, only their own limits (LIMIT-001). The five rows (a), RDP
   files of up to 64 signers, take at most 10 s each in a product build
   ([below](#what-the-rows-a-take)).
 
@@ -297,15 +297,17 @@ the peak of a row near its bound varies by about 2 % between runs. A row's peak 
 result as the library gives it, and the answer made of it, without its
 certificates and CRLs but in the rows (j), which ask for both. The row of each of
 these kinds that holds the most of its bound, the most of four runs on
-2026-12-31 (names filled as `Pairs` in (b) and (c), as `Cns` in (f); the search
-for the costliest filling is in `docs/tasks/limit-t056.md` at commit `019386d`):
+2026-12-31, and of (b), (c) and (f) of one run on 2027-01-01, with the OIDs of
+one octet ALG-T009 reads (names filled as `ShortPairs` in (b) and (c), as
+`ShortRdns` in (f); the search for the costliest filling of longer OIDs is in
+`docs/tasks/limit-t056.md` at commit `019386d`):
 
 | Row | Holds | Bound | Time |
 | --- | --- | --- | --- |
-| (b) 64 signatures with chains of seven, 28 MB | 414 MB | 1,137 MB | 7.0 s of 29 |
-| (c) 2,050 unused certificates of 64 KB, 127 MB | 1,944 MB | 5,115 MB | 25.7 s of 128 |
+| (b) 64 signatures with chains of seven, 28 MB | 422 MB | 1,137 MB | 6.2 s of 29 |
+| (c) 2,050 unused certificates of 64 KB, 127 MB | 1,981 MB | 5,117 MB | 18.5 s of 128 |
 | (d) a CRL of 7.6 MB filled by one directoryName of its issuingDistributionPoint, its first RDN out of order | 286 MB | 405 MB | 1.2 s of 30 |
-| (f) an MSI of one unused certificate of two names of 1 MB | 79 MB | 105 MB | 0.3 s of 3 |
+| (f) an MSI of one unused certificate of two names of 1 MB | 71 MB | 105 MB | 0.2 s of 3 |
 
 In one run on 2026-12-31, an MSI and a script of 180 unused certificates held at
 most 43 % of the bound, and a CRL's issuer of other fillings (empty names, RDNs of
@@ -357,6 +359,9 @@ The median of five runs on 2026-12-31, on four cores:
 | (a) 64 RDP signers | 5.2 s |
 | (a) 1 RDP signer and 112 other certificates | 1.2 s |
 | (a) 64 RDP signers of 16,200 distribution point names | 0.5 s |
+
+The same with OIDs of one octet in the names (ALG-T009) took 3.2 s on 2027-01-01,
+where the first took 3.0 s on the same, faster machine.
 
 The first took 21.8 s in the test build of LIMIT-T049 (`c1914091`, one run on the same machine), 11.1 s of it webpki's, and takes 23.8 s now (the median of three),
 16.7 s of it webpki's: what slowed is the comparison, and rssig's own part fell from 10.7 s to 7.0 s.

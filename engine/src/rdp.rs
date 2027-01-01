@@ -751,7 +751,7 @@ mod tests {
             .with(forge::eku(&[forge::SERVER_AUTH]));
         let middle = Cert::ca("middle", 3, "root", 1);
         let crl = crate::trust::crl_under(&forge::name("root"), 1, vec![], |crl| {
-            crl.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+            crl.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
                 serial_number: 16u8.into(),
                 revocation_date: crl.this_update,
                 crl_entry_extensions: None,
@@ -1247,7 +1247,7 @@ mod tests {
         );
         // The signer rewritten to list all three usages: its own signature no
         // longer verifies, but every usage meets that the same way.
-        let mut every: x509_cert::Certificate = (**original).clone();
+        let mut every: crate::x509_model::Certificate = (**original).clone();
         let extension = every
             .tbs_certificate
             .extensions
@@ -1360,15 +1360,15 @@ mod tests {
             .add_roots(&fixture("crl-root-malformed-ski.der"))
             .unwrap();
         let options = disabled_revocation(&store);
-        let mut steering: x509_cert::Certificate =
+        let mut steering: crate::x509_model::Certificate =
             ::der::Decode::from_der(&fixture("root.der")).unwrap();
         let usages = USAGES[..2]
             .iter()
             .map(|eku| ::der::asn1::ObjectIdentifier::from_bytes(eku).unwrap());
         let usages = ExtendedKeyUsage(usages.collect()).to_der().unwrap();
         let extensions = steering.tbs_certificate.extensions.as_mut().unwrap();
-        extensions.push(x509_cert::ext::Extension {
-            extn_id: <ExtendedKeyUsage as ::der::oid::AssociatedOid>::OID,
+        extensions.push(crate::x509_model::Extension {
+            extn_id: <ExtendedKeyUsage as ::der::oid::AssociatedOid>::OID.into(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new(usages).unwrap(),
         });
@@ -1399,9 +1399,9 @@ mod tests {
             ("CN=RSSIG Test RDP Server CA", true),
             ("CN=rssig test RDP server CB", false),
         ] {
-            let mut certificate: x509_cert::Certificate =
+            let mut certificate: crate::x509_model::Certificate =
                 (**retry.iter().find(|c| publisher(c)).unwrap()).clone();
-            certificate.tbs_certificate.issuer = x509_cert::name::Name::from_str(issuer).unwrap();
+            certificate.tbs_certificate.issuer = crate::x509_model::Name::from_str(issuer).unwrap();
             let leaf = DecodedCertificate::from_certificate(certificate);
             let certificates: Vec<_> = retry
                 .iter()
@@ -1506,7 +1506,7 @@ mod tests {
         };
         let original = embedded.iter().find(|c| publisher(c)).unwrap();
         let with = |oid: &str, value: Vec<u8>| {
-            let mut leaf: x509_cert::Certificate = (**original).clone();
+            let mut leaf: crate::x509_model::Certificate = (**original).clone();
             let extensions = leaf.tbs_certificate.extensions.as_mut().unwrap();
             let extension = extensions
                 .iter_mut()

@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 
 /// A CRL with nextUpdate that both readers admit.
 fn admitted() -> Vec<u8> {
-    let mut crl = <x509_cert::crl::CertificateList as ::der::Decode>::from_der(include_bytes!(
+    let mut crl = <crate::x509_model::CertificateList as ::der::Decode>::from_der(include_bytes!(
         "../../../../tests/fixtures/crl-root-no-next-update-revoked.crl"
     ))
     .unwrap();

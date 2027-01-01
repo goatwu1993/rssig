@@ -5,8 +5,8 @@ use crate::set_order::extension_value;
 use crate::trust::listed_points::{Coverage, Coverages, Reading};
 use crate::trust::loaded_crl::*;
 use crate::trust::*;
-use x509_cert::crl::TbsCertList;
-use x509_cert::ext::Extension;
+use crate::x509_model::Extension;
+use crate::x509_model::TbsCertList;
 use x509_cert::ext::pkix::{
     CrlDistributionPoints, IssuerAltName,
     crl::dp::{DistributionPoint, IssuingDistributionPoint},

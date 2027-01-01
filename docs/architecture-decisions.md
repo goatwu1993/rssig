@@ -102,8 +102,9 @@ application's `HttpCrlSource`; which limits the engine keeps is CRL-039's.
 Code that writes a file's OID in dotted form calls `exact_oid`
 (`engine/src/oid.rs`), or writes one of a certificate or CRL that the decoders
 of that file admitted with it. Code that only compares an OID may compare its
-octets. Where const-oid is called directly instead, the test lists the place
-with its reason. Some extensions' values are read through x509-cert's
+octets. A certificate or CRL holds its OIDs by their octets too
+(`engine/src/x509_model.rs`, PATH-033). Where const-oid is called directly
+instead, the test lists the place with its reason. Some extensions' values are read through x509-cert's
 structures, which hold an OID as const-oid read it, and are judged where they
 are used (PATH-033). What a malformed OID does to a file is the entry's
 where it stands: CMS-011, CMS-016, TSA-005, PATH-033 and PATH-026.

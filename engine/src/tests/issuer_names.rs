@@ -136,7 +136,7 @@ pub(super) fn write(out: &mut Generated) {
         ),
     );
     let intermediate_key = SigningKey::from_bytes((&[15u8; 32]).into()).unwrap();
-    let name_of = |der: &[u8]| <x509_cert::name::Name as ::der::Decode>::from_der(der).unwrap();
+    let name_of = |der: &[u8]| <crate::x509_model::Name as ::der::Decode>::from_der(der).unwrap();
     const AT: u64 = 1_800_000_000;
     out.put(
         "crl-issuer-name-case-revoking.crl",
@@ -147,7 +147,7 @@ pub(super) fn write(out: &mut Generated) {
             Some(AT + 10_000),
             None,
             vec![],
-            Some(vec![x509_cert::crl::RevokedCert {
+            Some(vec![crate::x509_model::RevokedCert {
                 serial_number: signer_serial.clone(),
                 revocation_date: tm(AT - 200),
                 crl_entry_extensions: None,
@@ -403,7 +403,7 @@ fn the_set_order_fixture_writes_one_name_two_ways() {
     let (signer_issuer, _) = names_of(signed.certs[0].der());
     let (_, intermediate_subject) = names_of(signed.certs[1].der());
     assert_ne!(signer_issuer, intermediate_subject);
-    let decoded = x509_cert::name::Name::from_der(&intermediate_subject).unwrap();
+    let decoded = crate::x509_model::Name::from_der(&intermediate_subject).unwrap();
     assert_eq!(decoded.to_der().unwrap(), signer_issuer);
 }
 
@@ -425,7 +425,7 @@ fn the_set_order_rollover_fixture_writes_one_name_two_ways() {
     assert_eq!(signer_issuer, rollover_subject);
     assert_eq!(rollover_issuer, root_subject);
     assert_ne!(signer_issuer, rollover_issuer);
-    let decoded = x509_cert::name::Name::from_der(&rollover_issuer).unwrap();
+    let decoded = crate::x509_model::Name::from_der(&rollover_issuer).unwrap();
     assert_eq!(decoded.to_der().unwrap(), signer_issuer);
     // A CRL's issuer as written: the third field of its tbsCertList.
     let crl_issuer = |file: &str| {

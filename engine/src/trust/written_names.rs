@@ -75,7 +75,7 @@ pub(super) fn relative_name(mut point: &[u8]) -> Option<&[u8]> {
 /// The names of the issuerAltName of `tbs`; `None` when it is malformed or
 /// repeated, or there is none.
 pub(super) fn issuer_alt_names<N: FromIterator<PointName>>(
-    tbs: &x509_cert::TbsCertificate,
+    tbs: &crate::x509_model::TbsCertificate,
 ) -> Option<N> {
     let extension = only(tbs, IssuerAltName::OID).ok()??;
     general_names(extension.extn_value.as_bytes())
@@ -289,7 +289,7 @@ fn object_identifier(body: &[u8]) -> bool {
 pub(crate) fn check(der: &[u8]) -> usize {
     use super::loaded_crl::point_names;
     use ::der::Tagged as _;
-    use x509_cert::{attr::AttributeTypeAndValue, ext::pkix::name::DistributionPointName};
+    use x509_cert::ext::pkix::name::DistributionPointName;
     fn compared(names: &[PointName]) -> Vec<(bool, Vec<u8>)> {
         let of = |name: &PointName| match name {
             PointName::Directory(name) => (true, name.octets()),
@@ -332,7 +332,7 @@ pub(crate) fn check(der: &[u8]) -> usize {
             });
             let relative = match named {
                 Some(DistributionPointName::NameRelativeToCRLIssuer(rdn)) => {
-                    let of = |attribute: &AttributeTypeAndValue| {
+                    let of = |attribute: &x509_cert::attr::AttributeTypeAndValue| {
                         let (id, value) = (attribute.oid.as_bytes(), &attribute.value);
                         (id.to_vec(), value.tag().octet(), value.value().to_vec())
                     };

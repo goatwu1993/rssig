@@ -292,13 +292,15 @@ fn revoking_root() -> Vec<u8> {
 fn revoking_crl(count: usize) -> Vec<u8> {
     let extensions = |number: usize, octets: usize| -> Vec<Extension> {
         let one = |n: usize| Extension {
-            extn_id: ::der::asn1::ObjectIdentifier::new(&format!("1.2.3.{n}")).unwrap(),
+            extn_id: ::der::asn1::ObjectIdentifier::new(&format!("1.2.3.{n}"))
+                .unwrap()
+                .into(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new(vec![0; octets]).unwrap(),
         };
         (0..number).map(one).collect()
     };
-    let entry = |n: usize| x509_cert::crl::RevokedCert {
+    let entry = |n: usize| crate::x509_model::RevokedCert {
         serial_number: SerialNumber::new(&revoked_serial(n)).unwrap(),
         revocation_date: tm(NOW - 60),
         crl_entry_extensions: Some(extensions(4, 32)),

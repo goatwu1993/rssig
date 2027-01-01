@@ -1,10 +1,8 @@
 //! CRL-T001 maintenance builders: CRLs whose freshness or structure is faulty,
 //! issued either by the test root or by an unrelated issuer.
 use super::*;
-use x509_cert::{
-    Version,
-    crl::{CertificateList, TbsCertList},
-};
+use crate::x509_model::{CertificateList, TbsCertList};
+use x509_cert::Version;
 
 fn crl(issuer: &str, key: &SigningKey, this_update: u64, next_update: Option<u64>) -> Vec<u8> {
     crl_with_aki(issuer, key, this_update, next_update, None)
@@ -51,7 +49,7 @@ fn crl_with_extension_octets(id: &[u8], critical: bool, value: &[u8]) -> Vec<u8>
 fn crl_with_critical_crl_number(
     this_update: u64,
     next_update: Option<u64>,
-    revoked: Option<Vec<x509_cert::crl::RevokedCert>>,
+    revoked: Option<Vec<crate::x509_model::RevokedCert>>,
 ) -> Vec<u8> {
     let mut crl = <CertificateList as ::der::Decode>::from_der(&crl_full(
         "CN=rssig test root",
@@ -74,7 +72,7 @@ fn crl_with_critical_crl_number(
 fn crl_without_crl_number(
     root_ski: &[u8],
     this_update: u64,
-    revoked: Option<Vec<x509_cert::crl::RevokedCert>>,
+    revoked: Option<Vec<crate::x509_model::RevokedCert>>,
 ) -> Vec<u8> {
     let mut crl = <CertificateList as ::der::Decode>::from_der(&crl_full(
         "CN=rssig test root",
@@ -96,11 +94,11 @@ fn crl_without_crl_number(
 /// A fresh root CRL revoking an unrelated serial through an entry that carries
 /// an unknown critical extension.
 fn crl_with_entry_extension() -> Vec<u8> {
-    let entry = x509_cert::crl::RevokedCert {
+    let entry = crate::x509_model::RevokedCert {
         serial_number: SerialNumber::from(999u32),
         revocation_date: tm(NOW - 50),
-        crl_entry_extensions: Some(vec![x509_cert::ext::Extension {
-            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("1.2.3.4"),
+        crl_entry_extensions: Some(vec![crate::x509_model::Extension {
+            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("1.2.3.4").into(),
             critical: true,
             extn_value: ::der::asn1::OctetString::new([5, 0]).unwrap(),
         }]),
@@ -117,16 +115,16 @@ fn crl_with_entry_extension() -> Vec<u8> {
 }
 
 /// A non-critical extension of `oid`.
-fn extension_of(oid: &str, critical: bool, value: &[u8]) -> x509_cert::ext::Extension {
-    x509_cert::ext::Extension {
-        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid),
+fn extension_of(oid: &str, critical: bool, value: &[u8]) -> crate::x509_model::Extension {
+    crate::x509_model::Extension {
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid).into(),
         critical,
         extn_value: ::der::asn1::OctetString::new(value).unwrap(),
     }
 }
 
 /// An unfamiliar non-critical extension (CRL-060).
-fn unknown_extension() -> x509_cert::ext::Extension {
+fn unknown_extension() -> crate::x509_model::Extension {
     extension_of("1.2.3.4", false, &[5, 0])
 }
 
@@ -135,8 +133,8 @@ fn unknown_extension() -> x509_cert::ext::Extension {
 /// entry for an unrelated serial (999) whose extensions are `entry`.
 fn crl_with_extensions(
     root_ski: &[u8],
-    extra: &[x509_cert::ext::Extension],
-    entry: &[x509_cert::ext::Extension],
+    extra: &[crate::x509_model::Extension],
+    entry: &[crate::x509_model::Extension],
 ) -> Vec<u8> {
     crl_full(
         "CN=rssig test root",
@@ -145,7 +143,7 @@ fn crl_with_extensions(
         Some(NOW + 1000),
         Some(aki_value(root_ski)),
         extra.to_vec(),
-        Some(vec![x509_cert::crl::RevokedCert {
+        Some(vec![crate::x509_model::RevokedCert {
             serial_number: SerialNumber::from(999u32),
             revocation_date: tm(NOW - 50),
             crl_entry_extensions: Some(entry.to_vec()),
@@ -154,12 +152,12 @@ fn crl_with_extensions(
 }
 
 /// An entry listing `serial` with reasonCode removeFromCRL (8), non-critical.
-fn remove_from_crl(serial: u32) -> x509_cert::crl::RevokedCert {
-    x509_cert::crl::RevokedCert {
+fn remove_from_crl(serial: u32) -> crate::x509_model::RevokedCert {
+    crate::x509_model::RevokedCert {
         serial_number: SerialNumber::from(serial),
         revocation_date: tm(NOW - 60),
-        crl_entry_extensions: Some(vec![x509_cert::ext::Extension {
-            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21"),
+        crl_entry_extensions: Some(vec![crate::x509_model::Extension {
+            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21").into(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new([0x0a, 1, 8]).unwrap(),
         }]),
@@ -168,8 +166,8 @@ fn remove_from_crl(serial: u32) -> x509_cert::crl::RevokedCert {
 
 /// An entry listing `serial` with no extension, revoked when
 /// [`remove_from_crl`]'s entry is.
-fn listed_without_reason(serial: u32) -> x509_cert::crl::RevokedCert {
-    x509_cert::crl::RevokedCert {
+fn listed_without_reason(serial: u32) -> crate::x509_model::RevokedCert {
+    crate::x509_model::RevokedCert {
         crl_entry_extensions: None,
         ..remove_from_crl(serial)
     }
@@ -177,10 +175,12 @@ fn listed_without_reason(serial: u32) -> x509_cert::crl::RevokedCert {
 
 /// [`listed_without_reason`] with a critical certificateIssuer that names
 /// `issuer`.
-fn listed_of(serial: u32, issuer: &str) -> x509_cert::crl::RevokedCert {
+fn listed_of(serial: u32, issuer: &str) -> crate::x509_model::RevokedCert {
     use x509_cert::ext::pkix::name::{GeneralName, GeneralNames};
-    let names: GeneralNames = vec![GeneralName::DirectoryName(Name::from_str(issuer).unwrap())];
-    x509_cert::crl::RevokedCert {
+    let names: GeneralNames = vec![GeneralName::DirectoryName(
+        x509_cert::name::Name::from_str(issuer).unwrap(),
+    )];
+    crate::x509_model::RevokedCert {
         crl_entry_extensions: Some(vec![extension_of(
             "2.5.29.29",
             true,
@@ -191,14 +191,14 @@ fn listed_of(serial: u32, issuer: &str) -> x509_cert::crl::RevokedCert {
 }
 
 /// A deltaCRLIndicator: BaseCRLNumber 1.
-fn delta_indicator() -> x509_cert::ext::Extension {
+fn delta_indicator() -> crate::x509_model::Extension {
     extension_of("2.5.29.27", true, &[2, 1, 1])
 }
 
 /// A current root CRL, newer than good.crl, with `extension` and `entries`.
 fn crl_listing(
-    extension: x509_cert::ext::Extension,
-    entries: Vec<x509_cert::crl::RevokedCert>,
+    extension: crate::x509_model::Extension,
+    entries: Vec<crate::x509_model::RevokedCert>,
 ) -> Vec<u8> {
     crl_full(
         "CN=rssig test root",
@@ -213,12 +213,12 @@ fn crl_listing(
 
 /// An entry listing `serial` with reasonCode keyCompromise (1), non-critical,
 /// revoked ten seconds before [`remove_from_crl`]'s entry.
-fn key_compromise(serial: u32) -> x509_cert::crl::RevokedCert {
-    x509_cert::crl::RevokedCert {
+fn key_compromise(serial: u32) -> crate::x509_model::RevokedCert {
+    crate::x509_model::RevokedCert {
         serial_number: SerialNumber::from(serial),
         revocation_date: tm(NOW - 70),
-        crl_entry_extensions: Some(vec![x509_cert::ext::Extension {
-            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21"),
+        crl_entry_extensions: Some(vec![crate::x509_model::Extension {
+            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21").into(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new([0x0a, 1, 1]).unwrap(),
         }]),
@@ -229,9 +229,9 @@ fn key_compromise(serial: u32) -> x509_cert::crl::RevokedCert {
 /// bytes: it makes a CRL larger without changing what the CRL says. The CRL
 /// reader ignores an extension it does not know when it is not critical
 /// (CRL-056).
-pub(super) fn padding_extension(len: usize) -> x509_cert::ext::Extension {
-    x509_cert::ext::Extension {
-        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("1.3.6.1.4.1.99999.58"),
+pub(super) fn padding_extension(len: usize) -> crate::x509_model::Extension {
+    crate::x509_model::Extension {
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("1.3.6.1.4.1.99999.58").into(),
         critical: false,
         extn_value: ::der::asn1::OctetString::new(vec![0x5a; len]).unwrap(),
     }
@@ -258,7 +258,7 @@ fn with_null_algorithm_parameters(crl: &[u8]) -> Vec<u8> {
 /// extensions, where three are listed, the second's value of 32 octets and the
 /// third's of 33.
 fn crl_past_report_bounds(next_update: u64) -> Vec<u8> {
-    let padding = |arc: u32, len: usize| x509_cert::ext::Extension {
+    let padding = |arc: u32, len: usize| crate::x509_model::Extension {
         extn_id: format!("1.3.6.1.4.1.99999.58.{arc}").parse().unwrap(),
         ..padding_extension(len)
     };
@@ -293,13 +293,15 @@ fn crl_listing_two_signers_in_full() -> Vec<u8> {
         (0..count).map(move |n| {
             let mut oid = [0x7f; 39];
             (oid[0], oid[38]) = (0x77, 0x7f - n);
-            x509_cert::ext::Extension {
-                extn_id: ::der::asn1::ObjectIdentifier::from_bytes(&oid).unwrap(),
+            crate::x509_model::Extension {
+                extn_id: ::der::asn1::ObjectIdentifier::from_bytes(&oid)
+                    .unwrap()
+                    .into(),
                 ..padding_extension(len)
             }
         })
     };
-    let entry = |serial| x509_cert::crl::RevokedCert {
+    let entry = |serial| crate::x509_model::RevokedCert {
         crl_entry_extensions: Some(extensions(3, 33).collect()),
         ..listed_without_reason(serial)
     };
@@ -326,8 +328,8 @@ pub(super) fn crl_full(
     this_update: u64,
     next_update: Option<u64>,
     aki: Option<Vec<u8>>,
-    extra: Vec<x509_cert::ext::Extension>,
-    revoked: Option<Vec<x509_cert::crl::RevokedCert>>,
+    extra: Vec<crate::x509_model::Extension>,
+    revoked: Option<Vec<crate::x509_model::RevokedCert>>,
 ) -> Vec<u8> {
     crl_full_named(
         Name::from_str(issuer).unwrap(),
@@ -428,8 +430,8 @@ pub(super) fn crl_full_named(
     this_update: u64,
     next_update: Option<u64>,
     aki: Option<Vec<u8>>,
-    extra: Vec<x509_cert::ext::Extension>,
-    revoked: Option<Vec<x509_cert::crl::RevokedCert>>,
+    extra: Vec<crate::x509_model::Extension>,
+    revoked: Option<Vec<crate::x509_model::RevokedCert>>,
 ) -> Vec<u8> {
     let tbs = TbsCertList {
         version: Version::V2,
@@ -439,14 +441,14 @@ pub(super) fn crl_full_named(
         next_update: next_update.map(tm),
         revoked_certificates: revoked,
         crl_extensions: Some(
-            aki.map(|value| x509_cert::ext::Extension {
-                extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.35"),
+            aki.map(|value| crate::x509_model::Extension {
+                extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.35").into(),
                 critical: false,
                 extn_value: ::der::asn1::OctetString::new(value).unwrap(),
             })
             .into_iter()
-            .chain([x509_cert::ext::Extension {
-                extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.20"),
+            .chain([crate::x509_model::Extension {
+                extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.20").into(),
                 critical: false,
                 extn_value: ::der::asn1::OctetString::new([2, 1, 1]).unwrap(),
             }])
@@ -506,7 +508,10 @@ fn misordered_akis() -> [(&'static str, Vec<u8>); 6] {
 }
 
 /// A fresh CRL the test root signed, with this authorityKeyIdentifier value.
-fn root_crl_with_aki(aki: Vec<u8>, revoked: Option<Vec<x509_cert::crl::RevokedCert>>) -> Vec<u8> {
+fn root_crl_with_aki(
+    aki: Vec<u8>,
+    revoked: Option<Vec<crate::x509_model::RevokedCert>>,
+) -> Vec<u8> {
     crl_full(
         "CN=rssig test root",
         &identity().root_key,
@@ -879,7 +884,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 Some(NOW + 1000),
                 Some(vec![0x30, 0x05, 0x80]),
                 vec![],
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
@@ -914,7 +919,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
             crl_with_critical_crl_number(
                 NOW - 200,
                 Some(NOW + 1000),
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 250),
                     crl_entry_extensions: None,
@@ -929,7 +934,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
             crl_with_critical_crl_number(
                 NOW - 200,
                 None,
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 250),
                     crl_entry_extensions: None,
@@ -955,7 +960,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
             crl_without_crl_number(
                 &root_ski,
                 NOW - 100,
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 150),
                     crl_entry_extensions: None,
@@ -1019,7 +1024,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 Some(NOW + 1000),
                 None,
                 vec![extension_of("2.5.29.20", false, &[2, 1, 2])],
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 250),
                     crl_entry_extensions: None,
@@ -1035,7 +1040,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 Some(NOW + 1000),
                 None,
                 vec![extension_of("2.5.29.20", false, &[2, 1, 2])],
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 60),
                     crl_entry_extensions: None,
@@ -1069,8 +1074,8 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 NOW - 200,
                 Some(NOW - 1),
                 None,
-                vec![x509_cert::ext::Extension {
-                    extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.27"),
+                vec![crate::x509_model::Extension {
+                    extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.27").into(),
                     critical: true,
                     extn_value: ::der::asn1::OctetString::new([2, 1, 1]).unwrap(),
                 }],
@@ -1118,12 +1123,12 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 NOW - 100,
                 Some(NOW + 1000),
                 None,
-                vec![x509_cert::ext::Extension {
-                    extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28"),
+                vec![crate::x509_model::Extension {
+                    extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28").into(),
                     critical: true,
                     extn_value: ::der::asn1::OctetString::new([0x30, 3, 0x81, 1, 0xff]).unwrap(),
                 }],
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 150),
                     crl_entry_extensions: None,
@@ -1150,8 +1155,8 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 NOW - 100,
                 None,
                 None,
-                vec![x509_cert::ext::Extension {
-                    extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28"),
+                vec![crate::x509_model::Extension {
+                    extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28").into(),
                     critical: true,
                     extn_value: ::der::asn1::OctetString::new(idp_named_point(
                         "http://crl.invalid/root.crl",
@@ -1220,7 +1225,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 None,
                 None,
                 vec![],
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 60),
                     crl_entry_extensions: None,
@@ -1239,7 +1244,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 Some(NOW - 1),
                 None,
                 vec![],
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 150),
                     crl_entry_extensions: None,
@@ -1261,7 +1266,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 Some(NOW + 1000),
                 None,
                 vec![],
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
@@ -1278,7 +1283,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 Some(NOW + 1000),
                 None,
                 vec![],
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
@@ -1312,7 +1317,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 Some(NOW + 1000),
                 None,
                 vec![],
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
@@ -1331,7 +1336,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 Some(NOW + 1000),
                 None,
                 vec![],
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 150),
                     crl_entry_extensions: None,
@@ -1365,9 +1370,9 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 Some(NOW + 1000),
                 None,
                 vec![],
-                Some(vec![x509_cert::crl::RevokedCert {
-                    crl_entry_extensions: Some(vec![x509_cert::ext::Extension {
-                        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21"),
+                Some(vec![crate::x509_model::RevokedCert {
+                    crl_entry_extensions: Some(vec![crate::x509_model::Extension {
+                        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21").into(),
                         critical: true,
                         extn_value: ::der::asn1::OctetString::new([0x0a, 1, 8]).unwrap(),
                     }]),
@@ -1389,11 +1394,11 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 vec![],
                 Some(vec![
                     remove_from_crl(2),
-                    x509_cert::crl::RevokedCert {
+                    crate::x509_model::RevokedCert {
                         serial_number: SerialNumber::from(3u32),
                         revocation_date: tm(NOW - 60),
-                        crl_entry_extensions: Some(vec![x509_cert::ext::Extension {
-                            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.24"),
+                        crl_entry_extensions: Some(vec![crate::x509_model::Extension {
+                            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.24").into(),
                             critical: true,
                             extn_value: ::der::asn1::OctetString::new(
                                 ::der::Encode::to_der(
@@ -1426,7 +1431,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
             "crl-root-delta-remove-from-crl-critical.crl",
             crl_listing(
                 delta_indicator(),
-                vec![x509_cert::crl::RevokedCert {
+                vec![crate::x509_model::RevokedCert {
                     crl_entry_extensions: Some(vec![extension_of(
                         "2.5.29.21",
                         true,
@@ -1477,9 +1482,9 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 None,
                 None,
                 vec![],
-                Some(vec![x509_cert::crl::RevokedCert {
-                    crl_entry_extensions: Some(vec![x509_cert::ext::Extension {
-                        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21"),
+                Some(vec![crate::x509_model::RevokedCert {
+                    crl_entry_extensions: Some(vec![crate::x509_model::Extension {
+                        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.21").into(),
                         critical: true,
                         extn_value: ::der::asn1::OctetString::new([0x0a, 1, 8]).unwrap(),
                     }]),
@@ -1515,7 +1520,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
                 None,
                 vec![],
                 Some(vec![
-                    x509_cert::crl::RevokedCert {
+                    crate::x509_model::RevokedCert {
                         serial_number: SerialNumber::from(2u32),
                         revocation_date: tm(NOW - 60),
                         crl_entry_extensions: None,
@@ -1722,7 +1727,7 @@ pub(super) fn write(out: &mut Generated) {
             format!("crl-root-aki-fields-{tags}-revoked.crl"),
             root_crl_with_aki(
                 aki,
-                Some(vec![x509_cert::crl::RevokedCert {
+                Some(vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(2u32),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,

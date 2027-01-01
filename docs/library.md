@@ -427,16 +427,9 @@ defines alternatives to ordinary X.509 certificates in a CMS CertificateSet.
 Microsoft timestamp tokens can contain a context-specific `[1]` entry.
 
 Ordinary X.509 entries are decoded as certificates and remain untrusted signer
-or chain candidates. `CertificateChoice::x509()` returns an
-`x509_cert::Certificate`, which has no UniversalString tag: where an issuer or
-subject writes an attribute value as a UniversalString (PATH-034), the
-certificate holds that value under the private tag `Tag::Private` number 28
-(0xDC), with the file's length and content octets (UCS-4). The bytes of the
-choice are always `as_der()`; re-encoding `x509()` with x509-cert writes 0xDC
-where the file has 0x1C. Nor does it hold a time before 1970 (PATH-020): in its
-place `x509()` has the UTCTime 80 years, or the GeneralizedTime 2000 years,
-later, which nothing in it tells from that date. `x509::Certificate::from_der` of
-`as_der()` gives the dates. Other defined choices (`[0]` through `[3]`) retain their
+or chain candidates. `CertificateChoice::is_x509()` tells them from the others;
+the bytes of a choice are `as_der()`, and `x509::Certificate::from_der` of them
+reads the certificate's fields as verification does. Other defined choices (`[0]` through `[3]`) retain their
 complete DER. Their outer envelope and constructed-value framing are checked,
 with a limit of 32 nesting levels and 16,384 elements per opaque choice.
 Their internal semantics and signatures are not verified. Unknown choice tags,
@@ -1177,6 +1170,29 @@ is no longer revoked by it for good: with retrieval a newer CRL may decide. Nor 
 it keep a removeFromCRL listing in another CRL from releasing a certificate
 ([CRL-016](crl.md#crl-016-a-listing-counts-only-from-a-current-crl-and-the-newest-decides)).
 
+#### A certificate or CRL may hold any DER OID, and is no longer an `x509_cert` one
+
+A certificate or CRL with an algorithm, a name attribute's type or an extension
+id that is a valid OID of fewer than three or more than 39 octets, with a first
+sub-identifier of 120 or more, or with an arc of six octets or more or of five
+whose last is 0x10 or more (4294967295), is read and judged
+([PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets)).
+It was refused as malformed (`ErrorCode::MalformedCms`, `DecodeError`, a
+configuration error of a `TrustStore`), so a file can now verify, and a
+CRL a source returns can now revoke. Each `oid` is the whole dotted form. An
+error gives an extension id of more than 64 octets in `details.extension` as an object,
+by its length and SHA-256
+([LIMIT-013](limit.md#limit-013-an-error-gives-a-long-value-of-the-file-by-its-length-and-sha-256)),
+and that of a CRL entry, over 39 octets, by `oid_length` and `oid_sha256` in place of
+`oid`: `FailureExtensionReport::oid` is an `Option`.
+
+`x509_cert::Certificate` cannot hold such an OID, so the API no longer has one:
+
+- `parse::CertificateChoice::x509()` is gone. `is_x509()` says whether the
+  choice is an X.509 certificate, and `x509::Certificate::from_der` of `as_der()`
+  reads it ([CertificateChoices](#certificatechoices)).
+- `retrieval::crl_distribution_points` takes an `&x509::Certificate`.
+
 #### A security catalog verifies by its own signature
 
 A security catalog (`.cat`) was `ErrorCode::UnsupportedFormat` with
@@ -1406,8 +1422,6 @@ is negative, as are the error details `not_before` and `not_after`. A certificat
 or root with one was refused as malformed (`ErrorCode::MalformedCms`,
 `DecodeError`) and is now read and judged by it
 ([PATH-020](path.md#path-020-validity-times-are-read-in-whole-seconds-in-any-year)).
-`parse::CertificateChoice::x509()` cannot hold such a date and has another in its
-place ([CertificateChoices](#certificatechoices)).
 
 #### A CRL's dates are signed, and may be before 1970
 
@@ -2014,6 +2028,7 @@ LIMIT-T045). Past a bound:
 |---|---|---|
 | `crl_entries` | the first 16 | `details.crl_entries_omitted`, how many more |
 | `crl_entries[].extensions` | the first 3 | the entry's `extensions_omitted` |
+| the id of one | 39 octets | `oid_length` and `oid_sha256`, no `oid` |
 | a value in it | 32 octets | `value_length` and `value_sha256`, no `value_der_hex` |
 | `crl.issuer` | 256 octets of DER | `crl.issuer_length` and `crl.issuer_sha256`, no `issuer` |
 
@@ -2049,7 +2064,7 @@ directoryName holds a BMPString of odd length or with a surrogate unit, or a
 UTF8String that is not UTF-8, was read, and its name compared by its exact
 bytes only. It is now refused as OpenSSL refuses it (PATH-040, PATH-T057):
 `parse::SignedData::parse` fails with `parse::ErrorKind::MalformedCms` for
-such a certificate in the set it parses, where `x509()` used to hand it out,
+such a certificate in the set it parses,
 and `parse::SignedData::inspect`, which reads every timestamp token too, for
 one anywhere; `inspect::{pe, cms, cab, navx}` fail with
 `ErrorCode::MalformedCms` at `Stage::Cms` for such a certificate anywhere, a
@@ -2667,14 +2682,9 @@ yourself. A TSTInfo whose policy is such a valid OID
 now verifies where it failed, and one with a padded arc fails where it
 verified.
 
-#### A UniversalString name value is held under a private tag
+#### A UniversalString name value is read
 
-`parse::CertificateChoice::x509()` returns an `x509_cert::Certificate` whose
-issuer or subject holds a UniversalString attribute value under the private tag
-number 28 (0xDC), with the file's octets (UCS-4), because x509-cert has no
-UniversalString tag; the choice's own bytes are `as_der()`, and re-encoding
-`x509()` writes 0xDC where the file has 0x1C. Read the bytes from `as_der()`.
-rssig reads such a name as OpenSSL does and refuses a malformed value or a
+rssig reads a name that holds a UniversalString as OpenSSL does, and refuses a malformed value or a
 primitive private-class tag 28 (PATH-034, PATH-T006, PATH-T050).
 
 #### A certificate report holds the bytes the certificate was decoded from

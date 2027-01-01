@@ -52,19 +52,15 @@ mod wsh_fixtures;
 mod xml_shapes;
 
 use super::*;
+use crate::x509_model::tests::{CertificateBuilder, Profile};
+use crate::x509_model::{Certificate, Name, SubjectPublicKeyInfo};
 use ::der::{Encode, asn1::BitString};
 use generated_fixtures::{Files, Generated, Generator, assert_committed_files_match, put};
 use p256::ecdsa::{Signature, SigningKey};
 use signature::Signer;
 use std::{str::FromStr, sync::OnceLock, time::Duration};
 use x509_cert::{
-    Certificate,
-    builder::{Builder, CertificateBuilder, Profile},
-    ext::pkix::ExtendedKeyUsage,
-    name::Name,
-    serial_number::SerialNumber,
-    spki::SubjectPublicKeyInfoOwned,
-    time::{Time, Validity},
+    ext::pkix::ExtendedKeyUsage, serial_number::SerialNumber, time::Time, time::Validity,
 };
 
 const NOW: u64 = 1_800_000_000;
@@ -150,7 +146,7 @@ fn identity() -> &'static Identity {
             SerialNumber::from(1u32),
             validity,
             name.clone(),
-            SubjectPublicKeyInfoOwned::from_key(*root_key.verifying_key()).unwrap(),
+            SubjectPublicKeyInfo::from_key(*root_key.verifying_key()).unwrap(),
             &root_key,
         )
         .unwrap()
@@ -165,7 +161,7 @@ fn identity() -> &'static Identity {
             SerialNumber::from(2u32),
             validity,
             Name::from_str("CN=rssig test publisher").unwrap(),
-            SubjectPublicKeyInfoOwned::from_key(*key.verifying_key()).unwrap(),
+            SubjectPublicKeyInfo::from_key(*key.verifying_key()).unwrap(),
             &root_key,
         )
         .unwrap();
@@ -292,7 +288,7 @@ fn rsa_leaf(key: &rsa::RsaPrivateKey, serial: u32, subject: &str, usage: &str) -
             not_after: tm(NOW + 10000),
         },
         Name::from_str(subject).unwrap(),
-        SubjectPublicKeyInfoOwned::from_key(public).unwrap(),
+        SubjectPublicKeyInfo::from_key(public).unwrap(),
         &id.root_key,
     )
     .unwrap();
@@ -629,10 +625,8 @@ fn crl(revoked: bool, expired: bool) -> Vec<u8> {
 /// [`crl`] with `others` more entries before the signer's, each for a serial
 /// number no test certificate has.
 fn crl_listing(revoked: bool, expired: bool, others: u32) -> Vec<u8> {
-    use x509_cert::{
-        Version,
-        crl::{CertificateList, RevokedCert, TbsCertList},
-    };
+    use crate::x509_model::{CertificateList, RevokedCert, TbsCertList};
+    use x509_cert::Version;
     let id = identity();
     let mut entries: Vec<RevokedCert> = (0..others)
         .map(|other| RevokedCert {
@@ -656,8 +650,8 @@ fn crl_listing(revoked: bool, expired: bool, others: u32) -> Vec<u8> {
         this_update: tm(NOW - 100),
         next_update: Some(tm(if expired { NOW - 1 } else { NOW + 1000 })),
         revoked_certificates: (!entries.is_empty()).then_some(entries),
-        crl_extensions: Some(vec![x509_cert::ext::Extension {
-            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.20"),
+        crl_extensions: Some(vec![crate::x509_model::Extension {
+            extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.20").into(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new([2, 1, 1]).unwrap(),
         }]),
@@ -759,7 +753,7 @@ fn tsa_identity() -> Identity {
             not_after: tm(NOW + 10000),
         },
         Name::from_str("CN=rssig test TSA").unwrap(),
-        SubjectPublicKeyInfoOwned::from_key(*key.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(*key.verifying_key()).unwrap(),
         &root.root_key,
     )
     .unwrap();
@@ -1007,7 +1001,7 @@ fn rsa_pkcs1_signature_and_chain_use_rustcrypto() {
     use signature::{Keypair, SignatureEncoding};
     let mut rng = rand::rngs::StdRng::seed_from_u64(42);
     let key = RsaSigner::<sha2::Sha256>::new(rsa::RsaPrivateKey::new(&mut rng, 2048).unwrap());
-    let public = SubjectPublicKeyInfoOwned::from_key(key.verifying_key()).unwrap();
+    let public = SubjectPublicKeyInfo::from_key(key.verifying_key()).unwrap();
     let valid = Validity {
         not_before: tm(NOW - 100),
         not_after: tm(NOW + 100),
@@ -1175,7 +1169,6 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
         "path_limit_certificates::write",
         path_limit_certificates::write,
     ),
-    ("certificate_oids::write", certificate_oids::write),
     ("msi_fixtures::write", msi_fixtures::write),
     ("cab_fixtures::write", cab_fixtures::write),
     ("signer_views::write", signer_views::write),
@@ -1699,7 +1692,7 @@ fn write_core_fixtures(out: &mut Generated) {
             not_after: tm(NOW + 10000),
         },
         Name::from_str("CN=unrelated test root").unwrap(),
-        SubjectPublicKeyInfoOwned::from_key(*key.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(*key.verifying_key()).unwrap(),
         &key,
     )
     .unwrap()
@@ -1743,7 +1736,7 @@ fn intermediate_pe(bad_key_usage: bool) -> Vec<u8> {
         SerialNumber::from(4u32),
         validity,
         name.clone(),
-        SubjectPublicKeyInfoOwned::from_key(*ca_key.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(*ca_key.verifying_key()).unwrap(),
         &id.root_key,
     )
     .unwrap()

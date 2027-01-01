@@ -5,7 +5,7 @@ pub(super) fn write(out: &mut Generated) {
     let mut bundle = String::new();
     let id = identity();
     for number in 1..=65u8 {
-        let mut list = x509_cert::crl::CertificateList::from_der(&crl(false, false)).unwrap();
+        let mut list = crate::x509_model::CertificateList::from_der(&crl(false, false)).unwrap();
         list.tbs_cert_list.crl_extensions.as_mut().unwrap()[0].extn_value =
             ::der::asn1::OctetString::new([2, 1, number]).unwrap();
         let signature: Signature = id.root_key.sign(&list.tbs_cert_list.to_der().unwrap());
@@ -95,7 +95,7 @@ pub(super) fn write(out: &mut Generated) {
             .extensions
             .as_mut()
             .unwrap()
-            .push(x509_cert::ext::Extension {
+            .push(crate::x509_model::Extension {
                 extn_id: "2.5.29.31".parse().unwrap(),
                 critical: false,
                 extn_value: ::der::asn1::OctetString::new(seq(&urls

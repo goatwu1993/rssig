@@ -3,6 +3,7 @@
 //! application supplies the source (the `rssig` package's `HttpCrlSource` is
 //! the default one).
 pub use crate::domain::CrlSourceErrorKind;
+use crate::x509_model::Certificate;
 use crate::{
     TrustStore,
     asked::AskedCertificate,
@@ -11,12 +12,9 @@ use crate::{
     verify::{VerifyOptions, budget::Budget, verify_inner_budget},
 };
 use std::collections::{BTreeMap, BTreeSet};
-use x509_cert::{
-    Certificate,
-    ext::pkix::{
-        CrlDistributionPoints,
-        name::{DistributionPointName, GeneralName},
-    },
+use x509_cert::ext::pkix::{
+    CrlDistributionPoints,
+    name::{DistributionPointName, GeneralName},
 };
 
 /// The most bytes of one CRL body the engine accepts from a source.
@@ -502,8 +500,10 @@ pub fn limit(resource: &str, cap: usize, used: usize, requested: usize) -> Verif
 
 /// Decode direct, complete CRL distribution-point URIs. Relative names, reason
 /// partitions, and indirect CRL issuers are unsupported and fail closed.
-pub fn crl_distribution_points(cert: &Certificate) -> Result<Vec<String>, VerificationError> {
-    listed_points(cert, true)?
+pub fn crl_distribution_points(
+    cert: &crate::x509::Certificate,
+) -> Result<Vec<String>, VerificationError> {
+    listed_points(cert.decoded(), true)?
         .into_iter()
         .map(|point| point.map_err(|unusable| *unusable.error))
         .collect()
@@ -1915,6 +1915,12 @@ mod tests {
     use crate::{TrustStore, verify::RevocationPolicy};
     use ::der::Decode;
 
+    /// [`crl_distribution_points`] of `cert` as it is written.
+    fn strictly_listed(cert: &Certificate) -> Result<Vec<String>, VerificationError> {
+        let der = ::der::Encode::to_der(cert).unwrap();
+        crl_distribution_points(&crate::x509::Certificate::from_der(&der).unwrap())
+    }
+
     /// LIB-T026: a body's URL is quoted in a record, or said to be absent;
     /// never an `Option`'s `Debug` text (`Some("..")`, `None`).
     #[test]
@@ -2326,7 +2332,7 @@ mod tests {
             use core::str::FromStr;
             let mut cert = signer_with_points("shared", 1);
             cert.tbs_certificate.issuer =
-                x509_cert::name::Name::from_str(&format!("CN=issuer {i}")).unwrap();
+                crate::x509_model::Name::from_str(&format!("CN=issuer {i}")).unwrap();
             cert
         };
         let requests = 192;
@@ -2423,8 +2429,9 @@ mod tests {
         // issuer, a certificate whose authorityKeyIdentifier cannot be read,
         // and a second certificate of an issuer already asked about are all
         // asked, even with no point to pass on (CRL-033).
+        use crate::x509_model::Extension;
         use ::der::{Decode, Encode};
-        use x509_cert::ext::{Extension, pkix::BasicConstraints};
+        use x509_cert::ext::pkix::BasicConstraints;
         let store = store();
         let budget = Budget::default();
         let mut state = Retrieval::new(&store, &budget);
@@ -2436,7 +2443,7 @@ mod tests {
             path_len_constraint: None,
         };
         let extension = Extension {
-            extn_id: ::der::oid::ObjectIdentifier::new_unwrap("2.5.29.19"),
+            extn_id: ::der::oid::ObjectIdentifier::new_unwrap("2.5.29.19").into(),
             critical: true,
             extn_value: ::der::asn1::OctetString::new(constraints.to_der().unwrap()).unwrap(),
         };
@@ -2683,7 +2690,7 @@ mod tests {
                     "CN={}",
                     "RSSIG TEST ROOT".replace(' ', &" ".repeat(1 + i % 3))
                 );
-                let name = x509_cert::name::Name::from_str(&name)
+                let name = crate::x509_model::Name::from_str(&name)
                     .unwrap()
                     .to_der()
                     .unwrap();
@@ -2719,7 +2726,7 @@ mod tests {
             let store = store();
             let budget = Budget::default();
             let mut state = Retrieval::new(&store, &budget);
-            let named = x509_cert::name::Name::from_str(name)
+            let named = crate::x509_model::Name::from_str(name)
                 .unwrap()
                 .to_der()
                 .unwrap();
@@ -3538,7 +3545,7 @@ mod tests {
         // The 17 points past the report bound are counted in one entry.
         assert_eq!(resources, ["crl_url_bytes", "crl_failure_entries"]);
         // The strict public discovery still reports the limit as an error.
-        assert!(crl_distribution_points(&signer_with_uris(&uris)).is_err());
+        assert!(strictly_listed(&signer_with_uris(&uris)).is_err());
     }
     #[test]
     fn the_report_bounds_failure_entries_per_certificate_not_the_points_offered() {
@@ -4409,7 +4416,7 @@ mod tests {
         let mut source = Source(Vec::new());
         let a = signer_with_points("shared", 2);
         let mut b = a.clone();
-        b.tbs_certificate.issuer = x509_cert::name::Name::from_str("CN=another issuer").unwrap();
+        b.tbs_certificate.issuer = crate::x509_model::Name::from_str("CN=another issuer").unwrap();
         ask(&mut state, "a", &a, &mut source);
         ask(&mut state, "b", &b, &mut source);
         assert_eq!(source.0, [2, 2]);
@@ -4616,7 +4623,7 @@ mod tests {
         let mut state = Retrieval::new(&store, &budget);
         let a = signer_with_points("shared", 1);
         let mut b = a.clone();
-        b.tbs_certificate.issuer = x509_cert::name::Name::from_str("CN=another issuer").unwrap();
+        b.tbs_certificate.issuer = crate::x509_model::Name::from_str("CN=another issuer").unwrap();
         ask(&mut state, "a", &a, &mut Source(0));
         assert!(state.unused_points.iter().any(|(held, _)| held == "a"));
         let mut source = Source(1);
@@ -5476,7 +5483,7 @@ mod tests {
         assert_eq!(last.error.details()["omitted"], past);
         assert_eq!(last.names, past as u64);
         // The strict public discovery still fails at the first such name.
-        assert!(crl_distribution_points(&cert).is_err());
+        assert!(strictly_listed(&cert).is_err());
     }
     /// CRL-024: the count of the names past the bound goes from the
     /// certificate's points to the report, which counts each of them in its
@@ -6294,7 +6301,7 @@ mod tests {
         let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
         let mut cert = sd.certificate_choices()[0].x509().unwrap().clone();
         assert_eq!(
-            crl_distribution_points(&cert).unwrap(),
+            strictly_listed(&cert).unwrap(),
             ["http://crl.example.invalid/test.crl"]
         );
         let ext = cert
@@ -6319,7 +6326,7 @@ mod tests {
             .find(|c| c.tbs_certificate.serial_number.as_bytes() == [127])
             .unwrap();
         assert_eq!(
-            crl_distribution_points(mixed).unwrap_err().code,
+            strictly_listed(mixed).unwrap_err().code,
             ErrorCode::CrlFetchDenied
         );
         assert_eq!(
@@ -6331,7 +6338,7 @@ mod tests {
             1
         );
         assert_eq!(
-            crl_distribution_points(&cert).unwrap_err().code,
+            strictly_listed(&cert).unwrap_err().code,
             ErrorCode::InvalidCertificate
         );
     }
@@ -6350,7 +6357,7 @@ mod tests {
             let length = names.len() as u8;
             let value = [&[0x30, length + 2, 0x30, length][..], &names].concat();
             ext.unwrap().extn_value = ::der::asn1::OctetString::new(value).unwrap();
-            crl_distribution_points(&cert)
+            strictly_listed(&cert)
         };
         assert_eq!(listed(&[&point(b'a')]).unwrap(), ["a"]);
         let twice = listed(&[&point(b'a'), &point(b'b')]);

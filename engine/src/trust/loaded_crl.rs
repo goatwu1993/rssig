@@ -13,15 +13,13 @@ use crate::domain::NamedCrl;
 use crate::early_time::{self, CrlDates};
 use crate::report::DecodedCertificate;
 use crate::set_order;
+use crate::x509_model::{Oid, RevokedCert};
 use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
 use alloc::{collections::BTreeSet, rc::Rc, string::String, sync::Arc, vec, vec::Vec};
 use anyhow::{Context, Result};
 use core::cell::OnceCell;
-use x509_cert::{
-    crl::RevokedCert,
-    ext::pkix::{AuthorityKeyIdentifier, name::GeneralName},
-};
+use x509_cert::ext::pkix::{AuthorityKeyIdentifier, name::GeneralName};
 
 /// A supplied or retrieved CRL, decoded once per verification
 /// (`TrustCache`): a clone shares what was decoded.
@@ -56,12 +54,12 @@ pub(super) struct FailureListing {
 pub(super) struct CrlContent {
     pub(super) bytes: Vec<u8>,
     /// Its dates may be stand-ins: `dates` and `entries_at` have them.
-    pub(super) tbs: x509_cert::crl::TbsCertList,
+    pub(super) tbs: crate::x509_model::TbsCertList,
     /// Its thisUpdate and nextUpdate (CRL-071).
     pub(super) dates: CrlDates,
     /// The original tbsCertList bytes, never a re-encoding.
     pub(super) signed: Vec<u8>,
-    pub(super) algorithm: ::der::asn1::ObjectIdentifier,
+    pub(super) algorithm: Oid,
     /// Whether the complete signature AlgorithmIdentifier is one the webpki
     /// algorithm adapter accepts.
     pub(super) algorithm_accepted: bool,
@@ -153,7 +151,7 @@ const DELTA_CRL_INDICATOR: ::der::asn1::ObjectIdentifier =
 /// CRL-052 test inputs: marks the CRL's one cRLNumber critical. Shared by the
 /// unit tests and the fixture generator so both build the same shape.
 #[cfg(test)]
-pub(crate) fn mark_crl_number_critical(tbs: &mut x509_cert::crl::TbsCertList) {
+pub(crate) fn mark_crl_number_critical(tbs: &mut crate::x509_model::TbsCertList) {
     let extensions = tbs.crl_extensions.as_mut().unwrap();
     assert_eq!(
         extensions
@@ -343,7 +341,7 @@ pub(super) enum IssuingPoint {
 
 impl CrlScope {
     /// What the extensions of `tbs`, a CRL of `issuer`, say.
-    pub(super) fn of(tbs: &x509_cert::crl::TbsCertList, issuer: &CanonicalName) -> Self {
+    pub(super) fn of(tbs: &crate::x509_model::TbsCertList, issuer: &CanonicalName) -> Self {
         let mut scope = Self {
             point: IssuingPoint::Absent,
             names_point: false,
@@ -1112,7 +1110,7 @@ pub(super) fn comparable(name: &x509_cert::name::Name) -> CanonicalName {
 /// A certificate's or CRL's issuer, whose UniversalString values the reader
 /// holds as placeholders (PATH-034), restored as `evaluate_crls` restores
 /// them, as a name CRL-041 compares.
-pub(super) fn read_name(name: &x509_cert::name::Name) -> CanonicalName {
+pub(super) fn read_name(name: &crate::x509_model::Name) -> CanonicalName {
     CanonicalName::new(crate::universal_string::name_der(name).unwrap_or_default())
 }
 
@@ -1152,7 +1150,7 @@ pub(super) fn point_names(
 /// (`crypto::verify_spki_digest`, LIMIT-T028).
 pub(super) fn signed_by(
     spki: &[u8],
-    algorithm: &::der::asn1::ObjectIdentifier,
+    algorithm: &Oid,
     signature: &::der::asn1::BitString,
     digest: &mut dyn FnMut(crate::crypto::Hash) -> Vec<u8>,
 ) -> Option<bool> {
@@ -1203,7 +1201,7 @@ pub(super) fn lists_apart(crl: &CrlContent, serial: &[u8]) -> bool {
 
 /// Whether the names of a certificateIssuer read and one is a directoryName,
 /// the form a CA's name has.
-fn names_an_issuer(issuer: &x509_cert::ext::Extension) -> bool {
+fn names_an_issuer(issuer: &crate::x509_model::Extension) -> bool {
     super::written_names::general_names(issuer.extn_value.as_bytes()).is_some_and(
         |names: Vec<PointName>| {
             names

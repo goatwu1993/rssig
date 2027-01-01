@@ -230,13 +230,13 @@ One path search checks at most 1,024 pairs of a CRL and a key. A search is the o
 
 ### LIMIT-013: An error gives a long value of the file by its length and SHA-256
 
-An error writes a value it takes from the file in full up to a length: 64 octets for a digest that a signature or timestamp states and for the OID of an unsupported algorithm in `oid_value_hex`, 1,024 for a `tsa_name`, an AlgorithmIdentifier's `hex`, a list of page hashes, a manifest's Publisher, the name of a package, of a file in one or of an RDP `scope` entry, and a name in a message. Past it, the member of `details` holds `{length, sha256}`, of the value's octets and not of their hex, and `oid` is left out beside such an `oid_value_hex`; a message has `(N octets of SHA-256 <hex>)` in place of the name. Text is measured in UTF-8. In full too: a digest rssig computed, though not its own list of page hashes; the digests an MSIX signature states, of fixed length; and the dotted `oid` beside a `hex`, of at most 255 octets encoded.
+An error writes a value it takes from the file in full up to a length: 64 octets for a digest that a signature or timestamp states and for the OID of an unsupported algorithm in `oid_value_hex` or of a certificate's extension, 1,024 for a `tsa_name`, an AlgorithmIdentifier's `hex`, a list of page hashes, a manifest's Publisher, the name of a package, of a file in one or of an RDP `scope` entry, and a name in a message. Past it, the member of `details` holds `{length, sha256}`, of the value's octets and not of their hex, and `oid` is left out beside such an `oid_value_hex`; a message has `(N octets of SHA-256 <hex>)` in its place. Text is measured in UTF-8. In full too: a digest rssig computed, though not its own list of page hashes; the digests an MSIX signature states, of fixed length; and the dotted `oid` beside a `hex`, of at most 255 octets encoded.
 
 - **Status:** Observed
 - **Decided by:** —
 - **Pins:** diagnostics
 - **Sources:**
   - Written argument: under `--signatures any` a result keeps an error for each signature set aside, so a long one counts that many times. 64 octets are the longest digest, SHA-512, and what PATH-026 writes of a purpose; 1,024 are what PATH-042 writes of a subject.
-  - No reference has a result to bound: OpenSSL and bc-java return objects.
-- **Unit tests:** those of `engine/src/tests/quoted_values.rs` and `engine/src/quoted.rs`, and `a_long_algorithm_is_reported_by_its_length_and_digest` (`engine/src/trust/rssig_path/tests.rs`).
+  - OpenSSL and bc-java return objects, no result to bound.
+- **Unit tests:** those of `engine/src/tests/quoted_values.rs` and `engine/src/quoted.rs`, and `a_long_algorithm_is_reported_by_its_length_and_digest` (`engine/src/trust/rssig_path/tests.rs`) and `a_long_extension_id_is_reported_by_its_length_and_digest` (`engine/src/trust/extensions/tests.rs`).
 - **Note:** A shorter error can let a file pass LIMIT-007. The parser built alone has no SHA-256: its messages give the length.

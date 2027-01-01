@@ -725,9 +725,9 @@ mod tests {
             (
                 PathRejection::CertificateDefect(
                     Box::new(issuer.clone()),
-                    CertificateDefect::Repeated(::der::asn1::ObjectIdentifier::new_unwrap(
-                        "2.5.29.15",
-                    )),
+                    CertificateDefect::Repeated(
+                        ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.15").into(),
+                    ),
                 ),
                 Decisive::Rejection(0),
             ),
@@ -777,7 +777,9 @@ mod tests {
         let issuer = certificate(include_bytes!("../../../tests/fixtures/root.der"));
         let defect = PathRejection::CertificateDefect(
             Box::new(issuer.clone()),
-            CertificateDefect::Repeated(::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.15")),
+            CertificateDefect::Repeated(
+                ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.15").into(),
+            ),
         );
         let chain_carries_eku = PathRejection::ChainCarriesEku(Box::new(issuer.clone()));
         let lacks_cert_sign = PathRejection::LacksCertSign(Box::new(issuer.clone()));

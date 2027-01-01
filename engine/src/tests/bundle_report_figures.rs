@@ -156,7 +156,7 @@ fn issue(
             not_after: tm(LATER),
         },
         named("replaced"),
-        SubjectPublicKeyInfoOwned::from_key(*own.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(*own.verifying_key()).unwrap(),
         by,
     )
     .unwrap();
@@ -283,11 +283,11 @@ pub(super) fn many_chains(fill: Fill, octets: usize) -> (Identity, Vec<Vec<u8>>)
 
 /// An extKeyUsage of codeSigning and as many purposes of 1.2.3.4 as take
 /// `octets`.
-fn purposes(octets: usize) -> x509_cert::ext::Extension {
+fn purposes(octets: usize) -> crate::x509_model::Extension {
     let code_signing = oid(&[43, 6, 1, 5, 5, 7, 3, 3]);
     let other = oid(&[42, 3, 4]);
     let more = other.repeat(octets / other.len());
-    x509_cert::ext::Extension {
+    crate::x509_model::Extension {
         extn_id: "2.5.29.37".parse().unwrap(),
         critical: false,
         extn_value: ::der::asn1::OctetString::new(seq(&[code_signing, more])).unwrap(),
@@ -339,7 +339,7 @@ fn constrained_signer() -> (Identity, Vec<Vec<u8>>) {
     let extended = |cert: Certificate, by: &SigningKey, id: &str, value: Vec<u8>| {
         edited(cert, by, |tbs| {
             let extensions = tbs.extensions.as_mut().unwrap();
-            extensions.push(x509_cert::ext::Extension {
+            extensions.push(crate::x509_model::Extension {
                 extn_id: id.parse().unwrap(),
                 critical: id == "2.5.29.30",
                 extn_value: ::der::asn1::OctetString::new(value).unwrap(),
@@ -376,7 +376,7 @@ fn p384_root() -> Vec<u8> {
     let root = issue(95, name.clone(), &own, name, &own, false, 0);
     let root = edited(root, &own, |tbs| {
         tbs.subject_public_key_info =
-            SubjectPublicKeyInfoOwned::from_key(*key384.verifying_key()).unwrap();
+            SubjectPublicKeyInfo::from_key(*key384.verifying_key()).unwrap();
     });
     root.to_der().unwrap()
 }
@@ -388,7 +388,7 @@ fn forged_signer() -> (Identity, Vec<Vec<u8>>) {
     let root = identity();
     let (ca_key, own) = (key(13), key(14));
     let names = ["a", "b", "c", "P-384 root"].map(named);
-    let sha384 = "1.2.840.10045.4.3.3".parse().unwrap();
+    let sha384: crate::x509_model::Oid = "1.2.840.10045.4.3.3".parse().unwrap();
     let signer = root.cert.tbs_certificate.subject.clone();
     let cert = issue(96, signer, &own, names[0].clone(), &ca_key, true, 0);
     let mut held = vec![cert.to_der().unwrap()];
@@ -398,8 +398,8 @@ fn forged_signer() -> (Identity, Vec<Vec<u8>>) {
             let (subject, issuer) = (names[level].clone(), names[level + 1].clone());
             let ca = issue(serial, subject, &ca_key, issuer, &ca_key, false, 0);
             // ecdsa-with-SHA384, which a P-384 key is checked with.
-            let mut ca = edited(ca, &ca_key, |tbs| tbs.signature.oid = sha384);
-            ca.signature_algorithm.oid = sha384;
+            let mut ca = edited(ca, &ca_key, |tbs| tbs.signature.oid = sha384.clone());
+            ca.signature_algorithm.oid = sha384.clone();
             held.push(ca.to_der().unwrap());
         }
     }

@@ -93,6 +93,7 @@ pub mod verify;
 mod wsh;
 #[cfg(feature = "verify-core")]
 pub mod x509;
+mod x509_model;
 #[cfg(feature = "verify-core")]
 pub use domain::VerificationError;
 #[cfg(feature = "verify-core")]

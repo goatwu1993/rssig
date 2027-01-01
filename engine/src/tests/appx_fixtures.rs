@@ -1556,6 +1556,7 @@ fn canonical_name(name: &Name) -> Vec<Vec<(String, Option<String>)>> {
 #[test]
 fn grammar_publishers_spell_their_signers() {
     use crate::parse::appx::{Keywords, publisher_name};
+    use crate::x509_model::Name;
     let subject = |fault: &str| {
         let (publisher, id) = grammar_publisher(fault).unwrap();
         let id = id.as_ref().unwrap_or_else(|| identity());
@@ -1563,7 +1564,7 @@ fn grammar_publishers_spell_their_signers() {
     };
     for fault in ["publisher-relic", "publisher-quoted"] {
         let (publisher, signer) = subject(fault);
-        let read = publisher_name(&publisher, Keywords::Extended).unwrap();
+        let read = Name::from(publisher_name(&publisher, Keywords::Extended).unwrap());
         assert_eq!(canonical_name(&read), signer, "{fault}");
     }
     for fault in [
@@ -1577,9 +1578,10 @@ fn grammar_publishers_spell_their_signers() {
     }
     let (publisher, signer) = subject("publisher-bare-comma");
     let read = publisher_name(&publisher.replace(',', ", "), Keywords::Extended).unwrap();
+    let read = Name::from(read);
     assert_eq!(canonical_name(&read), signer);
     let (publisher, signer) = subject("publisher-quoted-mismatch");
-    let read = publisher_name(&publisher, Keywords::Extended).unwrap();
+    let read = Name::from(publisher_name(&publisher, Keywords::Extended).unwrap());
     assert_ne!(canonical_name(&read), signer);
 }
 

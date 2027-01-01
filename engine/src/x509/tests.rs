@@ -2,6 +2,7 @@
 //! answer a decoded extension has, and every committed `.der` certificate
 //! and `.crl` CRL beside the engine's own decoding and report of it.
 use super::*;
+use crate::x509_model::Extension;
 use crate::{
     domain::{KeyUsageName, OidName, UndecodedExtension},
     parse::{CertificateError, CertificateLimit},
@@ -9,7 +10,6 @@ use crate::{
 };
 use ::der::asn1::{ObjectIdentifier, OctetString};
 use alloc::vec::Vec;
-use x509_cert::ext::Extension;
 
 const ROOT: &[u8] = include_bytes!("../../../tests/fixtures/root.der");
 const GOOD_CRL: &[u8] = include_bytes!("../../../tests/fixtures/good.crl");
@@ -41,7 +41,7 @@ fn with(extensions: &[(ObjectIdentifier, bool, &[u8])]) -> Certificate {
         extensions
             .iter()
             .map(|(oid, critical, value)| Extension {
-                extn_id: *oid,
+                extn_id: (*oid).into(),
                 critical: *critical,
                 extn_value: OctetString::new(*value).unwrap(),
             })
@@ -195,7 +195,7 @@ fn a_reader_gives_the_outer_signature_algorithm() {
 
     let mut certificate = crate::oid::certificate_from_der(ROOT).unwrap();
     assert_ne!(certificate.tbs_certificate.signature.oid, outer);
-    certificate.signature_algorithm.oid = outer;
+    certificate.signature_algorithm.oid = outer.into();
     let der = crate::universal_string::certificate_der(&certificate).unwrap();
     let object = Certificate::from_der(&der).unwrap();
     assert_eq!(object.signature_algorithm().oid, OUTER);
@@ -204,7 +204,7 @@ fn a_reader_gives_the_outer_signature_algorithm() {
 
     let mut crl = crate::oid::crl_from_der(GOOD_CRL).unwrap();
     assert_ne!(crl.tbs_cert_list.signature.oid, outer);
-    crl.signature_algorithm.oid = outer;
+    crl.signature_algorithm.oid = outer.into();
     let der = crate::universal_string::crl_der(&crl).unwrap();
     let object = Crl::from_der(&der).unwrap();
     assert_eq!(object.signature_algorithm().oid, OUTER);
@@ -339,7 +339,7 @@ fn a_certificate_object_has_names_of_at_most_a_mebibyte() {
         name(CertificateLimit::NAME_OCTETS),
         name(CertificateLimit::NAME_OCTETS + 1),
     );
-    let of = |issuer: &x509_cert::name::Name, subject: &x509_cert::name::Name| {
+    let of = |issuer: &crate::x509_model::Name, subject: &crate::x509_model::Name| {
         let mut certificate = crate::oid::certificate_from_der(ROOT).unwrap();
         certificate.tbs_certificate.issuer = issuer.clone();
         certificate.tbs_certificate.subject = subject.clone();

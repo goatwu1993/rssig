@@ -302,7 +302,7 @@ has no transport. The application's `crl-fetch` feature adds the default
 source, `rssig::crl::HttpCrlSource`, and `cli` includes it. The parser and
 `verify-core` remain usable without network dependencies or std.
 
-- `crl_distribution_points(&Certificate)` decodes URI discovery metadata and
+- `crl_distribution_points(&x509::Certificate)` decodes URI discovery metadata and
   fails at the first unsupported point; retrieval itself skips such points one
   by one.
 - `CrlSource` is the single interface through which the engine obtains CRLs,

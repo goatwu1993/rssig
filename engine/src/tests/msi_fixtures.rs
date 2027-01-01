@@ -1243,7 +1243,7 @@ fn export_msi_test_identity() {
             not_after: tm(NOW + 10000),
         },
         Name::from_str("CN=rssig independent MSI test signer").unwrap(),
-        SubjectPublicKeyInfoOwned::from_key(key.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(key.verifying_key()).unwrap(),
         &key,
     )
     .unwrap()

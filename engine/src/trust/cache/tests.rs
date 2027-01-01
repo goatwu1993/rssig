@@ -64,7 +64,7 @@ fn many_searches_read_each_root_and_crl_once() {
 fn many_searches_beside_a_long_crl_verify() {
     use crate::trust::rssig_path::tests::forge;
     let long = crate::trust::crl_under(&forge::name("another"), 5, vec![], |tbs| {
-        let entry = |n: u32| x509_cert::crl::RevokedCert {
+        let entry = |n: u32| crate::x509_model::RevokedCert {
             serial_number: x509_cert::serial_number::SerialNumber::from(n),
             revocation_date: tbs.this_update,
             crl_entry_extensions: None,

@@ -187,7 +187,7 @@ fn changed_cert(eku: Option<&[&str]>, key_usage: bool) -> Certificate {
     let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
     extensions.retain(|e| e.extn_id.to_string() != "2.5.29.37");
     if let Some(eku) = eku {
-        extensions.push(x509_cert::ext::Extension {
+        extensions.push(crate::x509_model::Extension {
             extn_id: "2.5.29.37".parse().unwrap(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new(certificate_paths::purposes(eku)).unwrap(),
@@ -402,7 +402,7 @@ pub(super) fn write(out: &mut Generated) {
             not_after: tm(NOW + 10000),
         },
         Name::from_str("CN=rssig RDP RSA publisher").unwrap(),
-        SubjectPublicKeyInfoOwned::from_key(public).unwrap(),
+        SubjectPublicKeyInfo::from_key(public).unwrap(),
         &id.root_key,
     )
     .unwrap();
@@ -792,7 +792,7 @@ fn write_eku_retry_fixture(out: &mut Generated) {
         .extensions
         .as_mut()
         .unwrap()
-        .push(x509_cert::ext::Extension {
+        .push(crate::x509_model::Extension {
             extn_id: super::certificate_paths::SCT_LIST_OID.parse().unwrap(),
             critical: true,
             extn_value: ::der::asn1::OctetString::new(super::certificate_paths::sct_list())
@@ -815,7 +815,7 @@ fn write_eku_retry_fixture(out: &mut Generated) {
 /// serverAuth only: the codeSigning attempt fails on the path, and only the
 /// serverAuth attempt can verify, given the CA's CRL.
 fn write_eku_retry_ca_fixture(out: &mut Generated) {
-    use x509_cert::crl::{CertificateList, TbsCertList};
+    use crate::x509_model::{CertificateList, TbsCertList};
     let id = identity();
     let ca_key = SigningKey::from_bytes((&[46u8; 32]).into()).unwrap();
     let ca_name = Name::from_str("CN=rssig test RDP server CA").unwrap();
@@ -823,7 +823,7 @@ fn write_eku_retry_ca_fixture(out: &mut Generated) {
         not_before: tm(NOW - 10000),
         not_after: tm(NOW + 10000),
     };
-    let eku = |usages: &[&[u8]]| x509_cert::ext::Extension {
+    let eku = |usages: &[&[u8]]| crate::x509_model::Extension {
         extn_id: "2.5.29.37".parse().unwrap(),
         critical: false,
         extn_value: ::der::asn1::OctetString::new(seq(&usages
@@ -841,7 +841,7 @@ fn write_eku_retry_ca_fixture(out: &mut Generated) {
         SerialNumber::from(60u32),
         validity,
         ca_name.clone(),
-        SubjectPublicKeyInfoOwned::from_key(*ca_key.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(*ca_key.verifying_key()).unwrap(),
         &id.root_key,
     )
     .unwrap()
@@ -863,7 +863,7 @@ fn write_eku_retry_ca_fixture(out: &mut Generated) {
         SerialNumber::from(61u32),
         validity,
         Name::from_str("CN=rssig test RDP publisher").unwrap(),
-        SubjectPublicKeyInfoOwned::from_key(*id.key.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(*id.key.verifying_key()).unwrap(),
         &ca_key,
     )
     .unwrap()
@@ -897,13 +897,13 @@ fn write_eku_retry_ca_fixture(out: &mut Generated) {
             this_update: tm(NOW - 100),
             next_update: Some(tm(NOW + 1000)),
             revoked_certificates: revoked.map(|serial| {
-                vec![x509_cert::crl::RevokedCert {
+                vec![crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::from(serial),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
                 }]
             }),
-            crl_extensions: Some(vec![x509_cert::ext::Extension {
+            crl_extensions: Some(vec![crate::x509_model::Extension {
                 extn_id: "2.5.29.20".parse().unwrap(),
                 critical: false,
                 extn_value: ::der::asn1::OctetString::new([2, 1, 1]).unwrap(),
@@ -1435,7 +1435,7 @@ fn issued(
             not_after: tm(NOW + 10000),
         },
         subject.clone(),
-        SubjectPublicKeyInfoOwned::from_key(*key.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(*key.verifying_key()).unwrap(),
         by,
     )
     .unwrap();

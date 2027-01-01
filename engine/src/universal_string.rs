@@ -18,10 +18,7 @@
 //! contents do not move, so no offset does. Whatever re-encodes a decoded
 //! name or certificate for its bytes calls `name_der`, `certificate_der`
 //! or `crl_der`, which put the original tag back but not an order that is not
-//! DER's, as `der` never kept one. The one route out
-//! that is not restored is the library's `parse::CertificateChoice::x509()`,
-//! which hands out the decoded certificate itself, with the placeholder tag
-//! in it (documented in `docs/library.md`); the choice's bytes are `as_der()`. A name value that already carries
+//! DER's, as `der` never kept one. A name value that already carries
 //! 0xDC is refused (`TagUnknown`), so the placeholder is never ambiguous; no
 //! name rssig read before holds one except by mistake.
 //!
@@ -57,13 +54,13 @@
 //! A certificate is refused before any of this when its issuer or subject is
 //! over 1 MiB, or when it has more fields than the walk to its names reads
 //! (PATH-041); a CRL, a bare Name and a GeneralName are not.
+use crate::x509_model::Certificate;
+#[cfg(feature = "verify-core")]
+use crate::x509_model::{CertificateList, Name};
 #[cfg(feature = "verify-core")]
 use ::der::Encode;
 use ::der::{Error, ErrorKind, Length};
 use alloc::{borrow::Cow, string::String, vec::Vec};
-use x509_cert::Certificate;
-#[cfg(feature = "verify-core")]
-use x509_cert::{crl::CertificateList, name::Name};
 
 use crate::der::{Node, one, take};
 use crate::parse::{CertificateError, CertificateLimit};
@@ -371,7 +368,7 @@ fn restored(mut der: Vec<u8>, kind: Kind) -> Vec<u8> {
 /// most RDNs hold one attribute: without this a name of many takes three times
 /// the memory (LIMIT-T049). A clone has the room it needs, and one RDN is
 /// copied at a time, as [`::der::asn1::SetOfVec`] gives no other way.
-fn trim_name(name: &mut x509_cert::name::Name) {
+fn trim_name(name: &mut crate::x509_model::Name) {
     name.0.shrink_to_fit();
     for rdn in &mut name.0 {
         *rdn = rdn.clone();
@@ -434,10 +431,12 @@ pub(crate) fn judge_general_name(der: &[u8]) -> Result<(), Error> {
     crate::set_order::judge_general_name(&readable(der, Kind::GeneralName)?)
 }
 
-/// Whether [`name_from_der`] decodes a Name, one RDN held decoded at a time.
+/// Whether a Name decodes that is compared, one RDN held decoded at a time
+/// (`set_order::judge_compared_name`): one [`name_from_der`] refuses too, whose
+/// RDN stood in an extension with a padded OID.
 #[cfg(feature = "verify-core")]
-pub(crate) fn judge_name(der: &[u8]) -> Result<(), Error> {
-    crate::set_order::judge_name(&readable(der, Kind::Name)?)
+pub(crate) fn compared_name_decodes(der: &[u8]) -> bool {
+    readable(der, Kind::Name).is_ok_and(|der| crate::set_order::judge_compared_name(&der).is_ok())
 }
 
 /// A Name decoded as [`decode_certificate`] decodes a certificate.

@@ -10,10 +10,10 @@ use crate::trust::loaded_crl::tests::crls_read_whole_once::{extension, searched,
 use crate::trust::revocation::tests::{at, reason};
 use crate::trust::rssig_path::tests::forge::{self, Cert, tlv};
 use crate::trust::*;
+use crate::x509_model::Extension;
+use crate::x509_model::{CertificateList, RevokedCert, TbsCertList};
 use ::der::{Decode, Encode, asn1::BitString};
 use alloc::vec;
-use x509_cert::crl::{CertificateList, RevokedCert, TbsCertList};
-use x509_cert::ext::Extension;
 
 const AT: u64 = 1_800_000_000;
 /// The keys of the root `R`, of its CA `X`, of the leaf `X` issued and of the
@@ -569,22 +569,22 @@ fn a_crl_signer_may_have_another_kind_of_key_than_the_issuer() {
     use p384::ecdsa::{Signature, SigningKey, signature::Signer};
     let key = SigningKey::from_bytes((&[SIGNER; 48]).into()).unwrap();
     let mut certificate = signer();
-    certificate.spki = x509_cert::spki::SubjectPublicKeyInfoOwned::from_key(*key.verifying_key())
+    certificate.spki = crate::x509_model::SubjectPublicKeyInfo::from_key(*key.verifying_key())
         .unwrap()
         .to_der()
         .unwrap();
     let signed = crl("X", SIGNER, |_| {});
     let mut signed = CertificateList::from_der(&signed).unwrap();
     let sha384 = ::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
-    signed.tbs_cert_list.signature.oid = sha384;
-    signed.signature_algorithm.oid = sha384;
+    signed.tbs_cert_list.signature.oid = sha384.into();
+    signed.signature_algorithm.oid = sha384.into();
     let signature: Signature = key.sign(&signed.tbs_cert_list.to_der().unwrap());
     signed.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
     let signed = signed.to_der().unwrap();
     verified(&[&certificate], core::slice::from_ref(&signed), None).unwrap();
     // Another P-384 key did not sign it.
     let other = SigningKey::from_bytes((&[SIGNER + 1; 48]).into()).unwrap();
-    certificate.spki = x509_cert::spki::SubjectPublicKeyInfoOwned::from_key(*other.verifying_key())
+    certificate.spki = crate::x509_model::SubjectPublicKeyInfo::from_key(*other.verifying_key())
         .unwrap()
         .to_der()
         .unwrap();
@@ -1396,8 +1396,8 @@ fn compressed(byte: u8) -> Vec<u8> {
     let key = forge::key(byte);
     let point = key.verifying_key().as_affine().to_encoded_point(true);
     let whole = forge::spki(byte);
-    let whole = x509_cert::spki::SubjectPublicKeyInfoOwned::from_der(&whole).unwrap();
-    let written = x509_cert::spki::SubjectPublicKeyInfoOwned {
+    let whole = crate::x509_model::SubjectPublicKeyInfo::from_der(&whole).unwrap();
+    let written = crate::x509_model::SubjectPublicKeyInfo {
         subject_public_key: BitString::from_bytes(point.as_bytes()).unwrap(),
         ..whole
     };
@@ -1721,8 +1721,8 @@ fn a_listing_of_the_issuers_own_that_does_not_count_is_not_cleared_by_another_ke
         let mut crl = CertificateList::from_der(&der).unwrap();
         // ecdsa-with-SHA1.
         let odd = ::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.4.1");
-        crl.tbs_cert_list.signature.oid = odd;
-        crl.signature_algorithm.oid = odd;
+        crl.tbs_cert_list.signature.oid = odd.into();
+        crl.signature_algorithm.oid = odd.into();
         crl.to_der().unwrap()
     };
     let judged = |own: Vec<u8>, other: Vec<u8>| {

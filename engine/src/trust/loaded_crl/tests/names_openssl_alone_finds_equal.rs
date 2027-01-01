@@ -10,10 +10,10 @@ use crate::trust::loaded_crl::*;
 use crate::trust::revocation::tests::{at, reason};
 use crate::trust::rssig_path::tests::forge::{self, tlv};
 use crate::trust::*;
+use crate::x509_model::Extension;
+use crate::x509_model::{CertificateList, RevokedCert, TbsCertList};
 use ::der::asn1::ObjectIdentifier;
 use alloc::boxed::Box;
-use x509_cert::crl::{CertificateList, RevokedCert, TbsCertList};
-use x509_cert::ext::Extension;
 
 const AT: u64 = 1_800_000_000;
 const UTF8: u8 = 0x0c;
@@ -1557,8 +1557,8 @@ fn another_key_of_an_issuer_openssl_alone_finds_equal_signs_as_the_issuer() {
         let mut crl = CertificateList::from_der(&der).unwrap();
         // ecdsa-with-SHA1.
         let odd = ObjectIdentifier::new_unwrap("1.2.840.10045.4.1");
-        crl.tbs_cert_list.signature.oid = odd;
-        crl.signature_algorithm.oid = odd;
+        crl.tbs_cert_list.signature.oid = odd.into();
+        crl.signature_algorithm.oid = odd.into();
         crl.to_der().unwrap()
     };
     for listed in [false, true] {

@@ -388,7 +388,7 @@ impl NamedCertificate {
     /// The name of `certificate`, whose octets `sha256` is of and whose
     /// subject `subject` writes when it is within the cut.
     pub(crate) fn named(
-        certificate: &x509_cert::Certificate,
+        certificate: &crate::x509_model::Certificate,
         sha256: &str,
         subject: impl FnOnce() -> Arc<str>,
     ) -> Self {
@@ -1184,12 +1184,20 @@ pub struct CertificateReport {
 }
 /// An extension of a CRL or of a CRL entry as a failure holds it (CRL-065): a
 /// short value in full, as [`ExtensionReport`] has it, and a longer one by its
-/// length and SHA-256, so that a failure does not grow with the CRL. A CRL's
-/// extension is short up to 256 octets, an entry's up to 32.
+/// length and SHA-256, so that a failure does not grow with the CRL. An
+/// entry's value is short up to 32 octets, its id up to 39.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct FailureExtensionReport {
-    pub oid: String,
+    /// The id; left out when it is not short.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oid: Option<String>,
+    /// How many content octets the id has, when `oid` is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oid_length: Option<u64>,
+    /// SHA-256 of them, when `oid` is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oid_sha256: Option<String>,
     pub critical: bool,
     /// The value; left out when it is not short.
     #[serde(default, skip_serializing_if = "Option::is_none")]

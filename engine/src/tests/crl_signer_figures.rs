@@ -6,12 +6,12 @@ use crate::domain::SignaturePolicy;
 use crate::format::Format;
 use crate::trust::path_forge::{self as forge, Cert};
 use crate::verify::budget::Budget;
+use crate::x509_model::CertificateList;
 use ::der::{
     Decode,
     asn1::{BitString, ObjectIdentifier},
 };
 use p384::ecdsa::{Signature as Signature384, SigningKey as SigningKey384};
-use x509_cert::crl::CertificateList;
 
 /// The P-384 key of test key `key`: the costliest kind of check there is for
 /// its certificate's size (`bundle_report_figures`).
@@ -24,7 +24,7 @@ fn key384(key: u8) -> SigningKey384 {
 fn ca(serial: u8, subject: &str, key: u8, issuer: &str, issuer_key: u8) -> Cert {
     let mut cert = Cert::ca(subject, key, issuer, issuer_key);
     cert.serial = tlv(2, &[serial]);
-    cert.spki = SubjectPublicKeyInfoOwned::from_key(*key384(key).verifying_key())
+    cert.spki = SubjectPublicKeyInfo::from_key(*key384(key).verifying_key())
         .unwrap()
         .to_der()
         .unwrap();
@@ -51,8 +51,8 @@ fn signed(cert: &Cert) -> Vec<u8> {
 /// A CRL of `issuer` by the P-384 key `key`, which it names, told apart by
 /// `mark`.
 fn crl(issuer: &str, key: u8, mark: u16) -> Vec<u8> {
-    let extension = |id: &str, value: Vec<u8>| x509_cert::ext::Extension {
-        extn_id: ObjectIdentifier::new_unwrap(id),
+    let extension = |id: &str, value: Vec<u8>| crate::x509_model::Extension {
+        extn_id: ObjectIdentifier::new_unwrap(id).into(),
         critical: false,
         extn_value: ::der::asn1::OctetString::new(value).unwrap(),
     };
@@ -63,8 +63,8 @@ fn crl(issuer: &str, key: u8, mark: u16) -> Vec<u8> {
     let der = crate::trust::crl_under(&forge::name(issuer), key, extensions, |_| {});
     let mut crl = CertificateList::from_der(&der).unwrap();
     let sha384 = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
-    crl.tbs_cert_list.signature.oid = sha384;
-    crl.signature_algorithm.oid = sha384;
+    crl.tbs_cert_list.signature.oid = sha384.into();
+    crl.signature_algorithm.oid = sha384.into();
     let signature: Signature384 = key384(key).sign(&crl.tbs_cert_list.to_der().unwrap());
     crl.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
     crl.to_der().unwrap()
@@ -249,8 +249,8 @@ fn the_costliest_path_search_makes_1024_crl_signature_checks() {
 /// A CRL of `issuer` by the P-256 key `key`, which it names, told apart by its
 /// age: the tests below count and measure nothing.
 fn crl256(issuer: &str, key: u8, age: u16) -> Vec<u8> {
-    let naming = x509_cert::ext::Extension {
-        extn_id: ObjectIdentifier::new_unwrap("2.5.29.35"),
+    let naming = crate::x509_model::Extension {
+        extn_id: ObjectIdentifier::new_unwrap("2.5.29.35").into(),
         critical: false,
         extn_value: ::der::asn1::OctetString::new(seq(&[tlv(0x80, &[key; 4])])).unwrap(),
     };
@@ -505,12 +505,12 @@ fn own_keys(paths: u16, signers: u16, naming: u16, keys: Keys) -> (Vec<u8>, Vec<
         .chain((0..count).map(named))
         .collect();
     let listing = |issuer: &str, key: u8, age: u16, listed: core::ops::Range<u16>| {
-        let naming = x509_cert::ext::Extension {
-            extn_id: ObjectIdentifier::new_unwrap("2.5.29.35"),
+        let naming = crate::x509_model::Extension {
+            extn_id: ObjectIdentifier::new_unwrap("2.5.29.35").into(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new(seq(&[tlv(0x80, &[key; 4])])).unwrap(),
         };
-        let revoked = |n| x509_cert::crl::RevokedCert {
+        let revoked = |n| crate::x509_model::RevokedCert {
             serial_number: x509_cert::serial_number::SerialNumber::new(&serial(n)).unwrap(),
             revocation_date: tm(NOW - 500),
             crl_entry_extensions: None,
@@ -875,15 +875,15 @@ impl Judged {
             let names = (from..from + count).flat_map(uri).collect::<Vec<_>>();
             tlv(0xa0, &tlv(0xa0, &names))
         };
-        let extension = |id: &str, critical: bool, value: Vec<u8>| x509_cert::ext::Extension {
-            extn_id: ObjectIdentifier::new_unwrap(id),
+        let extension = |id: &str, critical: bool, value: Vec<u8>| crate::x509_model::Extension {
+            extn_id: ObjectIdentifier::new_unwrap(id).into(),
             critical,
             extn_value: ::der::asn1::OctetString::new(value).unwrap(),
         };
         // A CRL of `issuer` that `key` signed and names, and that lists these.
         let listing = |issuer: &str, key: u8, listed: &[u16], more: Vec<_>| {
             let naming = extension("2.5.29.35", false, seq(&[tlv(0x80, &[key; 4])]));
-            let revoked = |n: &u16| x509_cert::crl::RevokedCert {
+            let revoked = |n: &u16| crate::x509_model::RevokedCert {
                 serial_number: x509_cert::serial_number::SerialNumber::new(&serial(*n)).unwrap(),
                 revocation_date: tm(NOW - 500),
                 crl_entry_extensions: None,

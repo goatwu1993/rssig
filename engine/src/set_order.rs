@@ -41,6 +41,9 @@ pub(crate) enum Shape {
     Crl,
     #[cfg(feature = "verify-core")]
     Name,
+    /// A Name that is compared, each RDN as [`ComparedRdn`] has it.
+    #[cfg(feature = "verify-core")]
+    ComparedName,
     #[cfg(feature = "verify-core")]
     GeneralName,
     /// A subjectAltName or an issuerAltName.
@@ -60,7 +63,7 @@ pub(crate) enum Shape {
 /// attributes of each RDN of `der` that are out of order, in order.
 pub(crate) fn put_in_order(der: &[u8], shape: Shape, copy: &mut Option<Vec<u8>>) {
     each_rdn(der, shape, &mut |rdn| {
-        if let Some(attributes) = sorted(rdn) {
+        if let Some(attributes) = sorted(rdn, shape) {
             let mut at = rdn.as_ptr() as usize - der.as_ptr() as usize;
             let copy = copy.get_or_insert_with(|| der.to_vec());
             for attribute in attributes {
@@ -72,9 +75,8 @@ pub(crate) fn put_in_order(der: &[u8], shape: Shape, copy: &mut Option<Vec<u8>>)
 }
 
 /// The attributes of an RDN of these contents in DER order; `None` when they
-/// are in it, or when one does not decode.
-fn sorted(rdn: &[u8]) -> Option<Vec<&[u8]>> {
-    use ::der::Decode;
+/// are in it, or when one does not decode as the type `shape` is read by.
+fn sorted(rdn: &[u8], shape: Shape) -> Option<Vec<&[u8]>> {
     let (mut count, mut in_order) = (0usize, true);
     let (mut rest, mut before) = (rdn, &[][..]);
     while !rest.is_empty() {
@@ -89,12 +91,30 @@ fn sorted(rdn: &[u8]) -> Option<Vec<&[u8]>> {
     // As many as there are: a list that grew would take twice the room.
     let mut attributes = Vec::with_capacity(count);
     attributes.extend(elements(rdn).map(|attribute| attribute.full));
-    let decodes = |der: &&[u8]| x509_cert::attr::AttributeTypeAndValue::from_der(der).is_ok();
+    let decodes = |attribute: &&[u8]| attribute_decodes(attribute, shape);
     if !attributes.iter().all(decodes) {
         return None;
     }
     attributes.sort_unstable();
     Some(attributes)
+}
+
+/// Whether `der` decodes as an attribute of a name in `shape`: the engine's own
+/// for a name alone, a certificate's and a CRL's, and x509-cert's, which holds
+/// fewer OIDs but a padded one too, for one in an extension or a GeneralName.
+fn attribute_decodes(der: &[u8], shape: Shape) -> bool {
+    use ::der::Decode;
+    match shape {
+        Shape::Certificate => crate::x509_model::AttributeTypeAndValue::from_der(der).is_ok(),
+        #[cfg(feature = "verify-core")]
+        Shape::Crl | Shape::Name => crate::x509_model::AttributeTypeAndValue::from_der(der).is_ok(),
+        #[cfg(feature = "verify-core")]
+        Shape::ComparedName => {
+            attribute_decodes(der, Shape::Name) || attribute_decodes(der, Shape::GeneralName)
+        }
+        #[cfg(feature = "verify-core")]
+        _ => x509_cert::attr::AttributeTypeAndValue::from_der(der).is_ok(),
+    }
 }
 
 /// The elements of `body` up to the first that is not whole.
@@ -133,7 +153,7 @@ fn each_rdn<'a>(der: &'a [u8], shape: Shape, visit: &mut impl FnMut(&'a [u8])) {
             }
         }
         #[cfg(feature = "verify-core")]
-        Shape::Name => each_of_name(top, visit),
+        Shape::Name | Shape::ComparedName => each_of_name(top, visit),
         #[cfg(feature = "verify-core")]
         Shape::GeneralName => each_of_general_name(top, visit),
         #[cfg(feature = "verify-core")]
@@ -341,14 +361,18 @@ pub(crate) fn judge<T: Judged>(value: &[u8]) -> Result<bool, ::der::Error> {
     judged_as::<T::Read>(value, T::SHAPE).map(|read| read.names_no_crl())
 }
 
-/// Whether `der` decodes as a Name, with the error decoding it whole gives: its
-/// RDNs are read one at a time, as [`judge`] reads an extension's (LIMIT-T068).
+/// Whether `der` decodes as a Name that is compared: its RDNs are read one at a
+/// time, as [`judge`] reads an extension's (LIMIT-T068). The octets do not say
+/// where an RDN stood: a nameRelativeToCRLIssuer's follow an issuer's, read by the
+/// engine's types, and are of an extension, read by x509-cert's, with a padded
+/// OID too (PATH-033).
 #[cfg(feature = "verify-core")]
-pub(crate) fn judge_name(der: &[u8]) -> Result<(), ::der::Error> {
-    judged_as::<Each<x509_cert::name::RelativeDistinguishedName>>(der, Shape::Name).map(|_| ())
+pub(crate) fn judge_compared_name(der: &[u8]) -> Result<(), ::der::Error> {
+    judged_as::<Each<ComparedRdn>>(der, Shape::ComparedName).map(|_| ())
 }
 
-/// [`judge_name`] of a GeneralName.
+/// Whether `der` decodes as a GeneralName, with the error decoding it whole
+/// gives, the RDNs of a directoryName read one at a time.
 #[cfg(feature = "verify-core")]
 pub(crate) fn judge_general_name(der: &[u8]) -> Result<(), ::der::Error> {
     judged_as::<OneName>(der, Shape::GeneralName).map(|_| ())
@@ -360,7 +384,10 @@ fn judged_as<R: for<'a> ::der::Decode<'a>>(value: &[u8], shape: Shape) -> Result
     let read = R::from_der(&in_order(value, shape))?;
     // A name alone is refused for its text before it is judged
     // (`crate::universal_string`, PATH-040).
-    if !matches!(shape, Shape::Name | Shape::GeneralName) {
+    if !matches!(
+        shape,
+        Shape::Name | Shape::ComparedName | Shape::GeneralName
+    ) {
         names_are_text(value, shape)?;
     }
     if !fields_ascend(value, shape) {
@@ -495,6 +522,13 @@ impl Element for OneName {}
 #[cfg(feature = "verify-core")]
 impl Element for x509_cert::name::RelativeDistinguishedName {}
 
+/// An RDN that the engine's type or x509-cert's reads.
+#[cfg(feature = "verify-core")]
+struct ComparedRdn;
+
+#[cfg(feature = "verify-core")]
+impl Element for ComparedRdn {}
+
 /// A GeneralSubtree.
 #[cfg(feature = "verify-core")]
 struct Subtree;
@@ -585,6 +619,16 @@ fn read_name<'a, R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<OneName>
         GeneralName::decode(reader)?;
     }
     Ok(OneName)
+}
+
+#[cfg(feature = "verify-core")]
+fn read_compared_rdn<'a, R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<ComparedRdn> {
+    use ::der::Decode;
+    let rdn = reader.tlv_bytes()?;
+    if crate::x509_model::RelativeDistinguishedName::from_der(rdn).is_err() {
+        x509_cert::name::RelativeDistinguishedName::from_der(rdn)?;
+    }
+    Ok(ComparedRdn)
 }
 
 #[cfg(feature = "verify-core")]
@@ -718,6 +762,9 @@ read_by!(SEQUENCE IssuingPoint: read_issuing_point);
 read_by!(SEQUENCE Point: read_point);
 #[cfg(feature = "verify-core")]
 read_by!(CHOICE OneName: read_name);
+
+#[cfg(feature = "verify-core")]
+read_by!(CHOICE ComparedRdn: read_compared_rdn);
 #[cfg(feature = "verify-core")]
 read_by!(CHOICE PointName: read_point_name);
 
@@ -753,7 +800,7 @@ fn fields_ascend(value: &[u8], shape: Shape) -> bool {
         }
         // An ediPartyName, the one SEQUENCE of tagged fields a GeneralNames can
         // hold, does not decode out of order: its last field is not optional.
-        Shape::GeneralNames | Shape::GeneralName | Shape::Name => true,
+        Shape::GeneralNames | Shape::GeneralName | Shape::Name | Shape::ComparedName => true,
         // A CRL's, which `der` reads past such a field (CRL-067), and no
         // extension.
         Shape::IssuingPoint | Shape::Crl | Shape::Certificate => true,
@@ -766,7 +813,7 @@ fn fields_ascend(value: &[u8], shape: Shape) -> bool {
 /// reads it today.
 #[cfg(feature = "verify-core")]
 pub(crate) fn extension<T: HoldsNames>(
-    tbs: &x509_cert::TbsCertificate,
+    tbs: &crate::x509_model::TbsCertificate,
 ) -> Result<Option<(bool, T)>, ::der::Error> {
     let Some(first) = only(tbs, T::OID)? else {
         return Ok(None);
@@ -779,9 +826,9 @@ pub(crate) fn extension<T: HoldsNames>(
 /// fails.
 #[cfg(feature = "verify-core")]
 pub(crate) fn only(
-    tbs: &x509_cert::TbsCertificate,
+    tbs: &crate::x509_model::TbsCertificate,
     id: ::der::asn1::ObjectIdentifier,
-) -> Result<Option<&x509_cert::ext::Extension>, ::der::Error> {
+) -> Result<Option<&crate::x509_model::Extension>, ::der::Error> {
     let mut found = tbs.extensions.iter().flatten();
     let mut next = || found.find(|extension| extension.extn_id == id);
     let first = next();
@@ -849,8 +896,9 @@ pub(crate) mod elements {
 /// then in the order of its attributes' octets, which `der` would sort it into
 /// again whatever this gave it, but in quadratic time. And unless [`judge`]
 /// gives the error decoding the value whole does, and its extension is judged
-/// as one decoded whole is, a Name, a GeneralName and a policyMappings too (`crate::trust::check_judged`,
-/// LIMIT-T061). And unless [`issuing_point`] and [`authority_key`] give the
+/// as one decoded whole is, a GeneralName and a policyMappings too (`crate::trust::check_judged`,
+/// LIMIT-T061). And unless a Name that either type reads whole is one
+/// [`judge_compared_name`] takes. And unless [`issuing_point`] and [`authority_key`] give the
 /// fields and names, or the error, decoding the value whole does (LIMIT-T054).
 /// `None`, unread, for more
 /// octets than `der` sorts in a moment, as it is the oracle.
@@ -859,7 +907,9 @@ pub(crate) mod elements {
     all(feature = "fuzzing", feature = "verify-core")
 ))]
 pub(crate) fn check(der: &[u8]) -> Option<()> {
-    use x509_cert::{crl::CertificateList, ext::pkix, name::Name};
+    use crate::x509_model::{Certificate, CertificateList, Name};
+    use ::der::Decode;
+    use x509_cert::ext::pkix;
     fn same<T>(der: &[u8], shape: Shape) -> Result<T, ::der::Error>
     where
         T: for<'a> ::der::Decode<'a> + PartialEq + core::fmt::Debug,
@@ -871,9 +921,7 @@ pub(crate) fn check(der: &[u8]) -> Option<()> {
         each_rdn(&ordered, shape, &mut |rdn| {
             let attributes: Vec<&[u8]> = elements(rdn).map(|attribute| attribute.full).collect();
             let decodes = attributes.concat().len() == rdn.len()
-                && attributes.iter().all(|der| {
-                    <x509_cert::attr::AttributeTypeAndValue as ::der::Decode>::from_der(der).is_ok()
-                });
+                && attributes.iter().all(|der| attribute_decodes(der, shape));
             assert!(!decodes || attributes.is_sorted(), "{shape:?} out of order");
         });
         read
@@ -921,7 +969,10 @@ pub(crate) fn check(der: &[u8]) -> Option<()> {
     }
     value(der);
     let name = same::<Name>(der, Shape::Name);
-    assert_eq!(judge_name(der).as_ref().err(), name.as_ref().err());
+    // A name either type reads whole is one that is compared.
+    if name.is_ok() || <x509_cert::name::Name as Decode>::from_der(der).is_ok() {
+        assert_eq!(judge_compared_name(der), Ok(()));
+    }
     if let Ok(name) = name {
         // What `der` writes of a name it has sorted is what it was given.
         let written = ::der::Encode::to_der(&name).expect("a name that decodes");
@@ -929,8 +980,25 @@ pub(crate) fn check(der: &[u8]) -> Option<()> {
     }
     let name = same::<pkix::name::GeneralName>(der, Shape::GeneralName);
     assert_eq!(judge_general_name(der).as_ref().err(), name.as_ref().err());
-    let certificate = same::<x509_cert::Certificate>(der, Shape::Certificate).ok();
-    let crl = same::<CertificateList>(der, Shape::Crl).ok();
+    let certificate = same::<Certificate>(der, Shape::Certificate);
+    let crl = same::<CertificateList>(der, Shape::Crl);
+    // The engine's model against x509-cert's: what both read they write alike,
+    // and the model refuses nothing x509-cert reads but an OID that is no DER OID.
+    fn as_x509_cert<T: ::der::Encode, X: for<'a> ::der::Decode<'a> + ::der::Encode>(
+        der: &[u8],
+        read: &Result<T, ::der::Error>,
+    ) {
+        if let Ok(theirs) = X::from_der(der) {
+            match read {
+                Ok(ours) => assert_eq!(ours.to_der(), theirs.to_der(), "the model"),
+                Err(error) => assert_eq!(error.kind(), ::der::ErrorKind::OidMalformed),
+            }
+        }
+    }
+    as_x509_cert::<_, x509_cert::Certificate>(der, &certificate);
+    as_x509_cert::<_, x509_cert::crl::CertificateList>(der, &crl);
+    as_x509_cert::<_, x509_cert::name::Name>(der, &<Name as Decode>::from_der(der));
+    let (certificate, crl) = (certificate.ok(), crl.ok());
     let of_certificate = certificate.and_then(|certificate| certificate.tbs_certificate.extensions);
     let of_crl = crl.and_then(|crl| crl.tbs_cert_list.crl_extensions);
     for extension in of_certificate.iter().chain(&of_crl).flatten() {

@@ -16,7 +16,7 @@ fn only_the_extensions_rssig_or_webpki_decode_are_judged() {
         let mut cert = issuer.clone();
         let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
         extensions.retain(|e| e.extn_id.to_string() != oid);
-        extensions.push(x509_cert::ext::Extension {
+        extensions.push(crate::x509_model::Extension {
             extn_id: oid.parse().unwrap(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new(value).unwrap(),
@@ -66,15 +66,15 @@ fn only_the_extensions_rssig_or_webpki_decode_are_judged() {
     let full_name = [0x30, 0x06, 0xa0, 0x04, 0xa0, 0x02, 0x86, 0x00];
     let crl_issuer = [0x30, 0x04, 0xa2, 0x02, 0x86, 0x00];
     for (points, expected) in [
-        (&[0x30, 0x02, 0x30, 0x00][..], nameless),
-        (&[0x30, 0x04, 0x30, 0x02, 0xa2, 0x00][..], nameless),
+        (&[0x30, 0x02, 0x30, 0x00][..], nameless.clone()),
+        (&[0x30, 0x04, 0x30, 0x02, 0xa2, 0x00][..], nameless.clone()),
         (
             &[0x30, 0x06, 0x30, 0x04, 0x81, 0x02, 0x06, 0x40][..],
-            nameless,
+            nameless.clone(),
         ),
         (
             &[&[0x30, 0x0c][..], &full_name, &[0x30, 0x02, 0xa2, 0x00]].concat(),
-            nameless,
+            nameless.clone(),
         ),
         (&[&[0x30, 0x08][..], &full_name].concat(), None),
         (&[&[0x30, 0x06][..], &crl_issuer].concat(), None),
@@ -169,7 +169,7 @@ fn an_extension_whose_fields_do_not_ascend_is_malformed() {
         let mut cert = issuer.clone();
         let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
         extensions.retain(|e| e.extn_id.to_string() != oid);
-        extensions.push(x509_cert::ext::Extension {
+        extensions.push(crate::x509_model::Extension {
             extn_id: oid.parse().unwrap(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new(value).unwrap(),
@@ -244,7 +244,7 @@ fn only_the_extensions_rssig_or_webpki_process_may_be_critical() {
             "2.5.29.36" => &[0x30, 0x03, 0x80, 0x01, 0x00],
             _ => &[0x30, 0x00],
         };
-        extensions.push(x509_cert::ext::Extension {
+        extensions.push(crate::x509_model::Extension {
             extn_id: oid.parse().unwrap(),
             critical,
             extn_value: ::der::asn1::OctetString::new(value).unwrap(),
@@ -347,7 +347,7 @@ fn only_the_extensions_rssig_or_webpki_process_may_be_critical() {
     let mut both = with("1.2.3.4.5", true);
     let extensions = both.tbs_certificate.extensions.as_mut().unwrap();
     extensions.retain(|e| e.extn_id.to_string() != "2.5.29.14");
-    extensions.push(x509_cert::ext::Extension {
+    extensions.push(crate::x509_model::Extension {
         extn_id: "2.5.29.14".parse().unwrap(),
         critical: false,
         extn_value: ::der::asn1::OctetString::new([0x05, 0x00]).unwrap(),
@@ -391,13 +391,13 @@ fn an_intermediate_with_an_unknown_critical_extension_is_named() {
         .extensions
         .as_mut()
         .unwrap()
-        .push(x509_cert::ext::Extension {
-            extn_id: oid,
+        .push(crate::x509_model::Extension {
+            extn_id: oid.into(),
             critical: true,
             extn_value: ::der::asn1::OctetString::new([0x04, 0x00]).unwrap(),
         });
     let defect = certificate_defect(&intermediate).unwrap();
-    assert_eq!(defect, CertificateDefect::UnknownCritical(oid));
+    assert_eq!(defect, CertificateDefect::UnknownCritical(oid.into()));
     let failure = SearchFailure {
         rejections: vec![PathRejection::CertificateDefect(
             Box::new(DecodedCertificate::from_certificate(intermediate.clone())),
@@ -444,13 +444,13 @@ fn an_issuer_name_without_an_attribute_is_a_defect() {
         &[0x30, 2, 0x31, 0],
         &[0x30, 4, 0x31, 0, 0x31, 0],
     ] {
-        cert.tbs_certificate.issuer = x509_cert::name::Name::from_der(name).unwrap();
+        cert.tbs_certificate.issuer = crate::x509_model::Name::from_der(name).unwrap();
         let defect = Some(CertificateDefect::EmptyIssuer);
         assert_eq!(certificate_defect(&cert), defect, "{name:02x?}");
     }
     let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
     let repeated = extensions[0].clone();
-    let oid = repeated.extn_id;
+    let oid = repeated.extn_id.clone();
     extensions.push(repeated);
     assert_eq!(
         certificate_defect(&cert),
@@ -460,9 +460,9 @@ fn an_issuer_name_without_an_attribute_is_a_defect() {
     let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
     let kept = std::mem::take(extensions);
     for (id, malformed) in [("1.2.3.4.5", false), ("2.5.29.15", true)] {
-        let oid = id.parse().unwrap();
-        cert.tbs_certificate.extensions = Some(vec![x509_cert::ext::Extension {
-            extn_id: oid,
+        let oid: Oid = id.parse().unwrap();
+        cert.tbs_certificate.extensions = Some(vec![crate::x509_model::Extension {
+            extn_id: oid.clone(),
             critical: true,
             extn_value: ::der::asn1::OctetString::new([0x05, 0x00]).unwrap(),
         }]);
@@ -477,7 +477,7 @@ fn an_issuer_name_without_an_attribute_is_a_defect() {
     cert.tbs_certificate.extensions.as_mut().unwrap().pop();
     cert.tbs_certificate.issuer = named;
     let rdns = &mut cert.tbs_certificate.issuer.0;
-    rdns.insert(0, x509_cert::name::RelativeDistinguishedName::default());
+    rdns.insert(0, crate::x509_model::RelativeDistinguishedName::default());
     assert_eq!(certificate_defect(&cert), None);
 }
 
@@ -492,7 +492,7 @@ fn a_repeat_of_any_extension_is_found_and_reported_first() {
         let mut cert = issuer.clone();
         let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
         for (oid, value) in added {
-            extensions.push(x509_cert::ext::Extension {
+            extensions.push(crate::x509_model::Extension {
                 extn_id: oid.parse().unwrap(),
                 critical: false,
                 extn_value: ::der::asn1::OctetString::new(*value).unwrap(),
@@ -503,14 +503,17 @@ fn a_repeat_of_any_extension_is_found_and_reported_first() {
     let oid = |text: &str| text.parse::<::der::asn1::ObjectIdentifier>().unwrap();
     let null: &[u8] = &[0x05, 0x00];
     // One noncritical instance of an unfamiliar extension is no defect
-    // (PATH-006 judges only a critical one; `adding` adds noncritical).
-    assert_eq!(certificate_defect(&adding(&[("1.2.3.4.5", null)])), None);
-    // Two are a repeat, with equal values or different ones.
-    for second in [null, &[0x04, 0x00]] {
-        assert_eq!(
-            certificate_defect(&adding(&[("1.2.3.4.5", null), ("1.2.3.4.5", second)])),
-            Some(Repeated(oid("1.2.3.4.5")))
-        );
+    // (PATH-006 judges only a critical one; `adding` adds noncritical). Two are
+    // a repeat, with equal values or different ones, also of an OID of two
+    // octets (PATH-033, ALG-T009).
+    for id in ["1.2.3.4.5", "1.2.3"] {
+        assert_eq!(certificate_defect(&adding(&[(id, null)])), None);
+        for second in [null, &[0x04, 0x00]] {
+            assert_eq!(
+                certificate_defect(&adding(&[(id, null), (id, second)])),
+                Some(Repeated(id.parse().unwrap()))
+            );
+        }
     }
     // An extension the certificate already has, repeated once.
     let has = |cert: &Certificate, id: &str| {
@@ -521,7 +524,7 @@ fn a_repeat_of_any_extension_is_found_and_reported_first() {
     let ski: &[u8] = &[0x04, 0x01, 0x07];
     assert_eq!(
         certificate_defect(&adding(&[("2.5.29.14", ski)])),
-        Some(Repeated(oid("2.5.29.14")))
+        Some(Repeated(oid("2.5.29.14").into()))
     );
     // The repeat is reported before a value that does not decode,
     // wherever each sits; without a repeat the malformed value is.
@@ -529,7 +532,7 @@ fn a_repeat_of_any_extension_is_found_and_reported_first() {
     assert_eq!(has(&issuer, "2.5.29.30"), 0);
     assert_eq!(
         certificate_defect(&adding(&[("2.5.29.30", malformed)])),
-        Some(Malformed(oid("2.5.29.30"), policy::DOES_NOT_DECODE))
+        Some(Malformed(oid("2.5.29.30").into(), policy::DOES_NOT_DECODE))
     );
     assert_eq!(
         certificate_defect(&adding(&[
@@ -537,21 +540,24 @@ fn a_repeat_of_any_extension_is_found_and_reported_first() {
             ("1.2.3.4.5", null),
             ("1.2.3.4.5", null),
         ])),
-        Some(Repeated(oid("1.2.3.4.5")))
+        Some(Repeated(oid("1.2.3.4.5").into()))
     );
     assert_eq!(
         certificate_defect(&adding(&[
             ("2.5.29.30", malformed),
             ("2.5.29.30", malformed)
         ])),
-        Some(Repeated(oid("2.5.29.30")))
+        Some(Repeated(oid("2.5.29.30").into()))
     );
     // PATH-038: a cRLDistributionPoints with a point that names no CRL
     // is judged in the same read, by the certificate's extension order:
     // before an extKeyUsage that does not decode after it, after one
     // before it, and after a repeat wherever it sits.
     let nameless: &[u8] = &[0x30, 0x02, 0x30, 0x00];
-    let nameless_point = Some(Malformed(oid("2.5.29.31"), NAMELESS_DISTRIBUTION_POINT));
+    let nameless_point = Some(Malformed(
+        oid("2.5.29.31").into(),
+        NAMELESS_DISTRIBUTION_POINT,
+    ));
     assert_eq!(has(&issuer, "2.5.29.31"), 0);
     assert_eq!(has(&issuer, "2.5.29.37"), 0);
     assert_eq!(
@@ -566,7 +572,7 @@ fn a_repeat_of_any_extension_is_found_and_reported_first() {
             ("2.5.29.37", malformed),
             ("2.5.29.31", nameless)
         ])),
-        Some(Malformed(oid("2.5.29.37"), policy::DOES_NOT_DECODE))
+        Some(Malformed(oid("2.5.29.37").into(), policy::DOES_NOT_DECODE))
     );
     assert_eq!(
         certificate_defect(&adding(&[
@@ -574,7 +580,7 @@ fn a_repeat_of_any_extension_is_found_and_reported_first() {
             ("1.2.3.4.5", null),
             ("1.2.3.4.5", null),
         ])),
-        Some(Repeated(oid("1.2.3.4.5")))
+        Some(Repeated(oid("1.2.3.4.5").into()))
     );
 }
 
@@ -591,7 +597,7 @@ fn only_the_eight_extensions_that_do_not_decode_count_for_a_root() {
         let mut cert = root.clone();
         let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
         extensions.retain(|e| e.extn_id.to_string() != oid);
-        extensions.extend(values.iter().map(|value| x509_cert::ext::Extension {
+        extensions.extend(values.iter().map(|value| crate::x509_model::Extension {
             extn_id: oid.parse().unwrap(),
             critical,
             extn_value: ::der::asn1::OctetString::new(*value).unwrap(),
@@ -668,7 +674,7 @@ fn only_the_eight_extensions_that_do_not_decode_count_for_a_root() {
         let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
         extensions.retain(|e| ![eku, aki].contains(&&*e.extn_id.to_string()));
         for (oid, value) in order {
-            extensions.push(x509_cert::ext::Extension {
+            extensions.push(crate::x509_model::Extension {
                 extn_id: oid.parse().unwrap(),
                 critical: false,
                 extn_value: ::der::asn1::OctetString::new(value).unwrap(),
@@ -709,8 +715,8 @@ fn holding(id: u8, value: &[u8]) -> Certificate {
     let oid = ::der::asn1::ObjectIdentifier::from_bytes(&[0x55, 0x1d, id]).unwrap();
     let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
     extensions.retain(|held| held.extn_id != oid);
-    extensions.push(x509_cert::ext::Extension {
-        extn_id: oid,
+    extensions.push(crate::x509_model::Extension {
+        extn_id: oid.into(),
         critical: false,
         extn_value: ::der::asn1::OctetString::new(value).unwrap(),
     });
@@ -779,7 +785,7 @@ fn judging_an_extension_holds_one_name_at_a_time() {
     }
     // PATH-038's refusal reads every point too.
     let cert = holding(31, &tlv(0x30, &many(&[0x30, 0])));
-    let nameless = Some((cert_oid(31), NAMELESS_DISTRIBUTION_POINT));
+    let nameless = Some((cert_oid(31).into(), NAMELESS_DISTRIBUTION_POINT));
     elements::take();
     assert_eq!(malformed_extension(&cert), nameless);
     assert_eq!(elements::take(), (1, N));
@@ -946,4 +952,32 @@ fn a_value_judged_one_element_at_a_time_is_judged_as_when_decoded_whole() {
         }
     }
     assert!(answers.iter().all(|given| *given > 500), "{answers:?}");
+}
+
+/// LIMIT-013 (ALG-T009): the id of 64 octets is written dotted, one octet past
+/// it by its length and SHA-256, in `details` and in the message.
+#[test]
+fn a_long_extension_id_is_reported_by_its_length_and_digest() {
+    let leaf =
+        DecodedCertificate::decode(include_bytes!("../../../../tests/fixtures/path-leaf.der"))
+            .unwrap();
+    for octets in [crate::quoted::SHORT, crate::quoted::SHORT + 1] {
+        let content = vec![0x2a; octets];
+        let defect = CertificateDefect::UnknownCritical(Oid::unchecked(&content));
+        let error = certificate_defect_error(&leaf, &defect);
+        let sha256 = crate::domain::hex(&crate::crypto::Hash::Sha256.digest(&content));
+        let (member, words) = if octets == crate::quoted::SHORT {
+            let dotted = format!("1.2{}", ".42".repeat(octets - 1));
+            (serde_json::json!(dotted), dotted)
+        } else {
+            (
+                serde_json::json!({"length": octets, "sha256": sha256}),
+                format!("({octets} octets of SHA-256 {sha256})"),
+            )
+        };
+        assert_eq!(error.details()["extension"], member);
+        let message =
+            format!("certificate extension {words} is critical and rssig does not process it");
+        assert_eq!(error.message, message);
+    }
 }

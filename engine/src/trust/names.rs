@@ -87,8 +87,9 @@ impl CanonicalName {
             .get_or_init(|| {
                 #[cfg(test)]
                 PREPARED.with(|count| count.set(count.get() + 1));
-                crate::universal_string::name_from_der(&self.der).ok()?;
-                Prepared::of(&self.der, own_value, true)
+                let decodes = crate::universal_string::name_from_der(&self.der).is_ok()
+                    || crate::universal_string::compared_name_decodes(&self.der);
+                decodes.then(|| Prepared::of(&self.der, own_value, true))?
             })
             .as_ref()
     }
@@ -286,9 +287,9 @@ impl NameDigest {
     /// up to 37 times its octets.
     pub(crate) fn of(der: &[u8]) -> Self {
         let mut prepared = Sha256::new_with_prefix([0]);
-        let read = crate::universal_string::judge_name(der).ok();
-        let written =
-            read.and_then(|()| prepare(der, own_value, true, &mut |part| prepared.update(part)));
+        let written = crate::universal_string::compared_name_decodes(der)
+            .then(|| prepare(der, own_value, true, &mut |part| prepared.update(part)))
+            .flatten();
         let digest = match written {
             Some(_) => prepared,
             None => return Self::of_octets(der),
@@ -1236,6 +1237,33 @@ mod tests {
         assert!(!prepared[5].matches(&prepared[8]));
         assert!(prepared[15].matches(&prepared[17]));
         assert!(!prepared[14].matches(&prepared[15]));
+    }
+
+    #[test]
+    fn a_name_of_an_extension_with_a_padded_oid_is_compared_by_its_prepared_form() {
+        // 2.5.4 and then 3 with a padding octet before it; 1.2.3, of two octets.
+        for oid in [&[0x55, 4, 0x80, 3][..], &[0x2a, 3]] {
+            let (a, b) = (
+                name(&[&[(oid, UTF8, "Acme")]]),
+                name(&[&[(oid, PRINTABLE, "ACME")]]),
+            );
+            assert!(names_match(&a, &b), "{oid:02x?}");
+            assert_eq!(
+                super::NameDigest::of(&a),
+                super::NameDigest::of(&b),
+                "{oid:02x?}"
+            );
+            let prefix = |der: &[u8]| CanonicalName::new(der.to_vec()).prefix().unwrap();
+            assert!(prefix(&a).begins_with(&prefix(&b)), "{oid:02x?}");
+            // The OID it is without the padding is another.
+            let plain = name(&[&[(CN, UTF8, "Acme")]]);
+            assert!(!names_match(&a, &plain), "{oid:02x?}");
+            assert_ne!(
+                super::NameDigest::of(&a),
+                super::NameDigest::of(&plain),
+                "{oid:02x?}"
+            );
+        }
     }
 
     #[test]
