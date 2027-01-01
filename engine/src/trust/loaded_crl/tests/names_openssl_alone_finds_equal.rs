@@ -19,7 +19,8 @@ const AT: u64 = 1_800_000_000;
 const UTF8: u8 = 0x0c;
 const PRINTABLE: u8 = 0x13;
 
-/// The search as the verification made last makes it (`verify::judged_last`).
+/// The search as the verification made last makes it, and the one without the
+/// bodies after it (`verify::judged_last`).
 fn searched(
     store: &TrustStore,
     leaf: &DecodedCertificate,
@@ -28,7 +29,13 @@ fn searched(
     budget: &Budget,
 ) -> Result<crate::CertificatePath, VerificationError> {
     budget.trust.judge_last();
-    crls_read_whole_once::searched(store, leaf, certificates, signed_at, budget)
+    let last = crls_read_whole_once::searched(store, leaf, certificates, signed_at, budget)?;
+    if !budget.trust.beside_a_body() {
+        return Ok(last);
+    }
+    let budget = budget.for_the_last();
+    budget.trust.without_bodies();
+    crls_read_whole_once::searched(store, leaf, certificates, signed_at, &budget)
 }
 
 fn attribute(tag: u8, value: &[u8]) -> Vec<u8> {
@@ -812,14 +819,13 @@ fn a_path_only_openssls_reading_fails_does_not_let_another_verify() {
     assert_eq!(said(&[broken, other_root], &[&first, &second]), malformed);
 }
 
-/// CRL-T122: nothing is accepted for a body that did not load and claims an
-/// issuer on the first path only with its constructed strings joined: a file
-/// rejected after the search for that path (PATH-013, CRL-008) stays rejected
-/// though a second path would verify it. A body that claims the issuer as
-/// written is judged in the search, which goes on (CRL-061).
+/// CRL-T166, CRL-T122: nothing is accepted for a body that did not load and
+/// claims an issuer on the first path, as written or only with its constructed
+/// strings joined: a file rejected after the search for that path (PATH-013,
+/// CRL-008) stays rejected though a second path would verify it.
 #[cfg(feature = "retrieval")]
 #[test]
-fn a_joined_claim_does_not_let_another_path_verify() {
+fn a_body_that_did_not_load_does_not_let_another_path_verify() {
     let x = forge::name("X");
     let (_, leaf, _) = chain_under(&x, 1, &[]);
     let decoded = |cert: &forge::Cert| DecodedCertificate::decode(&cert.der()).unwrap();
@@ -835,6 +841,9 @@ fn a_joined_claim_does_not_let_another_path_verify() {
     // X's new key, certified by its old one: no CRL names either (CRL-008).
     let rolled = decoded(&forge::Cert::ca("X", 2, "X", 5));
     let old = decoded(&forge::Cert::ca("X", 5, "R", 3));
+    // A keyUsage of cRLSign alone.
+    let usage = extension("2.5.29.15", &[3, 2, 1, 2]).to_der().unwrap();
+    let no_cert_sign = decoded(&first.clone().with(usage));
     let (first, second) = (decoded(&first), decoded(&second));
     let crls = [
         crl_under(&x, 2, vec![], |_| {}),
@@ -857,6 +866,11 @@ fn a_joined_claim_does_not_let_another_path_verify() {
         }
         let issuers: Vec<_> = issuers.iter().map(|cert| (*cert).clone()).collect();
         let result = searched(&store, &leaf, &issuers, None, &Budget::default());
+        // A source is asked about no path in place of which another was found:
+        // what it gives could verify another signature.
+        if claim == Some(false) && issuers.contains(&second) {
+            assert!(!result.as_ref().is_err_and(|error| error.asks()));
+        }
         result.map(|_| ()).map_err(|error| error.code)
     };
     let chain = Err(ErrorCode::CertificateChainInvalid);
@@ -865,14 +879,438 @@ fn a_joined_claim_does_not_let_another_path_verify() {
         let both = [&path[..], &[&second]].concat();
         assert_eq!(said(root, &both, None), chain);
         assert_eq!(said(root, &both, Some(true)), chain);
-        assert_eq!(said(root, &both, Some(false)), Ok(()));
+        assert_eq!(said(root, &both, Some(false)), unknown);
     }
     // A first path accepted after the search is unknown, and final.
     let both = [&first, &second];
     assert_eq!(said(&good, &both, None), Ok(()));
     assert_eq!(said(&good, &both, Some(true)), unknown);
-    assert_eq!(said(&good, &both, Some(false)), Ok(()));
+    assert_eq!(said(&good, &both, Some(false)), unknown);
     assert_eq!(said(&good, &[&second], Some(true)), Ok(()));
+    assert_eq!(said(&good, &[&second], Some(false)), Ok(()));
+    // One that another check refuses too is not in place of the second.
+    assert_eq!(
+        said(&good, &[&no_cert_sign], None),
+        Err(ErrorCode::InvalidKeyUsage)
+    );
+    assert_eq!(said(&good, &[&no_cert_sign], Some(false)), unknown);
+    assert_eq!(said(&good, &[&no_cert_sign, &second], Some(false)), Ok(()));
+}
+
+/// CRL-T166: nor does it let a CRL signer's second path certify it where
+/// OpenSSL's reading fails the first, which is final for that signer.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_body_does_not_let_a_crl_signers_other_path_verify() {
+    let x = forge::name("X");
+    let (_, leaf, _) = chain_under(&x, 1, &[]);
+    let numbered = |mut cert: forge::Cert, serial| {
+        cert.serial = tlv(2, &[1, serial]);
+        DecodedCertificate::decode(&cert.der()).unwrap()
+    };
+    // The signer's issuer is certified by another CA, and by the root.
+    let mut above = forge::Cert::ca("Q", 6, "N", 8);
+    above.issuer = acme(UTF8);
+    let above = numbered(above, 4);
+    let mut ca = forge::Cert::ca("N", 8, "R", 3);
+    ca.subject = acme(UTF8);
+    let held = [
+        numbered(forge::Cert::ca("X", 2, "R", 3), 1),
+        numbered(forge::Cert::ca("X", 7, "Q", 6), 3),
+        above.clone(),
+        numbered(ca, 6),
+        numbered(forge::Cert::ca("Q", 6, "R", 3), 5),
+    ];
+    let crls = [
+        crl_under(&x, 7, vec![names_key(7)], |_| {}),
+        crl_under(&forge::name("Q"), 6, vec![], |_| {}),
+        crl_under(&forge::name("R"), 3, vec![], |_| {}),
+        crl_under(&acme(UTF8), 8, vec![], |_| {}),
+        // Which only OpenSSL finds to be of the other CA.
+        crl_under(&acme(PRINTABLE), 8, vec![], listing(&above, AT - 60, 1)),
+    ];
+    let said = |crls: &[Vec<u8>], held: &[DecodedCertificate], body: bool| {
+        let crls: Vec<&[u8]> = crls.iter().map(|crl| &crl[..]).collect();
+        let mut store = store(&forge::Cert::ca("R", 3, "R", 3).der(), &crls);
+        if body {
+            store.note_refused(RefusedCrl {
+                issuer: acme(UTF8),
+                this_update: None,
+                next_update: None,
+                blocks: None,
+                joined: false,
+            });
+        }
+        let result = searched(&store, &leaf, held, None, &Budget::default());
+        result.map(|_| ()).map_err(|error| error.code)
+    };
+    let revoked = Err(ErrorCode::InvalidCrl);
+    assert_eq!(said(&crls, &held[..4], false), revoked);
+    assert_eq!(said(&crls, &held, false), revoked);
+    assert_eq!(said(&crls, &held, true), revoked);
+    // Without that listing either path certifies the signer.
+    assert_eq!(said(&crls[..4], &held, false), Ok(()));
+    assert_eq!(said(&crls[..4], &held, true), Ok(()));
+}
+
+/// CRL-T166: a body fails nothing where revocation is not checked.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_body_fails_no_path_whose_revocation_is_not_checked() {
+    let (root, leaf, issuers) = chain_under(&forge::name("X"), 1, &[]);
+    let mut store = store(&root, &[]);
+    store.note_refused(RefusedCrl {
+        issuer: forge::name("R"),
+        this_update: None,
+        next_update: None,
+        blocks: None,
+        joined: false,
+    });
+    for (revocation, verifies) in [(false, true), (true, false)] {
+        let request = crate::trust::ChainRequest {
+            leaf: &leaf,
+            certificates: &issuers,
+            eku: crate::trust::CODE_SIGNING,
+            signing_time: None,
+            now: AT,
+            revocation,
+            critical_tsa_eku: false,
+            absent_eku: crate::trust::AbsentEku::Rejected,
+        };
+        let budget = Budget::default();
+        budget.trust.judge_last();
+        budget.trust.without_bodies();
+        assert_eq!(store.verify(request, &budget).is_ok(), verifies);
+    }
+}
+
+/// CRL-T166: nor does it hide the listing of a CRL signer whose only path it is
+/// on, beside a CRL of the issuer's own that clears the certificate.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_body_does_not_hide_a_crl_signers_listing() {
+    let x = forge::name("X");
+    let (root, leaf, _) = chain_under(&x, 1, &[]);
+    let numbered = |mut cert: forge::Cert, serial| {
+        cert.serial = tlv(2, &[1, serial]);
+        DecodedCertificate::decode(&cert.der()).unwrap()
+    };
+    let held = [
+        numbered(forge::Cert::ca("X", 2, "R", 3), 1),
+        numbered(forge::Cert::ca("X", 7, "Q", 6), 3),
+        numbered(forge::Cert::ca("Q", 6, "R", 3), 4),
+    ];
+    let said = |lists: bool, claimed: Option<&str>| {
+        let listed = |crl: &mut TbsCertList| {
+            if lists {
+                listing(&leaf, AT - 60, 1)(crl);
+            }
+        };
+        let crls = [
+            crl_under(&x, 2, vec![names_key(2)], |_| {}),
+            crl_under(&x, 7, vec![names_key(7)], listed),
+            crl_under(&forge::name("Q"), 6, vec![], |_| {}),
+            crl_under(&forge::name("R"), 3, vec![], |_| {}),
+        ];
+        let crls: Vec<&[u8]> = crls.iter().map(|crl| &crl[..]).collect();
+        let mut store = store(&root, &crls);
+        if let Some(issuer) = claimed {
+            store.note_refused(RefusedCrl {
+                issuer: forge::name(issuer),
+                this_update: None,
+                next_update: None,
+                blocks: None,
+                joined: false,
+            });
+        }
+        let result = searched(&store, &leaf, &held, None, &Budget::default());
+        result.map(|_| ()).map_err(|error| error.code)
+    };
+    let revoked = Err(ErrorCode::CertificateRevoked);
+    assert_eq!(said(true, None), revoked);
+    assert_eq!(said(true, Some("Q")), revoked);
+    assert_eq!(said(false, Some("Q")), Ok(()));
+}
+
+/// CRL-T166: a path may be revoked only for a body, beside which no listing
+/// dated after the signing time is discounted (TIME-015): nor does another
+/// path verify in place of that one.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_path_revoked_only_beside_a_body_lets_no_other_verify() {
+    let x = forge::name("X");
+    let (root, leaf, _) = chain_under(&x, 1, &[]);
+    let numbered = |mut cert: forge::Cert, serial| {
+        cert.serial = tlv(2, &[1, serial]);
+        DecodedCertificate::decode(&cert.der()).unwrap()
+    };
+    // The signer of the listing is certified under the first root alone.
+    let first = numbered(forge::Cert::ca("X", 2, "R", 3), 1);
+    let lister = numbered(forge::Cert::ca("X", 7, "R", 3), 3);
+    let second = numbered(forge::Cert::ca("X", 2, "S", 4), 2);
+    let superseded = |crl: &mut TbsCertList| {
+        listing(&leaf, AT - 60, 4)(crl);
+        crl.this_update = at(AT - 50);
+    };
+    let crls = [
+        crl_under(&x, 2, vec![names_key(2)], |crl| {
+            crl.this_update = at(AT - 100);
+        }),
+        crl_under(&x, 7, vec![names_key(7)], superseded),
+        crl_under(&forge::name("R"), 3, vec![], |_| {}),
+        crl_under(&forge::name("S"), 4, vec![], |_| {}),
+    ];
+    let said = |held: &[DecodedCertificate], body: bool| {
+        let crls: Vec<&[u8]> = crls.iter().map(|crl| &crl[..]).collect();
+        let mut store = store(&root, &crls);
+        let other_root = forge::Cert::ca("S", 4, "S", 4).der();
+        store.add_roots(&other_root).unwrap();
+        if body {
+            store.note_refused(RefusedCrl {
+                issuer: x.clone(),
+                this_update: Some(AT - 150),
+                next_update: None,
+                blocks: None,
+                joined: false,
+            });
+        }
+        let result = searched(&store, &leaf, held, Some(AT - 200), &Budget::default());
+        result.map(|_| ()).map_err(|error| error.code)
+    };
+    let revoked = Err(ErrorCode::CertificateRevoked);
+    let one = [first.clone(), lister.clone()];
+    let both = [first, second.clone(), lister.clone()];
+    assert_eq!(said(&one, false), Ok(()));
+    assert_eq!(said(&one, true), revoked);
+    assert_eq!(said(&both, false), Ok(()));
+    assert_eq!(said(&both, true), revoked);
+    assert_eq!(said(&[second, lister], true), Ok(()));
+}
+
+/// CRL-T166: nor where OpenSSL's reading alone finds the listing, whether the
+/// body claims the signer's issuer as written or only joined (CRL-T122), which
+/// counts by that reading alone.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_body_does_not_hide_a_listing_openssl_alone_finds() {
+    let x = acme(UTF8);
+    let (root, leaf, _) = chain_under(&x, 1, &[]);
+    let numbered = |mut cert: forge::Cert, serial| {
+        cert.serial = tlv(2, &[1, serial]);
+        DecodedCertificate::decode(&cert.der()).unwrap()
+    };
+    let named = |key, issuer, by| forge::Cert {
+        subject: acme(UTF8),
+        ..forge::Cert::ca("X", key, issuer, by)
+    };
+    let held = [
+        numbered(named(2, "R", 3), 1),
+        numbered(named(7, "Q", 6), 3),
+        numbered(forge::Cert::ca("Q", 6, "R", 3), 4),
+    ];
+    let lists = [
+        crl_under(&x, 2, vec![names_key(2)], |_| {}),
+        crl_under(&forge::name("Q"), 6, vec![], |_| {}),
+        crl_under(&forge::name("R"), 3, vec![], |_| {}),
+        crl_under(
+            &acme(PRINTABLE),
+            7,
+            vec![names_key(7)],
+            listing(&leaf, AT - 60, 1),
+        ),
+    ];
+    let said = |lists: &[Vec<u8>], claim: Option<bool>| {
+        let crls: Vec<&[u8]> = lists.iter().map(|crl| &crl[..]).collect();
+        let mut store = store(&root, &crls);
+        if let Some(joined) = claim {
+            store.note_refused(RefusedCrl {
+                issuer: forge::name("Q"),
+                this_update: None,
+                next_update: None,
+                blocks: None,
+                joined,
+            });
+        }
+        let result = searched(&store, &leaf, &held, None, &Budget::default());
+        result.map(|_| ()).map_err(|error| error.code)
+    };
+    for claim in [None, Some(false), Some(true)] {
+        let revoked = Err(ErrorCode::CertificateRevoked);
+        assert_eq!(said(&lists, claim), revoked, "{claim:?}");
+        assert_eq!(said(&lists[..3], claim), Ok(()), "{claim:?}");
+    }
+}
+
+/// CRL-T166, LIMIT-011: the signer a body is on the path of is tried again, as
+/// one more of the eight, and no other is.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_crl_signer_tried_again_without_a_body_counts_once_more() {
+    let x = forge::name("X");
+    let (root, leaf, _) = chain_under(&x, 1, &[]);
+    // The one of key 7 listed the certificate before the one of key 9, which
+    // is asked about after it, cleared it.
+    let older = |crl: &mut TbsCertList| {
+        listing(&leaf, AT - 300, 1)(crl);
+        crl.this_update = at(AT - 250);
+    };
+    let crls = [
+        crl_under(&x, 7, vec![names_key(7)], older),
+        crl_under(&x, 9, vec![names_key(9)], |_| {}),
+        crl_under(&forge::name("Q"), 6, vec![], |_| {}),
+        crl_under(&forge::name("R"), 3, vec![], |_| {}),
+    ];
+    let said = |others: u8, body: bool| {
+        let mut held = vec![
+            forge::Cert::ca("X", 2, "R", 3),
+            forge::Cert::ca("X", 7, "Q", 6),
+            forge::Cert::ca("Q", 6, "R", 3),
+            forge::Cert::ca("X", 9, "R", 3),
+        ];
+        held.extend((0..others).map(|n| {
+            let mut other = forge::Cert::ca("X", 100 + n, "R", 3);
+            other.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(9);
+            other
+        }));
+        // Before the signer they are named as, so that each is tried.
+        held[3..].reverse();
+        let numbered = held.into_iter().zip(1..).map(|(mut cert, serial)| {
+            cert.serial = tlv(2, &[1, serial]);
+            DecodedCertificate::decode(&cert.der()).unwrap()
+        });
+        let held: Vec<_> = numbered.collect();
+        let crls: Vec<&[u8]> = crls.iter().map(|crl| &crl[..]).collect();
+        let mut store = store(&root, &crls);
+        if body {
+            store.note_refused(RefusedCrl {
+                issuer: forge::name("Q"),
+                this_update: None,
+                next_update: None,
+                blocks: None,
+                joined: false,
+            });
+        }
+        let result = searched(&store, &leaf, &held, None, &Budget::default());
+        result.map(|_| ()).map_err(|error| error.code)
+    };
+    assert_eq!(said(5, true), Ok(()));
+    assert_eq!(said(6, false), Ok(()));
+    assert_eq!(said(6, true), Err(ErrorCode::ResourceLimitExceeded));
+}
+
+/// CRL-T166: a CRL signer whose path the body is on is tried again where the
+/// first path is judged without it, and, certified through the key of the
+/// certificate it would clear, once more apart from that key. Each counts, and
+/// the limit on them ends the verification (LIMIT-011).
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_limit_met_where_a_path_is_judged_without_a_body_ends_the_verification() {
+    let x = forge::name("X");
+    let (_, leaf, _) = chain_under(&x, 1, &[]);
+    let crls = [
+        crl_under(&x, 2, vec![names_key(2)], |_| {}),
+        crl_under(&x, 7, vec![names_key(7)], listing(&leaf, AT - 60, 1)),
+        crl_under(&forge::name("Q"), 1, vec![], |_| {}),
+        crl_under(&forge::name("R"), 3, vec![], |_| {}),
+        crl_under(&forge::name("S"), 4, vec![], |_| {}),
+    ];
+    let said = |others: u8| {
+        // The signer's issuer has the leaf's key. Others are named as it is.
+        let mut held = vec![
+            forge::Cert::ca("X", 2, "R", 3),
+            forge::Cert::ca("X", 2, "S", 4),
+            forge::Cert::ca("X", 7, "Q", 1),
+            forge::Cert::ca("Q", 1, "R", 3),
+        ];
+        held.extend((0..others).map(|n| {
+            let mut other = forge::Cert::ca("X", 100 + n, "R", 3);
+            other.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(7);
+            other
+        }));
+        let numbered = held.into_iter().zip(1..).map(|(mut cert, serial)| {
+            cert.serial = tlv(2, &[1, serial]);
+            DecodedCertificate::decode(&cert.der()).unwrap()
+        });
+        let issuers: Vec<_> = numbered.collect();
+        let crls: Vec<&[u8]> = crls.iter().map(|crl| &crl[..]).collect();
+        let mut store = store(&forge::Cert::ca("R", 3, "R", 3).der(), &crls);
+        let other_root = forge::Cert::ca("S", 4, "S", 4).der();
+        store.add_roots(&other_root).unwrap();
+        store.note_refused(RefusedCrl {
+            issuer: forge::name("R"),
+            this_update: None,
+            next_update: None,
+            blocks: None,
+            joined: false,
+        });
+        searched(&store, &leaf, &issuers, None, &Budget::default()).unwrap_err()
+    };
+    assert_eq!(said(2).code, ErrorCode::RevocationUnknown);
+    // Each is tried for both roots, which makes eight with the signer before
+    // it is tried again.
+    let limited = said(3);
+    assert_eq!(limited.code, ErrorCode::ResourceLimitExceeded);
+    assert_eq!(limited.details()["resource"], "crl_signers");
+}
+
+/// CRL-T166: nor is it for a body that claims the issuer of a certificate on
+/// the own path of a CRL signer the first path relies on (CRL-007). Below the
+/// second root that signer has a certificate of its own.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_body_on_a_crl_signers_path_does_not_let_another_path_verify() {
+    let x = forge::name("X");
+    let (_, leaf, _) = chain_under(&x, 1, &[]);
+    let numbered = |mut cert: forge::Cert, serial| {
+        cert.serial = tlv(2, &[1, serial]);
+        DecodedCertificate::decode(&cert.der()).unwrap()
+    };
+    let good = forge::Cert::ca("R", 3, "R", 3);
+    let mut broken = forge::Cert::ca("R", 3, "R", 3);
+    broken.extensions.as_mut().unwrap().pop();
+    let broken = broken.with(extension("2.5.29.35", &[5, 0]).to_der().unwrap());
+    let first = [
+        numbered(forge::Cert::ca("X", 2, "R", 3), 1),
+        numbered(forge::Cert::ca("X", 7, "Q", 6), 3),
+        numbered(forge::Cert::ca("Q", 6, "R", 3), 4),
+    ];
+    let second = [
+        numbered(forge::Cert::ca("X", 2, "S", 4), 2),
+        numbered(forge::Cert::ca("X", 7, "S", 4), 5),
+    ];
+    let crls = [
+        crl_under(&x, 7, vec![names_key(7)], |_| {}),
+        crl_under(&forge::name("Q"), 6, vec![], |_| {}),
+        crl_under(&forge::name("R"), 3, vec![], |_| {}),
+        crl_under(&forge::name("S"), 4, vec![], |_| {}),
+    ];
+    let said = |root: &forge::Cert, issuers: &[DecodedCertificate], claimed: Option<&str>| {
+        let crls: Vec<&[u8]> = crls.iter().map(|crl| &crl[..]).collect();
+        let mut store = store(&root.der(), &crls);
+        let other_root = forge::Cert::ca("S", 4, "S", 4).der();
+        store.add_roots(&other_root).unwrap();
+        if let Some(issuer) = claimed {
+            store.note_refused(RefusedCrl {
+                issuer: forge::name(issuer),
+                this_update: None,
+                next_update: None,
+                blocks: None,
+                joined: false,
+            });
+        }
+        let result = searched(&store, &leaf, issuers, None, &Budget::default());
+        result.map(|_| ()).map_err(|error| error.code)
+    };
+    let both = [&first[..], &second[..]].concat();
+    let chain = Err(ErrorCode::CertificateChainInvalid);
+    assert_eq!(said(&broken, &both, None), chain);
+    let unknown = Err(ErrorCode::RevocationUnknown);
+    assert_eq!(said(&broken, &both, Some("Q")), unknown);
+    assert_eq!(said(&good, &both, None), Ok(()));
+    assert_eq!(said(&good, &both, Some("Q")), unknown);
+    assert_eq!(said(&good, &second, Some("Q")), Ok(()));
+    // Of no certificate the first path or its signer's rests on.
+    assert_eq!(said(&good, &both, Some("S")), Ok(()));
 }
 
 /// The warning about a listing that does not count is written once by each

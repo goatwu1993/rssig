@@ -1192,6 +1192,17 @@ A signer or intermediate whose issuer name holds no attribute fails its path wit
 verified before. A root may still have an empty subject, but issues nothing that
 verifies.
 
+#### A CRL body that did not load lets no second path verify a file
+
+With a CRL source, a file fails whose first certificate path, or a CRL signer's,
+was passed over only because of a retrieved body that did not load, or that rssig
+dropped unread, though a second path has every CRL; so does one whose certificate
+a CRL signer lists, where only such a body left that signer uncertified
+([CRL-061](crl.md#crl-061-a-retrieved-body-that-does-not-load-leaves-its-issuers-status-unknown-unless-a-newer-crl-decides)).
+Each verified. The code is that of the failure without the second path, or without
+the body: most often `ErrorCode::RevocationUnknown`. The error names no certificate to ask a
+source about; `crl_retrieval.failures` has the body.
+
 #### A certificate with a stray field after its key is refused
 
 A certificate whose fields after its subjectPublicKeyInfo are not `[1]`, `[2]` and

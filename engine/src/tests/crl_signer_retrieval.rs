@@ -1690,6 +1690,384 @@ fn an_abort_is_told_of_what_the_last_verification_finds_missing() {
     assert_eq!(said(&[own(), another()], &answers), (aborted, vec![0]));
 }
 
+/// CRL-T166: a status a body that did not load makes unknown ends the
+/// retrieval as one that lacks a CRL does, once the source was asked about it:
+/// it is not asked about the next signature, whose newer CRL of the same issuer
+/// would supersede the body. Under `any` too.
+#[test]
+fn a_body_that_did_not_load_has_no_source_asked_about_the_next_signature() {
+    struct Answers(Vec<Vec<Vec<u8>>>, usize);
+    impl CrlSource for Answers {
+        fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            let answer = self.0.get(self.1).cloned().unwrap_or_default();
+            self.1 += 1;
+            let bodies = answer.into_iter().map(SourcedCrl::new);
+            Ok(bodies.fold(CrlResponse::new(), CrlResponse::with_crl))
+        }
+    }
+    let nested = signature_below(0, 1, Whole, &[]);
+    let file = pe_of(&signature(0, Pointed, &[nested]));
+    let (_, issuer, _) = keys(0);
+    let dated = |when: u64, extra: Vec<x509_cert::ext::Extension>| {
+        let extensions = [vec![naming(issuer)], extra].concat();
+        crl_under(&forge::name("X0"), issuer, extensions, |tbs| {
+            tbs.this_update = tm(when);
+        })
+    };
+    // Of the first signer's point alone.
+    let uri = tlv(0x86, b"http://crl.invalid/a.crl");
+    let value = seq(&[tlv(0xa0, &tlv(0xa0, &uri))]);
+    let partition = dated(
+        NOW - 50,
+        vec![x509_cert::ext::Extension {
+            extn_id: "2.5.29.28".parse().unwrap(),
+            critical: true,
+            extn_value: ::der::asn1::OctetString::new(value).unwrap(),
+        }],
+    );
+    // The outer length in one octet more than DER gives it.
+    let body = {
+        let crl = dated(NOW - 40, vec![]);
+        let held = der::one(&crl, 0x30).unwrap().body;
+        let length = u32::try_from(held.len()).unwrap().to_be_bytes();
+        [&[0x30, 0x84][..], &length, held].concat()
+    };
+    let newer = dated(NOW - 30, vec![]);
+    let said = |signatures, first: &[&Vec<u8>]| {
+        let mut store = TrustStore::default();
+        let root = Cert::ca("R", ROOT, "R", ROOT).der();
+        store.add_roots(&root).unwrap();
+        store.add_crl(&crl("R", ROOT, None)).unwrap();
+        let options = VerifyOptions {
+            signatures,
+            ..VerifyOptions::trusted(&store, NOW)
+        };
+        let first = first.iter().map(|&body| body.clone()).collect();
+        let mut source = Answers(vec![first, vec![newer.clone()]], 0);
+        let result = retrieve(
+            &file,
+            crate::format::detect(&file, None),
+            &options,
+            &mut source,
+            &Budget::default(),
+        );
+        (result.map(|_| ()).map_err(|error| error.code), source.1)
+    };
+    let unknown = Err(ErrorCode::RevocationUnknown);
+    assert_eq!(said(All, &[&partition]), (Ok(()), 2));
+    assert_eq!(said(All, &[&partition, &body]), (unknown, 1));
+    assert_eq!(said(Any, &[&partition]), (Ok(()), 1));
+    assert_eq!(said(Any, &[&partition, &body]), (unknown, 1));
+}
+
+/// CRL-T166: nor is it asked about the next signature for a path that only such
+/// a body turned down, before one that OpenSSL's reading alone fails: both are
+/// judged last. The error is that reading's, as without the body.
+#[test]
+fn a_path_a_body_turned_down_has_no_source_asked_about_the_next_signature() {
+    /// Answers the first request alone, and keeps the serial numbers asked.
+    struct Once(Vec<Vec<u8>>, Vec<u8>);
+    impl CrlSource for Once {
+        fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            let asked = crate::oid::certificate_from_der(request.certificate).unwrap();
+            self.1
+                .push(asked.tbs_certificate.serial_number.as_bytes()[0]);
+            let bodies = core::mem::take(&mut self.0).into_iter();
+            let bodies = bodies.map(SourcedCrl::new);
+            Ok(bodies.fold(CrlResponse::new(), CrlResponse::with_crl))
+        }
+    }
+    let first = Cert::leaf("signer", 10, "X0", 60).with(some_reasons(0x13));
+    let first = numbered(first, 10);
+    // Only a CRL of its issuer's other key clears it, so it waits.
+    let next = numbered(Cert::leaf("signer", 11, "X1", 61), 11);
+    let signs = |der: &Vec<u8>, key| Signs {
+        der: der.clone(),
+        key,
+    };
+    let below_t = [
+        next.clone(),
+        numbered(Cert::ca("X1", 61, "T", 5), 61),
+        numbered(Cert::ca("X1", 111, "T", 5), 111),
+    ];
+    let nested = authenticode(&signs(&next, 11), &below_t, &[]);
+    let paths = [
+        first.clone(),
+        numbered(Cert::ca("X0", 60, "R", ROOT), 20),
+        numbered(Cert::ca("X0", 60, "S", 4), 21),
+    ];
+    // The outer length in one octet more than DER gives it.
+    let body = {
+        let crl = crl_under(&forge::name("R"), ROOT, vec![], |tbs| {
+            tbs.this_update = tm(NOW - 1);
+        });
+        let held = der::one(&crl, 0x30).unwrap().body;
+        let length = u32::try_from(held.len()).unwrap().to_be_bytes();
+        [&[0x30, 0x84][..], &length, held].concat()
+    };
+    let mut store = TrustStore::default();
+    for (name, key) in [("R", ROOT), ("S", 4), ("T", 5)] {
+        let root = Cert::ca(name, key, name, key).der();
+        store.add_roots(&root).unwrap();
+    }
+    for crl in [partition(None), crl("T", 5, None), crl("X1", 111, None)] {
+        store.add_crl(&crl).unwrap();
+    }
+    let options = VerifyOptions {
+        signatures: Any,
+        ..VerifyOptions::trusted(&store, NOW)
+    };
+    for inner in [&[][..], &[nested]] {
+        let file = pe_of(&authenticode(&signs(&first, 10), &paths, inner));
+        for with_body in [false, true] {
+            let mut bodies = vec![crl("R", ROOT, None), crl("S", 4, None)];
+            bodies.extend(with_body.then(|| body.clone()));
+            let mut source = Once(bodies, vec![]);
+            let format = crate::format::detect(&file, None);
+            let result = retrieve(&file, format, &options, &mut source, &Budget::default());
+            let error = result.map(|_| ()).unwrap_err();
+            assert_eq!(error.code, ErrorCode::RevocationUnknown);
+            assert_eq!(source.1, [20]);
+            if inner.is_empty() {
+                let lacking = &error.details()["certificates_without_crl"];
+                assert_eq!(lacking.as_array().unwrap().len(), 1);
+            }
+        }
+    }
+}
+
+/// CRL-T166: a timestamp that fails without the body, and is judged before its
+/// signature's own signer, spares the file no limit that one meets in the
+/// verification made last (LIMIT-011), which a nested signature does not clear.
+#[test]
+fn a_timestamp_judged_without_a_body_spares_no_limit() {
+    /// Answers every request with the same bodies.
+    struct Same(Vec<Vec<u8>>);
+    impl CrlSource for Same {
+        fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            let bodies = self.0.iter().cloned().map(SourcedCrl::new);
+            Ok(bodies.fold(CrlResponse::new(), CrlResponse::with_crl))
+        }
+    }
+    const UTF8: u8 = 0x0c;
+    const PRINTABLE: u8 = 0x13;
+    let acme = |tag: u8| {
+        let attribute = seq(&[vec![6, 3, 0x55, 4, 3], tlv(tag, b"Acme_CA")]);
+        seq(&[tlv(0x31, &attribute)])
+    };
+    const NAMED: u8 = 99;
+    let id = |der: &[u8], key: u8| Identity {
+        key: forge::key(key),
+        cert: ::der::Decode::from_der(der).unwrap(),
+        root_key: identity().root_key.clone(),
+        root: identity().root.clone(),
+    };
+    let signer = Cert {
+        issuer: acme(UTF8),
+        ..Cert::leaf("signer", 10, "X", 60)
+    };
+    let signer = numbered(signer, 10);
+    let mut tsa = Cert::leaf("tsa", 30, "TCA", 70);
+    tsa.extensions.as_mut().unwrap()[0] = forge::eku(&[&[43, 6, 1, 5, 5, 7, 3, 8]]);
+    let tsa = numbered(tsa, 30);
+    let issuer = |key: u8| Cert {
+        subject: acme(UTF8),
+        ..Cert::ca("X", key, "T", 5)
+    };
+    let mut held = vec![
+        signer.clone(),
+        numbered(issuer(60), 60),
+        tsa.clone(),
+        numbered(Cert::ca("TCA", 70, "R", ROOT), 71),
+        numbered(Cert::ca("TCA", 70, "S", 4), 72),
+    ];
+    // One more that may have signed the listing than a search tries.
+    held.extend((100..109).map(|key| {
+        let mut other = issuer(key);
+        other.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(NAMED);
+        numbered(other, key)
+    }));
+    let good = numbered(Cert::leaf("signer", 11, "X1", 61), 11);
+    let below = [good.clone(), numbered(Cert::ca("X1", 61, "T", 5), 61)];
+    let nested = authenticode(&Signs { der: good, key: 11 }, &below, &[]);
+    let content = image_content(&base_pe(true), true, None);
+    let signed = |inner: bool| {
+        let octets = der::one(&content, 0x30).unwrap().body.to_vec();
+        let info = signer_info(
+            &id(&signer, 10),
+            &octets,
+            Some(cms::INDIRECT),
+            vec![],
+            vec![],
+        );
+        let signature = der::one(&info, 0x30).unwrap().children().unwrap()[5].body;
+        let time = attr(&[42, 134, 72, 134, 247, 13, 1, 9, 5], utc_time(NOW));
+        let counter = signer_info(&id(&tsa, 30), signature, None, vec![time], vec![]);
+        let mut unsigned = vec![attr(cms::COUNTERSIGN, counter)];
+        unsigned.extend(inner.then(|| attr(cms::NESTED, nested.clone())));
+        pe_of(&failure_certificates::signed_over(
+            &id(&signer, 10),
+            content.clone(),
+            &held,
+            unsigned,
+        ))
+    };
+    // The outer length in one octet more than DER gives it.
+    let body = {
+        let crl = crl_under(&forge::name("R"), ROOT, vec![], |tbs| {
+            tbs.this_update = tm(NOW - 1);
+        });
+        let held = der::one(&crl, 0x30).unwrap().body;
+        let length = u32::try_from(held.len()).unwrap().to_be_bytes();
+        [&[0x30, 0x84][..], &length, held].concat()
+    };
+    let said = |file: &[u8], limit: bool, body: Option<&Vec<u8>>| {
+        let mut store = TrustStore::default();
+        for (name, key) in [("R", ROOT), ("S", 4), ("T", 5)] {
+            let root = Cert::ca(name, key, name, key).der();
+            store.add_roots(&root).unwrap();
+        }
+        let own = crl_under(&acme(UTF8), 60, vec![naming(60)], |_| {});
+        let listing = crl_under(&acme(PRINTABLE), NAMED, vec![naming(NAMED)], |tbs| {
+            tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+                serial_number: SerialNumber::from(10u8),
+                revocation_date: tm(NOW - 100),
+                crl_entry_extensions: None,
+            }]);
+        });
+        let mut crls = vec![crl("T", 5, None), crl("TCA", 70, None), own];
+        crls.extend(limit.then_some(listing));
+        for crl in crls {
+            store.add_crl(&crl).unwrap();
+        }
+        let options = VerifyOptions {
+            signatures: Any,
+            ..VerifyOptions::trusted(&store, NOW)
+        };
+        let mut bodies = vec![crl("R", ROOT, None), crl("S", 4, None), crl("X1", 61, None)];
+        bodies.extend(body.cloned());
+        let format = crate::format::detect(file, None);
+        let result = retrieve(
+            file,
+            format,
+            &options,
+            &mut Same(bodies),
+            &Budget::default(),
+        );
+        result.map(|_| ()).map_err(|error| error.code)
+    };
+    let (alone, beside) = (signed(false), signed(true));
+    let limited = Err(ErrorCode::ResourceLimitExceeded);
+    for file in [&alone, &beside] {
+        assert_eq!(said(file, false, None), Ok(()));
+        assert_eq!(said(file, true, None), limited);
+        assert_eq!(said(file, true, Some(&body)), limited);
+    }
+    let unknown = Err(ErrorCode::RevocationUnknown);
+    assert_eq!(said(&alone, false, Some(&body)), unknown);
+    assert_eq!(said(&beside, false, Some(&body)), Ok(()));
+}
+
+/// CRL-T166: a body that did not load on a CRL signer's own path sends that
+/// signer's search on, here to the depth limit (LIMIT-011), which refuses the
+/// file whichever path is found: the signer is asked about on a first path that
+/// is revoked, and the limit stays.
+#[test]
+fn a_limit_met_for_a_body_that_did_not_load_still_refuses_the_file() {
+    struct Answers(Vec<u8>, Vec<Vec<u8>>, usize, Vec<Vec<u8>>);
+    impl CrlSource for Answers {
+        fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            self.2 += 1;
+            let bodies = if request.certificate == &self.0[..] {
+                self.1.clone()
+            } else {
+                self.3.clone()
+            };
+            Ok(bodies
+                .into_iter()
+                .map(SourcedCrl::new)
+                .fold(CrlResponse::new(), CrlResponse::with_crl))
+        }
+    }
+    let numbered = |mut cert: Cert, serial| {
+        cert.serial = tlv(2, &[serial]);
+        cert.der()
+    };
+    let leaf = numbered(Cert::leaf("signer", 1, "X", 2), 9);
+    let first = numbered(Cert::ca("X", 2, "R", 3), 11);
+    let mut certs = vec![
+        leaf.clone(),
+        first.clone(),
+        numbered(Cert::ca("X", 2, "S", 4), 12),
+        numbered(Cert::ca("X", 7, "S", 4), 15),
+        numbered(Cert::ca("X", 7, "R", 3), 13),
+        numbered(Cert::ca("R", 3, "D1", 11), 20),
+    ];
+    for n in 1..=7u8 {
+        let above = if n == 7 {
+            ("R".into(), 3)
+        } else {
+            (format!("D{}", n + 1), 11 + n)
+        };
+        certs.push(numbered(
+            Cert::ca(&format!("D{n}"), 10 + n, &above.0, above.1),
+            20 + n,
+        ));
+    }
+    let file = pe_of(&authenticode(
+        &Signs {
+            der: leaf.clone(),
+            key: 1,
+        },
+        &certs,
+        &[],
+    ));
+    let listing = crl_under(&forge::name("R"), 3, vec![], |tbs| {
+        tbs.this_update = tm(NOW - 50);
+        tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+            serial_number: x509_cert::serial_number::SerialNumber::new(&[11]).unwrap(),
+            revocation_date: tm(NOW - 60),
+            crl_entry_extensions: None,
+        }]);
+    });
+    let body = {
+        let crl = crl_under(&forge::name("R"), 3, vec![], |tbs| {
+            tbs.this_update = tm(NOW - 40)
+        });
+        let held = der::one(&crl, 0x30).unwrap().body;
+        let length = u32::try_from(held.len()).unwrap().to_be_bytes();
+        [&[0x30, 0x84][..], &length, held].concat()
+    };
+    for with_body in [false, true] {
+        let mut store = TrustStore::default();
+        store.add_roots(&Cert::ca("R", 3, "R", 3).der()).unwrap();
+        store.add_roots(&Cert::ca("S", 4, "S", 4).der()).unwrap();
+        store
+            .add_crl(&crl_under(&forge::name("S"), 4, vec![], |_| {}))
+            .unwrap();
+        let options = VerifyOptions::trusted(&store, NOW);
+        let mut answer = vec![listing.clone()];
+        if with_body {
+            answer.push(body.clone());
+        }
+        let leafs = vec![crl_under(&forge::name("X"), 7, vec![naming(7)], |_| {})];
+        let mut source = Answers(first.clone(), answer, 0, leafs);
+        let result = retrieve(
+            &file,
+            crate::format::detect(&file, None),
+            &options,
+            &mut source,
+            &Budget::default(),
+        );
+        let code = result.map(|_| ()).map_err(|error| error.code);
+        let expected = match with_body {
+            true => Err(ErrorCode::CertificateChainInvalid),
+            false => Ok(()),
+        };
+        assert_eq!((code, source.2), (expected, 2), "{with_body}");
+    }
+}
+
 /// CRL-010: each public entry point ends with the verification made last.
 #[test]
 fn every_entry_point_judges_an_accepted_file_last() {

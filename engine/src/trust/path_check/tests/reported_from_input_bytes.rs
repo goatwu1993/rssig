@@ -182,6 +182,7 @@ fn an_anchor_without_roots_fails_the_eku_free_rule() {
         policy_inputs: &PolicyInputs::RSSIG,
         policy_steps: Default::default(),
         reads_otherwise: Default::default(),
+        without_bodies: Default::default(),
         budget: &budget,
         state: Default::default(),
     };
@@ -223,6 +224,7 @@ fn a_candidate_paths_certificates_keep_the_bytes_they_were_decoded_from() {
         policy_inputs: &PolicyInputs::RSSIG,
         policy_steps: Default::default(),
         reads_otherwise: Default::default(),
+        without_bodies: Default::default(),
         budget: &budget,
         state: Default::default(),
     };

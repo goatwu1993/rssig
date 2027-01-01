@@ -51729,6 +51729,106 @@
       }
     },
     {
+      "id": "crl-061-a-body-on-the-first-of-two-paths-leaves-status-unknown",
+      "decision": "CRL-061",
+      "input": "good-path-cross-last.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea": {
+          "crls": [
+            {
+              "file": "crl-path-root-revoked-issuer-extension-oid-padded.crl"
+            },
+            {
+              "file": "path-root.crl"
+            },
+            {
+              "file": "path-other-root.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-061-a-body-on-the-first-of-two-paths-does-not-let-the-second-clear-a-damaged-root",
+      "decision": "CRL-061",
+      "input": "good-path-cross-last.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea": {
+          "crls": [
+            {
+              "file": "crl-path-root-revoked-issuer-extension-oid-padded.crl"
+            },
+            {
+              "file": "path-root.crl"
+            },
+            {
+              "file": "path-other-root.crl"
+            }
+          ]
+        }
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-aki.der",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
       "id": "crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown",
       "decision": "CRL-061",
       "input": "good-crl-two-points.exe",

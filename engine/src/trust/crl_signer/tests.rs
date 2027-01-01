@@ -2241,6 +2241,7 @@ fn evaluator_of<'a>(
         policy_inputs: &PolicyInputs::RSSIG,
         policy_steps: Default::default(),
         reads_otherwise: Default::default(),
+        without_bodies: Default::default(),
         budget,
         state: Default::default(),
     }

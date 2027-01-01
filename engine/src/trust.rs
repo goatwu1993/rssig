@@ -505,6 +505,7 @@ impl TrustStore {
             policy_inputs,
             policy_steps: Default::default(),
             reads_otherwise: Default::default(),
+            without_bodies: Default::default(),
             budget,
             state: Default::default(),
         };
@@ -594,7 +595,19 @@ impl TrustStore {
             Err(_) => None,
         };
         let signers = &evaluator.crl_signers;
-        let reread = reread.map(|read| (read, limits(signers), signers.unfinished.take()));
+        let ended = || (limits(signers), signers.unfinished.take());
+        let reread = reread.map(|read| (read, ended()));
+        let spoiled = match &path {
+            Ok(path) if budget.trust.judges_without_bodies() => {
+                let spoiled = evaluator.spoiled_by_a_body(path);
+                Some((spoiled, ended()))
+            }
+            Ok(_) if evaluator.holds_bodies() => {
+                budget.trust.met_a_body();
+                None
+            }
+            _ => None,
+        };
         let too_deep = signers.too_deep.get();
         // No search is left to read the candidates for, and what was read of
         // them is as much as the file has certificates: it is not held while
@@ -611,6 +624,14 @@ impl TrustStore {
             path_error(failure, state, &crls, &requirements, signing_time, leaf)
         };
         let path = path.map_err(|failure| failed(&failure, &state))?;
+        // What stopped a judgement made after the search fails the file.
+        let judged =
+            |(limits, unfinished): (Result<()>, Option<alloc::boxed::Box<path::SearchFailure>>),
+             state: &path_check::PathState|
+             -> Result<()> {
+                limits?;
+                unfinished.map_or(Ok(()), |failure| Err(failed(&failure, state).into()))
+            };
         // rssig's per-certificate check above is the only revocation
         // decision. Issuers of one name with different keys on the accepted
         // path are rejected here when their CRLs cannot be told apart by key,
@@ -669,11 +690,8 @@ impl TrustStore {
         }
         // CRL-010, CRL-041: what rssig accepts so far stays accepted only if
         // it is with the names equal too that OpenSSL alone finds equal.
-        if let Some((reread, limits, unfinished)) = reread {
-            limits?;
-            if let Some(failure) = unfinished {
-                return Err(failed(&failure, &state).into());
-            }
+        if let Some((reread, ended)) = reread {
+            judged(ended, &state)?;
             let reread = reread
                 .ok()
                 .context("the accepted path cannot be judged again")?;
@@ -699,6 +717,23 @@ impl TrustStore {
                 too_deep,
             };
             return Err(failed(&failure, &state).into());
+        }
+        // CRL-061: nor is it accepted in place of a path, its own or a CRL
+        // signer's, that only a body that did not load kept the search from, nor
+        // where only one hid a listing of a CRL signer's. In a verification of
+        // its own, of what every other accepts: see `verify::judged_last`.
+        if let Some((spoiled, ended)) = spoiled {
+            judged(ended, &state)?;
+            let spoiled = spoiled
+                .ok()
+                .context("a path the search found cannot be judged again")?;
+            if let Some(evidence) = spoiled {
+                let error = revocation::revocation_failure(&evidence, &crls)
+                    .context("a path turned down for its revocation has no failure")?
+                    .about(leaf)
+                    .detail("required_eku", requirements.eku_oid.to_string());
+                return Err(requirements.lifetime_details(error).into());
+            }
         }
         Ok(Trusted {
             path: CertificatePath {

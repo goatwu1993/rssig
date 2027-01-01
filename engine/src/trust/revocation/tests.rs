@@ -2308,6 +2308,7 @@ fn a_name_that_does_not_encode_fails_every_caller_closed() {
             policy_inputs: &PolicyInputs::RSSIG,
             policy_steps: Default::default(),
             reads_otherwise: Default::default(),
+            without_bodies: Default::default(),
             budget: &budget,
             state: Default::default(),
         };

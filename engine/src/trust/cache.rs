@@ -70,6 +70,12 @@ pub(crate) struct TrustCache {
     /// CRL signer's search the depth limit
     /// ([`TrustCache::met_otherwise`]).
     reads_otherwise: Cell<bool>,
+    /// Whether a path was accepted beside a body that did not load
+    /// ([`TrustCache::met_a_body`]).
+    beside_a_body: Cell<bool>,
+    /// Whether this is the verification without the bodies
+    /// ([`TrustCache::without_bodies`]).
+    judges_without_bodies: Cell<bool>,
 }
 
 impl core::fmt::Debug for TrustCache {
@@ -187,7 +193,8 @@ impl TrustCache {
     }
 
     /// On an accepted path a name was met that only OpenSSL finds equal, or a
-    /// CRL signer's search met the depth limit (LIMIT-011), so that the input is to be verified last ([`TrustCache::judge_last`]).
+    /// CRL signer's search met the depth limit (LIMIT-011), so that the input is
+    /// to be verified last ([`TrustCache::judge_last`]).
     pub(super) fn met_otherwise(&self) {
         self.reads_otherwise.set(true);
     }
@@ -198,12 +205,36 @@ impl TrustCache {
         self.reads_otherwise.get()
     }
 
+    /// A path was accepted beside a body that did not load (CRL-061), so that
+    /// the input is to be verified without it ([`TrustCache::without_bodies`]).
+    pub(super) fn met_a_body(&self) {
+        self.beside_a_body.set(true);
+    }
+
+    /// Whether [`TrustCache::met_a_body`] was called in the last verification.
+    pub(crate) fn beside_a_body(&self) -> bool {
+        self.beside_a_body.get()
+    }
+
+    /// This is the verification made after every other, the one made last
+    /// included: a path accepted fails where only a body that did not load kept
+    /// it from being rejected (CRL-061).
+    pub(crate) fn without_bodies(&self) {
+        self.judges_without_bodies.set(true);
+    }
+
+    /// Whether [`TrustCache::without_bodies`] was called.
+    pub(super) fn judges_without_bodies(&self) -> bool {
+        self.judges_without_bodies.get()
+    }
+
     /// Another verification of the input starts.
     #[cfg(feature = "retrieval")]
     pub(crate) fn verifies_again(&self) {
         self.awaited.borrow_mut().clear();
         self.set_aside.set(false);
         self.reads_otherwise.set(false);
+        self.beside_a_body.set(false);
     }
 
     /// Whether the source is still to be asked about `certificate`.
