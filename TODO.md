@@ -865,9 +865,6 @@ that.
 - [ ] **CRL-T162** docs: Say in CRL-033's rule which full CRL ends a round of requests (owner decision).
   Only its Note says that the CRL must name the issuer byte for byte; the entry is Decided and pins acceptance. No
   behavior changes. Found in the review of PR #523.
-- [ ] **CRL-T165** test: Pin two conditions of `evaluate_crls` that no test fails without.
-  The guard on `points_unreadable` (that certificate is named as the cause, and no source is asked), and the
-  `released &&` of `ignored_listings` (a listing beside a releasing CRL is logged). Found by the mutants of CRL-T077.
 - [ ] **CRL-T157** test: Pin that a spent CRL source puts an address whose body is over its room first.
   In `HttpCrlSource::crls` (`src/crl.rs`) no test fails when the `||` between the two size conditions of `known`
   becomes `&&`: it orders addresses and accepts nothing. Found by the mutants of LIMIT-T027.
