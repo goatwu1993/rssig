@@ -1177,6 +1177,17 @@ It was `invalid_signature`, or `invalid_timestamp` in a timestamp. A file with t
 distinct certificates of the signer's serial whose issuers differ only so is
 `ambiguous_signer_certificate`, where one of them was selected.
 
+#### A CRL of an unsupported algorithm that names another key is set aside
+
+A CRL whose signature algorithm rssig cannot verify, and whose
+authorityKeyIdentifier names a key identifier the certificate's issuer does not
+have, is no longer a failure
+([CRL-003](crl.md#crl-003-a-listing-in-a-crl-whose-signature-cannot-be-verified-never-counts)).
+It was `ErrorCode::InvalidCrl` with `details.reason`
+`unsupported_signature_algorithm`, and no CRL source was asked. Now a source is
+asked about the certificate, and the file verifies when its CRL does; without one
+the error is `ErrorCode::RevocationUnknown`, or that of another unusable CRL.
+
 #### A PowerShell script signed as Windows-1252 text verifies
 
 A `.ps1`, `.psm1` or `.psd1` without a byte order mark also verifies when its

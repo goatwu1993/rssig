@@ -1857,6 +1857,18 @@ fn a_listing_of_the_issuers_own_that_does_not_count_is_not_cleared_by_another_ke
         Err(ErrorCode::RevocationUnknown)
     );
     assert_eq!(judged(respelled(false), clean()), Ok(()));
+    // Nor what one lists that names a third key (CRL-003).
+    let of_a_third = |listed: bool| {
+        unsupported(crl_under(&forge::name("X"), CA, vec![naming(9)], |tbs| {
+            tbs.this_update = at(AT - 20);
+            tbs.revoked_certificates = listed.then(|| leaf_listed(AT - 30, 1));
+        }))
+    };
+    assert_eq!(
+        judged(of_a_third(true), clean()),
+        Err(ErrorCode::RevocationUnknown)
+    );
+    assert_eq!(judged(of_a_third(false), clean()), Ok(()));
     // An expired CRL of the other key says nothing beside its newer one.
     let stale = crl("X", SIGNER, |tbs| {
         tbs.this_update = at(AT - 100);

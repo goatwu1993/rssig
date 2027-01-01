@@ -674,7 +674,7 @@ pub(super) fn write(out: &mut Generated) {
         (
             "crl-root-critical-aki.crl",
             Crl {
-                extensions: with(extension(AUTHORITY_KEY, true, names_root)),
+                extensions: with(extension(AUTHORITY_KEY, true, names_root.clone())),
                 ..clean.clone()
             },
         ),
@@ -746,13 +746,23 @@ pub(super) fn write(out: &mut Generated) {
                 ..clean.clone()
             },
         ),
-        // CRL-003, CRL-T077: ecdsa-with-SHA224, and another key's identifier.
+        // CRL-003: ecdsa-with-SHA224, and another key's identifier, then the
+        // root's own.
         (
             "crl-root-unsupported-algorithm-of-another-key.crl",
             Crl {
                 algorithm: seq(&[oid(&[42, 134, 72, 206, 61, 4, 3, 1])]),
                 age: 50,
                 extensions: with(extension(AUTHORITY_KEY, false, seq(&[tlv(0x80, &[7; 20])]))),
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-unsupported-algorithm-of-its-own-key.crl",
+            Crl {
+                algorithm: seq(&[oid(&[42, 134, 72, 206, 61, 4, 3, 1])]),
+                age: 50,
+                extensions: with(extension(AUTHORITY_KEY, false, names_root)),
                 ..clean.clone()
             },
         ),

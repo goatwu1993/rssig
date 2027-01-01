@@ -61489,7 +61489,7 @@
       }
     },
     {
-      "id": "crl-003-fetch-unsupported-algorithm-of-another-key-asks-nothing",
+      "id": "crl-003-fetch-unsupported-algorithm-of-another-key-asks-the-source",
       "decision": "CRL-003",
       "input": "good-crl-discovery.exe",
       "crl_responses": {
@@ -61502,6 +61502,48 @@
         "fixtures/root.der",
         "--crl",
         "fixtures/crl-root-unsupported-algorithm-of-another-key.crl",
+        "--fetch-crls",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        },
+        "crl_requests": [
+          "http://crl.example.invalid/test.crl"
+        ]
+      }
+    },
+    {
+      "id": "crl-003-fetch-unsupported-algorithm-of-its-own-key-asks-nothing",
+      "decision": "CRL-003",
+      "input": "good-crl-discovery.exe",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "good.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-unsupported-algorithm-of-its-own-key.crl",
         "--fetch-crls",
         "--time",
         "1800000000"
@@ -61524,6 +61566,36 @@
           ]
         },
         "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-003-unsupported-algorithm-of-another-key-alone-is-unknown",
+      "decision": "CRL-003",
+      "input": "good-crl-discovery.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-unsupported-algorithm-of-another-key.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
       }
     },
     {

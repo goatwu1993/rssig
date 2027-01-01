@@ -42,6 +42,8 @@ if-ready ALG-T003
 if-ready ALG-T017
 if-ready CRL-T079
 if-ready CRL-T141
+if-ready CRL-T164
+if-ready CRL-T165
 if-ready LIMIT-T035
 if-ready PATH-T047
 if-ready TSA-T006

@@ -127,12 +127,16 @@ A chain issuer's correctly signed, in-scope CRL that lacks nextUpdate claims no 
 
 A CRL with a bad or unsupported signature is `invalid_crl` (`unsupported_signature_algorithm`) or `invalid_crl_signature`, and its entries are never read. It is set aside beside a usable CRL (CRL-012; beside one that another key of the issuer signed, CRL-007 says what a listing in it does).
 
+One with an unsupported algorithm whose authorityKeyIdentifier names a key identifier the issuer is known not to have (as CRL-042 tells it) is set aside with no usable CRL beside it too, as one that fails its signature is: it is no failure, and the certificate is one without a CRL, which a source is asked about. What it lists still counts as unread: no other key's CRL clears the certificate beside it (CRL-007), and TIME-015 discounts nothing.
+
 - **Status:** Decided
-- **Decided by:** references agree (OpenSSL, Bouncy Castle) that the entries are never read; that such a CRL is set aside is CRL-012's
+- **Decided by:** references agree (OpenSSL, Bouncy Castle) that the entries are never read; that such a CRL is set aside is CRL-012's; owner, PR #143 (2026-12-01, in the Claude conversation, delegated to the references where OpenSSL and Bouncy Castle agree): one of an unsupported algorithm that names another key is set aside
 - **Pins:** acceptance
 - **Sources:**
   - OpenSSL crypto/x509/x509_vfy.c:2257-2323 (check_crl) fails the CRL at its signature (:2318-2321) before cert_crl (:2326-2352) reads entries.
   - Bouncy Castle prov/src/main/java/org/bouncycastle/jce/provider/RFC3280CertPathUtilities.java:566-587 (processCRLG, called at :1647) throws before processCRLJ (:1703) reads entries.
+  - A CRL that names another key: OpenSSL crypto/x509/x509_vfy.c:1843-1848 (get_crl_score) drops it before its signature is read, and Bouncy Castle, same file, :1716-1719 (checkCRL) goes on to the next after any failure.
+- **Unit tests:** `a_crl_that_cannot_be_verified_is_set_aside_only_where_it_names_another_key` and `a_listing_that_cannot_be_verified_keeps_time_015_from_discounting` in `engine/src/trust/revocation/tests.rs`.
 
 ### CRL-005: A listing in a current CRL with a malformed AKI counts beside a usable CRL
 

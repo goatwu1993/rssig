@@ -539,7 +539,8 @@
         "crl-059-the-crl-without-next-update-is-named-though-it-is-the-larger-encoding-reversed",
         "crl-016-delta-crl-removing-the-signer-beside-a-full-crl",
         "crl-016-indirect-entry-of-another-ca-beside-a-full-crl",
-        "crl-003-fetch-unsupported-algorithm-of-another-key-asks-nothing",
+        "crl-003-fetch-unsupported-algorithm-of-another-key-asks-the-source",
+        "crl-003-fetch-unsupported-algorithm-of-its-own-key-asks-nothing",
         "crl-061-revoking-crl-whose-issuer-is-in-segments-is-skipped"
       ]
     },
@@ -756,7 +757,9 @@
         "crl-052-critical-reason-code-of-another-certificate",
         "crl-016-delta-crl-removing-the-signer-beside-a-full-crl",
         "crl-016-indirect-entry-of-another-ca-beside-a-full-crl",
-        "crl-003-fetch-unsupported-algorithm-of-another-key-asks-nothing",
+        "crl-003-fetch-unsupported-algorithm-of-another-key-asks-the-source",
+        "crl-003-fetch-unsupported-algorithm-of-its-own-key-asks-nothing",
+        "crl-003-unsupported-algorithm-of-another-key-alone-is-unknown",
         "crl-061-revoking-crl-whose-issuer-is-in-segments-is-skipped"
       ]
     },
@@ -9128,7 +9131,9 @@
         "crl-052-critical-reason-code-of-another-certificate",
         "crl-016-delta-crl-removing-the-signer-beside-a-full-crl",
         "crl-016-indirect-entry-of-another-ca-beside-a-full-crl",
-        "crl-003-fetch-unsupported-algorithm-of-another-key-asks-nothing"
+        "crl-003-fetch-unsupported-algorithm-of-another-key-asks-the-source",
+        "crl-003-fetch-unsupported-algorithm-of-its-own-key-asks-nothing",
+        "crl-003-unsupported-algorithm-of-another-key-alone-is-unknown"
       ]
     },
     {
@@ -26216,11 +26221,23 @@
       "file": "crl-root-unsupported-algorithm-of-another-key.crl",
       "sha256": "536b8262f37fdd66b545e4ee965f4a13831aa4867b199ecbcf2cb98716c77836",
       "bytes": 218,
-      "description": "CRL-003, CRL-T077: a CRL naming root.der, with ecdsa-with-SHA224 as its algorithm and the authorityKeyIdentifier of another key. Deterministic public test keys.",
+      "description": "CRL-003: a CRL naming root.der, with ecdsa-with-SHA224 as its algorithm and the authorityKeyIdentifier of another key. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-003-fetch-unsupported-algorithm-of-another-key-asks-nothing"
+        "crl-003-fetch-unsupported-algorithm-of-another-key-asks-the-source",
+        "crl-003-unsupported-algorithm-of-another-key-alone-is-unknown"
+      ]
+    },
+    {
+      "file": "crl-root-unsupported-algorithm-of-its-own-key.crl",
+      "sha256": "81f3dd719d01de5149e9aaa746d0a46e4dd07b3b21361239c55f439f371ca953",
+      "bytes": 216,
+      "description": "CRL-003: the twin of crl-root-unsupported-algorithm-of-another-key.crl whose authorityKeyIdentifier names root.der's own key. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-003-fetch-unsupported-algorithm-of-its-own-key-asks-nothing"
       ]
     },
     {

@@ -106,7 +106,8 @@ page links to them instead of restating them.
    certificate with a CRL that cannot be replaced is not offered, unless a CRL
    of another certified key of its issuer beside it would clear it (CRL-007): a bad
    signature (`crl-018-forged-local-asks-nothing`; OpenSSL and BoringSSL report
-   it without another lookup), an unsupported signature algorithm, an issuer
+   it without another lookup), an unsupported signature algorithm where the CRL does
+   not name another key (CRL-003), an issuer
    that may not sign CRLs (its KeyUsage lacks cRLSign, a configured root
    included, CRL-015; for a root, any configured root with its name and key
    that omits cRLSign or whose KeyUsage does not decode, CRL-053). A CRL
