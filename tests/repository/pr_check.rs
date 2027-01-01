@@ -413,6 +413,55 @@ mod on_a_branch {
         fails(branch.check(), "CHANGELOG.md gains a line");
     }
 
+    /// BUILD-T082: a line git writes at a conflict, left in the commit, is
+    /// named with its file. A line that only looks like one passes.
+    #[test]
+    fn a_conflict_marker_left_in_the_commit_fails() {
+        let branch = Branch::new("marker");
+        // Built here: this file is searched too.
+        let seven = |sign: &str| sign.repeat(7);
+        for marker in [
+            format!("{} HEAD", seven("<")),
+            seven("<"),
+            format!("{} 0123abc", seven("|")),
+            seven("|"),
+            seven("="),
+            format!("{}\r", seven("=")),
+            format!("{} 0123abc (fix: a subject)", seven(">")),
+            seven(">"),
+        ] {
+            branch.amend_with("docs/crl.md", &format!("A rule.\n{marker}\nMore.\n"));
+            fails(
+                branch.check(),
+                "a conflict marker is left in the commit: docs/crl.md:2",
+            );
+        }
+        let (open, close) = (seven("<"), seven(">"));
+        branch.amend_with("docs/crl.md", &format!("{open} HEAD\n{close} 0123abc\n"));
+        fails(branch.check(), "docs/crl.md:1 docs/crl.md:2");
+        // The commit is read, not what the checkout holds beside it.
+        branch.file("docs/crl.md", "A rule.\n");
+        fails(branch.check(), "docs/crl.md:1 docs/crl.md:2");
+        branch.amend_with("docs/crl.md", "A rule.\n");
+        branch.file("docs/crl.md", &format!("{open} HEAD\n"));
+        passes(branch.check());
+        for no_marker in [
+            format!("    {open} HEAD"),
+            format!("`{open} HEAD`"),
+            format!("{open}HEAD"),
+            format!("{close}HEAD"),
+            format!("{}HEAD", seven("|")),
+            format!("{} a title", seven("=")),
+            "=".repeat(6),
+            "=".repeat(8),
+            format!("{} HEAD", "<".repeat(6)),
+            format!("\0\n{open} HEAD"),
+        ] {
+            branch.amend_with("docs/crl.md", &format!("A rule.\n{no_marker}\nMore.\n"));
+            passes(branch.check());
+        }
+    }
+
     /// The lists of what was over a limit when its check came lose lines and
     /// words, and gain neither.
     #[test]
@@ -1383,6 +1432,7 @@ mod on_a_branch {
         std::fs::write(&file, form("notes.md", "One read.", "")).unwrap();
         let old = &rebase.old;
         let (facts, next, description) = ("the rebase from", "main's next", "the description");
+        let markers = "the conflict markers";
         // Each call, by what stands in its arguments, gives no answer. The
         // first stops none.
         let cases = [
@@ -1394,6 +1444,7 @@ mod on_a_branch {
             ("git", "*' diff --name-only '*".to_owned(), "the paths in"),
             ("git", format!("'log '*%B' {old}'"), facts),
             ("diff", "*".to_owned(), facts),
+            ("git", "*'grep '*' HEAD --'".to_owned(), markers),
             ("git", "'show '*:TODO.md".to_owned(), next),
             ("sed", "'-nE '*'| `CRL`'*".to_owned(), next),
             ("sed", "*'{3}//g'".to_owned(), description),
