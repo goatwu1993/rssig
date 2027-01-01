@@ -808,12 +808,6 @@ pub(super) fn extension(cert: &mut Certificate, oid: &str, critical: bool, value
 fn is_refused_oid_fixture(name: &str) -> bool {
     name.ends_with(".exe") && name.contains("-oid-padded")
 }
-/// CRL-T113: a CRL fixture whose lengths are not DER's, which x509-cert
-/// refuses; its parts are read by [`ber_take`].
-fn is_non_der_crl_fixture(name: &str) -> bool {
-    name.starts_with("crl-issuer-revoked-")
-        && (name.contains("-indefinite") || name.contains("-length-padded"))
-}
 /// The first element of `input` (CRL-T113): its exact bytes, its content and
 /// what follows, with a length in any form and an indefinite one ended by
 /// `00 00`. Written apart from the engine's reader so that a fault in one is
@@ -3023,6 +3017,60 @@ fn generate(out: &mut Files) {
         "path-root-before-1970.der".to_string(),
         with_dates_before_1970(early(&root, ended, &root_key).to_der().unwrap()),
     );
+    // CRL-071: the issuer's CRL with a date before 1970, one kind of date each.
+    let invalid = Extension {
+        extn_id: "2.5.29.24".parse().unwrap(),
+        critical: false,
+        extn_value: OctetString::new(DATES_BEFORE_1970[1].0).unwrap(),
+    };
+    let serial = |cert: &Certificate| cert.tbs_certificate.serial_number.clone();
+    for (file, dates, listing) in [
+        ("issued", [Some(written[0]), None], None),
+        ("next-update", ended, None),
+        (
+            "revoked-leaf",
+            [None, None],
+            Some((serial(&leaf), written[0], None)),
+        ),
+        (
+            "revoked-leaf-invalid",
+            [None, None],
+            Some((serial(&leaf), tm(NOW - 50), Some(vec![invalid.clone()]))),
+        ),
+        (
+            "revoked-other",
+            [None, None],
+            Some((serial(&ca), written[0], Some(vec![invalid]))),
+        ),
+    ] {
+        let tbs = x509_cert::crl::TbsCertList {
+            version: x509_cert::Version::V2,
+            signature: ca.signature_algorithm.clone(),
+            issuer: ca.tbs_certificate.subject.clone(),
+            this_update: dates[0].unwrap_or(tm(NOW - 100)),
+            next_update: Some(dates[1].unwrap_or(tm(NOW + 1000))),
+            revoked_certificates: listing.map(
+                |(serial_number, revocation_date, crl_entry_extensions)| {
+                    vec![x509_cert::crl::RevokedCert {
+                        serial_number,
+                        revocation_date,
+                        crl_entry_extensions,
+                    }]
+                },
+            ),
+            crl_extensions: Some(vec![Extension {
+                extn_id: "2.5.29.20".parse().unwrap(),
+                critical: false,
+                extn_value: OctetString::new([2, 1, 1]).unwrap(),
+            }]),
+        };
+        let tbs = with_dates_before_1970(tbs.to_der().unwrap());
+        let signature: Signature = ca_key.sign(&tbs);
+        let signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+        let algorithm = ca.signature_algorithm.to_der().unwrap();
+        let crl = seq(&[tbs, algorithm, signature.to_der().unwrap()]);
+        put(out, format!("crl-issuer-{file}-before-1970.crl"), crl);
+    }
     let mut lower = ca.clone();
     lower.tbs_certificate.issuer = name("upper");
     // Cross-signing: the AKI names the new issuer's key (PATH-039).
@@ -4287,7 +4335,6 @@ fn envelope_of(extension: &str, bytes: &[u8]) -> Vec<u8> {
 #[test]
 fn every_path_certificate_and_crl_uses_recorded_keys() {
     use ::der::{Decode, Encode};
-    use x509_cert::crl::CertificateList;
     let keys = generated_keys();
     let recorded: Vec<(p256::ecdsa::VerifyingKey, SubjectPublicKeyInfoOwned)> = keys
         .iter()
@@ -4371,27 +4418,18 @@ fn every_path_certificate_and_crl_uses_recorded_keys() {
                 };
                 assert!(!blocks.is_empty(), "{name}: no CRL");
                 for block in blocks {
-                    let signer = if is_non_der_crl_fixture(name) {
-                        // The tbsCertList as written, which a signature over
-                        // BER lengths is over.
-                        let (_, body, _) = ber_take(&block);
-                        let (tbs, _, rest) = ber_take(body);
-                        let (algorithm, _, rest) = ber_take(rest);
-                        let (signature, _, rest) = ber_take(rest);
-                        assert!(rest.is_empty(), "{name}: three parts");
-                        let algorithm =
-                            x509_cert::spki::AlgorithmIdentifierOwned::from_der(algorithm).unwrap();
-                        let signature = BitString::from_der(signature).unwrap();
-                        signer_of(name, &algorithm.oid, tbs, signature.as_bytes().unwrap())
-                    } else {
-                        let crl = CertificateList::from_der(&block).unwrap();
-                        signer_of(
-                            name,
-                            &crl.signature_algorithm.oid,
-                            &crl.tbs_cert_list.to_der().unwrap(),
-                            crl.signature.as_bytes().unwrap(),
-                        )
-                    };
+                    // The tbsCertList as written, which a signature over BER
+                    // lengths, or a date before 1970 (CRL-071), is over.
+                    let (_, body, _) = ber_take(&block);
+                    let (tbs, _, rest) = ber_take(body);
+                    let (algorithm, _, rest) = ber_take(rest);
+                    let (signature, _, rest) = ber_take(rest);
+                    assert!(rest.is_empty(), "{name}: three parts");
+                    let algorithm =
+                        x509_cert::spki::AlgorithmIdentifierOwned::from_der(algorithm).unwrap();
+                    let signature = BitString::from_der(signature).unwrap();
+                    let signer =
+                        signer_of(name, &algorithm.oid, tbs, signature.as_bytes().unwrap());
                     found
                         .insert(signer.unwrap_or_else(|| {
                             panic!("{name} is not signed by a key `key` built")

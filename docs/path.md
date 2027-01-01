@@ -2617,7 +2617,7 @@ result gives one before 1970 as a negative number. Any other form fails the
 certificate: x509-cert does not decode it, or the path builder does not read it
 (`certificate_chain_invalid` at `certificate_chain`, `BadDerTime`). So does
 notBefore after notAfter (`InvalidCertValidity`). How the time read is compared
-is TIME-006's. A CRL's date before 1970 is not read (CRL-T159).
+is TIME-006's. A CRL's dates are [CRL-071](crl.md#crl-071-a-crls-dates-are-read-in-any-year)'s.
 
 - **Status:** Decided
 - **Decided by:** owner, PR #375 (2026-12-23, Claude conversation, "Read the

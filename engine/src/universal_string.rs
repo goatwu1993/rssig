@@ -9,8 +9,9 @@
 //! The decode here reads a copy that differs from the file in three ways alone:
 //! this identifier octet, the order of the attributes of an RDN that are
 //! not in DER order (`crate::set_order`, LIMIT-T051), which `der` would put in
-//! order itself, and a digit of the year of a certificate's date before 1970
-//! (`crate::early_time`). None changes a length, so no offset after them moves. Before
+//! order itself, and a digit of the year of a certificate's or CRL's date
+//! before 1970 (`crate::early_time`). None changes a length, so no offset
+//! after them moves. Before
 //! `x509-cert` reads a certificate or CRL, `readable` re-tags each UniversalString
 //! attribute value of its issuer and subject as a primitive PRIVATE tag
 //! number 28 (0xDC), which `der` holds as any other value: the length and
@@ -367,7 +368,9 @@ pub(crate) fn decode_certificate(der: &[u8]) -> Result<Certificate, CertificateE
 #[cfg(feature = "verify-core")]
 pub(crate) fn decode_crl(der: &[u8]) -> Result<CertificateList, Error> {
     use ::der::Decode;
-    let mut crl = CertificateList::from_der(&readable(der, Kind::Crl)?)?;
+    let mut readable = readable(der, Kind::Crl)?;
+    crate::early_time::put_crl_stand_ins(der, &mut readable);
+    let mut crl = CertificateList::from_der(&readable)?;
     let tbs = &mut crl.tbs_cert_list;
     trim_name(&mut tbs.issuer);
     tbs.crl_extensions.iter_mut().for_each(Vec::shrink_to_fit);
@@ -431,7 +434,8 @@ pub(crate) fn read_certificate_der(
     ))
 }
 
-/// The DER of `crl` with its UniversalString name values as they were read.
+/// The DER of `crl` with its UniversalString name values as they were read; a
+/// date before 1970 has its stand-in (`crate::early_time`).
 #[cfg(feature = "verify-core")]
 pub(crate) fn crl_der(crl: &CertificateList) -> Result<Vec<u8>, Error> {
     Ok(restored(crl.to_der()?, Kind::Crl))

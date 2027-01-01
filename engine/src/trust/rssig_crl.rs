@@ -6,11 +6,12 @@
 //! It admits and rejects exactly the CRLs webpki 0.103.16's
 //! `BorrowedCertRevocationList::from_der` and `to_owned` do, every entry
 //! read, with the same error at the same place (CRL-056, CRL-057), but for
-//! three rules webpki lacks (`Rules::Rssig`): a CRL, or an entry, that repeats
+//! four rules webpki lacks (`Rules::Rssig`): a CRL, or an entry, that repeats
 //! an extension is rejected (CRL-060), and so is an issuingDistributionPoint
 //! whose fields are out of order or repeated (CRL-067); and one that names its
 //! point relative to the CRL's issuer is admitted (CRL-056), which webpki
-//! refuses as it does one that names no point. The rejection is part
+//! refuses as it does one that names no point, and so is one with a date before
+//! 1970 (CRL-071), which webpki does not read. The rejection is part
 //! of what is reported (`crl_reading.rs`). The rules, in the order they are checked,
 //! with webpki's source for each:
 //!
@@ -56,17 +57,17 @@
 //! reader departs alike, and the spot names the task that decides it. With
 //! the test-only `crl-differential` feature, webpki reads every CRL this
 //! reader reads and any difference but the predicted differences (CRL-T094,
-//! CRL-060, CRL-067, CRL-056) panics (`crl_differential.rs`).
+//! CRL-060, CRL-067, CRL-056, CRL-071) panics (`crl_differential.rs`).
 use super::crl_reading::{CrlDefect, CrlReading, Malformation, Unjudged};
 use super::rssig_path::PathError;
 use super::rssig_path::reader::{
     CONTEXT_0, INTEGER, OCTET_STRING, OID, Reader, SEQUENCE, nested, nonnegative_integer,
     optional_boolean, read_all, small_unsigned, whole_octets,
 };
-use super::rssig_path::{FROM_1970, read_time};
+use super::rssig_path::{Reading, read_time};
 #[cfg(test)]
 use ::der::Encode;
-use alloc::collections::BTreeSet;
+use alloc::{borrow::Cow, collections::BTreeSet};
 
 use x509_cert::crl::CertificateList;
 
@@ -79,7 +80,7 @@ use x509_cert::crl::CertificateList;
 /// authenticated over the original bytes.
 ///
 /// A CRL without nextUpdate that does not re-encode to exactly its original
-/// bytes is [`CrlReading::NotJudged`] ([`Unjudged::NotCanonical`]): the
+/// bytes, but for the stand-in of a date before 1970 (CRL-071), is [`CrlReading::NotJudged`] ([`Unjudged::NotCanonical`]): the
 /// reader must never judge a normalized copy of an encoding it would reject,
 /// so such a CRL neither revokes alone, clears a listing nor is set aside.
 /// One whose stand-in copy does not encode is not judged either
@@ -118,7 +119,11 @@ fn read_with(
     if crl.tbs_cert_list.next_update.is_some() {
         return verdict(bytes);
     }
-    if crate::universal_string::crl_der(crl).ok().as_deref() != Some(bytes) {
+    // `crl` holds a date before 1970 as its stand-in (CRL-071), and so does the
+    // copy judged below, which is read alike.
+    let mut readable = Cow::Borrowed(bytes);
+    crate::early_time::put_crl_stand_ins(bytes, &mut readable);
+    if crate::universal_string::crl_der(crl).ok().as_deref() != Some(&*readable) {
         return CrlReading::NotJudged(Unjudged::NotCanonical);
     }
     let mut synthetic = crl.clone();
@@ -154,8 +159,8 @@ pub(super) fn reading(der: &[u8]) -> CrlReading {
     read_by(der, Rules::Rssig)
 }
 
-/// The verdict of the reader without rssig's own rules (CRL-060, CRL-067 and
-/// the relative name of CRL-056): what webpki reads `der` as, which the CRL
+/// The verdict of the reader without rssig's own rules (CRL-060, CRL-067,
+/// CRL-071 and the relative name of CRL-056): what webpki reads `der` as, which the CRL
 /// differential predicts for a CRL one of them reads otherwise, and the
 /// revocation cross-check for one webpki cannot be handed.
 #[cfg(any(
@@ -199,14 +204,15 @@ enum Rules {
     /// rssig's: webpki's, and a CRL or entry that repeats an extension
     /// (CRL-060), or an issuingDistributionPoint with a field out of order or
     /// repeated (CRL-067), is rejected, and one that names its point relative
-    /// to the CRL's issuer is admitted (CRL-056).
+    /// to the CRL's issuer is admitted (CRL-056), as is one with a date before
+    /// 1970 (CRL-071).
     Rssig,
     /// rssig's, but a delta CRL, an indirect one and one that names no
     /// distribution point are read to the end ([`entries_are_read`]).
     Entries,
     /// webpki 0.103.16's alone, which repeats only the
     /// issuingDistributionPoint, reasonCode and invalidityDate refuse, and
-    /// which takes no point but a fullName.
+    /// which takes no point but a fullName and no date before 1970.
     #[cfg(any(
         test,
         feature = "crl-differential",
@@ -226,6 +232,19 @@ impl Rules {
 
     fn reads_entries(self) -> bool {
         self == Self::Entries
+    }
+
+    /// The first year a date may name: that of a certificate's (CRL-071).
+    fn first_year(self) -> i64 {
+        match self {
+            Self::Rssig | Self::Entries => Reading::Rssig.first_year(),
+            #[cfg(any(
+                test,
+                feature = "crl-differential",
+                all(feature = "revocation-crosscheck", debug_assertions)
+            ))]
+            Self::Webpki => super::rssig_path::FROM_1970,
+        }
     }
 }
 
@@ -494,10 +513,10 @@ fn tbs_cert_list<'a>(
         return Err(Fault::SignatureAlgorithmMismatch);
     }
     tbs.expect(SEQUENCE)?;
-    read_time(tbs, FROM_1970)?;
+    read_time(tbs, rules.first_year())?;
     // nextUpdate is required here: a CRL without it reaches this reader
     // only as its stand-in copy ([`read`]).
-    read_time(tbs, FROM_1970)?;
+    read_time(tbs, rules.first_year())?;
     let entries = if tbs.peek(SEQUENCE) {
         tbs.expect_limited(SEQUENCE, MAX_SIZE)?
     } else {
@@ -704,7 +723,7 @@ fn entry(der: &mut Reader<'_>, rules: Rules) -> Result<(), Fault> {
     // `lenient_certificate_serial_number`).
     der.expect(INTEGER)
         .map_err(|_| Fault::InvalidSerialNumber)?;
-    read_time(der, FROM_1970)?;
+    read_time(der, rules.first_year())?;
     if der.at_end() {
         return Ok(());
     }
@@ -728,7 +747,9 @@ fn entry(der: &mut Reader<'_>, rules: Rules) -> Result<(), Fault> {
                 match id_ce(id) {
                     Some(21) => once(&mut reason, || reason_code(value)),
                     Some(24) => once(&mut invalidity, || {
-                        read_all(value, BAD_DER, |time| Ok(read_time(time, FROM_1970)?))
+                        read_all(value, BAD_DER, |time| {
+                            Ok(read_time(time, rules.first_year())?)
+                        })
                     }),
                     // `loaded_crl::names_an_issuer` reads its names.
                     Some(29) if rules.reads_entries() => Ok(()),

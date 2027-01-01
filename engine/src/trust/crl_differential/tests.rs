@@ -440,3 +440,43 @@ fn a_planted_admission_of_a_crl_that_names_no_point_panics() {
     assert_eq!(super::super::rssig_crl::named_in_full(der), None);
     compare(der, &CrlReading::Admitted);
 }
+
+/// CRL-071: a CRL with a date before 1970, whichever it is, is read by rssig and
+/// refused by webpki, which the differential predicts; the rest of the CRL is
+/// compared with the stand-in of each date, and counted. webpki admitting it, or
+/// reading the copy otherwise, panics, and so does rssig refusing it.
+#[test]
+fn a_date_before_1970_is_a_predicted_difference() {
+    let difference = PredictedDifference::EarlyDate;
+    for der in [
+        &include_bytes!("../../../../tests/fixtures/crl-issuer-issued-before-1970.crl")[..],
+        include_bytes!("../../../../tests/fixtures/crl-issuer-next-update-before-1970.crl"),
+        include_bytes!("../../../../tests/fixtures/crl-issuer-revoked-leaf-before-1970.crl"),
+        include_bytes!(
+            "../../../../tests/fixtures/crl-issuer-revoked-leaf-invalid-before-1970.crl"
+        ),
+    ] {
+        let theirs =
+            CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(Malformation::BadDerTime));
+        assert_eq!(difference.ours(der), CrlReading::Admitted);
+        assert_eq!(difference.predicted(der), theirs);
+        #[cfg(feature = "std")]
+        let before = thread_counts();
+        compare(der, &super::super::rssig_crl::reading(der));
+        #[cfg(feature = "std")]
+        assert_eq!(thread_counts().admitted, before.admitted + 1);
+        let later = crate::early_time::crl_from_1970(der).unwrap();
+        assert!(crate::early_time::crl_from_1970(&later).is_none());
+        for asked in [der, &later] {
+            let planted = match asked == der {
+                true => CrlReading::Admitted,
+                false => theirs.clone(),
+            };
+            let caught = webpki_crl::tests::with_planted(asked, planted, || {
+                std::panic::catch_unwind(|| compare(der, &CrlReading::Admitted))
+            });
+            assert!(caught.is_err());
+        }
+        assert!(std::panic::catch_unwind(|| compare(der, &theirs)).is_err());
+    }
+}

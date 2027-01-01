@@ -3778,3 +3778,66 @@ fn a_discounted_listing_is_judged_by_the_signers_role() {
         assert_eq!(case.confirm(false), None, "cA {is_ca}");
     }
 }
+
+/// `crl`, signed again by `key`, with its thisUpdate the first second of 1950
+/// (CRL-071).
+#[cfg(feature = "std")]
+fn issued_in_1950(crl: &LoadedCrl, key: &SigningKey) -> LoadedCrl {
+    let list = CertificateList::from_der(&crl.bytes).unwrap();
+    let written = list.tbs_cert_list.this_update.to_der().unwrap();
+    let mut tbs = list.tbs_cert_list.to_der().unwrap();
+    let date = tbs
+        .windows(written.len())
+        .position(|at| at == written)
+        .unwrap();
+    let early: &[u8] = match written[0] {
+        0x17 => b"\x17\x0d500101000000Z",
+        _ => b"\x18\x0f19500101000000Z",
+    };
+    tbs[date..date + early.len()].copy_from_slice(early);
+    let signature: Signature = key.sign(&tbs);
+    let signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+    let algorithm = list.signature_algorithm.to_der().unwrap();
+    let parts = [tbs, algorithm, signature.to_der().unwrap()].concat();
+    LoadedCrl::load(
+        &::der::asn1::AnyRef::new(::der::Tag::Sequence, &parts)
+            .unwrap()
+            .to_der()
+            .unwrap(),
+    )
+    .unwrap()
+}
+
+/// CRL-071: a certificate decided by a CRL with a date before 1970 is predicted,
+/// the rest of the path confirmed; without nextUpdate it is the CRL webpki
+/// cannot parse for that; and one that lists the certificate is caught.
+#[cfg(feature = "std")]
+#[test]
+fn a_crl_dated_before_1970_is_a_predicted_difference() {
+    let early = |signer: Crl| {
+        let mut case = chain(signer, current());
+        case.crls[0] = issued_in_1950(&case.crls[0], &key(2));
+        case
+    };
+    let predicted = crate::RevocationCrosscheckCounts {
+        paths: 1,
+        confirmed: 1,
+        early_crl_date: 1,
+        ..Default::default()
+    };
+    assert_eq!(counted(&early(current()), false), predicted);
+    assert_eq!(
+        counted(&early(Crl::default()), false),
+        crate::RevocationCrosscheckCounts {
+            early_crl_date: 0,
+            without_next_update: 1,
+            ..predicted
+        }
+    );
+    let revoked = Crl {
+        revoked: vec![30],
+        ..current()
+    };
+    let message = early(revoked).confirm(false).expect("it is caught");
+    assert!(message.contains("lists as revoked"), "{message}");
+}

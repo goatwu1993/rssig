@@ -212,6 +212,31 @@ fn a_crl_without_next_update_that_does_not_reencode_is_not_judged() {
     assert!(matches!(read(&dated, &bytes), CrlReading::Rejected(_)));
 }
 
+/// CRL-071: a CRL without nextUpdate that has a date before 1970 is its own
+/// encoding but for the stand-in of that date, so it is judged; with an octet
+/// more it is not.
+#[test]
+fn a_crl_without_next_update_dated_before_1970_is_judged() {
+    let mut crl = base();
+    crl.tbs_cert_list.this_update = x509_cert::time::Time::UtcTime(
+        ::der::asn1::UtcTime::from_unix_duration(core::time::Duration::from_secs(1_893_456_000))
+            .unwrap(),
+    );
+    let mut bytes = crl.to_der().unwrap();
+    let date = bytes
+        .windows(13)
+        .position(|at| at == b"300101000000Z")
+        .unwrap();
+    bytes[date] = b'5';
+    let crl = crate::oid::crl_from_der(&bytes).unwrap();
+    assert_eq!(read(&crl, &bytes), CrlReading::Admitted);
+    bytes.push(0);
+    assert_eq!(
+        read(&crl, &bytes),
+        CrlReading::NotJudged(Unjudged::NotCanonical)
+    );
+}
+
 /// A stand-in copy that does not encode is not judged; one that does is
 /// judged as the reader reads it.
 #[test]
@@ -257,6 +282,14 @@ fn the_entries_of_a_delta_or_indirect_crl_are_read_if_nothing_else_is_wrong() {
             "{reading:?}"
         );
     }
+    // One dated before 1970 too (CRL-071), which webpki's rules refuse.
+    let mut early = extended(&[CRL_NUMBER, &delta]);
+    early.this_update = b"\x17\x0d691231235959Z".to_vec();
+    let bytes = early.der();
+    let crl = crate::oid::crl_from_der(&bytes).unwrap();
+    let reading = read(&crl, &bytes);
+    assert_eq!(reading, CrlReading::Rejected(CrlDefect::DeltaCrl));
+    assert!(entries_are_read(&crl, &bytes, &reading));
 }
 
 /// CRL-T094: a real CRL reaches the stand-in that does not encode, one of a
@@ -559,16 +592,16 @@ fn each_rule_reads_as_webpki_reads_it() {
             edit(&|p| p.this_update = b"\x17\x0d251301000000Z".to_vec()).der(),
             malformed("BadDerTime"),
         ),
-        // PATH-020 reads a certificate's date before 1970, not a CRL's (CRL-T159).
+        // CRL-071, which webpki refuses (`crl_differential`).
         (
             "a thisUpdate before 1970",
             edit(&|p| p.this_update = b"\x17\x0d691231235959Z".to_vec()).der(),
-            malformed("BadDerTime"),
+            admitted.clone(),
         ),
         (
             "a nextUpdate before 1970",
             edit(&|p| p.next_update = b"\x18\x0f19691231235959Z".to_vec()).der(),
-            malformed("BadDerTime"),
+            admitted.clone(),
         ),
         (
             "a GeneralizedTime nextUpdate",
@@ -1065,7 +1098,7 @@ fn each_rule_reads_as_webpki_reads_it() {
                 )])
             })
             .der(),
-            malformed("BadDerTime"),
+            admitted.clone(),
         ),
         (
             "a revocationDate in hour 24",
@@ -1158,7 +1191,7 @@ fn each_rule_reads_as_webpki_reads_it() {
         (
             "an invalidityDate before 1970",
             with_entry_extensions(&[&ce(24, None, b"\x18\x0f19691231235959Z")]).der(),
-            malformed("BadDerTime"),
+            admitted.clone(),
         ),
         (
             "an invalidityDate in February's 30th",

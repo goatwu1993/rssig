@@ -672,15 +672,15 @@ fn short_or_digest(octets: &[u8], bound: usize) -> (Option<&[u8]>, Option<(u64, 
 
 impl RevokedCertificateReport {
     /// The first [`FAILURE_CRL_ENTRIES`] of `entries`, those a CRL holds for
-    /// one serial, in the CRL's order: what a revocation error names of the
+    /// one serial, each with its revocationDate, in the CRL's order: what a revocation error names of the
     /// listing it rests on (CRL-065). A CRL may list a serial more than once
     /// (CRL-064).
     pub(crate) fn listing<'a>(
-        entries: impl Iterator<Item = &'a x509_cert::crl::RevokedCert>,
+        entries: impl Iterator<Item = (&'a x509_cert::crl::RevokedCert, i64)>,
     ) -> Vec<Self> {
         entries
             .take(FAILURE_CRL_ENTRIES)
-            .map(|entry| {
+            .map(|(entry, revocation_time)| {
                 let (extensions, extensions_omitted) = failure_extensions(
                     entry.crl_entry_extensions.as_ref(),
                     FAILURE_ENTRY_EXTENSIONS,
@@ -688,7 +688,7 @@ impl RevokedCertificateReport {
                 );
                 Self {
                     serial_number: hex(entry.serial_number.as_bytes()),
-                    revocation_time: entry.revocation_date.to_unix_duration().as_secs(),
+                    revocation_time,
                     extensions,
                     extensions_omitted,
                 }
@@ -698,17 +698,22 @@ impl RevokedCertificateReport {
 }
 
 impl NamedCrl {
-    /// The name of a decoded CRL, whose DER has the SHA-256 `sha256`, in hex,
-    /// and whose issuer's Name is the DER `issuer`.
-    pub(crate) fn of(tbs: &x509_cert::crl::TbsCertList, sha256: String, issuer: &[u8]) -> Self {
+    /// The name of a CRL of `name`, whose DER is `issuer`, and of `dates`,
+    /// whose own DER has the SHA-256 `sha256`, in hex.
+    pub(crate) fn of(
+        name: &x509_cert::name::Name,
+        dates: crate::early_time::CrlDates,
+        sha256: String,
+        issuer: &[u8],
+    ) -> Self {
         let (short, cut) = short_or_digest(issuer, FAILURE_ISSUER);
         Self {
             sha256,
-            issuer: short.map(|_| name_display(&tbs.issuer)),
+            issuer: short.map(|_| name_display(name)),
             issuer_length: cut.as_ref().map(|(length, _)| *length),
             issuer_sha256: cut.map(|(_, sha256)| sha256),
-            this_update: tbs.this_update.to_unix_duration().as_secs(),
-            next_update: tbs.next_update.map(|t| t.to_unix_duration().as_secs()),
+            this_update: dates.this_update,
+            next_update: dates.next_update,
         }
     }
 }

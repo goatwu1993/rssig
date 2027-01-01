@@ -14,6 +14,7 @@ use super::loading;
 use super::names::CanonicalName;
 use crate::asked::{ByGap, Gap};
 use crate::domain::{ErrorCode, Stage, VerificationError};
+use crate::early_time::is_after;
 use crate::report::DecodedCertificate;
 use alloc::{format, rc::Rc, string::String, vec::Vec};
 
@@ -334,7 +335,7 @@ pub(super) fn evaluate_crls(
     let lists_points = cert.scope().lists_points(cert);
     let mut usable = None;
     // The usable CRL that decides among those the issuer's own key signed.
-    let mut own_usable: Option<(usize, u64)> = None;
+    let mut own_usable: Option<(usize, i64)> = None;
     // The CRLs that name another certificate and that the issuer's own key
     // did not sign, judged after all others.
     let mut naming_another: Vec<usize> = Vec::new();
@@ -348,7 +349,7 @@ pub(super) fn evaluate_crls(
     // covering), with its CRL's thisUpdate: compared with the deciding CRL
     // once it is known, whatever the order of the CRLs. The newest usable CRL
     // decides, and a listing counts only from a CRL at least as new.
-    let mut counting_listings: Vec<(usize, u64)> = Vec::new();
+    let mut counting_listings: Vec<(usize, i64)> = Vec::new();
     // CRLs whose current, covering listing of a timestamped signer is dated
     // after the signing time for a reason that states no compromise
     // (TIME-015): discounted after the loop only if every counting listing
@@ -375,7 +376,7 @@ pub(super) fn evaluate_crls(
     // asked for; on any other, where no CRL of the issuer's own is usable,
     // those a signer without a status signed.
     let mut in_doubt = false;
-    let mut doubted_listing: Option<u64> = None;
+    let mut doubted_listing: Option<i64> = None;
     // The CRL whose issuingDistributionPoint asks for the names of more
     // issuer-relative points of the certificate than are matched (CRL-010):
     // of several, the one with the smallest encoding (as CRL-059).
@@ -435,12 +436,8 @@ pub(super) fn evaluate_crls(
         let claims_otherwise = !own && claims(Reading::OpenSsl);
         reads_otherwise |= claims_otherwise;
         let loose = !(own || claims_otherwise && reading == Reading::OpenSsl);
-        let this_update = crl.tbs.this_update.to_unix_duration().as_secs();
-        let current = this_update <= now
-            && crl
-                .tbs
-                .next_update
-                .is_none_or(|next| next.to_unix_duration().as_secs() > now);
+        let this_update = crl.dates.this_update;
+        let current = crl.dates.current(now);
         let signed = if another_key {
             // Beside a usable CRL of the issuer's own key, only a current one
             // is looked for: one with a listing at least as new, and any where
@@ -457,7 +454,7 @@ pub(super) fn evaluate_crls(
             let matters = own_usable.is_none_or(|(own, decided)| {
                 current
                     && if older {
-                        let counts = |&(_, listed): &(usize, u64)| listed >= decided;
+                        let counts = |&(_, listed): &(usize, i64)| listed >= decided;
                         signed_at.is_some()
                             && crl.lists(serial)
                             && counting_listings.iter().any(counts)
@@ -465,7 +462,7 @@ pub(super) fn evaluate_crls(
                         crl.lists(serial) || lists_releasing(&crls[own], serial)
                     }
             });
-            let mut doubt = |this_update: u64| {
+            let mut doubt = |this_update: i64| {
                 if current {
                     in_doubt = true;
                     if crl.lists(serial) {
@@ -745,7 +742,7 @@ pub(super) fn evaluate_crls(
             });
             continue;
         }
-        if crl.tbs.this_update.to_unix_duration().as_secs() > now {
+        if is_after(this_update, now) {
             fail(index, NOT_YET_VALID, &|| {
                 revocation_error(
                     cert,
@@ -759,11 +756,7 @@ pub(super) fn evaluate_crls(
         // A missing nextUpdate is no defect (CRL-002): to OpenSSL, BoringSSL
         // and Bouncy Castle such a CRL never expires, so it is usable here
         // and, as they would, nothing is asked to replace it.
-        if crl
-            .tbs
-            .next_update
-            .is_some_and(|next| next.to_unix_duration().as_secs() <= now)
-        {
+        if !current {
             fail(index, EXPIRED, &|| {
                 revocation_error(cert, ErrorCode::CrlExpired, "CRL has expired")
                     .detail("validation_time", now)
@@ -788,7 +781,7 @@ pub(super) fn evaluate_crls(
                     }
                 };
                 if own_usable.is_none_or(|_| !another_key)
-                    && usable.is_none_or(|(held, newest): (usize, u64)| {
+                    && usable.is_none_or(|(held, newest): (usize, i64)| {
                         this_update > newest
                             || (this_update == newest
                                 && tie_order(crl, &crls[held], names_its_key).is_lt())
@@ -841,8 +834,8 @@ pub(super) fn evaluate_crls(
     // So does an authenticated, current listing it would not discount in a
     // CRL whose scope does not cover the certificate or cannot be read. The
     // refused bodies are read last, and only when the rest allows it.
-    let unread_listing = || unjudged_listing || refused.could_count(issuer_name, 0, now);
-    let discounted: Vec<(usize, u64)> = if !counting_listings.is_empty()
+    let unread_listing = || unjudged_listing || refused.could_count(issuer_name, i64::MIN, now);
+    let discounted: Vec<(usize, i64)> = if !counting_listings.is_empty()
         && !blocking_listing
         && counting_listings
             .iter()
@@ -863,7 +856,7 @@ pub(super) fn evaluate_crls(
     // Whether a listing in a CRL of this thisUpdate counts beside a deciding
     // CRL from `decided`: one at least as new, or, where another key's CRL
     // decides, any the issuer's own key signed.
-    let counts = |j: usize, listed: u64, decided: u64| {
+    let counts = |j: usize, listed: i64, decided: i64| {
         listed >= decided
             || (own_usable.is_none() && !by_another_key.iter().any(|(other, _)| *other == j))
     };

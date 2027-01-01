@@ -1134,12 +1134,12 @@ two readings are compared: admitted or rejected, the `CrlDefect`, and the
 report it gives (`details.reason` and message). A difference panics with a
 message that starts `CRL-T093 CRL differential: webpki differs from rssig's
 reader` and gives both readings and the CRL's octets in hexadecimal, whole,
-so it can be replayed. Nothing is skipped and there is no allowlist, the four
+so it can be replayed. Nothing is skipped and there is no allowlist, the five
 predicted differences below aside; a CRL without
 nextUpdate that does not re-encode to its own bytes is not read by either
 reader (`Unjudged::NotCanonical`), so there is no reading to compare.
 
-Four differences are deliberate and typed, predicted differences
+Five differences are deliberate and typed, predicted differences
 (`PredictedDifference`). The first (CRL-T094): a
 CRL without nextUpdate whose stand-in copy does not encode is
 `NotJudged(StandInDoesNotEncode)`, reported with its own message, where
@@ -1179,6 +1179,13 @@ webpki reads the same octets with the name's tag made a fullName's
 reading must be rssig's of the CRL as it is, or one of the differences above;
 it is counted as any other. A CRL that names no point has no such form, so
 rssig admitting one panics.
+
+The fifth (CRL-071, `EarlyDate`) is a CRL with a date before 1970, which
+rssig's reader reads and webpki refuses. webpki must refuse the CRL's octets for
+the date, and must read them with a stand-in for each such date
+(`early_time::crl_from_1970`) as rssig reads the CRL, or as one of the
+differences above. `a_date_before_1970_is_a_predicted_difference` plants each
+other reading.
 `engine/src/trust/crl_differential/tests.rs` plants a difference in the
 reading, the defect, the name and between a reading and none, and in the
 first predicted difference (another unjudged cause, another name, an
@@ -2279,6 +2286,9 @@ limit of signature checks there, whatever the difference
   parse. webpki must reject its octets as rssig's reader predicts, and is
   handed no CRL for that certificate, whose scope `scope_name_holds` proves
   (below), under a respelled issuer too.
+- `EarlyCrlDate` (CRL-071): the chosen CRL has a nextUpdate and a date before
+  1970, which webpki cannot parse. It is checked as `IssuerRelativePoint` is
+  (`a_crl_dated_before_1970_is_a_predicted_difference`).
 - `IssuerEncoding` (CRL-041): the CRL's issuer matches the certificate's only
   by CRL-041's comparison (ASCII case, ASCII white space, string type), not
   in bytes. Handed that CRL alone, webpki must return

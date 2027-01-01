@@ -892,11 +892,11 @@
       "required": ["sha256", "this_update"],
       "properties": {
         "sha256": {"$ref": "#/$defs/Sha256"},
-        "this_update": {"$ref": "#/$defs/Count"},
+        "this_update": {"type": "integer"},
         "issuer": {"type": "string"},
         "issuer_length": {"$ref": "#/$defs/Count"},
         "issuer_sha256": {"$ref": "#/$defs/Sha256"},
-        "next_update": {"$ref": "#/$defs/Count"}
+        "next_update": {"type": "integer"}
       },
       "oneOf": [{"required": ["issuer"]}, {"required": ["issuer_length", "issuer_sha256"]}]
     },
@@ -905,7 +905,7 @@
       "required": ["serial_number", "revocation_time", "extensions"],
       "properties": {
         "serial_number": {"$ref": "#/$defs/Hex"},
-        "revocation_time": {"$ref": "#/$defs/Count"},
+        "revocation_time": {"type": "integer"},
         "extensions": {"type": "array", "maxItems": 3, "items": {"$ref": "#/$defs/FailureExtensionReport"}},
         "extensions_omitted": {"$ref": "#/$defs/Count"}
       }

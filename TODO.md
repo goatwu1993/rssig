@@ -890,9 +890,6 @@ that.
   releases a certificate on a removeFromCRL listing though another CRL of the issuer is usable, or that clears a
   certificate beside a refused body no older than the chosen CRL (CRL-061). Only the unit tests of `evaluate_crls`
   and the cases catch those. Found in TIME-T015.
-- [ ] **CRL-T159** fix: Read a CRL whose dates are before 1970.
-  Owner decision (PR #375): "Read the date", whose text says "Revocation-list dates use the same reader". PATH-020
-  reads a certificate's (`engine/src/early_time.rs`); a CRL's four kinds of date are still refused.
 - [ ] **CRL-T160** fix: Record the points an answer left unused for a certificate no error names.
   CRL-034 records them where the status stays unsettled, but `report_unused_points` (`engine/src/retrieval.rs`) reads
   only the certificates the error asks about, so not one whose CRL no source can replace, such as a forged answer's.
