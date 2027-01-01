@@ -3,7 +3,6 @@
 # form and may have so many words, or 600. The list only shrinks: `make
 # pr-check` fails when a line is added or raised.
 alg-t001.md 387
-alg-t012.md 257
 appx-t008.md 212
 build-t009.md 482
 build-t022.md 2213

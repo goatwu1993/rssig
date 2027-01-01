@@ -35,7 +35,7 @@ The SignTool page states no rule for verifying a SHA-1 file digest, no minimum R
 Entries are numbered from most to least important, in the tiers of [CRL decisions](crl.md#order): fail-open, availability, result diagnostics; within a tier, Decided entries come before Observed ones. A new entry takes the next free number, whatever its tier.
 
 1. **Fail-open:** a broken rule would accept a digest or a key that is too weak: ALG-001, ALG-002.
-2. **Availability:** a broken rule would reject a file signed with an algorithm rssig means to support: ALG-003 to ALG-008. ALG-007 and ALG-008 are here and not in tier 1, as read too loosely neither forges anything: ALG-007 then accepts the same integer in other octets, and ALG-008 another integer with the same residue modulo the modulus, each another encoding of a signature the key made. Read too strictly, ALG-007 rejects a signature that starts with a zero octet, as between one in 256 and one in 128 do under a 2048-bit key, and ALG-008, checked against a wrong bound (2^(8(k-1)), say, rather than the modulus), rejects a signature that is below the modulus but not below that bound, as a signature from 2^2048 to n - 1 is under a 2052-bit key. ALG-006 and ALG-008, Decided, follow Observed entries in this tier, as each took the next free number; ALG-T015 reindexes them.
+2. **Availability:** a broken rule would reject a file signed with an algorithm rssig means to support: ALG-003 to ALG-009. ALG-007 and ALG-008 are here and not in tier 1, as read too loosely neither forges anything: ALG-007 then accepts the same integer in other octets, and ALG-008 another integer with the same residue modulo the modulus, each another encoding of a signature the key made. Read too strictly, ALG-007 rejects a signature that starts with a zero octet, as between one in 256 and one in 128 do under a 2048-bit key, and ALG-008, checked against a wrong bound (2^(8(k-1)), say, rather than the modulus), rejects a signature that is below the modulus but not below that bound, as a signature from 2^2048 to n - 1 is under a 2052-bit key. ALG-006, ALG-008 and ALG-009, Decided, follow Observed entries in this tier, as each took the next free number; ALG-T015 reindexes them.
 3. **Result diagnostics:** none yet. The code a rejected algorithm reports is part of each rule above, and its `details.oid` is ALG-004's.
 
 ## Index
@@ -50,6 +50,7 @@ Entries are numbered from most to least important, in the tiers of [CRL decision
 | [ALG-006](#alg-006-an-rsa-key-is-accepted-whether-or-not-its-modulus-length-is-a-multiple-of-8) | An RSA key is accepted whether or not its modulus length is a multiple of 8 | Key size | Decided | acceptance |
 | [ALG-007](#alg-007-an-rsa-signature-is-exactly-as-many-octets-as-its-modulus) | An RSA signature is exactly as many octets as its modulus | Signatures | Observed | acceptance |
 | [ALG-008](#alg-008-an-rsa-signatures-integer-is-below-its-modulus) | An RSA signature's integer is below its modulus | Signatures | Decided | acceptance |
+| [ALG-009](#alg-009-an-rsa-modulus-has-at-most-16384-bits-and-its-exponent-at-most-64) | An RSA modulus has at most 16384 bits and its exponent at most 64 | Key size | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -197,7 +198,7 @@ read the option.
   so the CRL's signature does not verify, and
   the limbo triage ([limbo.md](limbo.md#fail-open)) rests on the case above for
   `webpki::forbidden-weak-rsa-in-leaf`; no ALG case pins the certificate and CRL
-  side (ALG-T001, which lists excessive sizes too; the RSA maximum is ALG-T012).
+  side (ALG-T001); the RSA maximum is ALG-009.
 
 ## Tier 2: availability
 
@@ -373,20 +374,8 @@ It holds for every use of the key: a signer's key over its SignerInfo and a
 root's or intermediate's key over a CRL (`verify_spki`, for a CRL through
 `signed_by` in `engine/src/trust/loaded_crl.rs`), and a root's or intermediate's key over
 a certificate (`RustCryptoAlgorithm::verify_signature`, in the path
-builder). The entry decides only the multiple of 8: the sizes rssig reads
-at all are ALG-002's minimum of 2048 bits and the `rsa` crate's maximum of
-4096 bits, which both decoders apply (`RsaPublicKey::MAX_SIZE`, rsa 0.9.10
-`src/key.rs:174`, checked at `:505-508`), so a larger key fails and is not
-this entry's (ALG-T012). The same decoders also require an odd modulus and an
-odd public exponent from 3 to 2^33 - 1 that is below the modulus
-(`src/key.rs:168-171`, checked at `:512-530`). The references share some of
-these: OpenSSL rejects an exponent not below the modulus
-(`crypto/rsa/rsa_ossl.c:716-719`), and Bouncy Castle an even exponent and an
-even modulus (`RSAKeyParameters.java:37-40`, `:60-63`). Two bounds are
-stricter than both: the upper one, as OpenSSL bounds the exponent at 64 bits
-only above a 3072-bit modulus (`include/openssl/rsa.h:51-56`,
-`crypto/rsa/rsa_ossl.c:722-727`) and Bouncy Castle not at all, and the lower
-one, as both read an exponent of 1. Both bounds are ALG-T012's too.
+builder). The entry decides only the multiple of 8:
+the sizes and exponents rssig reads at all are ALG-002's and ALG-009's.
 
 - **Status:** Decided
 - **Decided by:** references agree (OpenSSL, Bouncy Castle), PR #285
@@ -620,3 +609,23 @@ signature that does not verify.
   CRL's, a timestamp signer's and an RDP signer's signature not below the
   modulus in a file are listed in
   [alg-t001.md](tasks/alg-t001.md) (ALG-T001).
+
+### ALG-009: An RSA modulus has at most 16384 bits and its exponent at most 64
+
+An RSA key is read when its modulus is odd and has at most 16384 bits, and its
+public exponent is odd, from 3 to 2^64 - 1 and below the modulus. It holds for
+every use of a key. Any other key fails what it is to verify: a signer's
+signature is `invalid_signature`, a CA's key certifies nothing and signs no CRL.
+
+An exponent of 1 is refused, where both references read it: the signature is
+then the padded digest itself, which anyone can write.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #599 (2027-01-01, ALG-T012, in the question dialog: "16384 bits (Recommended)", "Up to 2^64 - 1 (Recommended)" and, to what such keys may cost, "Leave the counts")
+- **Pins:** acceptance
+- **Sources:**
+  - OpenSSL 3a3f1356 reads 16384 bits (`crypto/rsa/rsa_ossl.c:711`), an exponent below the modulus (`:716-719`) and, over a 3072-bit modulus, of at most 64 bits (`:722-727`); below it, a longer one, which rssig refuses.
+  - bc-java e03fee0b reads 16384 bits (`RSAKeyParameters.java:71-75`) and any odd exponent (`:37-40`).
+  - Microsoft, [BCRYPT_RSAKEY_BLOB](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/ns-bcrypt-bcrypt_rsakey_blob) (updated 2024-02-22, read 2027-01-01): "As of Windows 10 version 1903, public exponents larger than (2^64 - 1) are no longer supported."
+- **Unit tests:** `rsa_keys_are_read_up_to_16384_bits_and_an_exponent_of_64`, `an_exponent_not_below_the_modulus_is_no_short_key` (`engine/src/tests/rsa_key_sizes.rs`), `cas_of_16384_bit_rsa_keys_sign_certificates_and_crls` (`engine/src/tests/crl_signer_figures.rs`).
+- **Note:** LIMIT-001 and LIMIT-012 count a check under any key as one; [what that costs](verification-budgets.md#what-the-largest-rsa-keys-cost).

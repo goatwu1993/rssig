@@ -133,7 +133,7 @@ fn verify_spki_over(
             )
             .into());
         }
-        let key = rsa::RsaPublicKey::from_public_key_der(spki).map_err(crate::compat_error)?;
+        let key = rsa_key_of_spki(spki).map_err(crate::compat_error)?;
         use rsa::traits::PublicKeyParts;
         if key.n().bits() < 2048 {
             return Err(VerificationError::new(
@@ -192,6 +192,49 @@ fn verify_spki_over(
     Ok(())
 }
 
+/// The most bits of an RSA modulus (ALG-009).
+pub(crate) const MAX_RSA_MODULUS_BITS: usize = 16_384;
+
+/// The RSA key of an RSAPublicKey within ALG-009's limits: its modulus odd and
+/// of at most [`MAX_RSA_MODULUS_BITS`], its exponent odd, over 1, below the
+/// modulus and of at most 64 bits. The `rsa` crate's own constructors stop at
+/// an exponent of 33 bits, so each rule they have is made here.
+fn rsa_key(der: &[u8]) -> rsa::pkcs8::spki::Result<rsa::RsaPublicKey> {
+    use rsa::traits::PublicKeyParts;
+    let malformed = rsa::pkcs8::spki::Error::KeyMalformed;
+    let key = rsa::pkcs1::RsaPublicKey::try_from(der)?;
+    let (modulus, exponent) = (key.modulus.as_bytes(), key.public_exponent.as_bytes());
+    if modulus.len() > MAX_RSA_MODULUS_BITS / 8 || exponent.len() > size_of::<u64>() {
+        return Err(malformed);
+    }
+    let odd = |octets: &[u8]| octets.last().is_some_and(|last| last & 1 == 1);
+    let key = rsa::RsaPublicKey::new_unchecked(
+        rsa::BigUint::from_bytes_be(modulus),
+        rsa::BigUint::from_bytes_be(exponent),
+    );
+    if !odd(modulus) || !odd(exponent) || exponent == [1] || key.e() >= key.n() {
+        return Err(malformed);
+    }
+    Ok(key)
+}
+
+/// [`rsa_key`] of a SubjectPublicKeyInfo of rsaEncryption, whose parameters
+/// are NULL.
+fn rsa_key_of_spki(der: &[u8]) -> rsa::pkcs8::spki::Result<rsa::RsaPublicKey> {
+    use rsa::pkcs8::{SubjectPublicKeyInfoRef, der::asn1::Null, spki::Error};
+    let spki = SubjectPublicKeyInfoRef::try_from(der)?;
+    spki.algorithm
+        .assert_algorithm_oid(rsa::pkcs1::ALGORITHM_OID)?;
+    if spki.algorithm.parameters_any()? != Null.into() {
+        return Err(Error::KeyMalformed);
+    }
+    rsa_key(
+        spki.subject_public_key
+            .as_bytes()
+            .ok_or(Error::KeyMalformed)?,
+    )
+}
+
 fn unsupported_algorithm(oid: &[u8], message: &str) -> VerificationError {
     let error = VerificationError::new(ErrorCode::UnsupportedAlgorithm, Stage::Cms, message);
     // The dotted form is written only when the octets are an OID that
@@ -228,8 +271,7 @@ impl SignatureVerificationAlgorithm for RustCryptoAlgorithm {
     ) -> core::result::Result<(), InvalidSignature> {
         let result = match self.kind {
             0 => {
-                use rsa::pkcs1::DecodeRsaPublicKey;
-                let key = rsa::RsaPublicKey::from_pkcs1_der(key).map_err(|_| InvalidSignature)?;
+                let key = rsa_key(key).map_err(|_| InvalidSignature)?;
                 use rsa::traits::PublicKeyParts;
                 if key.n().bits() < 2048 {
                     return Err(InvalidSignature);

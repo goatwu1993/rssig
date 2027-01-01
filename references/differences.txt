@@ -181,9 +181,9 @@ alg-003-appx-block-algorithm-allow-sha1 unsupported_algorithm accept accept ALG-
 alg-003-appx-block-algorithm-integrity-only unsupported_algorithm accept accept ALG-003
 alg-004-sha224-digest unsupported_algorithm accept accept ALG-004 ALG-T017
 alg-005-rsa-pss-signer invalid_signature accept accept ALG-005 ALG-T003
-alg-006-rsa-4112 invalid_signature accept accept ALG-006 ALG-T012
-alg-006-rsa-4112-integrity-only invalid_signature accept accept ALG-006 ALG-T012
-alg-006-rsa-exponent-past-33-bits invalid_signature accept accept ALG-006 ALG-T012
+alg-009-rsa-exponent-of-1 invalid_signature accept accept ALG-009
+alg-009-rsa-exponent-of-1-integrity-only invalid_signature accept accept ALG-009
+alg-009-rsa-exponent-past-64-bits invalid_signature accept accept ALG-009
 appx-009-package-uuid-on-a-bundle malformed_cms accept accept APPX-009
 appx-009-package-uuid-on-a-bundle-integrity-only malformed_cms accept accept APPX-009
 cab-004-pe-data-type malformed_cms accept accept CAB-004

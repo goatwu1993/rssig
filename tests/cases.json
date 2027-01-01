@@ -2985,99 +2985,6 @@
       }
     },
     {
-      "id": "alg-006-rsa-4112-integrity-only",
-      "input": "bad-alg-rsa-4112.exe",
-      "decision": "ALG-006",
-      "command": [
-        "verify",
-        "--integrity-only",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "invalid_signature",
-                "stage": "cms"
-              }
-            }
-          ]
-        },
-        "contains": {
-          "/results/0/error/detail": "CMS signature verification: SPKI cryptographic key data malformed"
-        }
-      }
-    },
-    {
-      "id": "alg-006-rsa-exponent-past-33-bits",
-      "input": "bad-alg-rsa-exponent.exe",
-      "decision": "ALG-006",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--no-revocation",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "invalid_signature",
-                "stage": "cms"
-              }
-            }
-          ]
-        },
-        "contains": {
-          "/results/0/error/detail": "CMS signature verification: SPKI cryptographic key data malformed"
-        }
-      }
-    },
-    {
-      "id": "alg-006-rsa-4112",
-      "input": "bad-alg-rsa-4112.exe",
-      "decision": "ALG-006",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--no-revocation",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "invalid_signature",
-                "stage": "cms"
-              }
-            }
-          ]
-        },
-        "contains": {
-          "/results/0/error/detail": "CMS signature verification: SPKI cryptographic key data malformed"
-        }
-      }
-    },
-    {
       "id": "alg-007-rsa-signature-leading-zero",
       "input": "alg-rsa-2052-signature-leading-zero.exe",
       "decision": "ALG-007",
@@ -3255,6 +3162,253 @@
               }
             }
           ]
+        }
+      }
+    },
+    {
+      "id": "alg-009-rsa-4112-integrity-only",
+      "input": "good-alg-rsa-4112.exe",
+      "decision": "ALG-009",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "alg-009-rsa-4112",
+      "input": "good-alg-rsa-4112.exe",
+      "decision": "ALG-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "alg-009-rsa-16384",
+      "input": "good-alg-rsa-16384.exe",
+      "decision": "ALG-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "alg-009-rsa-16385",
+      "input": "bad-alg-rsa-16385.exe",
+      "decision": "ALG-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "CMS signature verification: SPKI cryptographic key data malformed"
+        }
+      }
+    },
+    {
+      "id": "alg-009-rsa-exponent-past-33-bits",
+      "input": "good-alg-rsa-exponent.exe",
+      "decision": "ALG-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "alg-009-rsa-exponent-of-64-bits",
+      "input": "good-alg-rsa-exponent-64-bits.exe",
+      "decision": "ALG-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "alg-009-rsa-exponent-past-64-bits",
+      "input": "bad-alg-rsa-exponent-65-bits.exe",
+      "decision": "ALG-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "CMS signature verification: SPKI cryptographic key data malformed"
+        }
+      }
+    },
+    {
+      "id": "alg-009-rsa-exponent-of-1",
+      "input": "bad-alg-rsa-exponent-1.exe",
+      "decision": "ALG-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "CMS signature verification: SPKI cryptographic key data malformed"
+        }
+      }
+    },
+    {
+      "id": "alg-009-rsa-exponent-of-1-integrity-only",
+      "input": "bad-alg-rsa-exponent-1.exe",
+      "decision": "ALG-009",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "CMS signature verification: SPKI cryptographic key data malformed"
         }
       }
     },

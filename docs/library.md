@@ -1168,6 +1168,13 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### RSA keys of up to 16384 bits are read
+
+A signature, certificate or CRL under an RSA key of 4097 to 16384 bits, or with a
+public exponent from 2^33 to 2^64 - 1, failed and now verifies
+([ALG-009](alg.md#alg-009-an-rsa-modulus-has-at-most-16384-bits-and-its-exponent-at-most-64)).
+A CRL so signed can newly revoke. One check under such a key can take 14 ms.
+
 #### A file verifies through the catalog that lists it
 
 `Verifier::with_catalog(bytes)` verifies each file through one security catalog, as

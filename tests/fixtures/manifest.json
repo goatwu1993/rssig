@@ -934,8 +934,14 @@
         "path-024-bad-seven-intermediates",
         "path-037-issuer-name-rdns-in-another-order",
         "path-037-issuer-name-with-a-tab-for-a-space",
-        "alg-006-rsa-exponent-past-33-bits",
-        "alg-006-rsa-4112",
+        "alg-009-rsa-exponent-past-33-bits",
+        "alg-009-rsa-4112",
+        "alg-009-rsa-16384",
+        "alg-009-rsa-16385",
+        "alg-009-rsa-exponent-of-64-bits",
+        "alg-009-rsa-exponent-past-64-bits",
+        "alg-009-rsa-exponent-of-1",
+        "alg-009-rsa-exponent-of-1-integrity-only",
         "alg-005-rsa-pss-signer",
         "alg-004-sha224-digest",
         "crl-052-critical-authority-key-identifier-decides",
@@ -26521,15 +26527,15 @@
       ]
     },
     {
-      "file": "bad-alg-rsa-4112.exe",
+      "file": "good-alg-rsa-4112.exe",
       "sha256": "2cde85d1edfbc49711776c3be3d63d8b3474eae4207b736391f71d4792f007b6",
       "bytes": 2664,
-      "description": "ALG-006: a signer that root.der issued, with an RSA key of 4,112 bits and exponent 65537, whose signature is right. Deterministic public test keys.",
+      "description": "ALG-009: a signer that root.der issued, with an RSA key of 4,112 bits and exponent 65537, whose signature is right. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "alg-006-rsa-4112-integrity-only",
-        "alg-006-rsa-4112"
+        "alg-009-rsa-4112-integrity-only",
+        "alg-009-rsa-4112"
       ]
     },
     {
@@ -26665,14 +26671,70 @@
       ]
     },
     {
-      "file": "bad-alg-rsa-exponent.exe",
+      "file": "good-alg-rsa-exponent.exe",
       "sha256": "2c3fe9e3e18885117e780017b803af05b7faf0d5d635e6f7fb15c164742fea54",
       "bytes": 2144,
-      "description": "ALG-006: a signer that root.der issued, with an RSA key of 2,048 bits and exponent 2^33 + 1, whose signature is right. Deterministic public test keys.",
+      "description": "ALG-009: a signer that root.der issued, with an RSA key of 2,048 bits and exponent 2^33 + 1, whose signature is right. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "alg-006-rsa-exponent-past-33-bits"
+        "alg-009-rsa-exponent-past-33-bits"
+      ]
+    },
+    {
+      "file": "good-alg-rsa-16384.exe",
+      "sha256": "d0ce1938864c5a66d91f25f6523efbf162e5c995a1d59994f2632915af94d549",
+      "bytes": 5728,
+      "description": "ALG-009: a signer that root.der issued, with an RSA key of 16,384 bits and exponent 65537, whose signature is right. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-009-rsa-16384"
+      ]
+    },
+    {
+      "file": "bad-alg-rsa-16385.exe",
+      "sha256": "aa367e0ac63b4ba20169f9e684bb247c6fdcd24a450490c5b73dd6df9ada801c",
+      "bytes": 5728,
+      "description": "ALG-009: a signer that root.der issued, with an RSA key of 16,385 bits and exponent 65537, whose signature is right. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-009-rsa-16385"
+      ]
+    },
+    {
+      "file": "good-alg-rsa-exponent-64-bits.exe",
+      "sha256": "1ecb02500523dab2db85628351befd59892ff0f72fcd2b3131f728a698d8aa7f",
+      "bytes": 2152,
+      "description": "ALG-009: a signer that root.der issued, with an RSA key of 2,048 bits and exponent 2^64 - 1, whose signature is right. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-009-rsa-exponent-of-64-bits"
+      ]
+    },
+    {
+      "file": "bad-alg-rsa-exponent-65-bits.exe",
+      "sha256": "249ec3d39e406127421b04e03a6472d89b982ab98957332bfcb44c05d9346447",
+      "bytes": 2152,
+      "description": "ALG-009: a signer that root.der issued, with an RSA key of 2,048 bits and exponent 2^64 + 1, whose signature is right. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-009-rsa-exponent-past-64-bits"
+      ]
+    },
+    {
+      "file": "bad-alg-rsa-exponent-1.exe",
+      "sha256": "10f7726145efc155e73c7d01593b56d67860db56b7bc6a611cd4f6efaf924abb",
+      "bytes": 2144,
+      "description": "ALG-009: a signer that root.der issued, with an RSA key of 2,048 bits and exponent 1, whose signature is right. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-009-rsa-exponent-of-1",
+        "alg-009-rsa-exponent-of-1-integrity-only"
       ]
     },
     {
