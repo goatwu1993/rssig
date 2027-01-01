@@ -379,6 +379,10 @@ fn reason(critical: bool, code: u8) -> Vec<u8> {
 fn invalid_since(critical: bool) -> Vec<u8> {
     extension(INVALIDITY_DATE, critical, tlv(0x18, b"20260101000000Z"))
 }
+/// The same date as a UTCTime, which RFC 5280 does not allow.
+fn invalid_since_utc() -> Vec<u8> {
+    extension(INVALIDITY_DATE, false, tlv(0x17, b"260101000000Z"))
+}
 
 /// `certificate` whose outer length is written in one octet more than DER's.
 fn length_padded(certificate: &[u8]) -> Vec<u8> {
@@ -676,6 +680,12 @@ pub(super) fn write(out: &mut Generated) {
         extensions: Some(vec![number(1)]),
     };
     let with = |more: Vec<u8>| Some(vec![number(1), more]);
+    // A cRLNumber with the `critical FALSE` that DER leaves out.
+    let written_false = Some(vec![seq(&[
+        oid(CRL_NUMBER),
+        vec![1, 1, 0],
+        tlv(4, &[2, 1, 1]),
+    ])]);
     let listed = identity()
         .cert
         .tbs_certificate
@@ -718,6 +728,38 @@ pub(super) fn write(out: &mut Generated) {
             Crl {
                 age: 500,
                 entries: vec![entry(&listed, &[reason(true, 1)])],
+                ..clean.clone()
+            },
+        ),
+        // CRL-071, CRL-075. The two that list the signer are older than good.crl.
+        (
+            "crl-root-utctime-invalidity-date.crl",
+            Crl {
+                entries: vec![entry(&[2, 1, 99], &[invalid_since_utc()])],
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-utctime-invalidity-date-of-the-signer.crl",
+            Crl {
+                age: 500,
+                entries: vec![entry(&listed, &[invalid_since_utc()])],
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-written-out-false.crl",
+            Crl {
+                extensions: written_false.clone(),
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-written-out-false-listing-the-signer.crl",
+            Crl {
+                age: 500,
+                entries: vec![entry(&listed, &[])],
+                extensions: written_false,
                 ..clean.clone()
             },
         ),

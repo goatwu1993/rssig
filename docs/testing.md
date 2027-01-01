@@ -1147,12 +1147,12 @@ two readings are compared: admitted or rejected, the `CrlDefect`, and the
 report it gives (`details.reason` and message). A difference panics with a
 message that starts `CRL-T093 CRL differential: webpki differs from rssig's
 reader` and gives both readings and the CRL's octets in hexadecimal, whole,
-so it can be replayed. Nothing is skipped and there is no allowlist, the five
+so it can be replayed. Nothing is skipped and there is no allowlist, the six
 predicted differences below aside; a CRL without
 nextUpdate that does not re-encode to its own bytes is not read by either
 reader (`Unjudged::NotCanonical`), so there is no reading to compare.
 
-Five differences are deliberate and typed, predicted differences
+Six differences are deliberate and typed, predicted differences
 (`PredictedDifference`). The first (CRL-T094): a
 CRL without nextUpdate whose stand-in copy does not encode is
 `NotJudged(StandInDoesNotEncode)`, reported with its own message, where
@@ -1189,7 +1189,7 @@ and webpki refuses. webpki must reject the CRL's octets as
 `issuing_distribution_point`. The rest of the CRL is compared all the same:
 webpki reads the same octets with the name's tag made a fullName's
 (`rssig_crl::named_in_full`; neither reader looks at the names), and that
-reading must be rssig's of the CRL as it is, or one of the differences above;
+reading must be rssig's of the CRL as it is, or one of the other differences;
 it is counted as any other. A CRL that names no point has no such form, so
 rssig admitting one panics.
 
@@ -1197,15 +1197,20 @@ The fifth (CRL-071, `EarlyDate`) is a CRL with a date before 1970, which
 rssig's reader reads and webpki refuses. webpki must refuse the CRL's octets for
 the date, and must read them with a stand-in for each such date
 (`early_time::crl_from_1970`) as rssig reads the CRL, or as one of the
-differences above. `a_date_before_1970_is_a_predicted_difference` plants each
+other differences. `a_date_before_1970_is_a_predicted_difference` plants each
 other reading.
+
+The sixth (CRL-071, `UtcInvalidityDate`) is an entry whose invalidityDate is a
+UTCTime, which rssig's reader rejects as `bad_der_time` and webpki reads. It is
+predicted and checked as the second is.
+
 `engine/src/trust/crl_differential/tests.rs` plants a difference in the
 reading, the defect, the name and between a reading and none, and in the
 first predicted difference (another unjudged cause, another name, an
 admission, a prediction of admission) and in the second (a webpki reading the
 rule-free reading does not give), in the third likewise, and in the fourth
 (an admission by webpki, rssig refusing the name or reading the rest of the CRL
-otherwise), and checks that each panics; in the second, third and fourth, also
+otherwise), and checks that each panics; in the second, third, fourth and sixth, also
 that `compare` itself panics when webpki reads the CRL otherwise.
 
 `tests/spec.rs` checks that the `tests/cases.json` run compared both

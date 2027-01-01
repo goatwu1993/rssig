@@ -329,6 +329,29 @@ fn a_planted_wrong_prediction_of_a_misordered_field_panics() {
     );
 }
 
+const UTC_INVALIDITY: &[u8] =
+    include_bytes!("../../../../tests/fixtures/crl-root-utctime-invalidity-date.crl");
+
+/// CRL-071: a CRL whose entry's invalidityDate is a UTCTime is rejected by
+/// rssig's reader and admitted by webpki, which the differential predicts; so
+/// is one whose UTCTime is before 1970, once by its stand-in.
+#[test]
+fn a_utctime_invalidity_date_is_a_predicted_difference() {
+    let difference = PredictedDifference::UtcInvalidityDate;
+    let ours = super::super::rssig_crl::reading(UTC_INVALIDITY);
+    assert_eq!(ours, difference.ours(UTC_INVALIDITY));
+    assert_eq!(difference.predicted(UTC_INVALIDITY), CrlReading::Admitted);
+    assert_eq!(webpki_crl::verdict(UTC_INVALIDITY), CrlReading::Admitted);
+    compare(UTC_INVALIDITY, &ours);
+    expect_predicted(UTC_INVALIDITY, &ours, difference);
+
+    let mut early = UTC_INVALIDITY.to_vec();
+    let date = early.windows(13).position(|at| at == b"260101000000Z");
+    early[date.unwrap()..][..2].copy_from_slice(b"69");
+    assert!(crate::early_time::crl_from_1970(&early).is_some());
+    compare(&early, &super::super::rssig_crl::reading(&early));
+}
+
 const RELATIVE: &[u8] = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-relative.crl");
 
 /// CRL-056: a CRL whose point is named relative to its issuer is read by rssig
@@ -419,6 +442,7 @@ fn an_unpredicted_reading_by_webpki_is_caught_where_a_crl_is_compared() {
         (RELATIVE, &in_full, &other),
         (repeated, repeated, &other),
         (misordered, misordered, &other),
+        (UTC_INVALIDITY, UTC_INVALIDITY, &other),
     ] {
         let ours = super::super::rssig_crl::reading(der);
         compare(der, &ours);

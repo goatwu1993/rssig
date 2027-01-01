@@ -6,9 +6,10 @@
 //! It admits and rejects exactly the CRLs webpki 0.103.16's
 //! `BorrowedCertRevocationList::from_der` and `to_owned` do, every entry
 //! read, with the same error at the same place (CRL-056, CRL-057), but for
-//! four rules webpki lacks (`Rules::Rssig`): a CRL, or an entry, that repeats
+//! five rules webpki lacks (`Rules::Rssig`): a CRL, or an entry, that repeats
 //! an extension is rejected (CRL-060), and so is an issuingDistributionPoint
-//! whose fields are out of order or repeated (CRL-067); and one that names its
+//! whose fields are out of order or repeated (CRL-067), and an invalidityDate
+//! that is a UTCTime (CRL-071); and one that names its
 //! point relative to the CRL's issuer is admitted (CRL-056), which webpki
 //! refuses as it does one that names no point, and so is one with a date before
 //! 1970 (CRL-071), which webpki does not read. The rejection is part
@@ -51,6 +52,7 @@
 //!    extensions if present: an extension whose extnID an earlier one of the
 //!    entry has is rejected (CRL-060; webpki does so only for reasonCode and
 //!    invalidityDate), reasonCode one of the values RFC 5280 defines,
+//!    invalidityDate a GeneralizedTime (CRL-071; webpki takes a UTCTime too),
 //!    certificateIssuer rejected, any other extension rejected if critical.
 //!
 //! Where webpki departs from RFC 5280 or from what rssig should do, the
@@ -61,7 +63,7 @@
 use super::crl_reading::{CrlDefect, CrlReading, Malformation, Unjudged};
 use super::rssig_path::PathError;
 use super::rssig_path::reader::{
-    CONTEXT_0, INTEGER, OCTET_STRING, OID, Reader, SEQUENCE, nested, nonnegative_integer,
+    CONTEXT_0, INTEGER, OCTET_STRING, OID, Reader, SEQUENCE, UTC_TIME, nested, nonnegative_integer,
     optional_boolean, read_all, small_unsigned, whole_octets,
 };
 use super::rssig_path::{Reading, read_time};
@@ -203,7 +205,8 @@ fn read_by(der: &[u8], rules: Rules) -> CrlReading {
 enum Rules {
     /// rssig's: webpki's, and a CRL or entry that repeats an extension
     /// (CRL-060), or an issuingDistributionPoint with a field out of order or
-    /// repeated (CRL-067), is rejected, and one that names its point relative
+    /// repeated (CRL-067), or an invalidityDate that is a UTCTime (CRL-071), is
+    /// rejected, and one that names its point relative
     /// to the CRL's issuer is admitted (CRL-056), as is one with a date before
     /// 1970 (CRL-071).
     Rssig,
@@ -227,6 +230,11 @@ impl Rules {
     }
 
     fn rejects_disorder(self) -> bool {
+        matches!(self, Self::Rssig | Self::Entries)
+    }
+
+    /// Whether an invalidityDate must be a GeneralizedTime (CRL-071).
+    fn rejects_utc_invalidity(self) -> bool {
         matches!(self, Self::Rssig | Self::Entries)
     }
 
@@ -544,7 +552,7 @@ fn tbs_cert_list<'a>(
 
 /// An Extension's extnID, critical flag and extnValue's octets (webpki
 /// `x509.rs`, `Extension::from_der`). A `critical FALSE` written out is read
-/// (CRL-T167).
+/// (CRL-075).
 fn extension<'a>(reader: &mut Reader<'a>) -> Result<(&'a [u8], bool, &'a [u8]), Fault> {
     let id = reader.expect(OID)?;
     let critical = optional_boolean(reader)?;
@@ -736,8 +744,7 @@ fn entry(der: &mut Reader<'_>, rules: Rules) -> Result<(), Fault> {
     let mut reason = None;
     let mut invalidity = None;
     let mut seen = Seen::default();
-    // A critical reasonCode or invalidityDate is admitted (CRL-072), and so
-    // is an invalidityDate that is a UTCTime (CRL-T167).
+    // A critical reasonCode or invalidityDate is admitted (CRL-072).
     loop {
         nested(
             &mut list,
@@ -750,6 +757,9 @@ fn entry(der: &mut Reader<'_>, rules: Rules) -> Result<(), Fault> {
                     Some(21) => once(&mut reason, || reason_code(value)),
                     Some(24) => once(&mut invalidity, || {
                         read_all(value, BAD_DER, |time| {
+                            if rules.rejects_utc_invalidity() && time.peek(UTC_TIME) {
+                                return Err(Fault::Der(PathError::BadDerTime));
+                            }
                             Ok(read_time(time, rules.first_year())?)
                         })
                     }),

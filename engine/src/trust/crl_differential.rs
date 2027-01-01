@@ -11,7 +11,7 @@
 //! a reading. rssig's reader is authoritative; the second reading changes
 //! nothing.
 //!
-//! Five differences are deliberate and typed, predicted differences
+//! Six differences are deliberate and typed, predicted differences
 //! (`PredictedDifference`): where rssig reports a reading webpki cannot
 //! give, the differential predicts exactly what webpki reports for the same
 //! octets and panics on anything else.
@@ -96,14 +96,16 @@ pub(super) fn compare(der: &[u8], first: &CrlReading) {
         check_predicted(der, first, difference, &difference.predicted(der), &second);
         return compare(&named, first);
     }
-    // A repeated extension webpki reads past (CRL-060) and an
-    // issuingDistributionPoint field out of order (CRL-067) are the other
+    // A repeated extension webpki reads past (CRL-060), an
+    // issuingDistributionPoint field out of order (CRL-067) and an
+    // invalidityDate that is a UTCTime (CRL-071) are the other
     // differences that are not a reading rssig alone can give: rssig rejects
     // a CRL webpki admits, or rejects for another defect. Whatever else
     // differs panics.
     for difference in [
         PredictedDifference::RepeatedExtension,
         PredictedDifference::MisorderedPointField,
+        PredictedDifference::UtcInvalidityDate,
     ] {
         if *first != second && *first == difference.ours(der) {
             check_predicted(der, first, difference, &difference.predicted(der), &second);
@@ -166,6 +168,10 @@ pub(super) enum PredictedDifference {
     /// (`early_time::crl_from_1970`), which webpki reads too and is compared as
     /// any CRL is.
     EarlyDate,
+    /// CRL-071: an entry's invalidityDate is a UTCTime, which rssig rejects as
+    /// a bad time and webpki reads. Predicted as for
+    /// [`Self::RepeatedExtension`].
+    UtcInvalidityDate,
 }
 
 impl PredictedDifference {
@@ -177,6 +183,9 @@ impl PredictedDifference {
                 Malformation::RepeatedExtension,
             )),
             Self::MisorderedPointField => CrlReading::Rejected(CrlDefect::MalformedExtensions),
+            Self::UtcInvalidityDate => {
+                CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(Malformation::BadDerTime))
+            }
             Self::IssuerRelativePoint => super::rssig_crl::reading(
                 &super::rssig_crl::named_in_full(der).expect("the CRL names a relative point"),
             ),
@@ -190,9 +199,10 @@ impl PredictedDifference {
     fn predicted(self, der: &[u8]) -> CrlReading {
         match self {
             Self::StandInDoesNotEncode => super::rssig_crl::reading(der),
-            Self::RepeatedExtension | Self::MisorderedPointField | Self::EarlyDate => {
-                super::rssig_crl::webpki_reading(der)
-            }
+            Self::RepeatedExtension
+            | Self::MisorderedPointField
+            | Self::EarlyDate
+            | Self::UtcInvalidityDate => super::rssig_crl::webpki_reading(der),
             Self::IssuerRelativePoint => CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
         }
     }
