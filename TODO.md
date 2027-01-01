@@ -170,10 +170,6 @@ that.
 
 - [ ] **PATH-T011** test: Pin how the PATH-013 callback rejection ranks against webpki's errors.
   Detail in [path-t011.md](docs/tasks/path-t011.md).
-- [ ] **PATH-T012** fix: Read an x400Address in a certificate's GeneralNames (owner decision: it accepts more).
-  `x509-cert` 0.2 has no x400Address [3] choice, so since PATH-013 a path
-  certificate whose subjectAltName (or another GeneralNames) holds one fails
-  the path, where OpenSSL reads it (`GEN_X400`; found in PR #97).
 - [ ] **PATH-T021** test: Pin a countersignature's TSA basicConstraints and keyUsage that do not decode.
   PATH-T020 pinned the countersignature form for extKeyUsage only; add
   `counter-malformed-bc` and `counter-malformed-ku` faults, each with a

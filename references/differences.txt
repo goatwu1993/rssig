@@ -109,6 +109,7 @@ path-011-a-root-whose-distribution-point-names-no-crl-is-a-key accept path accep
 path-011-good-root-expired accept path accept PATH-011
 path-011-good-root-profile accept path accept PATH-011
 path-012-good-root-selection accept path accept PATH-009
+path-013-good-ca-constraint-x400-address accept accept path PATH-013
 path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc accept revocation accept CRL-017
 path-013-good-fetch-completes-a-path-beside-a-revoked-one-to-a-damaged-root accept path accept CRL-017 PATH-009
 path-013-good-integrity-only-leaf-malformed-bc accept accept signature PATH-013
@@ -403,7 +404,6 @@ path-007-bad-ca-eku invalid_eku accept accept PATH-007
 path-008-rdp-bad-signer-key-usage invalid_key_usage accept accept PATH-008
 path-013-bad-leaf-san-non-ascii certificate_chain_invalid accept accept PATH-013
 path-013-bad-leaf-san-universal-string-directory-name certificate_chain_invalid accept accept PATH-013 PATH-T050
-path-013-bad-leaf-san-x400-address certificate_chain_invalid accept accept PATH-013 PATH-T012
 path-013-bad-root-malformed-aki-before-a-clean-copy certificate_chain_invalid accept accept PATH-013
 path-013-bad-root-malformed-aki-beside-a-clean-copy certificate_chain_invalid accept accept PATH-013
 path-013-bad-root-malformed-aki-beside-a-clean-copy-with-revocation certificate_chain_invalid accept accept PATH-013

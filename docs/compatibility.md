@@ -251,6 +251,8 @@ and [errors](library.md#an-error-names-a-crl-by-four-fields-and-gives-its-certif
   - a CRL with a value of 65,535 octets or more (CRL-076);
   - a CRL scoped by role that names no distribution point (CRL-006);
   - names inside an email, URI or directory name constraint (PATH-022);
+  - an x400Address in a certificate's or timestamp's name (PATH-013, TSA-006), or in a
+    CRL's authorityKeyIdentifier (CRL-005);
   - a self-issued intermediate under a path length (PATH-004) or a name
     constraint (PATH-005);
   - a file whose first path 0.3 chose and then failed, as in a key rollover, when

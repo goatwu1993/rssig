@@ -383,6 +383,22 @@ pub(super) fn write(out: &mut Generated) {
         ],
     );
     out.put("root-repeated-extension.der", repeating.der);
+    // PATH-013: the same root with an x400Address in its subjectAltName.
+    let named = certificate(
+        1,
+        root,
+        root_name.clone(),
+        p256_key(root_key),
+        &[
+            extension(BASIC_CONSTRAINTS, true, seq(&[vec![1, 1, 0xff]])),
+            extension(SUBJECT_ALT_NAME, false, seq(&[x400_address()])),
+        ],
+    );
+    out.put("root-san-x400-address.der", named.der);
+    // An AuthorityKeyIdentifier of the root, its issuer named by an x400Address.
+    let root_serial = held(&crate::oid::certificate_from_der(&root_der).unwrap()).serial;
+    let root_serial = tlv(0x82, der::one(&root_serial, 2).unwrap().body);
+    let x400_issuer = seq(&[tlv(0xa1, &x400_address()), root_serial]);
 
     // One defect or form in a signer that the root issued.
     let points = seq(&[
@@ -410,13 +426,26 @@ pub(super) fn write(out: &mut Generated) {
                 ),
             ],
         ),
-        // PATH-013: an x400Address of no field.
+        // PATH-013: an x400Address, of no attribute.
         (
-            "bad-difference-leaf-san-x400-address.exe",
+            "good-difference-leaf-san-x400-address.exe",
             vec![extension(
                 SUBJECT_ALT_NAME,
                 false,
                 seq(&[tlv(0xa3, &seq(&[]))]),
+            )],
+        ),
+        (
+            "good-difference-leaf-aki-x400-address.exe",
+            vec![extension(AUTHORITY_KEY, false, x400_issuer.clone())],
+        ),
+        // CRL-010.
+        (
+            "good-crl-point-x400-address.exe",
+            vec![extension(
+                CRL_DISTRIBUTION_POINTS,
+                false,
+                seq(&[point_of(&x400_address())]),
             )],
         ),
         // PATH-013: a directoryName whose commonName is a UniversalString.
@@ -550,6 +579,17 @@ pub(super) fn write(out: &mut Generated) {
                 seq(&[seq(&[single_uri_point(POINT)])]),
             ),
             vec![],
+        ),
+        // PATH-013, PATH-022: no name of the form below it, and one.
+        (
+            "good-difference-ca-constraint-x400-address.exe",
+            excluded(vec![x400_address()]),
+            vec![],
+        ),
+        (
+            "bad-difference-x400-address-under-its-constraint.exe",
+            excluded(vec![x400_address()]),
+            vec![extension(SUBJECT_ALT_NAME, false, seq(&[x400_address()]))],
         ),
         // PATH-023: `minimum` 0, DER's default, written out.
         (
@@ -769,6 +809,49 @@ pub(super) fn write(out: &mut Generated) {
                 ..clean.clone()
             },
         ),
+        // CRL-010: for the point of `good-crl-point-x400-address.exe`, and for
+        // an iPAddress of the same contents.
+        (
+            "crl-root-point-x400-address.crl",
+            Crl {
+                extensions: with(scope_of(&x400_address())),
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-point-x400-address-revoked.crl",
+            Crl {
+                entries: vec![entry(&plain.serial, &[])],
+                extensions: with(scope_of(&x400_address())),
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-point-ip-address-of-an-x400-address.crl",
+            Crl {
+                extensions: with(scope_of(&tlv(
+                    0x87,
+                    der::one(&x400_address(), 0xa3).unwrap().body,
+                ))),
+                ..clean.clone()
+            },
+        ),
+        // CRL-005.
+        (
+            "crl-root-aki-x400-address.crl",
+            Crl {
+                extensions: with(extension(AUTHORITY_KEY, false, x400_issuer.clone())),
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-aki-x400-address-revoked.crl",
+            Crl {
+                entries: vec![entry(&listed, &[])],
+                extensions: with(extension(AUTHORITY_KEY, false, x400_issuer)),
+                ..clean.clone()
+            },
+        ),
         // CRL-016: entries that revoke in no reference, nor beside a full CRL here.
         (
             "crl-root-delta-removing-signer.crl",
@@ -824,6 +907,18 @@ pub(super) fn write(out: &mut Generated) {
     ] {
         out.put(name, crl.signed(root_key));
     }
+}
+
+/// An x400Address, `[3]` IMPLICIT ORAddress, of the country name `XX`.
+fn x400_address() -> Vec<u8> {
+    tlv(0xa3, &seq(&[tlv(0x61, &tlv(0x13, b"XX"))]))
+}
+/// A DistributionPoint, or an IssuingDistributionPoint, of this name alone.
+fn point_of(name: &[u8]) -> Vec<u8> {
+    seq(&[tlv(0xa0, &tlv(0xa0, name))])
+}
+fn scope_of(name: &[u8]) -> Vec<u8> {
+    extension(ISSUING_DISTRIBUTION_POINT, true, point_of(name))
 }
 
 const REVOKING_POINT: &str = "http://crl.example.invalid/revoking.crl";

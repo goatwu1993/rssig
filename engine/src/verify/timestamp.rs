@@ -340,8 +340,12 @@ impl<'a> CertificateId<'a> {
                 let names = issuer.children()?;
                 ensure!(!names.is_empty(), "the issuer has no name");
                 for name in names {
-                    crate::universal_string::judge_general_name(name.full)
-                        .map_err(|_| anyhow::anyhow!("an issuer does not decode"))?;
+                    // An x400Address decodes elsewhere, and not here (TSA-011).
+                    ensure!(
+                        name.tag != 0xa3
+                            && crate::universal_string::judge_general_name(name.full).is_ok(),
+                        "an issuer does not decode"
+                    );
                 }
                 ::der::asn1::IntRef::from_der(serial.full).map_err(crate::compat_error)?;
                 (digest, Some((issuer, serial)))

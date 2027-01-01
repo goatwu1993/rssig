@@ -24,6 +24,9 @@
 //! refuses it, so a field is known by its number alone, wherever it stands. An
 //! RDN that `der` never comes to may be put in order too, which nothing sees.
 //!
+//! An x400Address, which x509-cert has no choice for, is read from that copy
+//! too, as an iPAddress (`readable`, PATH-013).
+//!
 //! The octets rssig hashes, verifies, compares and reports are the file's, not
 //! this copy's: only the names' decoders (`crate::universal_string`) and this
 //! module's readers of an extension's value read it.
@@ -46,9 +49,11 @@ pub(crate) enum Shape {
     ComparedName,
     #[cfg(feature = "verify-core")]
     GeneralName,
-    /// A subjectAltName or an issuerAltName.
+    /// A subjectAltName.
     #[cfg(feature = "verify-core")]
     GeneralNames,
+    #[cfg(feature = "verify-core")]
+    IssuerAltNames,
     #[cfg(feature = "verify-core")]
     NameConstraints,
     #[cfg(feature = "verify-core")]
@@ -127,8 +132,26 @@ fn elements(mut body: &[u8]) -> impl Iterator<Item = Node<'_>> {
     })
 }
 
+/// What the walk to the names of an encoding comes to.
+enum Part<'a> {
+    /// The contents of an RDN.
+    Rdn(&'a [u8]),
+    /// A GeneralName that is no directoryName.
+    #[cfg(feature = "verify-core")]
+    Other(Node<'a>),
+}
+
 /// Calls `visit` on the contents of each RDN of `der`.
 fn each_rdn<'a>(der: &'a [u8], shape: Shape, visit: &mut impl FnMut(&'a [u8])) {
+    each_part(der, shape, &mut |part| match part {
+        Part::Rdn(rdn) => visit(rdn),
+        #[cfg(feature = "verify-core")]
+        Part::Other(_) => {}
+    });
+}
+
+/// Calls `visit` on each [`Part`] of `der`.
+fn each_part<'a>(der: &'a [u8], shape: Shape, visit: &mut impl FnMut(Part<'a>)) {
     let Some(top) = elements(der).next() else {
         return;
     };
@@ -157,7 +180,7 @@ fn each_rdn<'a>(der: &'a [u8], shape: Shape, visit: &mut impl FnMut(&'a [u8])) {
         #[cfg(feature = "verify-core")]
         Shape::GeneralName => each_of_general_name(top, visit),
         #[cfg(feature = "verify-core")]
-        Shape::GeneralNames => each_of_general_names(top, visit),
+        Shape::GeneralNames | Shape::IssuerAltNames => each_of_general_names(top, visit),
         // [0] and [1], each of subtrees that begin with a GeneralName.
         #[cfg(feature = "verify-core")]
         Shape::NameConstraints => {
@@ -200,35 +223,35 @@ fn number(field: &Node<'_>) -> Option<u8> {
     (field.tag & 0xc0 == 0x80).then_some(field.tag & 0x1f)
 }
 
-fn each_of_name<'a>(name: Node<'a>, visit: &mut impl FnMut(&'a [u8])) {
+fn each_of_name<'a>(name: Node<'a>, visit: &mut impl FnMut(Part<'a>)) {
     if name.tag == 0x30 {
         elements(name.body)
             .take_while(|rdn| rdn.tag == 0x31)
-            .for_each(|rdn| visit(rdn.body));
+            .for_each(|rdn| visit(Part::Rdn(rdn.body)));
     }
 }
 
-/// Of a directoryName, `[4] EXPLICIT Name`: no other holds an RDN.
+/// Of a directoryName, `[4] EXPLICIT Name`, its RDNs: no other holds one.
 #[cfg(feature = "verify-core")]
-fn each_of_general_name<'a>(name: Node<'a>, visit: &mut impl FnMut(&'a [u8])) {
-    if name.tag == 0xa4
-        && let Some(name) = elements(name.body).next()
-    {
+fn each_of_general_name<'a>(name: Node<'a>, visit: &mut impl FnMut(Part<'a>)) {
+    if name.tag != 0xa4 {
+        visit(Part::Other(name));
+    } else if let Some(name) = elements(name.body).next() {
         each_of_name(name, visit);
     }
 }
 
 #[cfg(feature = "verify-core")]
-fn each_of_general_names<'a>(names: Node<'a>, visit: &mut impl FnMut(&'a [u8])) {
+fn each_of_general_names<'a>(names: Node<'a>, visit: &mut impl FnMut(Part<'a>)) {
     elements(names.body).for_each(|name| each_of_general_name(name, visit));
 }
 
 /// Of a DistributionPointName: `[0]` a fullName, `[1]` an RDN.
 #[cfg(feature = "verify-core")]
-fn each_of_point_name<'a>(field: Node<'a>, visit: &mut impl FnMut(&'a [u8])) {
+fn each_of_point_name<'a>(field: Node<'a>, visit: &mut impl FnMut(Part<'a>)) {
     match elements(field.body).next() {
         Some(names) if names.tag == 0xa0 => each_of_general_names(names, visit),
-        Some(rdn) if rdn.tag == 0xa1 => visit(rdn.body),
+        Some(rdn) if rdn.tag == 0xa1 => visit(Part::Rdn(rdn.body)),
         _ => {}
     }
 }
@@ -238,6 +261,36 @@ fn each_of_point_name<'a>(field: Node<'a>, visit: &mut impl FnMut(&'a [u8])) {
 fn in_order(der: &[u8], shape: Shape) -> Cow<'_, [u8]> {
     let mut copy = None;
     put_in_order(der, shape, &mut copy);
+    copy.map_or(Cow::Borrowed(der), Cow::Owned)
+}
+
+/// [`in_order`], with an iPAddress in the place of each x400Address that CRL-010
+/// reads: x509-cert has no choice for one, and reads any octets as the
+/// contents of an iPAddress (PATH-013; PATH-T012, owner, 2027-01-01). Nothing
+/// changes length, and one that is malformed stays, which x509-cert refuses.
+/// Who compares the names takes an x400Address from the value as it is written
+/// (`crate::trust`, `full_name`). In an issuerAltName and a CRL's
+/// issuingDistributionPoint it stays too, as `crate::trust::written_names`
+/// reads the names of one that fails.
+#[cfg(feature = "verify-core")]
+fn readable(der: &[u8], shape: Shape) -> Cow<'_, [u8]> {
+    /// An x400Address, `[3]` constructed, and an iPAddress, `[7]` primitive.
+    const X400_ADDRESS: u8 = 0xa3;
+    const IP_ADDRESS: u8 = 0x87;
+    if matches!(shape, Shape::IssuerAltNames | Shape::IssuingPoint) {
+        return in_order(der, shape);
+    }
+    let mut copy = None;
+    put_in_order(der, shape, &mut copy);
+    each_part(der, shape, &mut |part| {
+        if let Part::Other(name) = part
+            && name.tag == X400_ADDRESS
+            && crate::trust::x400_address_decodes(name)
+        {
+            let at = name.full.as_ptr() as usize - der.as_ptr() as usize;
+            copy.get_or_insert_with(|| der.to_vec())[at] = IP_ADDRESS;
+        }
+    });
     copy.map_or(Cow::Borrowed(der), Cow::Owned)
 }
 
@@ -259,7 +312,7 @@ macro_rules! holds_names {
 #[cfg(feature = "verify-core")]
 holds_names! {
     x509_cert::ext::pkix::SubjectAltName: GeneralNames,
-    x509_cert::ext::pkix::IssuerAltName: GeneralNames,
+    x509_cert::ext::pkix::IssuerAltName: IssuerAltNames,
     x509_cert::ext::pkix::NameConstraints: NameConstraints,
     x509_cert::ext::pkix::CrlDistributionPoints: DistributionPoints,
     x509_cert::ext::pkix::crl::dp::IssuingDistributionPoint: IssuingPoint,
@@ -274,7 +327,7 @@ holds_names! {
 /// `crate::universal_string` is for a name; `make lint-decoders` pins both.
 #[cfg(feature = "verify-core")]
 pub(crate) fn extension_value<T: HoldsNames>(value: &[u8]) -> Result<T, ::der::Error> {
-    let read = T::from_der(&in_order(value, T::SHAPE))?;
+    let read = T::from_der(&readable(value, T::SHAPE))?;
     names_are_text(value, T::SHAPE)?;
     Ok(read)
 }
@@ -378,10 +431,10 @@ pub(crate) fn judge_general_name(der: &[u8]) -> Result<(), ::der::Error> {
     judged_as::<OneName>(der, Shape::GeneralName).map(|_| ())
 }
 
-/// `value`, of `shape`, put in order and read as `R`.
+/// `value`, of `shape`, made [`readable`] and read as `R`.
 #[cfg(feature = "verify-core")]
 fn judged_as<R: for<'a> ::der::Decode<'a>>(value: &[u8], shape: Shape) -> Result<R, ::der::Error> {
-    let read = R::from_der(&in_order(value, shape))?;
+    let read = R::from_der(&readable(value, shape))?;
     // A name alone is refused for its text before it is judged
     // (`crate::universal_string`, PATH-040).
     if !matches!(
@@ -442,7 +495,7 @@ pub(crate) fn authority_key<T, N: FromIterator<T>>(
     name: impl FnMut(&x509_cert::ext::pkix::name::GeneralName) -> Option<T>,
 ) -> Result<(x509_cert::ext::pkix::AuthorityKeyIdentifier, Option<N>), ::der::Error> {
     use ::der::Decode;
-    let value = in_order(value, Shape::AuthorityKey);
+    let value = readable(value, Shape::AuthorityKey);
     let KeyIdentifier(key) = KeyIdentifier::from_der(&value)?;
     let issuers = field(&value, 1).map(|names| each_name(names, name));
     Ok((key, issuers.transpose()?))
@@ -800,7 +853,11 @@ fn fields_ascend(value: &[u8], shape: Shape) -> bool {
         }
         // An ediPartyName, the one SEQUENCE of tagged fields a GeneralNames can
         // hold, does not decode out of order: its last field is not optional.
-        Shape::GeneralNames | Shape::GeneralName | Shape::Name | Shape::ComparedName => true,
+        Shape::GeneralNames
+        | Shape::IssuerAltNames
+        | Shape::GeneralName
+        | Shape::Name
+        | Shape::ComparedName => true,
         // A CRL's, which `der` reads past such a field (CRL-067), and no
         // extension.
         Shape::IssuingPoint | Shape::Crl | Shape::Certificate => true,
@@ -892,7 +949,9 @@ pub(crate) mod elements {
 /// Fuzzing and tests only: panics unless the decoder of each kind of encoding
 /// that holds names (the engine's for a certificate, a CRL and a Name, x509-cert's
 /// for the rest) reads `der` the same with its RDNs put in order as it was
-/// written: one value, or one error at one octet. And unless the engine's writes
+/// written: one value, or one error at one octet. An x400Address, which
+/// x509-cert reads in none, is compared only between this module's own readers.
+/// And unless the engine's writes
 /// what x509-cert's does of what x509-cert reads, or refuses it for an OID. The value of each
 /// extension of a certificate or CRL is read so too. And unless each RDN is
 /// then in the order of its attributes' octets, which `der` would sort it into
@@ -920,13 +979,15 @@ pub(crate) fn check(der: &[u8]) -> Option<()> {
         assert_eq!(ordered.len(), der.len(), "{shape:?}");
         let read = T::from_der(&ordered);
         assert_eq!(read, T::from_der(der), "{shape:?}");
+        assert_eq!(readable(der, shape).len(), der.len(), "{shape:?}");
         each_rdn(&ordered, shape, &mut |rdn| {
             let attributes: Vec<&[u8]> = elements(rdn).map(|attribute| attribute.full).collect();
             let decodes = attributes.concat().len() == rdn.len()
                 && attributes.iter().all(|der| attribute_decodes(der, shape));
             assert!(!decodes || attributes.is_sorted(), "{shape:?} out of order");
         });
-        read
+        // What this module reads, an x400Address too, which x509-cert does not.
+        T::from_der(&readable(der, shape))
     }
     fn by_name(der: &[u8]) {
         use pkix::name::{DistributionPointName, GeneralName};

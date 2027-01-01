@@ -1204,6 +1204,18 @@ is then `certificate_chain_invalid` (`ambiguous_issuer_keys`, CRL-008). For a
 certificate of the other role, or whose points for it all carry reasons, the error is
 `revocation_unknown`, or that of a CRL on the path that no source can replace. No API changes.
 
+#### An x400Address in a certificate's names is read
+
+A certificate on a path, or its root, with a well-formed x400Address in its subjectAltName,
+nameConstraints, authorityKeyIdentifier or cRLDistributionPoints was `certificate_chain_invalid`
+(`malformed_extension`). It is now read
+([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path)), so
+the file can verify, or fail for another reason, such as what a CRL for that point lists. So are a
+TSTInfo `tsa` of that form (`invalid_timestamp`) and a CRL whose authorityKeyIdentifier has one
+(`invalid_crl`, `malformed_authority_key_identifier`). `crl_distribution_points` gives
+`ErrorCode::CrlFetchDenied` for a point named so, as for any name that is no URI, and no longer
+`ErrorCode::InvalidCertificate`. No signature changes.
+
 #### A CRL with an invalidityDate that is a UTCTime is refused
 
 A CRL with one in any entry was used and is now `ErrorCode::InvalidCrl` with

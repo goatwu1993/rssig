@@ -56864,6 +56864,38 @@
       }
     },
     {
+      "id": "path-022-bad-x400-address-under-its-constraint",
+      "input": "bad-difference-x400-address-under-its-constraint.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "name_constraint_violation"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected",
       "input": "good-path-rollover-email-subject.exe",
       "decision": "CRL-008",
@@ -78111,6 +78143,101 @@
       }
     },
     {
+      "id": "crl-010-x400-address-point-partition-alone-decides",
+      "input": "good-crl-point-x400-address.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-point-x400-address.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-x400-address-point-partition-alone-revokes",
+      "input": "good-crl-point-x400-address.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-point-x400-address-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-ip-address-partition-for-an-x400-address-point-decides-nothing",
+      "input": "good-crl-point-x400-address.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-point-ip-address-of-an-x400-address.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-010-partition-naming-the-point-beside-an-x400-address-decides",
       "input": "crl-leaf-crl-dp.exe",
       "decision": "CRL-010",
@@ -88798,6 +88925,71 @@
         "1800000000",
         "--crl",
         "fixtures/crl-root-aki-fields-1-0-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-005-aki-x400-address-crl-alone-clears",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-aki-x400-address.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-005-aki-x400-address-crl-alone-revokes",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-aki-x400-address-revoked.crl"
       ],
       "expect": {
         "exit_code": 1,
@@ -102364,8 +102556,8 @@
       }
     },
     {
-      "id": "path-013-bad-leaf-san-x400-address",
-      "input": "bad-difference-leaf-san-x400-address.exe",
+      "id": "path-013-good-leaf-san-x400-address",
+      "input": "good-difference-leaf-san-x400-address.exe",
       "decision": "PATH-013",
       "command": [
         "verify",
@@ -102377,19 +102569,122 @@
         "1800000000"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "certificate_chain_invalid",
-                "stage": "certificate_chain",
-                "details": {
-                  "extension": "2.5.29.17",
-                  "reason": "malformed_extension"
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
                 }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-good-leaf-aki-x400-address",
+      "input": "good-difference-leaf-aki-x400-address.exe",
+      "decision": "PATH-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-good-ca-constraint-x400-address",
+      "input": "good-difference-ca-constraint-x400-address.exe",
+      "decision": "PATH-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-good-root-san-x400-address",
+      "input": "good-difference-leaf-san-x400-address.exe",
+      "decision": "PATH-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-san-x400-address.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
               }
             }
           ]

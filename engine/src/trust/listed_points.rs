@@ -55,7 +55,11 @@ use ::der::oid::AssociatedOid;
 use alloc::{boxed::Box, rc::Rc, string::String, vec, vec::Vec};
 use anyhow::Result;
 use core::cell::{Cell, OnceCell, RefCell};
-use x509_cert::ext::pkix::CrlDistributionPoints;
+use x509_cert::ext::pkix::{
+    CrlDistributionPoints,
+    crl::dp::DistributionPoint,
+    name::{DistributionPointName, GeneralName},
+};
 
 /// The most issuer-relative points a certificate may list for a CRL's
 /// issuingDistributionPoint to be matched with it (CRL-010; owner,
@@ -661,10 +665,6 @@ impl CertificateScope {
 
 impl ListedPoints {
     fn of(cert: &DecodedCertificate) -> Self {
-        use x509_cert::ext::pkix::{
-            CrlDistributionPoints,
-            name::{DistributionPointName, GeneralName},
-        };
         #[cfg(test)]
         super::counts::add(&super::counts::CERT_POINTS_READ, 1);
         let points = match extension::<CrlDistributionPoints>(&cert.tbs_certificate) {
@@ -678,6 +678,7 @@ impl ListedPoints {
                 };
             }
         };
+        let as_written = points_with_x400_addresses(cert, &points);
         let (mut directories, mut others, mut crl_issuers) = (vec![], vec![], vec![]);
         let (mut openssl, mut openssl_crl_issuers) = (vec![], vec![]);
         let mut relative = Vec::new();
@@ -708,7 +709,7 @@ impl ListedPoints {
             let name = match &point.distribution_point {
                 None => ListedName::Absent,
                 Some(DistributionPointName::FullName(names)) => {
-                    for name in names.iter().filter_map(PointName::of) {
+                    for name in full_name(names, as_written.get(at)) {
                         openssl.extend(name.openssl().map(|form| (form, at)));
                         match name {
                             PointName::Directory(name) if name.der().is_empty() => {}
@@ -1196,13 +1197,57 @@ fn authority_for(
 /// a value of [`SIZE_LIMIT`] octets.
 ///
 /// [`SIZE_LIMIT`]: super::rssig_path::reader::SIZE_LIMIT
-fn written_points(cert: &DecodedCertificate) -> Vec<Node<'_>> {
+fn written_points(cert: &crate::x509_model::Certificate) -> Vec<Node<'_>> {
     let mut extensions = cert.tbs_certificate.extensions.iter().flatten();
     extensions
         .find(|extension| extension.extn_id == CrlDistributionPoints::OID)
         .and_then(|points| crate::der::one(points.extn_value.as_bytes(), 0x30).ok())
         .and_then(|points| points.children().ok())
         .unwrap_or_default()
+}
+
+/// [`written_points`] when a name of `points`, which x509-cert decoded, may be
+/// an x400Address, which stands there as an iPAddress
+/// (`crate::set_order::readable`); none otherwise.
+pub(super) fn points_with_x400_addresses<'a>(
+    cert: &'a crate::x509_model::Certificate,
+    points: &[DistributionPoint],
+) -> Vec<Node<'a>> {
+    let may_hold_one = |point: &DistributionPoint| match &point.distribution_point {
+        Some(DistributionPointName::FullName(names)) => names
+            .iter()
+            .any(|name| matches!(name, GeneralName::IpAddress(_))),
+        _ => false,
+    };
+    match points.iter().any(may_hold_one) {
+        true => written_points(cert),
+        false => Vec::new(),
+    }
+}
+
+/// The names of a point's fullName, an x400Address as `written`, the point,
+/// has it, and so never equal to an iPAddress of its contents (CRL-010).
+pub(super) fn full_name<'a>(
+    names: &'a [GeneralName],
+    written: Option<&Node<'a>>,
+) -> impl Iterator<Item = PointName> + 'a {
+    // distributionPoint `[0]`, and the fullName `[0]` in it.
+    let mut written = written
+        .and_then(|point| {
+            crate::der::take(&mut { point.body })
+                .ok()?
+                .expect(0xa0)
+                .ok()
+        })
+        .and_then(|name| crate::der::one(name.body, 0xa0).ok())
+        .map_or(&[][..], |names| names.body);
+    names.iter().filter_map(move |name| {
+        let as_written = crate::der::take(&mut written).ok();
+        match as_written.filter(|name| name.tag == 0xa3) {
+            Some(x400_address) => Some(PointName::Other(x400_address.full.to_vec())),
+            None => PointName::of(name),
+        }
+    })
 }
 
 const _: () = assert!(crate::der::MAX_CHILDREN * 4 >= super::rssig_path::reader::SIZE_LIMIT);
