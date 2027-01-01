@@ -110,10 +110,33 @@ whole, as nothing below is kept for it:
 
 Two figures print what this saves. With 15,000 certificates of the signer's own
 key and 60 CRLs that name them, four RDP signers verify in at most 2.06 s, what
-LIMIT-012's costliest search takes
+LIMIT-012's costliest search takes with P-384 keys
 (`certificates_of_the_signers_own_key_are_passed_over_together`). Beside 16,370
 certificates in 124 MiB, eight CRL signers add at most as much
 (`certificates_beside_eight_crl_signers_are_read_once`).
+
+## What the largest RSA keys cost
+
+A check under an RSA key of 16,384 bits takes about 14 times one under a P-384
+key, and counts as one
+([ALG-009](alg.md#alg-009-an-rsa-modulus-has-at-most-16384-bits-and-its-exponent-at-most-64)).
+Bound: a path search, with those for its CRL signers, takes at most 40 s
+whatever the store, and at most 16 MB more than with P-384 keys. A release
+build on 4 cores, one run on 2027-01-01
+(`the_costliest_rsa_keys_in_a_path_search`):
+
+| The file's store | Signature checks | P-384 | RSA, 16,384 bits |
+|---|---|---|---|
+| 64 CRLs, the command line's most: the costliest found | 1,698 | 2.0 s, 13.8 MB | 22.2 s, 16.3 MB |
+| 513 CRLs: every check LIMIT-011 and LIMIT-012 leave | 1,926 | 2.3 s, 16.6 MB | 25.0 s, 21.3 MB |
+
+The checks of certificates cost so much only where a trusted root has such a
+key, or certified a CA that has: a path's signatures are checked from the root
+down, to the first that fails. A CRL signer's key is tried on a CRL before it is
+certified, and costs so much only on a CRL, supplied or fetched, whose signature
+is as long as that key. The owner left the counts as they are, told of 14.2 s for a file of
+64 CRLs and an estimated 15 minutes for 64 such signatures, before the first row
+was found (PR #599).
 
 ## The usages of an RDP signer
 
@@ -171,7 +194,7 @@ Read on 2026-12-16 at OpenSSL 3a3f1356 and bc-java e03fee0b; webpki is
 | Relative distribution points of a certificate | 16 (`x509_vfy.c:38`, checked at `:1422`) | none |
 | CRL issuer off the path | one nested path validation, never a second level (`x509_vfy.c:1932`) | a new path build per candidate signer, each with its own node count |
 | Fetching a CRL | 32 MiB a CRL (`include/openssl/http.h:44`, chosen at `crypto/x509/x_all.c:254`), 50 redirections (`crypto/http/http_client.c:34`), 256 header lines, 4 KiB a line (`http.h:42`, `:45`) | 15 s to connect and 15 s a read (`prov/src/main/java/org/bouncycastle/jce/provider/CrlCache.java:41`, `:187`); no size or count |
-| Key sizes | RSA modulus 16,384 bits (`include/openssl/rsa.h:39`) | in [the ALG index](alg.md)'s Sources; ALG-T012 decides rssig's |
+| Key sizes | RSA modulus 16,384 bits (`include/openssl/rsa.h:39`) | in [the ALG index](alg.md)'s Sources; rssig's is ALG-009's |
 
 webpki 0.103.16, which rssig's path builder was matched against, bounds one
 search by 100 signature checks, 200,000 path-build calls and 250,000

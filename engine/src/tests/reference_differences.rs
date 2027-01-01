@@ -3,6 +3,7 @@
 //! (docs/testing.md, "Reference harness") runs both on them. The certificates
 //! are written from DER bytes, as most hold what x509-cert does not build.
 //! Public deterministic test-only keys; never execute these files.
+use super::rsa_key_sizes::Factored;
 use super::universal_names::{chain, common_name, names_of, ucs4};
 use super::*;
 use rsa::BigUint;
@@ -211,7 +212,7 @@ fn pe_naming(signer: &Made, issuer: &[u8], others: &[&Made]) -> Vec<u8> {
     pe_signed(signer, issuer, others, &signing)
 }
 
-fn rsa_public_key(modulus: &BigUint, exponent: &BigUint) -> Vec<u8> {
+pub(super) fn rsa_public_key(modulus: &BigUint, exponent: &BigUint) -> Vec<u8> {
     let integer = |value: &BigUint| {
         let mut octets = value.to_bytes_be();
         if octets[0] & 0x80 != 0 {
@@ -223,48 +224,11 @@ fn rsa_public_key(modulus: &BigUint, exponent: &BigUint) -> Vec<u8> {
     let algorithm = seq(&[oid(&[42, 134, 72, 134, 247, 13, 1, 1, 1]), vec![5, 0]]);
     seq(&[algorithm, tlv(3, &[&[0][..], &key].concat())])
 }
-/// The private exponent of `exponent` for the RSA key of `primes`:
-/// (1 + k * phi) / exponent, for the k that makes the division exact.
-fn private_exponent(primes: &[BigUint; 2], exponent: u64) -> BigUint {
-    let one = BigUint::from(1u32);
-    let phi = (&primes[0] - &one) * (&primes[1] - &one);
-    let modulus = i128::from(exponent);
-    let rest = (&phi % BigUint::from(exponent)).to_bytes_be();
-    let rest = rest
-        .iter()
-        .fold(0, |sum, octet| sum << 8 | i128::from(*octet));
-    // Euclid: `inverse` * `rest` is `gcd`, modulo `modulus`.
-    let (mut gcd, mut next) = (rest, modulus);
-    let (mut inverse, mut after) = (1i128, 0i128);
-    while next != 0 {
-        let times = gcd / next;
-        (gcd, next) = (next, gcd - times * next);
-        (inverse, after) = (after, inverse - times * after);
-    }
-    assert_eq!(gcd, 1, "no private exponent for {exponent}");
-    let k = u64::try_from((-inverse).rem_euclid(modulus)).unwrap();
-    (one + BigUint::from(k) * phi) / BigUint::from(exponent)
-}
-/// A PE signed with SHA-256 and PKCS#1 v1.5 by the RSA key of `primes` and
-/// `exponent`, computed here, as the `rsa` crate refuses such keys.
-fn rsa_pe(root: (&[u8], &SigningKey), primes: [BigUint; 2], exponent: u64) -> Vec<u8> {
-    let modulus = &primes[0] * &primes[1];
-    let private = private_exponent(&primes, exponent);
-    let octets = modulus.to_bytes_be().len();
-    let sign = |message: &[u8]| {
-        let info = seq(&[sha256_alg(), tlv(4, &crypto::Hash::Sha256.digest(message))]);
-        let mut padded = vec![0, 1];
-        padded.resize(octets - info.len() - 1, 0xff);
-        padded.push(0);
-        padded.extend(info);
-        let signature = BigUint::from_bytes_be(&padded)
-            .modpow(&private, &modulus)
-            .to_bytes_be();
-        [vec![0; octets - signature.len()], signature].concat()
-    };
+/// A PE signed with SHA-256 and PKCS#1 v1.5 by `key`, which `root` certified.
+fn rsa_pe(root: (&[u8], &SigningKey), key: &Factored) -> Vec<u8> {
     let made = signer_with(
         root,
-        rsa_public_key(&modulus, &BigUint::from(exponent)),
+        rsa_public_key(&key.modulus(), &key.exponent),
         utf8_name("rssig difference RSA publisher"),
         &[],
     );
@@ -272,7 +236,7 @@ fn rsa_pe(root: (&[u8], &SigningKey), primes: [BigUint; 2], exponent: u64) -> Ve
         digest_algorithm: sha256_alg(),
         digest: &|content| crypto::Hash::Sha256.digest(content),
         signature_algorithm: seq(&[oid(&[42, 134, 72, 134, 247, 13, 1, 1, 11]), vec![5, 0]]),
-        sign: &sign,
+        sign: &|message| key.sign(message),
     };
     pe_signed(&made, &made.issuer, &[], &signing)
 }
@@ -649,19 +613,32 @@ pub(super) fn write(out: &mut Generated) {
         out.put(name, bytes);
     }
 
-    // ALG-006: an exponent of 2^33 + 1 and a modulus of 4,112 bits.
-    let primes =
-        |primes: [&str; 2]| primes.map(|prime| BigUint::parse_bytes(prime.as_bytes(), 16).unwrap());
+    // ALG-009: keys at, within and past each limit, and an exponent of 1.
+    let large = LARGE_PRIMES
+        .map(|prime| BigUint::parse_bytes(prime.as_bytes(), 16).unwrap())
+        .to_vec();
     let small = {
         use rsa::traits::PrivateKeyParts;
-        let primes = rsa_publisher().key.primes();
-        [primes[0].clone(), primes[1].clone()]
+        rsa_publisher().key.primes().to_vec()
     };
-    out.put("bad-alg-rsa-exponent.exe", rsa_pe(root, small, EXPONENT));
-    out.put(
-        "bad-alg-rsa-4112.exe",
-        rsa_pe(root, primes(LARGE_PRIMES), 65537),
-    );
+    const LAST_EXPONENT: u128 = (1 << 64) - 1;
+    for (name, key) in [
+        ("good-alg-rsa-exponent.exe", Factored::new(small, EXPONENT)),
+        ("good-alg-rsa-4112.exe", Factored::new(large, 65537)),
+        ("good-alg-rsa-16384.exe", Factored::of(0, 16, 65537)),
+        ("bad-alg-rsa-16385.exe", Factored::of_16385_bits()),
+        (
+            "good-alg-rsa-exponent-64-bits.exe",
+            Factored::of(0, 2, LAST_EXPONENT),
+        ),
+        (
+            "bad-alg-rsa-exponent-65-bits.exe",
+            Factored::of(0, 2, LAST_EXPONENT + 2),
+        ),
+        ("bad-alg-rsa-exponent-1.exe", Factored::of(0, 2, 1)),
+    ] {
+        out.put(name, rsa_pe(root, &key));
+    }
     out.put("bad-alg-rsa-pss.exe", pss_pe());
     out.put("bad-alg-sha224.exe", sha224_pe());
 
@@ -853,7 +830,7 @@ const REVOKING_POINT: &str = "http://crl.example.invalid/revoking.crl";
 const CLEAN_POINT: &str = "http://crl.example.invalid/clean.crl";
 const POINT: &str = "http://crl.example.invalid/point.crl";
 /// One of 34 bits.
-const EXPONENT: u64 = (1 << 33) + 1;
+const EXPONENT: u128 = (1 << 33) + 1;
 
 fn extension_value_of(certificate: &[u8], id: ::der::asn1::ObjectIdentifier) -> Vec<u8> {
     let certificate = crate::oid::certificate_from_der(certificate).unwrap();

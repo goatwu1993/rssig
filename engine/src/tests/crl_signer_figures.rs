@@ -14,59 +14,109 @@ use ::der::{
 use p384::ecdsa::{Signature as Signature384, SigningKey as SigningKey384};
 
 /// The P-384 key of test key `key`: the costliest kind of check there is for
-/// its certificate's size (`bundle_report_figures`).
+/// its certificate's size (`bundle_report_figures`), but for [`large_rsa`]'s.
 fn key384(key: u8) -> SigningKey384 {
     SigningKey384::from_bytes((&[key; 48]).into()).unwrap()
 }
 
+std::thread_local! {
+    /// Whether the CAs of this thread's files have RSA keys of 16,384 bits, the
+    /// most ALG-009 reads, in place of P-384 ones.
+    static LARGE_RSA: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// The RSA key of test key `key`, at most 29.
+fn large_rsa(key: u8) -> rsa_key_sizes::Factored {
+    rsa_key_sizes::Factored::of(key.into(), 16, u64::MAX.into())
+}
+
+/// The SubjectPublicKeyInfo of test key `key`, P-384 or as [`LARGE_RSA`] says.
+fn public_key(key: u8) -> Vec<u8> {
+    if LARGE_RSA.get() {
+        let key = large_rsa(key);
+        return reference_differences::rsa_public_key(&key.modulus(), &key.exponent);
+    }
+    SubjectPublicKeyInfo::from_key(*key384(key).verifying_key())
+        .unwrap()
+        .to_der()
+        .unwrap()
+}
+
+/// What the key `key` signs `message` with.
+fn sign(key: u8, message: &[u8]) -> Vec<u8> {
+    if LARGE_RSA.get() {
+        return large_rsa(key).sign(message);
+    }
+    let signature: Signature384 = key384(key).sign(message);
+    signature.to_der().as_bytes().to_vec()
+}
+
 /// What a CA of `subject` with key `key`, issued by `issuer`, is written as:
-/// its key and its issuer's are P-384.
+/// its key and its issuer's are [`public_key`]'s.
 fn ca(serial: u8, subject: &str, key: u8, issuer: &str, issuer_key: u8) -> Cert {
     let mut cert = Cert::ca(subject, key, issuer, issuer_key);
     cert.serial = tlv(2, &[serial]);
-    cert.spki = SubjectPublicKeyInfo::from_key(*key384(key).verifying_key())
-        .unwrap()
-        .to_der()
-        .unwrap();
-    sha384(cert)
+    cert.spki = public_key(key);
+    of_algorithm(cert)
 }
 
-/// `cert`, whose signature is one of ecdsa-with-SHA384.
-fn sha384(mut cert: Cert) -> Cert {
-    let algorithm = seq(&[oid(&[0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 3])]);
+/// `cert`, whose signature algorithm is that of [`sign`]: ecdsa-with-SHA384, or
+/// sha256WithRSAEncryption as [`LARGE_RSA`] says.
+fn of_algorithm(mut cert: Cert) -> Cert {
+    let algorithm = match LARGE_RSA.get() {
+        true => seq(&[oid(&[42, 134, 72, 134, 247, 13, 1, 1, 11]), vec![5, 0]]),
+        false => seq(&[oid(&[0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 3])]),
+    };
     cert.inner_algorithm = algorithm.clone();
     cert.outer_algorithm = algorithm;
     cert
 }
 
-/// `cert` signed by the P-384 key `signed_by` names. `Cert::der` signs with
-/// the P-256 one, whose signature the P-384 key checks whole and refuses.
+/// `cert` signed by the key `signed_by` names.
 fn signed(cert: &Cert) -> Vec<u8> {
     let tbs = cert.tbs();
-    let signature: Signature384 = key384(cert.signed_by).sign(&tbs);
-    let bits = [&[0][..], signature.to_der().as_bytes()].concat();
+    signed_as(cert, tbs.clone(), &sign(cert.signed_by, &tbs))
+}
+
+/// `cert` with a signature its issuer's key checks whole and refuses: a P-256
+/// one under a P-384 key, and under an RSA one as many octets as its modulus.
+fn refused(cert: &Cert) -> Vec<u8> {
+    if LARGE_RSA.get() {
+        return signed_as(cert, cert.tbs(), &[0x5a; crypto::MAX_RSA_MODULUS_BITS / 8]);
+    }
+    cert.der()
+}
+
+fn signed_as(cert: &Cert, tbs: Vec<u8>, signature: &[u8]) -> Vec<u8> {
+    let bits = [&[0][..], signature].concat();
     seq(&[tbs, cert.outer_algorithm.clone(), tlv(3, &bits)])
 }
 
-/// A CRL of `issuer` by the P-384 key `key`, which it names, told apart by
+/// A CRL of `issuer` by the key `key`, which it names, told apart by
 /// `mark`.
 fn crl(issuer: &str, key: u8, mark: u16) -> Vec<u8> {
+    crl_naming(issuer, key, mark, key)
+}
+
+/// [`crl`] whose key identifier is the one of `named`.
+fn crl_naming(issuer: &str, key: u8, mark: u16, named: u8) -> Vec<u8> {
     let extension = |id: &str, value: Vec<u8>| crate::x509_model::Extension {
         extn_id: ObjectIdentifier::new_unwrap(id).into(),
         critical: false,
         extn_value: ::der::asn1::OctetString::new(value).unwrap(),
     };
     let extensions = vec![
-        extension("2.5.29.35", seq(&[tlv(0x80, &[key; 4])])),
+        extension("2.5.29.35", seq(&[tlv(0x80, &[named; 4])])),
         extension("1.2.3.4", tlv(4, &mark.to_be_bytes())),
     ];
     let der = crate::trust::crl_under(&forge::name(issuer), key, extensions, |_| {});
     let mut crl = CertificateList::from_der(&der).unwrap();
-    let sha384 = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
-    crl.tbs_cert_list.signature.oid = sha384.into();
-    crl.signature_algorithm.oid = sha384.into();
-    let signature: Signature384 = key384(key).sign(&crl.tbs_cert_list.to_der().unwrap());
-    crl.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+    let algorithm = of_algorithm(Cert::leaf("", key, "", key)).outer_algorithm;
+    let algorithm = crate::x509_model::AlgorithmIdentifier::from_der(&algorithm).unwrap();
+    crl.tbs_cert_list.signature = algorithm.clone();
+    crl.signature_algorithm = algorithm;
+    let signature = sign(key, &crl.tbs_cert_list.to_der().unwrap());
+    crl.signature = BitString::from_bytes(&signature).unwrap();
     crl.to_der().unwrap()
 }
 
@@ -83,7 +133,7 @@ const SIGNERS: u8 = 20;
 /// checks among: `tops` × `middles` × `firsts` paths whose top certificate the
 /// root did not sign, and then the one whose it did.
 fn issuers(name: &str, key: u8, firsts: u8) -> Vec<Vec<u8>> {
-    let dead = |serial| ca(serial, name, key, "B", DEAD).der();
+    let dead = |serial| refused(&ca(serial, name, key, "B", DEAD));
     let mut all: Vec<_> = (0..firsts).map(|n| dead(40 + n)).collect();
     all.push(signed(&ca(60, name, key, "R", ROOT)));
     all
@@ -91,8 +141,8 @@ fn issuers(name: &str, key: u8, firsts: u8) -> Vec<Vec<u8>> {
 
 /// The certificates above those of [`issuers`], for each path that fails.
 fn dead_ends(middles: u8, tops: u8) -> Vec<Vec<u8>> {
-    let middle = |n| ca(70 + n, "B", DEAD, "C", DEAD).der();
-    let top = |n| ca(100 + n, "C", DEAD, "R", ROOT).der();
+    let middle = |n| refused(&ca(70 + n, "B", DEAD, "C", DEAD));
+    let top = |n| refused(&ca(100 + n, "C", DEAD, "R", ROOT));
     (0..middles).map(middle).chain((0..tops).map(top)).collect()
 }
 
@@ -102,7 +152,7 @@ fn root() -> Vec<u8> {
 
 /// A signature by a signer `X` issued, with `certificates` and `nested`.
 fn signature(certificates: Vec<Vec<u8>>, nested: &[Vec<u8>]) -> Vec<u8> {
-    let der = signed(&sha384(Cert::leaf("signer", LEAF, "X", X)));
+    let der = signed(&of_algorithm(Cert::leaf("signer", LEAF, "X", X)));
     let certificates = [vec![der.clone()], certificates].concat();
     authenticode(&Signs { der, key: LEAF }, &certificates, nested)
 }
@@ -124,7 +174,7 @@ fn beside_signers(certified: Vec<u8>) -> Vec<Vec<u8>> {
 /// itself certified is nested in it.
 fn with_signers(crls: u16) -> (Vec<u8>, Vec<Vec<u8>>) {
     let certificates = beside_signers(signed(&ca(60, "X", X, "R", ROOT)));
-    let der = signed(&sha384(Cert::leaf("cheap", LEAF, "R", ROOT)));
+    let der = signed(&of_algorithm(Cert::leaf("cheap", LEAF, "R", ROOT)));
     let certificate = [der.clone()];
     let nested = authenticode(&Signs { der, key: LEAF }, &certificate, &[]);
     (pe_of(&signature(certificates, &[nested])), crls_of(crls))
@@ -148,7 +198,7 @@ fn rdp_with_signers(crls: u16) -> (Vec<u8>, Vec<Vec<u8>>) {
     // `rdp_info` signs with the key 1.
     let mut leaf = Cert::leaf("signer", 1, "X", X);
     leaf.extensions.as_mut().unwrap()[0] = forge::eku(&[crate::trust::CODE_SIGNING, SERVER_AUTH]);
-    let der = signed(&sha384(leaf));
+    let der = signed(&of_algorithm(leaf));
     let info = rdp_info(&der);
     let certificates = [vec![der], beside_signers(signed(&issuer))].concat();
     (rdp_of(&certificates, info), crls_of(crls))
@@ -244,6 +294,90 @@ fn the_costliest_path_search_makes_1024_crl_signature_checks() {
     let spent = (2, 10, 900 + 2 * 511 + 2 + 2);
     let run = (Format::Pe, SignaturePolicy::All);
     figures("511 CRLs of", with_signers(511), run, spent);
+}
+
+/// The costliest file found for the command line's 64 CRLs: the 8 signers of
+/// `X`'s CRLs have one key identifier, which each CRL names, and five more keys
+/// of `X` certify its own, so each CRL is asked about under many keys.
+fn with_one_identifier() -> (Vec<u8>, Vec<Vec<u8>>) {
+    const ABOVE: u8 = 10;
+    const NAMED: u8 = 99;
+    let mut certificates = issuers("X", X, 1);
+    certificates.pop();
+    certificates.extend((0..=5).map(|at| {
+        let key = if at == 0 { X } else { ABOVE + at };
+        let (issuer, above) = if at == 5 {
+            ("R", ROOT)
+        } else {
+            ("X", ABOVE + at + 1)
+        };
+        signed(&ca(60 + at, "X", key, issuer, above))
+    }));
+    certificates.extend([issuers("P", P, 2), dead_ends(7, 7)].concat());
+    certificates.extend((SIGNERS..SIGNERS + 8).map(|key| {
+        let mut signer = ca(key, "X", key, "P", P);
+        signer.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(NAMED);
+        signed(&signer)
+    }));
+    let crls = (0..62)
+        .map(|n| crl_naming("X", SIGNERS + n.min(7) as u8, n, NAMED))
+        .chain([crl("P", P, 0), crl("R", ROOT, 0)]);
+    (pe_of(&signature(certificates, &[])), crls.collect())
+}
+
+/// ALG-009: what a search costs under RSA keys of 16,384 bits with exponent
+/// 2^64 - 1, the costliest key rssig reads, and under P-384 ones: with the 64
+/// CRLs the command line takes at most, and with the 513 that spend every
+/// check LIMIT-011 and LIMIT-012 leave. One (`RSA, 64`, `RSA, 513`, `P-384, 64`
+/// or `P-384, 513`) to a process:
+///
+/// `RSSIG_FIGURE_ONLY="RSA, 64" cargo test --release --locked -p rssig-engine --lib the_costliest_rsa_keys -- --ignored --nocapture`
+#[test]
+#[ignore = "measures; run by hand in a release build"]
+fn the_costliest_rsa_keys_in_a_path_search() {
+    let only = std::env::var("RSSIG_FIGURE_ONLY").ok();
+    for (what, rsa, most) in [
+        ("RSA, 64", true, false),
+        ("RSA, 513", true, true),
+        ("P-384, 64", false, false),
+        ("P-384, 513", false, true),
+    ] {
+        if only.as_ref().is_some_and(|only| only != what) {
+            continue;
+        }
+        LARGE_RSA.set(rsa);
+        let (file, spent) = if most {
+            (with_signers(511), (2, 10, 900 + 2 * 511 + 2 + 2))
+        } else {
+            (with_one_identifier(), (1, 9, 1_698))
+        };
+        figures(what, file, (Format::Pe, SignaturePolicy::All), spent);
+    }
+}
+
+/// ALG-009: a root and an intermediate of 16,384 bits certify a signer, and
+/// their CRLs are used: with the intermediate's missing, its status is unknown.
+#[test]
+fn cas_of_16384_bit_rsa_keys_sign_certificates_and_crls() {
+    LARGE_RSA.set(true);
+    let file = pe_of(&signature(vec![signed(&ca(60, "X", X, "R", ROOT))], &[]));
+    for crls in [
+        vec![crl("R", ROOT, 0), crl("X", X, 0)],
+        vec![crl("R", ROOT, 0)],
+    ] {
+        let mut store = TrustStore::default();
+        store.add_roots(&root()).unwrap();
+        for crl in &crls {
+            store.add_crl(crl).unwrap();
+        }
+        let result = crate::verify::verify_inner_budget(
+            &file,
+            &opts(Some(&store), true),
+            Format::Pe,
+            &Budget::default(),
+        );
+        assert_eq!(result.is_ok(), crls.len() == 2, "{result:?}");
+    }
 }
 
 /// A CRL of `issuer` by the P-256 key `key`, which it names, told apart by its

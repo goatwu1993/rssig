@@ -50,6 +50,115 @@ fn key(primes: [&str; 2]) -> RsaSigner<sha2::Sha256> {
     RsaSigner::new(private)
 }
 
+/// Primes just below 2^1024, each 2^1024 less one of these: public test-only
+/// values. None is 1 modulo 3, 5, 17, 257, 641, 65537, 6700417, 274177 or
+/// 67280421310721, so that [`Factored`] takes the exponents 65537, 2^64 - 1
+/// and 2^64 + 1 with any of them.
+const BELOW_2_1024: [u32; 45] = [
+    179, 1397, 6083, 9497, 9749, 10139, 10157, 10457, 11549, 12467, 15533, 27569, 32159, 36473,
+    37103, 41219, 42497, 44519, 45137, 46847, 47963, 57653, 57977, 58433, 58439, 58619, 60569,
+    66737, 68009, 73469, 74159, 75977, 76877, 78569, 79967, 80333, 81527, 81827, 89033, 89159,
+    89597, 90419, 91847, 92219, 97877,
+];
+
+/// An RSA key of any size and exponent, held as its primes: many short ones
+/// sign at 16,384 bits in little time, where two long ones take seconds. The
+/// `rsa` crate makes no such key.
+#[derive(Clone)]
+pub(super) struct Factored {
+    primes: Vec<rsa::BigUint>,
+    pub(super) exponent: rsa::BigUint,
+}
+
+impl Factored {
+    /// The key of `count` primes of [`BELOW_2_1024`] from the one at `first`
+    /// on: `count` × 1,024 bits.
+    pub(super) fn of(first: usize, count: usize, exponent: u128) -> Self {
+        let one = rsa::BigUint::from(1u32);
+        let below = |less: &u32| (&one << 1024) - rsa::BigUint::from(*less);
+        let primes = BELOW_2_1024[first..first + count].iter().map(below);
+        Self::new(primes.collect(), exponent)
+    }
+
+    pub(super) fn new(primes: Vec<rsa::BigUint>, exponent: u128) -> Self {
+        Self {
+            primes,
+            exponent: rsa::BigUint::from_bytes_be(&exponent.to_be_bytes()),
+        }
+    }
+
+    /// The key of 16,385 bits, one past ALG-009's limit.
+    pub(super) fn of_16385_bits() -> Self {
+        let mut key = Self::of(0, 15, 65537);
+        let longer = (rsa::BigUint::from(1u32) << 1025) - rsa::BigUint::from(2673u32);
+        key.primes.push(longer);
+        key
+    }
+
+    pub(super) fn modulus(&self) -> rsa::BigUint {
+        let one = rsa::BigUint::from(1u32);
+        self.primes
+            .iter()
+            .fold(one, |product, prime| product * prime)
+    }
+
+    /// The PKCS#1 v1.5 signature of `message` with SHA-256, one modulus long.
+    pub(super) fn sign(&self, message: &[u8]) -> Vec<u8> {
+        let (modulus, two) = (self.modulus(), rsa::BigUint::from(2u32));
+        let octets = modulus.to_bytes_be().len();
+        let info = seq(&[sha256_alg(), tlv(4, &crypto::Hash::Sha256.digest(message))]);
+        let mut padded = vec![0, 1];
+        padded.resize(octets - info.len() - 1, 0xff);
+        padded.push(0);
+        padded.extend(info);
+        let padded = rsa::BigUint::from_bytes_be(&padded);
+        // The root modulo each prime, joined by the Chinese remainder theorem.
+        let signature = self
+            .primes
+            .iter()
+            .fold(rsa::BigUint::default(), |sum, prime| {
+                let root = (&padded % prime).modpow(&self.private_modulo(prime), prime);
+                let others = &modulus / prime;
+                let inverse = (&others % prime).modpow(&(prime - &two), prime);
+                sum + root * inverse % prime * others
+            })
+            % &modulus;
+        let signature = signature.to_bytes_be();
+        [vec![0; octets - signature.len()], signature].concat()
+    }
+
+    /// The inverse of the exponent modulo `prime` - 1: (1 + k (prime - 1)) /
+    /// exponent, for the k that makes the division exact. An even exponent has
+    /// one modulo half of that where the half is odd, and the root it gives is
+    /// right for a square.
+    fn private_modulo(&self, prime: &rsa::BigUint) -> rsa::BigUint {
+        let (one, order) = (rsa::BigUint::from(1u32), prime - rsa::BigUint::from(1u32));
+        if self.exponent == one {
+            return one;
+        }
+        let even = (&self.exponent % rsa::BigUint::from(2u32)) == rsa::BigUint::default();
+        let order = if even { order >> 1 } else { order };
+        let number = |value: &rsa::BigUint| {
+            let octets = value.to_bytes_be();
+            octets
+                .iter()
+                .fold(0, |sum, octet| sum << 8 | i128::from(*octet))
+        };
+        let exponent = number(&self.exponent);
+        // Euclid: `inverse` * (`order` mod `exponent`) is `gcd`, modulo `exponent`.
+        let (mut gcd, mut next) = (number(&(&order % &self.exponent)), exponent);
+        let (mut inverse, mut after) = (1i128, 0i128);
+        while next != 0 {
+            let times = gcd / next;
+            (gcd, next) = (next, gcd - times * next);
+            (inverse, after) = (after, inverse - times * after);
+        }
+        assert_eq!(gcd, 1, "no private exponent");
+        let k = (-inverse).rem_euclid(exponent).to_be_bytes();
+        (one + rsa::BigUint::from_bytes_be(&k) * order) / &self.exponent
+    }
+}
+
 fn validity() -> Validity {
     Validity {
         not_before: tm(NOW - 10000),
@@ -547,4 +656,110 @@ fn alg_008_fixture_holds_the_signature_plus_the_modulus() {
     };
     verify(good.signature).unwrap();
     assert!(verify(plus.signature).is_err());
+}
+
+/// The PKCS#1 v1.5 check of ALG-009's tests, by both decoders, which must agree:
+/// a signer's or CRL's (`verify_spki`) and a certificate's
+/// (`RustCryptoAlgorithm`).
+fn both_decoders_verify(spki: &[u8], message: &[u8], signature: &[u8]) -> [bool; 2] {
+    let sha256_rsa = [42, 134, 72, 134, 247, 13, 1, 1, 11];
+    let signer = crypto::verify_spki(spki, crypto::Hash::Sha256, &sha256_rsa, message, signature);
+    let key = &der::one(spki, 0x30).unwrap().children().unwrap()[1].body[1..];
+    let certificate = crypto::ALGORITHMS[0].verify_signature(key, message, signature);
+    [signer.is_ok(), certificate.is_ok()]
+}
+
+/// ALG-009: the last modulus and exponent read and the first refused, and an
+/// exponent of 1, an even one and an even modulus refused, each with a
+/// signature that is right under its key.
+#[test]
+fn rsa_keys_are_read_up_to_16384_bits_and_an_exponent_of_64() {
+    let last = u128::from(u64::MAX);
+    let primes = |at: &[usize]| {
+        let all = Factored::of(0, 4, 1).primes;
+        at.iter().map(|at| all[*at].clone()).collect::<Vec<_>>()
+    };
+    let even_modulus = [primes(&[0, 1]), vec![rsa::BigUint::from(2u32)]].concat();
+    for (key, read) in [
+        (Factored::of(0, 16, 65537), true),
+        (Factored::of(0, 16, last), true),
+        (Factored::of_16385_bits(), false),
+        (Factored::of(0, 2, last), true),
+        (Factored::of(0, 2, last + 2), false),
+        (Factored::of(0, 2, 1), false),
+        (Factored::new(even_modulus, 65537), false),
+        // Both 3 modulo 4, and the padded digest of the message a square.
+        (Factored::new(primes(&[1, 3]), 65536), false),
+    ] {
+        let what = std::format!("{} bits, {}", key.modulus().bits(), key.exponent);
+        let message = 2u32.to_be_bytes();
+        let signature = key.sign(&message);
+        let raised = rsa::BigUint::from_bytes_be(&signature).modpow(&key.exponent, &key.modulus());
+        let digest = crypto::Hash::Sha256.digest(&message);
+        assert!(
+            raised.to_bytes_be().ends_with(&digest),
+            "no signature: {what}"
+        );
+        let spki = reference_differences::rsa_public_key(&key.modulus(), &key.exponent);
+        assert_eq!(
+            both_decoders_verify(&spki, &message, &signature),
+            [read; 2],
+            "{what}"
+        );
+    }
+}
+
+/// A SubjectPublicKeyInfo of rsaEncryption without the NULL parameters RFC 3279
+/// section 2.3.1 asks for, or with others, gives no key.
+#[test]
+fn an_rsa_key_whose_algorithm_has_no_null_is_refused() {
+    let key = Factored::of(0, 2, 65537);
+    let signature = key.sign(b"rssig");
+    let spki = reference_differences::rsa_public_key(&key.modulus(), &key.exponent);
+    let bits = der::one(&spki, 0x30).unwrap().children().unwrap()[1].full;
+    let rsa = oid(&[42, 134, 72, 134, 247, 13, 1, 1, 1]);
+    for (parameters, read) in [(vec![5, 0], true), (vec![], false), (vec![0x30, 0], false)] {
+        let spki = seq(&[seq(&[rsa.clone(), parameters]), bits.to_vec()]);
+        assert_eq!(both_decoders_verify(&spki, b"rssig", &signature)[0], read);
+    }
+}
+
+/// ALG-005: an identifier under PKCS#1's arc that goes on past the one it
+/// starts with, and ends in the octet of the digest's own, is no RSA signature's.
+#[test]
+fn an_identifier_longer_than_an_rsa_one_is_unsupported() {
+    let key = Factored::of(0, 2, 65537);
+    let spki = reference_differences::rsa_public_key(&key.modulus(), &key.exponent);
+    let signature = key.sign(b"rssig");
+    let verify = |identifier: &[u8]| {
+        crypto::verify_spki(
+            &spki,
+            crypto::Hash::Sha256,
+            identifier,
+            b"rssig",
+            &signature,
+        )
+    };
+    verify(&[42, 134, 72, 134, 247, 13, 1, 1, 11]).unwrap();
+    let error = verify(&[42, 134, 72, 134, 247, 13, 1, 1, 11, 11]).unwrap_err();
+    let error = error.downcast::<VerificationError>().unwrap();
+    assert_eq!(error.code, crate::domain::ErrorCode::UnsupportedAlgorithm);
+}
+
+/// ALG-009: an exponent not below the modulus makes no key, so the modulus,
+/// as short as it must then be, is not what is reported (ALG-002).
+#[test]
+fn an_exponent_not_below_the_modulus_is_no_short_key() {
+    let verify = |modulus: u32, exponent: u32| {
+        let (modulus, exponent) = (modulus.into(), exponent.into());
+        let spki = reference_differences::rsa_public_key(&modulus, &exponent);
+        let sha256_rsa = [42, 134, 72, 134, 247, 13, 1, 1, 11];
+        crypto::verify_spki(&spki, crypto::Hash::Sha256, &sha256_rsa, b"rssig", &[1])
+            .unwrap_err()
+            .downcast::<VerificationError>()
+            .is_ok_and(|error| error.code == crate::domain::ErrorCode::WeakAlgorithm)
+    };
+    assert!(verify(35, 33));
+    assert!(!verify(35, 35));
+    assert!(!verify(35, 37));
 }

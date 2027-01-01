@@ -119,7 +119,7 @@ const X509: [&str; 6] = [
 /// is written with more path, which is not an end of it, but for one at the
 /// crate's root, which `sharing` finds. The paths in a call are listed without
 /// their modules (`short`).
-const LISTED: [(&str, &str); 33] = [
+const LISTED: [(&str, &str); 34] = [
     // `universal_string`: a certificate, a CRL, a GeneralName and a Name, each
     // from a copy with its RDNs in order.
     (
@@ -244,6 +244,12 @@ const LISTED: [(&str, &str); 33] = [
     (
         "parse::appx::publisher::publisher_name",
         "<SetOfVec<AttributeTypeAndValue> as TryFrom<Vec<AttributeTypeAndValue>>>::try_from",
+    ),
+    // `crypto`: the key of an RSA signature (ALG-009), as the `rsa` crate reads
+    // it. The parameters of its algorithm are compared with NULL and no more.
+    (
+        "crypto::rsa_key_of_spki",
+        "<SubjectPublicKeyInfo<AnyRef<'_>, BitStringRef<'_>> as TryFrom<&[u8]>>::try_from",
     ),
 ];
 

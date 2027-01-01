@@ -43,7 +43,7 @@ with nothing around it. For each case:
 | `crls` | Each loaded with `TrustStore::add_crl`; revocation is checked exactly when the case has a CRL. Without one rssig is asked with revocation off: with it on, every case would be `revocation_unknown`. | With CRLs: the whole chain, unknown status denied, CRL expiry enforced, as limbo's rustls harness asks. |
 | `expected_peer_name(s)` | Not asked: rssig matches no peer name. | `verify_is_valid_for_subject_name` for each DNS or IP name; an RFC 822 name is not checked. |
 | `max_chain_depth` | Not asked: rssig takes no depth from the caller (its builder rejects a seventh intermediate, PATH-024). Recorded in `results.jsonl`. | Not asked: webpki's API has none. |
-| Signature algorithms | rssig's RustCrypto adapter: RSA PKCS#1 v1.5 with SHA-256, -384 and -512, ECDSA P-256 and P-384. | The same adapter (`harness::algorithms`), not ring or aws-lc, so the baseline differs from rssig in path rules only, and from limbo's published rustls results wherever those come from aws-lc (an RSA key over 4096 bits, for example, which aws-lc-rs reads up to 8192 bits and rssig's adapter does not: ALG-T012; a 2052-bit key is not one, ALG-006). |
+| Signature algorithms | rssig's RustCrypto adapter: RSA PKCS#1 v1.5 with SHA-256, -384 and -512, ECDSA P-256 and P-384. | The same adapter (`harness::algorithms`), not ring or aws-lc, so the baseline differs from rssig in path rules only, and from limbo's published rustls results wherever those come from aws-lc (an RSA key over 8192 bits, for example, which rssig's adapter reads and aws-lc-rs does not: ALG-009). |
 
 Nothing else is asked: no signature, CMS, timestamp, file format, OS root
 store, CRL retrieval or caller-set budget.

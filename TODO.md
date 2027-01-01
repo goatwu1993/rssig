@@ -475,17 +475,13 @@ that.
 - [ ] **ALG-T001** test: Complete cryptographic algorithm invariant coverage. Inventory
   existing SHA-384/512 and P-384 cases before adding missing key/digest/signature
   combinations. Cover malformed RSA/ECDSA encodings, weak and excessive key
-  sizes (the RSA maximum is ALG-T012's), incompatible OIDs/parameters, and certificate/CRL algorithm mismatches.
+  sizes (the RSA maximum is ALG-009's), incompatible OIDs/parameters, and certificate/CRL algorithm mismatches.
   Keep SHA-1 content opt-in separate from unsupported SHA-1 chains; weak RSA must
   remain rejected even with `--allow-sha1`. The paths the `ALG-` entries state but no case
   pins are in [docs/tasks/alg-t001.md](docs/tasks/alg-t001.md).
-- [ ] **ALG-T012** fix: Decide the RSA modulus and public exponent limits rssig applies, and pin them (owner decision).
-  The `rsa` crate rejects a modulus over 4096 bits and an exponent outside 3 to 2^33 - 1,
-  where OpenSSL and Bouncy Castle read more; no entry decides these.
-  Detail in [alg-t012.md](docs/tasks/alg-t012.md).
-- [ ] **ALG-T015** docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007.
+- [ ] **ALG-T015** docs: Reindex the ALG index so its Decided entries come before Observed ALG-004, ALG-005 and ALG-007.
   The index's Order puts Decided entries before Observed ones within a tier,
-  but in tier 2 ALG-006 (Decided, PR #285) and ALG-008 (Decided, PR #310) each took
+  but in tier 2 ALG-006, ALG-008 and ALG-009 (Decided) each took
   the next free number after Observed entries. A reindex PR renumbers them, their
   cases, fixtures and tests; a reindex is the agent's call, decided and reported
   (AGENTS.md, "Ask the owner first").
