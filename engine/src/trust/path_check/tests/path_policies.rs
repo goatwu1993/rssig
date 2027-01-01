@@ -116,11 +116,12 @@ fn a_malformed_policy_extension_is_rejected_as_its_certificates_defect() {
             path_policy_failure(&path, &PolicyInputs::RSSIG, &core::cell::Cell::new(0)).unwrap();
         assert!(matches!(failure, PolicyFailure::Malformed { .. }));
         assert_eq!(named, Some(at));
-        let PathRejection::ExtensionDefect(cert, defect) = policy_rejection(&path, failure, named)
+        let PathRejection::CertificateDefect(cert, defect) =
+            policy_rejection(&path, failure, named)
         else {
             panic!("a malformed policy extension is not an extension defect");
         };
-        let error = extension_defect_error(&cert, defect);
+        let error = certificate_defect_error(&cert, defect);
         assert_eq!(
             error.message,
             "certificate extension 2.5.29.32 names a policy twice"
@@ -155,12 +156,12 @@ fn a_malformed_policy_failure_is_worded_by_the_extension_it_names() {
         index: 0,
         extension: policy::PolicyExtension::CertificatePolicies,
     };
-    let PathRejection::ExtensionDefect(cert, defect) = policy_rejection(&path, failure, Some(0))
+    let PathRejection::CertificateDefect(cert, defect) = policy_rejection(&path, failure, Some(0))
     else {
         panic!("a malformed policy extension is not an extension defect");
     };
     assert_eq!(
-        extension_defect_error(&cert, defect).message,
+        certificate_defect_error(&cert, defect).message,
         "certificate extension 2.5.29.32 names a policy twice"
     );
 }

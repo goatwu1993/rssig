@@ -153,7 +153,7 @@ that.
 - [ ] **LIMIT-T008** test: Pin in a case that supplied roots and CRLs filling the retained-byte cap leave every certificate unasked (`retrieval_trust_bytes`), the verifier's result standing. Only the unit test `supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands` pins it; the CLI supplies at most the cap (`the_cli_never_supplies_more_than_the_engine_retains`), so a case needs 32 MiB of supplied evidence, as CRL-T050 does for fetched CRLs. Pin each failure's `message` and `detail` too (`not tried: ...`, CRL-T060).
   Waits for CRL-T141, which decides whether the retained-byte cap stays.
 - [ ] **LIMIT-T013** test: Pin how many candidate paths one search offers rssig's check, and what each keeps.
-  A candidate rejected as `ExtensionDefect`, `IssuedAfterSigning` or
+  A candidate rejected as `CertificateDefect`, `IssuedAfterSigning` or
   `ExpiredAtFraction` keeps a certificate in `SearchFailure::rejections`
   (PATH-T027), and each revocation-checked one every certificate's DER in
   `PathState::outcomes`; webpki's signature-check limit is the only
@@ -191,9 +191,6 @@ that.
   and the path SCT fixtures are described as a good signer plus one critical
   extension; add tests like `the_repeated_eku_rdp_signer_differs_only_by_the_appended_copy`
   that strip it and compare with the pair (found in PR #124).
-- [ ] **PATH-T084** fix: Decide a certificate whose issuer name is empty.
-  Its path verifies, and no entry says so. RFC 5280 section 4.1.2.4 forbids it; Bouncy Castle does not parse it
-  (`TBSCertificate.java`), and OpenSSL refuses it only in its strict check. Mind the budget effect of a refusal.
 - [ ] **PATH-T085** fix: Decide whether a configured root that repeats an extension fails its paths (owner decision).
   OpenSSL and Bouncy Castle refuse one (PATH-014); rssig accepts it but for the six extensions its builder keeps.
   It changes PATH-011, and a refused root can let another path verify: ask first (PATH-T055's review).

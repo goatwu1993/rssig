@@ -664,7 +664,7 @@ fn verdict_codes_stand_for_each_rejection() {
     assert!(matches!(with(3), Err(PathRejection::LacksCertSign(c)) if *c == certificate));
     assert_eq!(with(4), Err(PathRejection::Revoked));
     assert_eq!(with(5), Err(PathRejection::RevocationUnknown));
-    assert!(matches!(with(6), Err(PathRejection::ExtensionDefect(c, _)) if *c == certificate));
+    assert!(matches!(with(6), Err(PathRejection::CertificateDefect(c, _)) if *c == certificate));
     assert!(matches!(
         with(7),
         Err(PathRejection::IssuedAfterSigning { certificate: c, at: 1_875_000_000 }) if *c == certificate

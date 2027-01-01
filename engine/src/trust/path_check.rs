@@ -5,7 +5,7 @@
 use super::counts;
 use super::crl_signer::{CrlSigners, GoodStatus, JudgedPath, PathKeys};
 use super::extensions::{
-    ExtensionDefect, carries_eku, extension_defect_error, with_extension_defect,
+    CertificateDefect, carries_eku, certificate_defect_error, with_extension_defect,
 };
 use super::issuer_key::{CertificateName, IssuerKey, RootCrlSign};
 use super::listed_points::Reading;
@@ -439,10 +439,10 @@ impl PathEvaluator<'_, '_> {
         path: &CandidatePath<'_>,
     ) -> core::result::Result<(), PathRejection> {
         let path_certificates = self.path_certificates(self.signer, path)?;
-        // PATH-013, PATH-014 and PATH-006: the builder has linked this path
-        // to a configured root, so an intermediate that repeats an extension,
-        // whose extension does not decode, or that has a critical extension
-        // rssig does not process, is what rejects it. The signer was judged
+        // PATH-013, PATH-014, PATH-006 and PATH-050: the builder has linked
+        // this path to a configured root, so an intermediate that repeats an
+        // extension, whose extension does not decode, that has a critical
+        // extension rssig does not process, or whose issuer name is empty, is what rejects it. The signer was judged
         // before any path was built.
         self.check_extensions(&path_certificates[1..])?;
         // PATH-007's rule for a signer without an extKeyUsage is judged
@@ -494,7 +494,7 @@ impl PathEvaluator<'_, '_> {
         failure
     }
 
-    /// PATH-013, PATH-014 and PATH-006 of each of `certificates`.
+    /// PATH-013, PATH-014, PATH-006 and PATH-050 of each of `certificates`.
     pub(super) fn check_extensions(
         &self,
         certificates: &[DecodedCertificate],
@@ -509,18 +509,19 @@ impl PathEvaluator<'_, '_> {
                     "candidate path rejected: certificate {:?} {}",
                     crate::report::name_display(&cert.tbs_certificate.subject),
                     match defect {
-                        ExtensionDefect::Repeated(oid) =>
+                        CertificateDefect::Repeated(oid) =>
                             format!("repeats extension {}", crate::oid::dotted(&oid)),
-                        ExtensionDefect::Malformed(oid, words) =>
+                        CertificateDefect::Malformed(oid, words) =>
                             format!("has extension {} that {words}", crate::oid::dotted(&oid)),
-                        ExtensionDefect::UnknownCritical(oid) => format!(
+                        CertificateDefect::UnknownCritical(oid) => format!(
                             "has critical extension {} that rssig does not process",
                             crate::oid::dotted(&oid)
                         ),
+                        CertificateDefect::EmptyIssuer => "has an empty issuer name".into(),
                     }
                 ),
             );
-            return Err(PathRejection::ExtensionDefect(
+            return Err(PathRejection::CertificateDefect(
                 Box::new(cert.clone()),
                 defect,
             ));
@@ -1020,12 +1021,12 @@ pub(super) fn path_error(
     } else if let Some(PathRejection::Policy(failure, cert)) = decisive {
         // PATH-027 to PATH-029: the path's certificate policies.
         policy_error(*failure, cert.as_deref())
-    } else if let Some(PathRejection::ExtensionDefect(cert, defect)) = decisive {
+    } else if let Some(PathRejection::CertificateDefect(cert, defect)) = decisive {
         // rssig's check rejected a path through an intermediate that repeats
         // an extension (PATH-014), whose extension does not decode
-        // (PATH-013) or that has a critical extension rssig does not process
-        // (PATH-006).
-        extension_defect_error(cert, *defect)
+        // (PATH-013), that has a critical extension rssig does not process
+        // (PATH-006) or whose issuer name is empty (PATH-050).
+        certificate_defect_error(cert, *defect)
     } else {
         failure.report.clone()
     };
@@ -1237,7 +1238,7 @@ fn policy_rejection(
                 .find(|e| e.extn_id == oid)
                 .and_then(|e| policy::defect(oid.as_bytes(), e.extn_value.as_bytes()).flatten())
                 .unwrap_or(policy::DOES_NOT_DECODE);
-            PathRejection::ExtensionDefect(certificate, ExtensionDefect::Malformed(oid, words))
+            PathRejection::CertificateDefect(certificate, CertificateDefect::Malformed(oid, words))
         }
         (failure, certificate) => PathRejection::Policy(failure, certificate),
     }

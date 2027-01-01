@@ -635,7 +635,7 @@ enum Verdict {
         message: String,
         /// Whether it may come before any path search: a file that does not
         /// load or decode, a check of the signer alone (stage
-        /// `certificate`, or an extension defect), or a signer neither
+        /// `certificate`, or a certificate defect), or a signer neither
         /// builder reads.
         before_search: bool,
     },
@@ -700,12 +700,13 @@ fn rejection(error: &VerificationError) -> Verdict {
     Verdict::Reject {
         key: error_key(error),
         message: error.message.clone(),
-        // An extension defect (PATH-006, PATH-013, PATH-014) is the signer's
-        // before any search, or an issuer's during one: it names its
-        // extension either way, so it is taken for the first.
+        // A certificate defect (PATH-006, PATH-013, PATH-014, PATH-050) is
+        // the signer's before any search, or an issuer's during one: it reads
+        // the same either way, so it is taken for the first.
         before_search: error.stage == Stage::Certificate
             || error.message.starts_with(SIGNER_MESSAGE)
-            || error.details().contains_key("extension"),
+            || error.details().contains_key("extension")
+            || error.details().get("reason").and_then(Value::as_str) == Some("empty_issuer_name"),
     }
 }
 

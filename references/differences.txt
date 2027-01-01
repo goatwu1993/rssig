@@ -132,7 +132,6 @@ path-034-crl-without-next-update-with-a-universal-string-issuer-decides-good acc
 path-037-chain-with-universal-string-names-chains-to-a-root-spelled-otherwise accept accept path PATH-037
 path-037-issuer-name-with-a-tab-for-a-space accept accept path PATH-037
 path-037-issuer-name-with-set-out-of-der-order-verifies accept accept path PATH-037
-path-037-issuer-without-a-name accept accept signature PATH-T084
 path-039-good-ca-aki-other-issuer accept path accept PATH-039
 path-039-good-leaf-self-issued-aki-own-key accept path accept PATH-039
 path-039-good-leaf-self-issued-aki-own-serial accept path accept PATH-039
@@ -141,6 +140,8 @@ path-039-good-rollover-beside-a-cross-certificate-without-ski accept path accept
 path-039-good-second-root-beside-a-cross-certificate-without-ski accept path accept PATH-009
 path-046-good-leaf-cert-sign accept usage accept PATH-046
 path-046-good-tsa-cert-sign accept path accept PATH-046
+path-050-good-ca-without-an-issuer-name-first accept accept signature PATH-050
+path-050-good-integrity-only-leaf-without-an-issuer-name accept accept signature PATH-050
 policy-006-the-allowance-is-reported accept accept signature CMS-006
 policy-006-the-allowance-is-reported-for-integrity-only accept accept signature CMS-006
 policy-006-the-allowance-is-reported-without-revocation accept accept signature CMS-006
@@ -704,6 +705,8 @@ path-040-a-chain-whose-names-hold-a-bmp-string-with-a-surrogate-is-refused-integ
 path-040-a-tsa-name-holding-a-utf8-string-that-is-not-utf8-is-refused invalid_timestamp signature accept PATH-040
 path-042-an-error-leaves-out-a-subject-of-1025-octets invalid_eku usage accept PATH-007
 path-042-an-error-writes-a-subject-of-1024-octets invalid_eku usage accept PATH-007
+path-050-bad-ca-without-an-issuer-name certificate_chain_invalid accept signature PATH-050
+path-050-bad-leaf-without-an-issuer-name certificate_chain_invalid accept signature PATH-050
 policy-001-any-keeps-the-nesting-limit-fatal malformed_cms accept signature LIMIT-004
 policy-009-a-tsa-name-mismatch-fails-integrity-only invalid_timestamp signature accept TSA-006
 policy-009-a-tstinfo-outside-the-profile-fails-integrity-only invalid_timestamp signature accept TSA-005

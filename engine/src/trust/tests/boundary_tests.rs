@@ -2274,7 +2274,7 @@ const UNITS: [Unit; 3] = [
         crate_paths: &["domain::VerificationError"],
         trust_names: &[
             "DecodedCertificate",
-            "ExtensionDefect",
+            "CertificateDefect",
             "TrustCache",
             "policy",
         ],

@@ -9,7 +9,7 @@
 //!
 //! `verify_chain` is the trust step every format runs on a signer after its
 //! signature verifies (`TrustStore::verify`), with no signature, timestamp or
-//! file around it: the signer checks (PATH-013, PATH-014 and PATH-006, the
+//! file around it: the signer checks (PATH-013, PATH-014, PATH-006 and PATH-050, the
 //! required extended key usage, digitalSignature when KeyUsage is present),
 //! path building over the given intermediates to a configured root, and, when
 //! asked, revocation with the store's CRLs. It decodes the certificates as
@@ -88,7 +88,7 @@ pub(crate) const NO_SIGNER_USAGE: &[u8] = &[85, 29, 37, 0];
 /// chain carries no extended key usage, and PATH-T061 asks whether this lift
 /// is still needed. The signer's extended key usage is not read at all, so
 /// the path never says lifetime signing. Every other rule of the trust step is as in
-/// `verify_chain`: the signer's extension checks, digitalSignature when it has a KeyUsage
+/// `verify_chain`: the signer's extension and issuer name checks, digitalSignature when it has a KeyUsage
 /// (PATH-008), the path and, when asked, revocation. The path is searched
 /// for anyExtendedKeyUsage, so a certificate on it that carries an extended
 /// key usage must list that; the report names it in `required_eku`.

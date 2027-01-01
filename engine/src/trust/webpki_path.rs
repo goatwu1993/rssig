@@ -544,7 +544,7 @@ fn ranked(rejection: &PathRejection) -> webpki::Error {
         PathRejection::AnchorWithoutRoot
         | PathRejection::LacksCertSign(..)
         | PathRejection::UndecodableRoot => webpki::Error::UnknownIssuer,
-        PathRejection::ExtensionDefect(..) => MALFORMED_INTERMEDIATE,
+        PathRejection::CertificateDefect(..) => MALFORMED_INTERMEDIATE,
         // Ranked like webpki's own validity errors.
         PathRejection::IssuedAfterSigning {
             certificate,
@@ -608,8 +608,9 @@ fn report(error: webpki::Error) -> VerificationError {
 }
 
 /// The error an intermediate that repeats an extension (PATH-014), whose
-/// extension does not decode (PATH-013) or that has a critical extension
-/// rssig does not process (PATH-006) is ranked as. webpki returns trailing
+/// extension does not decode (PATH-013), that has a critical extension
+/// rssig does not process (PATH-006) or whose issuer name is empty (PATH-050)
+/// is ranked as. webpki returns trailing
 /// data in a revoked-certificate entry only while parsing a CRL
 /// (`crl/types.rs`), never while building a path, so it names only that
 /// rejection. webpki ranks it (40) below its search limits, so an unfinished
@@ -650,7 +651,7 @@ fn search_limit(e: &webpki::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trust::ExtensionDefect;
+    use crate::trust::CertificateDefect;
 
     fn certificate(der: &[u8]) -> crate::report::DecodedCertificate {
         crate::report::DecodedCertificate::decode(der).unwrap()
@@ -722,9 +723,9 @@ mod tests {
         for (rejection, decisive) in [
             (PathRejection::Unreadable, Decisive::Rejection(0)),
             (
-                PathRejection::ExtensionDefect(
+                PathRejection::CertificateDefect(
                     Box::new(issuer.clone()),
-                    ExtensionDefect::Repeated(::der::asn1::ObjectIdentifier::new_unwrap(
+                    CertificateDefect::Repeated(::der::asn1::ObjectIdentifier::new_unwrap(
                         "2.5.29.15",
                     )),
                 ),
@@ -774,9 +775,9 @@ mod tests {
     #[test]
     fn webpki_ranks_rejections_against_each_other() {
         let issuer = certificate(include_bytes!("../../../tests/fixtures/root.der"));
-        let defect = PathRejection::ExtensionDefect(
+        let defect = PathRejection::CertificateDefect(
             Box::new(issuer.clone()),
-            ExtensionDefect::Repeated(::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.15")),
+            CertificateDefect::Repeated(::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.15")),
         );
         let chain_carries_eku = PathRejection::ChainCarriesEku(Box::new(issuer.clone()));
         let lacks_cert_sign = PathRejection::LacksCertSign(Box::new(issuer.clone()));

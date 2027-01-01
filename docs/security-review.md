@@ -80,7 +80,7 @@ the repository reaches nothing ([Markdown links](testing.md#repository-checks)).
    `engine/src/trust.rs` (the search, `TrustStore`),
    `engine/src/trust/path_check.rs` (rssig's path check, `PathEvaluator`, and
    `path_error`, which ranks the results), `engine/src/trust/signer.rs` (the
-   signer's usage), `engine/src/trust/extensions.rs` (extension defects), the
+   signer's usage), `engine/src/trust/extensions.rs` (certificate defects), the
    path-building seam
    `engine/src/trust/path.rs` (PATH-T027) and the builder production uses
    since PATH-T029, rssig's own `engine/src/trust/rssig_path/` (PATH-T028:
@@ -93,7 +93,8 @@ the repository reaches nothing ([Markdown links](testing.md#repository-checks)).
    (`engine/src/trust/differential.rs`). Check that a path ends only at a
    configured root, that embedded certificates are only candidates, the EKU
    and key-usage checks for signers and timestamp signers, the
-   extension-defect checks the builder does not make (PATH-013, PATH-014),
+   certificate-defect checks the builder does not make (PATH-013, PATH-014,
+   PATH-050),
    that the builder reads untrusted DER within its bounds (PATH-016 to
    PATH-018), and how its failures are ranked and reported (PATH-025,
    PATH-026). Rules: [path.md](path.md),

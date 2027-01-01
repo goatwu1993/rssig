@@ -1840,11 +1840,14 @@ enum Flaw {
     /// PATH-039: its issuer, self-issued by its place in the test, has no
     /// subjectKeyIdentifier.
     NoSubjectKeyIdentifier,
+    /// PATH-050: the signer's issuer name is empty.
+    NoIssuerName,
 }
-const FLAWS: [Flaw; 3] = [
+const FLAWS: [Flaw; 4] = [
     Flaw::Name,
     Flaw::EmptyConstraints,
     Flaw::NoAuthorityKeyIdentifier,
+    Flaw::NoIssuerName,
 ];
 
 impl Flaw {
@@ -1881,11 +1884,15 @@ impl Flaw {
                 assert_eq!(issuer.subject, issuer.issuer);
                 drop(issuer, 14);
             }
+            Self::NoIssuerName => {
+                leaf.issuer = seq(&[]);
+                issuer.subject = seq(&[]);
+            }
         }
     }
 }
 
-/// PATH-013 (PATH-T069), PATH-023 and PATH-039 (PATH-T077): a signature whose
+/// PATH-013 (PATH-T069), PATH-023, PATH-039 (PATH-T077) and PATH-050: a signature whose
 /// path one of them refuses fails before the work of that path, so a limit only
 /// that work reaches (LIMIT-011) fails no file that another signature passes
 /// under `any`.
@@ -1906,10 +1913,13 @@ fn under_any_a_path_refused_before_its_revocation_reaches_no_work_limit() {
             let mut leaf = Cert::leaf("signer", signer, "X0", issuer);
             let mut above = numbered(Cert::ca("X0", issuer, "R", ROOT), issuer);
             flaw.put(&mut leaf, &mut above);
+            // The name whose CRL the nine keys below may have signed.
+            let named = above.subject.clone();
             let der = leaf.der();
             let mut certificates = vec![der.clone(), above.der()];
             certificates.extend((110..119).map(|key| {
                 let mut cert = numbered(Cert::ca("X0", key, "R", ROOT), key);
+                cert.subject = named.clone();
                 cert.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(NAMED);
                 cert.der()
             }));
@@ -1919,7 +1929,7 @@ fn under_any_a_path_refused_before_its_revocation_reaches_no_work_limit() {
                 &certificates,
                 &[signature(1, Whole, &[])],
             ));
-            let clean = crl_under(&forge::name("X0"), 118, vec![naming(NAMED)], |_| {});
+            let clean = crl_under(&named, 118, vec![naming(NAMED)], |_| {});
             let mut store = TrustStore::default();
             store
                 .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
@@ -1938,7 +1948,7 @@ fn under_any_a_path_refused_before_its_revocation_reaches_no_work_limit() {
     }
 }
 
-/// PATH-023 and PATH-039 (PATH-T077): so does a path of one signature, and the
+/// PATH-023, PATH-039 (PATH-T077) and PATH-050: so does a path of one signature, and the
 /// next path, valid on its own, verifies the file.
 #[test]
 fn a_path_refused_before_its_revocation_leaves_the_limits_to_the_next_path() {
@@ -1953,22 +1963,31 @@ fn a_path_refused_before_its_revocation_leaves_the_limits_to_the_next_path() {
     for (below, flaw, expected) in [
         ("I", Flaw::Sound, limit),
         ("I", Flaw::EmptyConstraints, Ok(())),
+        ("I", Flaw::NoIssuerName, Ok(())),
         ("X0", Flaw::Sound, limit),
         ("X0", Flaw::NoSubjectKeyIdentifier, Ok(())),
     ] {
         let mut leaf = Cert::leaf("signer", signer, below, BELOW);
         // `below` by `X0`, whose CRL nine keys may have signed, then by the root.
         let mut first = numbered(Cert::ca(below, BELOW, "X0", issuer), 31);
-        flaw.put(&mut leaf, &mut first);
+        let mut above = numbered(Cert::ca("X0", issuer, "R", ROOT), issuer);
+        if flaw == Flaw::NoIssuerName {
+            // The intermediate's own: the second path shares the signer.
+            flaw.put(&mut first, &mut above);
+        } else {
+            flaw.put(&mut leaf, &mut first);
+        }
+        let named = above.subject.clone();
         let der = leaf.der();
         let mut certificates = vec![
             der.clone(),
             first.der(),
             numbered(Cert::ca(below, BELOW, "R", ROOT), 32).der(),
-            numbered(Cert::ca("X0", issuer, "R", ROOT), issuer).der(),
+            above.der(),
         ];
         certificates.extend((110..119).map(|key| {
             let mut cert = numbered(Cert::ca("X0", key, "R", ROOT), key);
+            cert.subject = named.clone();
             cert.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(NAMED);
             cert.der()
         }));
@@ -1980,7 +1999,7 @@ fn a_path_refused_before_its_revocation_leaves_the_limits_to_the_next_path() {
             .unwrap();
         store.add_crl(&crl("R", ROOT, None)).unwrap();
         store.add_crl(&crl(below, BELOW, None)).unwrap();
-        let clean = crl_under(&forge::name("X0"), 118, vec![naming(NAMED)], |_| {});
+        let clean = crl_under(&named, 118, vec![naming(NAMED)], |_| {});
         store.add_crl(&clean).unwrap();
         let said = crate::verify::verify(&file, &opts(Some(&store), true));
         let said = said.map(|_| ()).map_err(|error| error.error().code);
@@ -1988,7 +2007,7 @@ fn a_path_refused_before_its_revocation_leaves_the_limits_to_the_next_path() {
     }
 }
 
-/// PATH-013 (PATH-T069), PATH-023 and PATH-039 (PATH-T077) with CRL-039: a file
+/// PATH-013 (PATH-T069), PATH-023, PATH-039 (PATH-T077) and PATH-050 with CRL-039: a file
 /// one of them refuses asks no source, so it no longer closes one that keeps its
 /// state from file to file, and a later file can pass.
 #[test]
@@ -2041,6 +2060,28 @@ fn a_file_refused_before_its_revocation_leaves_the_source_open_for_a_later_file(
         assert_eq!(said(&file, true), first, "{flaw:?}");
         let file = pe_of(&signature(1, Whole, &[]));
         assert_eq!(said(&file, false), later, "{flaw:?}");
+    }
+}
+
+/// PATH-050: an RDP signer whose issuer name is empty fails as any other's.
+#[test]
+fn an_rdp_signer_without_an_issuer_name_is_refused() {
+    for (issuer, expected) in [
+        (forge::name("R"), Ok(())),
+        (seq(&[]), Err("empty_issuer_name".into())),
+    ] {
+        let mut leaf = Cert::leaf("signer", 1, "R", 2);
+        leaf.issuer = issuer.clone();
+        let mut root = Cert::ca("R", 2, "R", 2);
+        root.subject = issuer;
+        let mut store = TrustStore::default();
+        store.add_roots(&root.der()).unwrap();
+        let file = rdp_of(&[leaf.der()], rdp_info(&leaf.der()));
+        let said = crate::verify::verify_rdp(&file, &opts(Some(&store), false));
+        let said = said
+            .map(|_| ())
+            .map_err(|error| error.error().details()["reason"].clone());
+        assert_eq!(said, expected);
     }
 }
 

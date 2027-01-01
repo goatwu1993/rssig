@@ -26417,22 +26417,47 @@
       "file": "root-without-a-name.der",
       "sha256": "2dfb196d833c8cb178fb56f68ce5b32a14fe0088254b5202b8dd1f57091edcf3",
       "bytes": 282,
-      "description": "PATH-T084: a root whose subject and issuer have no RDN. Deterministic public test keys.",
+      "description": "PATH-050: a root whose subject and issuer have no RDN. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "path-037-issuer-without-a-name"
+        "path-050-bad-leaf-without-an-issuer-name",
+        "path-050-bad-ca-without-an-issuer-name",
+        "path-050-good-ca-without-an-issuer-name-first"
       ]
     },
     {
       "file": "difference-leaf-without-an-issuer-name.exe",
       "sha256": "13d3005a667ec5c303899a354701a252e00f1c6a4c35efce11e811c78d6f1e16",
       "bytes": 1688,
-      "description": "PATH-T084: a signer that root-without-a-name.der issued, so its issuer name is empty. Deterministic public test keys.",
+      "description": "PATH-050: a signer that root-without-a-name.der issued, so its issuer name is empty. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "path-037-issuer-without-a-name"
+        "path-050-bad-leaf-without-an-issuer-name",
+        "path-050-good-integrity-only-leaf-without-an-issuer-name"
+      ]
+    },
+    {
+      "file": "bad-ca-without-an-issuer-name.exe",
+      "sha256": "94f23cad41d6193ac94ee6b9fb36c02e0ba34625cdced27d8f659bc9939f2bcc",
+      "bytes": 2072,
+      "description": "PATH-050: a signer whose intermediate root-without-a-name.der issued, so that one's issuer name is empty. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-050-bad-ca-without-an-issuer-name"
+      ]
+    },
+    {
+      "file": "good-ca-without-an-issuer-name-first.exe",
+      "sha256": "9a5b35734cabf243100f7d0dea4d589c6504a52a80cabd210319388d3d88b17f",
+      "bytes": 2408,
+      "description": "PATH-050, PATH-009: bad-ca-without-an-issuer-name.exe with, after that intermediate, one of its name and key that root.der issued. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-050-good-ca-without-an-issuer-name-first"
       ]
     },
     {

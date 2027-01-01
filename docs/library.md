@@ -1183,6 +1183,15 @@ one of another profile `malformed_cms`
 ([CAT-003](cat-decisions.md#cat-003-a-catalogs-trust-list-has-the-fields-of-a-catalog-and-no-others)), both at `cms`.
 `details.recognized_format` is no longer written.
 
+#### A certificate with an empty issuer name fails its path
+
+A signer or intermediate whose issuer name holds no attribute fails its path with
+`certificate_chain_invalid` at `certificate_chain` and `details.reason`
+`empty_issuer_name`
+([PATH-050](path.md#path-050-a-path-certificate-with-an-empty-issuer-name-fails-the-path)). It
+verified before. A root may still have an empty subject, but issues nothing that
+verifies.
+
 #### A certificate with a stray field after its key is refused
 
 A certificate whose fields after its subjectPublicKeyInfo are not `[1]`, `[2]` and

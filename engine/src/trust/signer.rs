@@ -25,7 +25,8 @@ const LIFETIME_SIGNING: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 10, 3, 13];
 /// answers `false`, so a usage-dependent one added to
 /// `SignerRequirements::check` keeps the search going; an extension that
 /// repeats, does not decode, or is critical and unprocessed never gets here,
-/// as PATH-014, PATH-013 and PATH-006 reject it in `check_signer`.
+/// as PATH-014, PATH-013 and PATH-006 reject it in `check_signer`, nor does an
+/// empty issuer name (PATH-050).
 pub(crate) fn fails_before_any_path(
     leaf: &DecodedCertificate,
     signing_time: Option<SigningTime<'_>>,

@@ -74,6 +74,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-047](#path-047-a-subjectaltnames-criticality-is-not-judged-nor-its-dnsname-text-without-a-constraint) | A subjectAltName's criticality is not judged, nor its dNSName text without a constraint | Decided | acceptance |
 | [PATH-048](#path-048-a-certificate-or-crl-with-an-rdn-that-repeats-an-attribute-is-refused) | A certificate or CRL with an RDN that repeats an attribute is refused | Observed | acceptance |
 | [PATH-049](#path-049-a-certificate-with-a-stray-field-after-its-key-is-refused) | A certificate with a stray field after its key is refused | Decided | acceptance |
+| [PATH-050](#path-050-a-path-certificate-with-an-empty-issuer-name-fails-the-path) | A path certificate with an empty issuer name fails the path | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -261,7 +262,7 @@ sections 4.2.1.1 and 4.2.1.2 require them noncritical); and the signedCertificat
 checks no SCT.
 
 rssig enforces the rule itself, where PATH-013 and PATH-014 are judged
-(`extension_defect` in `engine/src/trust/extensions.rs`), so a path builder that comes
+(`certificate_defect` in `engine/src/trust/extensions.rs`), so a path builder that comes
 to keep another extension does not loosen it:
 
 - The signer is on every path, so it fails before any path is built (after the
@@ -414,8 +415,8 @@ extKeyUsage until the owner decides (PATH-T063):
   failure is `invalid_eku` at `certificate`, with `details.reason`
   `chain_carries_eku` and `details.certificate_sha256` the certificate that
   carries one. The rule is judged right after the intermediates' extension
-  checks (PATH-013, PATH-014, PATH-006) and before rssig's other path checks
-  and revocation, as the builder's own check of an intermediate's extKeyUsage
+  and issuer name checks (PATH-013, PATH-014, PATH-006, PATH-050) and
+  before rssig's other path checks and revocation, as the builder's own check of an intermediate's extKeyUsage
   is, so a path it rejects reports no keyCertSign, policy, lifetime or
   revocation failure. An intermediate whose extKeyUsage omits code signing is
   rejected first by that builder check (`invalid_eku` at `certificate_chain`,
@@ -1462,6 +1463,48 @@ what is nested in the signature is read.
   `engine/src/tests/certificate_limits.rs`;
   `a_unique_identifier_is_refused_where_it_is_first_read` in
   `engine/tests/trust_loading.rs`.
+
+### PATH-050: A path certificate with an empty issuer name fails the path
+
+A signer, a timestamp's and an RDP file's too, an intermediate or a certificate
+on a CRL signer's path (CRL-007) whose issuer name holds no attribute (no RDN, or
+none but empty ones) fails the path: `certificate_chain_invalid` at
+`certificate_chain`, with `details.reason` `empty_issuer_name` and
+`details.certificate_sha256`. It is judged where PATH-014 is, after the
+extensions: a signer before any path is built, an intermediate on each candidate
+path, and the search goes on (PATH-009). Integrity-only verification and `parse`
+do not judge it, and a configured root is a key (PATH-011), though one without a
+subject issues nothing that verifies.
+
+What a refused path leaves to another path, signature or file is as PATH-023
+lists it. A CRL whose signer is refused is not used, so what only it lists as
+revoked verifies beside the issuer's own CRL that clears it.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #584 (2027-01-01, PATH-T084, in the Claude
+  conversation, "Refuse at once": "ACCEPTS MORE: same refusals, made during the
+  path search as for a repeated extension (PATH-014). The search goes on, so a
+  file rejected today can pass by another path or signature, as you allowed for
+  PATH-023 and PATH-039. One more corner: if a CRL's signer is refused, its CRL is
+  ignored, so a revocation only it lists can be missed beside a clean CRL.")
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 4.1.2.4: "The issuer field MUST contain a non-empty
+    distinguished name (DN)."
+  - Bouncy Castle e03fee0b does not read such a certificate
+    (`TBSCertificate.java:157-168`), a root neither, unless a property is set.
+  - OpenSSL 3a3f1356 accepts it, and refuses it only under
+    `X509_V_FLAG_X509_STRICT` (`crypto/x509/x509_vfy.c:698-700`), where it counts
+    attributes, as rssig does.
+- **Unit tests:** `an_issuer_name_without_an_attribute_is_a_defect` in
+  `engine/src/trust/extensions/tests.rs`;
+  `a_crl_signer_without_an_issuer_name_signs_nothing` in
+  `engine/src/trust/crl_signer/tests.rs`;
+  `an_rdp_signer_without_an_issuer_name_is_refused`,
+  `under_any_a_path_refused_before_its_revocation_reaches_no_work_limit`,
+  `a_path_refused_before_its_revocation_leaves_the_limits_to_the_next_path` and
+  `a_file_refused_before_its_revocation_leaves_the_source_open_for_a_later_file`
+  in `engine/src/tests/crl_signer_retrieval.rs`.
 
 ### PATH-018: An extension is read with an explicit FALSE as not critical
 
@@ -2824,8 +2867,8 @@ empty subtree list or none (50, PATH-023); trailing data (40); a repeated
 extension (30); a bad time (20); bad DER (10); and the search limits and an
 unknown issuer (0). A rejection by rssig's check ranks as the failure it
 stands for: `Unreadable` as bad DER, an intermediate's extensions (PATH-013,
-PATH-014, PATH-006) as trailing data, revocation and unknown revocation
-status as themselves, and a missing keyCertSign (PATH-008) or an anchor that
+PATH-014, PATH-006) and empty issuer name (PATH-050) as trailing data,
+revocation and unknown revocation status as themselves, and a missing keyCertSign (PATH-008) or an anchor that
 stands for no root as an unknown issuer (which PATH-035 reports as the
 missing keyCertSign once any path lacked it), and the signing-time and
 fractional-expiry rejections as validity failures, and a path rejected for
@@ -3043,7 +3086,7 @@ re-encode alike as one candidate, as the file holds it (PATH-032).
 
 This holds of every certificate that was decoded from the input, and so
 of every name an error or a result gives it. The `certificate_sha256` of
-PATH-006, PATH-007, PATH-013, PATH-014, PATH-028, PATH-030 and PATH-035's
+PATH-006, PATH-007, PATH-013, PATH-014, PATH-028, PATH-030, PATH-035 and PATH-050's
 errors and of CRL-054's `invalid_key_usage` (a path certificate, the signer or
 a configured root) is the SHA-256 of those bytes (PATH-T030), so it is
 the `sha256` an error names that certificate by (`details.certificate`,

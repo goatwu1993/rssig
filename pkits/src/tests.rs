@@ -1507,13 +1507,15 @@ fn an_accepted_path_is_an_accepted_search_of_the_layer_that_accepted_it() {
 }
 
 /// Every run of octets in `file` that may be a certificate: a SEQUENCE with
-/// a two-octet length that starts with another.
+/// a two-octet length that starts with another, of a one- or two-octet one.
 fn embedded_sequences(file: &[u8]) -> Vec<Vec<u8>> {
     let mut found = Vec::new();
     let mut at = 0;
     while at + 8 <= file.len() {
         let len = 4 + usize::from(u16::from_be_bytes([file[at + 2], file[at + 3]]));
-        let nested = file[at..at + 2] == [0x30, 0x82] && file[at + 4..at + 6] == [0x30, 0x82];
+        let nested = file[at..at + 2] == [0x30, 0x82]
+            && file[at + 4] == 0x30
+            && matches!(file[at + 5], 0x81 | 0x82);
         match file.get(at..at + len) {
             Some(der) if nested => {
                 found.push(der.to_vec());
@@ -1655,49 +1657,57 @@ fn the_script_refuses_a_corpus_that_fails_its_digests() {
     assert!(stderr.contains("no corpus at"), "{stderr}");
 }
 
-/// An extension defect of the signer comes before the search, and the
-/// engine names it by the `extension` detail the harness reads: the signer
-/// of `bad-path-leaf-critical.exe` marks an extension rssig does not process
-/// critical, so the trust step refuses it in the signer check and compares
-/// no search of its own.
+/// A defect of the signer comes before the search, and the harness reads it
+/// from the error's details: the signer of `bad-path-leaf-critical.exe` marks
+/// an extension rssig does not process critical, and that of
+/// `difference-leaf-without-an-issuer-name.exe` has an empty issuer name, so
+/// the trust step refuses each in the signer check and compares no search of
+/// its own.
 #[test]
-fn a_signers_extension_defect_is_read_as_before_the_search() {
-    let scratch = Scratch::new("extension");
+fn a_signers_defect_is_read_as_before_the_search() {
+    let scratch = Scratch::new("defect");
     let corpus = scratch.corpus();
-    let exe = format!("{}/tests/fixtures/bad-path-leaf-critical.exe", repository());
-    let embedded = embedded_sequences(&std::fs::read(exe).unwrap());
     let row = parse_expected(
         "4.16.2\tinvalid\tunknown-critical-extension\tdefault\tRoot,CA,EE\tRootCRL\tName\n",
     )
     .unwrap()
     .remove(0);
-    let defects: Vec<Verdict> = (0..embedded.len())
-        .map(|leaf| {
-            let mut files = read_files(&corpus, &row).unwrap();
-            files.leaf = embedded[leaf].clone();
-            files.candidates = embedded.clone();
-            files.candidates.remove(leaf);
-            asked(
-                || ask_trust(&files, false, 1_800_000_000, None),
-                Verdict::Panic,
-            )
-        })
-        .filter(|(verdict, _)| {
-            verdict.key() == "certificate_chain_invalid:unknown_critical_extension"
-        })
-        .map(|(verdict, compared)| {
-            assert_eq!(compared.accepted + compared.rejected, 0);
-            verdict
-        })
-        .collect();
-    assert_eq!(defects.len(), 1);
-    assert!(matches!(
-        defects[0],
-        Verdict::Reject {
-            before_search: true,
-            ..
-        }
-    ));
+    for (file, reason) in [
+        ("bad-path-leaf-critical.exe", "unknown_critical_extension"),
+        (
+            "difference-leaf-without-an-issuer-name.exe",
+            "empty_issuer_name",
+        ),
+    ] {
+        let exe = format!("{}/tests/fixtures/{file}", repository());
+        let embedded = embedded_sequences(&std::fs::read(exe).unwrap());
+        let key = format!("certificate_chain_invalid:{reason}");
+        let defects: Vec<Verdict> = (0..embedded.len())
+            .map(|leaf| {
+                let mut files = read_files(&corpus, &row).unwrap();
+                files.leaf = embedded[leaf].clone();
+                files.candidates = embedded.clone();
+                files.candidates.remove(leaf);
+                asked(
+                    || ask_trust(&files, false, 1_800_000_000, None),
+                    Verdict::Panic,
+                )
+            })
+            .filter(|(verdict, _)| verdict.key() == key)
+            .map(|(verdict, compared)| {
+                assert_eq!(compared.accepted + compared.rejected, 0);
+                verdict
+            })
+            .collect();
+        assert_eq!(defects.len(), 1, "{file}");
+        assert!(matches!(
+            defects[0],
+            Verdict::Reject {
+                before_search: true,
+                ..
+            }
+        ));
+    }
 }
 
 /// The totals and the per-section table of docs/pkits.md follow from the

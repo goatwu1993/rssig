@@ -196,6 +196,34 @@ fn a_crl_signer_with_a_name_that_is_no_unicode_text_signs_nothing() {
     assert_eq!(beside(&not_utf8), Ok(()));
 }
 
+/// A CRL signer whose issuer name is empty is on no path (PATH-050; owner,
+/// PATH-T084): its CRL neither clears a certificate nor revokes one that the
+/// issuer's own CRL clears.
+#[test]
+fn a_crl_signer_without_an_issuer_name_signs_nothing() {
+    let judged = |above: &[u8], crls: &[Vec<u8>]| {
+        let mut signer = Cert::ca("X", SIGNER, "P", 7);
+        signer.issuer = above.to_vec();
+        let mut issuer = Cert::ca("P", 7, "R", ROOT);
+        issuer.subject = above.to_vec();
+        let of_signer = crl_under(above, 7, vec![naming(7)], |_| {});
+        let crls = [crls, &[of_signer]].concat();
+        let certificates = [&Cert::ca("X", CA, "R", ROOT), &signer, &issuer];
+        let result = verified_among(&certificates, &crls, &Budget::default());
+        result.map(|_| ()).map_err(|error| error.code)
+    };
+    let clears = [listing("X", SIGNER, AT - 40, None)];
+    let revokes = [
+        listing("X", CA, AT - 50, None),
+        listing("X", SIGNER, AT - 40, Some(LEAF)),
+    ];
+    let (named, empty) = (forge::name("P"), forge::seq(&[]));
+    assert_eq!(judged(&named, &clears), Ok(()));
+    assert_eq!(judged(&empty, &clears), Err(ErrorCode::RevocationUnknown));
+    assert_eq!(judged(&named, &revokes), Err(ErrorCode::CertificateRevoked));
+    assert_eq!(judged(&empty, &revokes), Ok(()));
+}
+
 /// A CRL whose authorityKeyIdentifier has a name that is no Unicode text, which
 /// fails a certificate's path, is used as any other (CRL-044, PATH-T069): alone
 /// it clears the certificate, and its listing revokes it.
