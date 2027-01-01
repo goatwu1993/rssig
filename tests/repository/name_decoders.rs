@@ -22,11 +22,12 @@ use crate::tasks::{read, root};
 /// The types `der` may decode anywhere, as they hold no RDN and no name, by the
 /// last segment of their path. A decoder of any other type, a type parameter
 /// included, is reported.
-const NO_NAME: [&str; 18] = [
+const NO_NAME: [&str; 19] = [
     "AttributeTypeAndValue",
     "BasicConstraints",
     "BitStringRef",
     "ExtendedKeyUsage",
+    "ExtensionOid",
     "GeneralizedTime",
     "Header",
     "IntRef",
@@ -86,12 +87,12 @@ const READ_FROM: [(&str, &str); 3] = [("der", "0.7.10"), ("spki", "0.7.3"), ("x5
 /// written as well, and its calls are not judged.
 const GENERIC: [&str; 2] = ["as_type", "decoded"];
 
-/// What the engine's own certificate, CRL and Name read and write their fields
-/// with (PATH-033), where x509-cert's types did it in x509-cert: the functions
+/// What the engine's own certificate, CRL, Name and extensions that hold names
+/// read and write their fields with (PATH-033), where x509-cert's types did it in x509-cert: the functions
 /// that only a decoder or an encoder of the whole calls, which is judged, and
 /// what each may call it with: the reader or the writer it is given, and not
 /// octets of its own.
-const MODEL: [(&str, [&str; 2]); 2] = [
+const MODEL: [(&str, [&str; 2]); 7] = [
     (
         "x509_model::<impl at engine/src/x509_model.rs>::decode_value",
         ["NestedReader<'_, R>", ">::decode_value::<R>"],
@@ -99,6 +100,29 @@ const MODEL: [(&str, [&str; 2]); 2] = [
     (
         "x509_model::<impl at engine/src/x509_model.rs>::encode_value",
         ["::encode::<impl ::Writer>", "::encode_value::<impl Writer>"],
+    ),
+    (
+        "x509_model::extensions::<impl at engine/src/x509_model.rs>::decode_value",
+        ["NestedReader<'_, R>", ">::decode_value::<R>"],
+    ),
+    (
+        "x509_model::extensions::<impl at engine/src/x509_model.rs>::encode_value",
+        ["::encode::<impl ::Writer>", "::encode_value::<impl Writer>"],
+    ),
+    (
+        "x509_model::extensions::<impl at engine/src/x509_model/extensions.rs>::decode",
+        ["::decode_implicit::<'_, R>", "::decode::<R>"],
+    ),
+    (
+        "x509_model::extensions::<impl at engine/src/x509_model/extensions.rs>::decode_value",
+        ["NestedReader<'_, R>", ">::decode_value::<R>"],
+    ),
+    (
+        "x509_model::extensions::<impl at engine/src/x509_model/extensions.rs>::encode_value",
+        [
+            "::encode::<impl ::Writer>",
+            "::encode_value::<impl ::Writer>",
+        ],
     ),
 ];
 
@@ -145,6 +169,10 @@ const LISTED: [(&str, &str); 34] = [
         "set_order::check::as_x509_cert",
         "<X as Decode<'_>>::from_der",
     ),
+    (
+        "set_order::check::extension_as_x509_cert",
+        "<X as Decode<'_>>::from_der",
+    ),
     // `set_order::judge`, by `judged_as`: the same of a certificate's, its names
     // dropped as they are read, and what it reads them by, from the copy it puts in order.
     ("set_order::judged_as", "<R as Decode<'_>>::from_der"),
@@ -156,10 +184,6 @@ const LISTED: [(&str, &str); 34] = [
     (
         "set_order::read_name_of",
         "<GeneralName as Decode<'_>>::decode::<R>",
-    ),
-    (
-        "set_order::read_compared_rdn",
-        "<RelativeDistinguishedName as Decode<'_>>::from_der",
     ),
     (
         "set_order::read_subtree",
@@ -257,7 +281,7 @@ const LISTED: [(&str, &str); 34] = [
 /// (`enclosing`), the call, and on how many lines of MIR the function and its
 /// closures have it, in each build that has it, so that one more does not pass. A call
 /// is on one line; a function value is on several, so list a call in its place.
-const ENCODED: [(&str, &str, usize); 22] = [
+const ENCODED: [(&str, &str, usize); 24] = [
     // `universal_string`, which puts the tag back.
     ("universal_string::name_der", "<Name as Encode>::to_der", 1),
     (
@@ -281,7 +305,7 @@ const ENCODED: [(&str, &str, usize); 22] = [
     // Names of an extension, where no value is re-tagged.
     (
         "trust::loaded_crl::<impl at engine/src/trust/loaded_crl.rs>::load_as",
-        "<RdnSequence as Encode>::to_der",
+        "<Name as Encode>::to_der",
         1,
     ),
     (
@@ -291,7 +315,7 @@ const ENCODED: [(&str, &str, usize); 22] = [
     ),
     (
         "trust::loaded_crl::comparable",
-        "<RdnSequence as Encode>::to_der",
+        "<Name as Encode>::to_der",
         1,
     ),
     (
@@ -306,7 +330,7 @@ const ENCODED: [(&str, &str, usize); 22] = [
     ),
     (
         "trust::crosscheck::scope_name_holds",
-        "<RdnSequence as Encode>::to_der",
+        "<Name as Encode>::to_der",
         2,
     ),
     (
@@ -356,6 +380,16 @@ const ENCODED: [(&str, &str, usize); 22] = [
     ("set_order::check", "<Name as Encode>::to_der", 1),
     ("set_order::check::as_x509_cert", "<T as Encode>::to_der", 1),
     ("set_order::check::as_x509_cert", "<X as Encode>::to_der", 1),
+    (
+        "set_order::check::extension_as_x509_cert",
+        "<T as Encode>::to_der",
+        1,
+    ),
+    (
+        "set_order::check::extension_as_x509_cert",
+        "<X as Encode>::to_der",
+        1,
+    ),
 ];
 
 /// Whether the function `rustc` wrote is the listed one: the path or an end of

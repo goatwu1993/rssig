@@ -333,7 +333,7 @@ with reason `tsa_name_mismatch`; CRL-T127).
 Any other GeneralName matches a subjectAltName entry whose DER is the same (a
 dNSName in another case does not match), as OpenSSL's `GENERAL_NAME_cmp`
 compares them. The `tsa` field must decode as a GeneralName, and each
-subjectAltName searched as GeneralNames, with x509-cert: the decoder
+subjectAltName searched as GeneralNames: the decoder
 [PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path)
 applies to a path certificate's subjectAltName (one function,
 `trust::subject_alt_name_decodes`), so integrity-only verification does not
@@ -351,9 +351,9 @@ subjectAltName of more than 16,384 entries fails the token, TSA-T006), among
 them:
 an x400Address must be DER at every depth; a dNSName, rfc822Name or URI must be
 IA5; an ediPartyName's DirectoryString has no BMPString or UniversalString; an
-OID (an otherName's type-id, a registeredID) has at most 39 bytes and no arc
-above 2^32-1 (so a `2.25.<UUID>` OID fails); and, in the subjectAltName alone,
-an RDN cannot repeat an attribute (PATH-048). The unit tests pin these; the list is not exhaustive.
+OID (an otherName's type-id, a registeredID) has no arc of 2^128 or more
+(PATH-033); and, in the subjectAltName alone, an RDN cannot repeat an attribute
+(PATH-048). The unit tests pin these; the list is not exhaustive.
 
 A name that matches nothing is `invalid_timestamp` at `timestamp`, reported as
 [TSA-008](#tsa-008-a-tsa-name-mismatch-reports-the-name-and-the-certificate-after-the-token-verifies)
@@ -381,7 +381,10 @@ built, so integrity-only mode checks it too.
   owner, PR #597 (2027-01-01, Claude conversation, PATH-T012, "Read it
   everywhere (Recommended)"): an x400Address is read in both; owner,
   PR #594 (2027-01-01, Claude conversation, PATH-T087, "Read certificate, CRL,
-  token names (Recommended)"): an RDN of the `tsa` name may repeat an attribute
+  token names (Recommended)"): an RDN of the `tsa` name may repeat an attribute;
+  owner, PR #580 (2027-01-01, in the Claude conversation, "Merge, then ALG-T018
+  (Recommended)"): a name's OID may be any DER OID (PATH-033), where one that
+  const-oid refuses failed the token
 - **Pins:** acceptance
 - **Sources:**
   - RFC 3161 section 2.4.2 ([rfc/rfc3161.txt](rfc/rfc3161.txt), lines

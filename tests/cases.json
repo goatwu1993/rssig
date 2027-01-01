@@ -47856,6 +47856,335 @@
       }
     },
     {
+      "id": "path-033-extension-oid-short",
+      "decision": "PATH-033",
+      "input": "good-path-extension-oid-short.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "path-033-parse-extension-oid-short",
+      "decision": "PATH-033",
+      "input": "good-path-extension-oid-short.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/0/certificate/undecoded_extensions",
+          "/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions"
+        ],
+        "contains": {
+          "/results/0/signatures/0/certificate_choices/0/certificate/extended_key_usage/usages/1/oid": "1.2.3",
+          "/results/0/signatures/0/certificate_choices/1/certificate/extended_key_usage/usages/1/oid": "1.2.3"
+        }
+      }
+    },
+    {
+      "id": "path-033-extension-oid-long",
+      "decision": "PATH-033",
+      "input": "good-path-extension-oid-long.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "path-033-parse-extension-oid-long",
+      "decision": "PATH-033",
+      "input": "good-path-extension-oid-long.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/0/certificate/undecoded_extensions",
+          "/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions"
+        ],
+        "contains": {
+          "/results/0/signatures/0/certificate_choices/0/certificate/extended_key_usage/usages/1/oid": "1.2.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1",
+          "/results/0/signatures/0/certificate_choices/1/certificate/extended_key_usage/usages/1/oid": "1.2.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1"
+        }
+      }
+    },
+    {
+      "id": "path-033-extension-oid-root-2",
+      "decision": "PATH-033",
+      "input": "good-path-extension-oid-root-2.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "path-033-parse-extension-oid-root-2",
+      "decision": "PATH-033",
+      "input": "good-path-extension-oid-root-2.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/0/certificate/undecoded_extensions",
+          "/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions"
+        ],
+        "contains": {
+          "/results/0/signatures/0/certificate_choices/0/certificate/extended_key_usage/usages/1/oid": "2.999.1",
+          "/results/0/signatures/0/certificate_choices/1/certificate/extended_key_usage/usages/1/oid": "2.999.1"
+        }
+      }
+    },
+    {
+      "id": "path-033-extension-oid-six-octet-arc",
+      "decision": "PATH-033",
+      "input": "good-path-extension-oid-six-octet-arc.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "path-033-parse-extension-oid-six-octet-arc",
+      "decision": "PATH-033",
+      "input": "good-path-extension-oid-six-octet-arc.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/0/certificate/undecoded_extensions",
+          "/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions"
+        ],
+        "contains": {
+          "/results/0/signatures/0/certificate_choices/0/certificate/extended_key_usage/usages/1/oid": "1.2.34359738369",
+          "/results/0/signatures/0/certificate_choices/1/certificate/extended_key_usage/usages/1/oid": "1.2.34359738369"
+        }
+      }
+    },
+    {
+      "id": "path-033-extension-oid-short-excluded-name",
+      "decision": "PATH-033",
+      "input": "bad-path-extension-oid-short-excluded.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "name_constraint_violation"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-033-crl-key-id-with-a-short-oid-clears-alone",
+      "decision": "PATH-033",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-key-id-oid-short.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "path-033-crl-key-id-with-a-short-oid-names-the-signer-of-a-crl-that-revokes",
+      "decision": "PATH-033",
+      "input": "good-crl-signers.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-issuer-older.crl",
+        "--crl",
+        "fixtures/crl-signer-separate-key-id-oid-short-lists-signer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-033-crl-signer-with-a-short-extension-oid-clears",
+      "decision": "PATH-033",
+      "input": "good-crl-signer-extension-oid-short.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-separate.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "id": "path-033-crl-signer-with-a-short-extension-oid-revokes-beside-an-older-good-crl",
+      "decision": "PATH-033",
+      "input": "good-crl-signer-extension-oid-short.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-issuer-older.crl",
+        "--crl",
+        "fixtures/crl-signer-separate-lists-signer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "path-033-critical-extension-oid-short-is-unknown",
       "decision": "PATH-033",
       "input": "bad-path-leaf-critical-extension-oid-short.exe",
@@ -66812,6 +67141,109 @@
               "policy": {
                 "trust": "roots",
                 "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-006-registered-id-of-a-short-oid-in-the-subject-alt-name-verifies",
+      "decision": "TSA-006",
+      "input": "tsa-good-san-registered-id-short.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "timestamp": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-006-directory-name-with-a-short-oid-in-the-subject-alt-name-verifies",
+      "decision": "TSA-006",
+      "input": "tsa-good-san-directory-name-oid-short.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "timestamp": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-003-short-purpose-beside-time-stamping-is-not-exclusive",
+      "decision": "TSA-003",
+      "input": "tsa-eku-mixed-short.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/good.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_eku_not_exclusive"
+                }
               }
             }
           ]

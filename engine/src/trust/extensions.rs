@@ -8,10 +8,11 @@ use super::policy;
 use crate::domain::{ErrorCode, Stage, VerificationError};
 use crate::report::DecodedCertificate;
 use crate::set_order;
+use crate::x509_model::extensions::AuthorityKeyIdentifier;
 use crate::x509_model::{Certificate, Oid};
 use ::der::oid::AssociatedOid;
 use alloc::{format, vec, vec::Vec};
-use x509_cert::ext::pkix::{AuthorityKeyIdentifier, SubjectKeyIdentifier};
+use x509_cert::ext::pkix::SubjectKeyIdentifier;
 
 /// What a path certificate holds that fails the path.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,10 +64,10 @@ fn has_empty_issuer(cert: &Certificate) -> bool {
 /// subjectKeyIdentifier and authorityKeyIdentifier only to match CRLs, and
 /// processes no SCT list.
 const PROCESSED_EXTENSIONS: [::der::asn1::ObjectIdentifier; 10] = {
-    use x509_cert::ext::pkix::{
-        BasicConstraints, CrlDistributionPoints, ExtendedKeyUsage, KeyUsage, NameConstraints,
-        SubjectAltName,
+    use crate::x509_model::extensions::{
+        CrlDistributionPoints, ExtendedKeyUsage, NameConstraints, SubjectAltName,
     };
+    use x509_cert::ext::pkix::{BasicConstraints, KeyUsage};
     [
         BasicConstraints::OID,
         KeyUsage::OID,
@@ -166,8 +167,8 @@ fn undecodable_extension(root: &Certificate) -> Option<Oid> {
 /// Whether `extension` is an extKeyUsage that decodes and lists a purpose
 /// that is no DER OID.
 fn lists_no_der_oid(extension: &crate::x509_model::Extension) -> bool {
+    use crate::x509_model::extensions::ExtendedKeyUsage;
     use ::der::Decode;
-    use x509_cert::ext::pkix::ExtendedKeyUsage;
     extension.extn_id == ExtendedKeyUsage::OID
         && ExtendedKeyUsage::from_der(extension.extn_value.as_bytes())
             .is_ok_and(|eku| !eku.0.iter().all(|oid| crate::oid::is_exact(oid.as_bytes())))
@@ -177,11 +178,11 @@ fn lists_no_der_oid(extension: &crate::x509_model::Extension) -> bool {
 /// names, in the words of the message for it: `None` for any other
 /// extension, `Some(None)` when it holds.
 fn certificate_extension_defect(oid: &Oid, value: &[u8]) -> Option<Option<&'static str>> {
-    use ::der::Decode;
-    use x509_cert::ext::pkix::{
-        BasicConstraints, CrlDistributionPoints, ExtendedKeyUsage, KeyUsage, NameConstraints,
-        SubjectAltName,
+    use crate::x509_model::extensions::{
+        CrlDistributionPoints, ExtendedKeyUsage, NameConstraints, SubjectAltName,
     };
+    use ::der::Decode;
+    use x509_cert::ext::pkix::{BasicConstraints, KeyUsage};
     fn as_type<T: for<'a> Decode<'a>>(value: &[u8]) -> Option<Option<&'static str>> {
         Some(
             T::from_der(value)
@@ -223,7 +224,7 @@ const NAMELESS_DISTRIBUTION_POINT: &str =
 /// decoder PATH-013 applies to a path certificate's subjectAltName and
 /// TSA-006 to the TSA certificate's when it matches a timestamp's `tsa` name.
 pub(crate) fn subject_alt_name_decodes(value: &[u8]) -> bool {
-    set_order::judge::<x509_cert::ext::pkix::SubjectAltName>(value).is_ok()
+    set_order::judge::<crate::x509_model::extensions::SubjectAltName>(value).is_ok()
 }
 
 /// Fuzzing and tests only (LIMIT-T061): how `value` fails as the extension
@@ -234,8 +235,8 @@ pub(crate) fn subject_alt_name_decodes(value: &[u8]) -> bool {
 #[cfg(any(test, feature = "fuzzing"))]
 pub(crate) fn check_judged(id: u8, value: &[u8]) -> Option<Option<&'static str>> {
     use crate::set_order::certificate_extension_value;
+    use crate::x509_model::extensions::{CrlDistributionPoints, NameConstraints, SubjectAltName};
     use ::der::Error;
-    use x509_cert::ext::pkix::{CrlDistributionPoints, NameConstraints, SubjectAltName};
     // What the value decoded whole is, if judging it fails as decoding it does.
     fn alike<T>(
         judged: core::result::Result<bool, Error>,
@@ -246,7 +247,7 @@ pub(crate) fn check_judged(id: u8, value: &[u8]) -> Option<Option<&'static str>>
     }
     /// Whether `point` has no distributionPoint and no cRLIssuer that holds
     /// a name (PATH-038).
-    fn names_no_crl(point: &x509_cert::ext::pkix::crl::dp::DistributionPoint) -> bool {
+    fn names_no_crl(point: &crate::x509_model::extensions::DistributionPoint) -> bool {
         let issuers = point.crl_issuer.iter().flatten();
         point.distribution_point.is_none() && issuers.count() == 0
     }
@@ -391,7 +392,7 @@ pub(super) fn carries_eku(cert: &DecodedCertificate) -> bool {
         .extensions
         .iter()
         .flatten()
-        .any(|extension| extension.extn_id == x509_cert::ext::pkix::ExtendedKeyUsage::OID)
+        .any(|extension| extension.extn_id == crate::x509_model::extensions::ExtendedKeyUsage::OID)
 }
 
 pub(super) fn has_extension(cert: &Certificate, oid: &str) -> bool {

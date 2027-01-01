@@ -12,8 +12,8 @@
 //! number, a time, a name value) is x509-cert's or `der`'s own type, and the
 //! derive is the one x509-cert uses, so all else decodes, fails and encodes as
 //! theirs, but for an RDN that repeats an attribute, which is read (PATH-048):
-//! `the_model_reads_what_x509_cert_reads`. An extension's value is still read
-//! with x509-cert's types (`crate::set_order`).
+//! `the_model_reads_what_x509_cert_reads`. The names, purposes
+//! and key identifier of an extension are read with the types of `extensions`.
 #[cfg(feature = "verify-core")]
 use ::der::{Decode, Error, oid::AssociatedOid};
 use ::der::{
@@ -63,7 +63,8 @@ impl Oid {
     }
 
     /// It as const-oid holds it; `None` when const-oid does not. For comparing
-    /// it with the OIDs the engine names and for x509-cert, never for its text.
+    /// it with the OIDs the engine names and for x509-cert, and to
+    /// tell which an extension may hold padded (`extensions`), never for its text.
     #[cfg(feature = "verify-core")]
     pub(crate) fn held(&self) -> Option<ObjectIdentifier> {
         ObjectIdentifier::from_bytes(self.as_bytes()).ok()
@@ -120,22 +121,32 @@ impl FixedTag for Oid {
     const TAG: Tag = Tag::ObjectIdentifier;
 }
 
-impl<'a> DecodeValue<'a> for Oid {
-    fn decode_value<R: Reader<'a>>(reader: &mut R, header: Header) -> ::der::Result<Self> {
+impl Oid {
+    /// The octets of an OBJECT IDENTIFIER, whatever they are.
+    fn read<'a, R: Reader<'a>>(reader: &mut R, header: Header) -> ::der::Result<Self> {
         let length = usize::try_from(header.length)?;
         let mut octets = [0; IN_PLACE];
-        let oid = if let Some(place) = octets.get_mut(..length) {
-            Self::of(reader.read_into(place)?)
-        } else {
-            // Asked before room is made for what the length says.
-            if header.length > reader.remaining_len() {
-                return Err(reader.error(ErrorKind::Incomplete {
-                    expected_len: (reader.position() + header.length)?,
-                    actual_len: reader.input_len(),
-                }));
+        if let Some(place) = octets.get_mut(..length) {
+            return Ok(Self::of(reader.read_into(place)?));
+        }
+        // Asked before room is made for what the length says.
+        if header.length > reader.remaining_len() {
+            // As const-oid asks for one it has room for, so that the error is the same.
+            if let Some(room) = [0; 39].get_mut(..length) {
+                reader.read_into(room)?;
             }
-            Self(Octets::Long(reader.read_vec(header.length)?.into()))
-        };
+            return Err(reader.error(ErrorKind::Incomplete {
+                expected_len: (reader.position() + header.length)?,
+                actual_len: reader.input_len(),
+            }));
+        }
+        Ok(Self(Octets::Long(reader.read_vec(header.length)?.into())))
+    }
+}
+
+impl<'a> DecodeValue<'a> for Oid {
+    fn decode_value<R: Reader<'a>>(reader: &mut R, header: Header) -> ::der::Result<Self> {
+        let oid = Self::read(reader, header)?;
         if !crate::oid::is_exact(oid.as_bytes()) {
             return Err(reader.error(ErrorKind::OidMalformed));
         }
@@ -193,6 +204,15 @@ impl AttributeTypeAndValue {
 /// A type that is its one member, which it is read and written as.
 macro_rules! is_its_member {
     ($outer:ty: $inner:ty) => {
+        is_its_member!($outer: $inner, unordered);
+
+        impl ValueOrd for $outer {
+            fn value_cmp(&self, other: &Self) -> ::der::Result<Ordering> {
+                self.0.value_cmp(&other.0)
+            }
+        }
+    };
+    ($outer:ty: $inner:ty, unordered) => {
         impl FixedTag for $outer {
             const TAG: Tag = <$inner as FixedTag>::TAG;
         }
@@ -212,14 +232,11 @@ macro_rules! is_its_member {
                 self.0.encode_value(writer)
             }
         }
-
-        impl ValueOrd for $outer {
-            fn value_cmp(&self, other: &Self) -> ::der::Result<Ordering> {
-                self.0.value_cmp(&other.0)
-            }
-        }
     };
 }
+
+#[cfg(feature = "verify-core")]
+pub(crate) mod extensions;
 
 /// An RDN, its attributes in DER order. Equal ones are all kept, where `der`'s own
 /// SET OF refuses them (PATH-048).

@@ -4,6 +4,7 @@
 //! the default one).
 pub use crate::domain::CrlSourceErrorKind;
 use crate::x509_model::Certificate;
+use crate::x509_model::extensions::{CrlDistributionPoints, DistributionPointName, GeneralName};
 use crate::{
     TrustStore,
     asked::AskedCertificate,
@@ -12,10 +13,6 @@ use crate::{
     verify::{VerifyOptions, budget::Budget, verify_inner_budget},
 };
 use std::collections::{BTreeMap, BTreeSet};
-use x509_cert::ext::pkix::{
-    CrlDistributionPoints,
-    name::{DistributionPointName, GeneralName},
-};
 
 /// The most bytes of one CRL body the engine accepts from a source.
 pub const MAX_CRL_BYTES: usize = 8 * 1024 * 1024;
@@ -5512,6 +5509,31 @@ mod tests {
             .unwrap()
             .extn_value = ::der::asn1::OctetString::new(tlv(0x30, &points)).unwrap();
         cert
+    }
+    /// PATH-033 (ALG-T018): a point beside a name of an OID const-oid refuses
+    /// (1.2.3) is asked.
+    #[test]
+    fn a_uri_beside_a_name_of_a_short_oid_is_listed() {
+        const URI: &str = "http://crl.invalid/a.crl";
+        let uri = [&[0x86, 24][..], URI.as_bytes()].concat();
+        assert_eq!(URI.len(), 24);
+        let names = [&[0x88, 2, 0x2a, 3][..], &uri].concat();
+        let wrapped = |tag: u8, body: &[u8]| {
+            let length = u8::try_from(body.len()).unwrap();
+            assert!(length < 128);
+            [&[tag, length][..], body].concat()
+        };
+        let point = wrapped(0x30, &wrapped(0xa0, &wrapped(0xa0, &names)));
+        let mut cert = signer_with_points("d", 1);
+        let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
+        let points = extensions
+            .iter_mut()
+            .find(|e| e.extn_id.to_string() == "2.5.29.31")
+            .unwrap();
+        points.extn_value = ::der::asn1::OctetString::new(wrapped(0x30, &point)).unwrap();
+        let listed = listed_points(&cert, false).unwrap();
+        assert_eq!(listed.len(), 2);
+        assert!(matches!(&listed[1], Ok(uri) if uri == URI));
     }
     #[test]
     fn diagnostics_for_unusable_names_are_bounded_per_certificate() {

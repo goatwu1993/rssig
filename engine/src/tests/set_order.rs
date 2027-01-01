@@ -9,7 +9,7 @@ use crate::set_order::{
     HoldsNames, Shape, authority_key, certificate_extension_value, extension_value, given_by_judge,
 };
 use crate::universal_string::{Kind, readable};
-use x509_cert::ext::pkix;
+use crate::x509_model::extensions;
 
 /// The order a SET OF's members are written in.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -141,16 +141,16 @@ impl<const SHAPE: u8> ::der::oid::AssociatedOid for Given<SHAPE> {
 
 impl<const SHAPE: u8> HoldsNames for Given<SHAPE> {
     const SHAPE: Shape = match SHAPE {
-        0 => <pkix::SubjectAltName as HoldsNames>::SHAPE,
-        1 => <pkix::IssuerAltName as HoldsNames>::SHAPE,
-        2 => <pkix::NameConstraints as HoldsNames>::SHAPE,
-        3 => <pkix::CrlDistributionPoints as HoldsNames>::SHAPE,
-        4 => <pkix::crl::dp::IssuingDistributionPoint as HoldsNames>::SHAPE,
-        _ => <pkix::AuthorityKeyIdentifier as HoldsNames>::SHAPE,
+        0 => <extensions::SubjectAltName as HoldsNames>::SHAPE,
+        1 => <extensions::IssuerAltName as HoldsNames>::SHAPE,
+        2 => <extensions::NameConstraints as HoldsNames>::SHAPE,
+        3 => <extensions::CrlDistributionPoints as HoldsNames>::SHAPE,
+        4 => <extensions::IssuingDistributionPoint as HoldsNames>::SHAPE,
+        _ => <extensions::AuthorityKeyIdentifier as HoldsNames>::SHAPE,
     };
 }
 
-/// What x509-cert is given of an extension's value, whether it is decoded whole
+/// What the decoder is given of an extension's value, whether it is decoded whole
 /// or judged one element at a time.
 fn of_extension<const SHAPE: u8>(value: &[u8]) -> Vec<u8> {
     let given = extension_value::<Given<SHAPE>>(value).unwrap().0;
@@ -160,12 +160,12 @@ fn of_extension<const SHAPE: u8>(value: &[u8]) -> Vec<u8> {
     given
 }
 
-/// What x509-cert is given of an encoding of `kind`.
+/// What the decoder is given of an encoding of `kind`.
 fn of(kind: Kind) -> impl Fn(&[u8]) -> Vec<u8> {
     move |der| readable(der, kind).unwrap().into_owned()
 }
 
-/// A place an RDN is decoded: what x509-cert is given there, and the encoding
+/// A place an RDN is decoded: what the decoder is given there, and the encoding
 /// that holds an RDN of these contents.
 type Place = (
     &'static str,
@@ -255,7 +255,7 @@ fn places() -> Vec<Place> {
     ]
 }
 
-/// What each of `places` gives x509-cert of an RDN of `count` attributes out
+/// What each of `places` gives the decoder of an RDN of `count` attributes out
 /// of order is what it gives of one in order, of one length and of many.
 fn assert_given_in_order(places: &[Place], count: usize) {
     for rdn in [wide_rdn, mixed_rdn] {
@@ -277,7 +277,7 @@ fn assert_given_in_order(places: &[Place], count: usize) {
 /// is given each RDN in order, however wide: here past the 16,384 elements
 /// `Node::children` reads. The time it saves is `set_order_figures`'s.
 #[test]
-fn x509_cert_is_handed_every_rdn_in_order() {
+fn the_decoder_is_handed_every_rdn_in_order() {
     assert_given_in_order(&places(), 16_500);
 }
 
@@ -375,8 +375,8 @@ fn orders(items: &[Vec<u8>]) -> Vec<Vec<Vec<u8>>> {
         .collect()
 }
 
-/// LIMIT-T051: x509-cert reads what is put in order as it reads what was
-/// written: the same value or the same error at the same octet, of attributes
+/// LIMIT-T051: what is put in order is read as what was written is, by the
+/// engine's types and by x509-cert's: the same value or the same error at the same octet, of attributes
 /// that differ in their type, their value's type, its length and its octets,
 /// of a repeated one, of one that does not decode, and of a value that holds a
 /// SET of its own.
@@ -558,7 +558,7 @@ fn a_certificate_extension_is_read_only_with_its_fields_once_and_in_order() {
             seq(&points),
             seq(&[points[1].clone(), points[0].clone()]),
         ] {
-            let read = read_by::<pkix::CrlDistributionPoints>(&value);
+            let read = read_by::<extensions::CrlDistributionPoints>(&value);
             assert_eq!(read, expected, "{value:02x?}");
         }
     }
@@ -577,7 +577,7 @@ fn a_certificate_extension_is_read_only_with_its_fields_once_and_in_order() {
         (vec![serial.clone(), serial.clone()], FAILS),
     ] {
         let value = seq(&fields);
-        let read = read_by::<pkix::AuthorityKeyIdentifier>(&value);
+        let read = read_by::<extensions::AuthorityKeyIdentifier>(&value);
         assert_eq!(read, expected, "{value:02x?}");
     }
     let subtree = |rest: &[Vec<u8>]| seq(&[&[tlv(0x82, b"a")][..], rest].concat());
@@ -603,7 +603,7 @@ fn a_certificate_extension_is_read_only_with_its_fields_once_and_in_order() {
         (vec![list(0xa1, &[maximum.clone(), minimum.clone()])], FAILS),
     ] {
         let value = seq(&fields);
-        let read = read_by::<pkix::NameConstraints>(&value);
+        let read = read_by::<extensions::NameConstraints>(&value);
         assert_eq!(read, expected, "{value:02x?}");
     }
 }
@@ -620,7 +620,7 @@ fn a_general_names_is_read_in_any_order_and_never_with_misordered_fields() {
         tlv(0x81, b"c"),
         tlv(0x82, b"b"),
     ];
-    let read = read_by::<pkix::SubjectAltName>(&seq(&names));
+    let read = read_by::<extensions::SubjectAltName>(&seq(&names));
     assert_eq!(read, (true, true));
     let assigner = tlv(0xa0, &tlv(0x0c, b"a"));
     let party = tlv(0xa1, &tlv(0x0c, b"p"));
@@ -635,7 +635,7 @@ fn a_general_names_is_read_in_any_order_and_never_with_misordered_fields() {
         (vec![party.clone(), party.clone()], false),
     ] {
         let value = seq(&[tlv(0xa5, &fields.concat())]);
-        let read = read_by::<pkix::SubjectAltName>(&value);
+        let read = read_by::<extensions::SubjectAltName>(&value);
         assert_eq!(read, (expected, expected), "{value:02x?}");
     }
 }
@@ -684,31 +684,31 @@ fn an_extension_with_a_name_that_is_no_unicode_text_is_not_read() {
         (
             17,
             |rdns| seq(&[general_names(rdns)]),
-            read::<pkix::SubjectAltName>,
+            read::<extensions::SubjectAltName>,
         ),
         (
             18,
             |rdns| seq(&[general_names(rdns)]),
-            read::<pkix::IssuerAltName>,
+            read::<extensions::IssuerAltName>,
         ),
         (
             30,
             |rdns| seq(&[tlv(0xa0, &seq(&[tlv(0xa4, &tlv(0x30, rdns))]))]),
-            read::<pkix::NameConstraints>,
+            read::<extensions::NameConstraints>,
         ),
         (
             30,
             |rdns| seq(&[tlv(0xa1, &seq(&[tlv(0xa4, &tlv(0x30, rdns))]))]),
-            read::<pkix::NameConstraints>,
+            read::<extensions::NameConstraints>,
         ),
-        (31, point[0], read::<pkix::CrlDistributionPoints>),
-        (31, point[1], read::<pkix::CrlDistributionPoints>),
-        (31, point[2], read::<pkix::CrlDistributionPoints>),
-        (35, key, read::<pkix::AuthorityKeyIdentifier>),
+        (31, point[0], read::<extensions::CrlDistributionPoints>),
+        (31, point[1], read::<extensions::CrlDistributionPoints>),
+        (31, point[2], read::<extensions::CrlDistributionPoints>),
+        (35, key, read::<extensions::AuthorityKeyIdentifier>),
         (
             28,
             |rdns| seq(&[dp_full_name(&[general_names(rdns)])]),
-            read::<pkix::crl::dp::IssuingDistributionPoint>,
+            read::<extensions::IssuingDistributionPoint>,
         ),
     ];
     let utf8 = rdn_of(0x0c, &[b'a', 0xff]);
@@ -762,7 +762,7 @@ fn an_extension_with_a_name_that_is_no_unicode_text_is_not_read() {
     // Of two such attributes in one name, the octet of the first.
     let value = seq(&[general_names(&[&utf8[..], &surrogate].concat())]);
     let first = value.windows(4).position(|w| w == [0x0c, 2, b'a', 0xff]);
-    for error in read::<pkix::SubjectAltName>(&value) {
+    for error in read::<extensions::SubjectAltName>(&value) {
         let position = error.expect("refused").position();
         let position = position.map(|at| usize::try_from(at).unwrap());
         assert_eq!(position, Some(first.unwrap()), "{value:02x?}");
@@ -773,7 +773,7 @@ fn an_extension_with_a_name_that_is_no_unicode_text_is_not_read() {
         [text[0].clone(), utf8.clone()].concat(),
         tlv(0x31, &[attribute(3, b"a"), attribute(10, &[0xff])].concat()),
     ] {
-        let read = read_by::<pkix::SubjectAltName>(&seq(&[general_names(&rdns)]));
+        let read = read_by::<extensions::SubjectAltName>(&seq(&[general_names(&rdns)]));
         assert_eq!(read, (false, false), "{rdns:02x?}");
     }
 }

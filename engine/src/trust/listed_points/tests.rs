@@ -343,6 +343,12 @@ fn lists() -> Vec<Vec<Extension>> {
     // An x400Address beside a URI.
     let x400 = tlv(0xa3, &tlv(0x30, &[]));
     lists.push(vec![listing(&[listed(&[full_name(&[
+        x400.clone(),
+        uri("http://b/"),
+    ])])])]);
+    // And one beside a registeredID of an OID const-oid refuses, 1.2.3 (ALG-T018).
+    lists.push(vec![listing(&[listed(&[full_name(&[
+        tlv(0x88, &[0x2a, 3]),
         x400,
         uri("http://b/"),
     ])])])]);
@@ -1197,12 +1203,12 @@ fn no_certificate_keeps_more_than_eight_times_its_octets() {
         assert!(names > 2 * octets || most > 6, "{names} of {octets}");
         assert!(kept <= most * octets + 1_024, "{what}: {kept} of {octets}");
     }
-    // A TSA's subjectAltNames (LIMIT-T068): the shortest directoryNames that differ,
-    // of 15 octets, each kept as a digest and two counts, then as many empty ones,
+    // A TSA's subjectAltNames (LIMIT-T068): directoryNames that differ, of 14
+    // octets, one over the shortest, each kept as a digest, then as many empty ones,
     // which are kept once.
     let short = |n: u16| {
         let [a, b] = [(n >> 7) as u8 & 0x7f, n as u8 & 0x7f];
-        let rdn = tlv(0x31, &tlv(0x30, &[6, 3, 0x2a, a, b, 4, 0]));
+        let rdn = tlv(0x31, &tlv(0x30, &[6, 1, a, 4, 1, b]));
         tlv(0xa4, &tlv(0x30, &rdn))
     };
     let distinct: Vec<u8> = (0..3_000).flat_map(short).collect();
@@ -1214,7 +1220,7 @@ fn no_certificate_keeps_more_than_eight_times_its_octets() {
         ([distinct.clone(), distinct].concat(), 3_000),
     ] {
         let names = tlv(0x30, &names);
-        let room = names.len() / 15;
+        let room = names.len() / 13;
         let names = extension("2.5.29.17", &names);
         let (_, cert, _) = chain_under(&x, 1, &[names]);
         let before = cert.scope().kept().0;

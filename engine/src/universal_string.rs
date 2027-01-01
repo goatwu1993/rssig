@@ -638,11 +638,11 @@ mod tests {
     fn an_extension_name_with_a_universal_string_does_not_decode() {
         use ::der::Decode;
         let san = tlv(0x30, &tlv(0xa4, &name(0x1c, &ucs4("rssig"))));
-        assert!(x509_cert::ext::pkix::SubjectAltName::from_der(&san).is_err());
+        assert!(crate::x509_model::extensions::SubjectAltName::from_der(&san).is_err());
         // The same name written as a UTF8String decodes, so the string type
         // is what refuses it.
         let utf8 = tlv(0x30, &tlv(0xa4, &name(0x0c, b"rssig")));
-        assert!(x509_cert::ext::pkix::SubjectAltName::from_der(&utf8).is_ok());
+        assert!(crate::x509_model::extensions::SubjectAltName::from_der(&utf8).is_ok());
     }
 
     /// An RDN of the given `(type, tag, content)` attributes.
@@ -813,8 +813,8 @@ mod tests {
             }
             assert!(name_from_der(named).is_ok());
         }
-        // A GeneralName is x509-cert's, which reads no such type.
-        for named in [&visible, &beside] {
+        // A GeneralName's may hold one.
+        for named in [&visible, &beside, &short, &long] {
             assert!(judge_general_name(&tlv(0xa4, named)).is_ok());
         }
         assert!(readable(&certificate(&other, &other), Kind::Certificate).is_ok());

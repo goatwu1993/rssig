@@ -274,7 +274,7 @@ fn verify_trust(
     options: &VerifyOptions<'_>,
     budget: &Budget,
 ) -> Result<crate::trust::Trusted> {
-    use x509_cert::ext::pkix::ExtendedKeyUsage;
+    use crate::x509_model::extensions::ExtendedKeyUsage;
     // Without a configured root every format reports `untrusted_root` before
     // judging the signer (PATH-001, PATH-013, PATH-014, PATH-006, PATH-050):
     // ask `verify` once, as the other formats do, before the EKU is read
@@ -320,6 +320,8 @@ fn verify_trust(
                 .is_some_and(|(_, u)| u.0.iter().any(|v| v.as_bytes() == *eku))
         })
         .collect();
+    // Each search decodes the list again, which takes many times its octets.
+    drop(usage);
     for (tried, eku) in accepted.iter().enumerate() {
         match store.verify(
             crate::trust::ChainRequest {
@@ -398,9 +400,9 @@ fn no_accepted_usage(leaf: &DecodedCertificate) -> Result<VerificationError> {
 /// the same results, and its failure differs only in the `required_eku` it
 /// names. Any such extension, however malformed, counts as steering.
 fn usage_steers_the_path(leaf: &DecodedCertificate, certificates: &[DecodedCertificate]) -> bool {
+    use crate::x509_model::extensions::ExtendedKeyUsage;
     use ::der::oid::AssociatedOid;
     use alloc::collections::{BTreeMap, BTreeSet};
-    use x509_cert::ext::pkix::ExtendedKeyUsage;
     // Names are compared re-encoded, as the builder compares them (see
     // above), by their keys (`CanonicalName::key`). Each certificate is
     // looked up once, so the work is linear in the certificates, and its

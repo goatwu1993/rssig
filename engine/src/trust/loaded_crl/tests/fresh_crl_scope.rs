@@ -7,9 +7,8 @@ use crate::trust::loaded_crl::*;
 use crate::trust::*;
 use crate::x509_model::Extension;
 use crate::x509_model::TbsCertList;
-use x509_cert::ext::pkix::{
-    CrlDistributionPoints, IssuerAltName,
-    crl::dp::{DistributionPoint, IssuingDistributionPoint},
+use crate::x509_model::extensions::{
+    CrlDistributionPoints, DistributionPoint, IssuerAltName, IssuingDistributionPoint,
 };
 
 fn points(tbs: &TbsCertList) -> impl Iterator<Item = &Extension> {

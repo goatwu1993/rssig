@@ -51,15 +51,13 @@ use super::{
     rssig_path::name_header,
     written_names::{issuer_alt_names, relative_name},
 };
+use crate::x509_model::extensions::{
+    CrlDistributionPoints, DistributionPoint, DistributionPointName, GeneralName,
+};
 use ::der::oid::AssociatedOid;
 use alloc::{boxed::Box, rc::Rc, string::String, vec, vec::Vec};
 use anyhow::Result;
 use core::cell::{Cell, OnceCell, RefCell};
-use x509_cert::ext::pkix::{
-    CrlDistributionPoints,
-    crl::dp::DistributionPoint,
-    name::{DistributionPointName, GeneralName},
-};
 
 /// The most issuer-relative points a certificate may list for a CRL's
 /// issuingDistributionPoint to be matched with it (CRL-010; owner,
@@ -305,7 +303,7 @@ impl RelativeName {
     fn of(
         point: usize,
         base: Option<CanonicalName>,
-        rdn: &x509_cert::name::RelativeDistinguishedName,
+        rdn: &crate::x509_model::extensions::RelativeDistinguishedName,
         written: Option<&[u8]>,
     ) -> Option<Self> {
         use ::der::Encode;
@@ -567,7 +565,7 @@ impl CertificateScope {
     }
 
     fn alternatives(&self, cert: &DecodedCertificate) -> Option<&ScopeNames> {
-        use x509_cert::ext::pkix::IssuerAltName;
+        use crate::x509_model::extensions::IssuerAltName;
         self.alternatives
             .get_or_init(|| {
                 let tbs = &cert.tbs_certificate;
@@ -591,7 +589,7 @@ impl CertificateScope {
     /// Whether each name of the certificate's issuer and of its points is
     /// [`PointName::plain`].
     fn plain(&self, cert: &DecodedCertificate) -> bool {
-        use x509_cert::ext::pkix::CrlDistributionPoints;
+        use crate::x509_model::extensions::CrlDistributionPoints;
         *self.plain.get_or_init(|| {
             let points = extension::<CrlDistributionPoints>(&cert.tbs_certificate);
             let points = points.ok().flatten();
@@ -1206,7 +1204,7 @@ fn written_points(cert: &crate::x509_model::Certificate) -> Vec<Node<'_>> {
         .unwrap_or_default()
 }
 
-/// [`written_points`] when a name of `points`, which x509-cert decoded, may be
+/// [`written_points`] when a name of `points`, as decoded, may be
 /// an x400Address, which stands there as an iPAddress
 /// (`crate::set_order::readable`); none otherwise.
 pub(super) fn points_with_x400_addresses<'a>(

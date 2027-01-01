@@ -1301,6 +1301,20 @@ and that of a CRL entry, over 39 octets, by `oid_length` and `oid_sha256` in pla
   reads it ([CertificateChoices](#certificatechoices)).
 - `retrieval::crl_distribution_points` takes an `&x509::Certificate`.
 
+#### An extension's value may hold any DER OID
+
+A certificate whose subjectAltName, extKeyUsage, nameConstraints,
+cRLDistributionPoints or authorityKeyIdentifier holds an OID of the kinds above
+no longer fails its path (`details.reason` `malformed_extension`), nor a
+timestamp whose `tsa` name or signing certificate attribute does
+(`ErrorCode::InvalidTimestamp`), and a CRL whose authorityKeyIdentifier does is
+used, so a file can now verify, or fail as revoked
+([PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets)).
+`extended_key_usage` lists such a purpose, at any length, and
+`undecoded_extensions` no longer names the extension for it. A TSA certificate
+with one beside timeStamping fails as `ErrorCode::InvalidEku`, not as a
+malformed extension. No API changes.
+
 #### A security catalog verifies by its own signature
 
 A security catalog (`.cat`) was `ErrorCode::UnsupportedFormat` with

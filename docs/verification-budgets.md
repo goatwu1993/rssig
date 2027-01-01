@@ -259,7 +259,8 @@ For a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   before the path builder refuses it for its length (PATH-016), and a TSA's
   subjectAltName in integrity-only verification too (TSA-006). Each is judged
   one element at a time and never held as a list, which took up to 53 times its
-  octets (LIMIT-T061). OpenSSL and Bouncy Castle decode each whole and have no
+  octets (LIMIT-T061). An extKeyUsage is decoded as a list, one copy at a time.
+  OpenSSL and Bouncy Castle decode each whole and have no
   limit for its length, but OpenSSL reads no more than 1 MiB of any one name, one
   inside a GeneralName included (`x509_name_ex_d2i`, `crypto/x509/x_name.c:24` and
   `:163-164`, and `crypto/x509/v3_genn.c:39`, at 3a3f1356), as PATH-041 says of an issuer and a
@@ -344,14 +345,19 @@ extensions, and each says how its file ends. Each row prints its figure with
 (ulimit -v 9000000; RSSIG_FIGURE_ONLY="(l)" cargo test --release --locked -p rssig-engine --lib held_memory_figures -- --ignored --nocapture)
 ```
 
-The most they hold, on 2026-12-24, and of a TSA on 2026-12-29:
+The most they hold, on 2026-12-24, and of a TSA on 2026-12-29; those with OIDs of
+one octet, which ALG-T018 reads, on 2027-01-01:
 
 | Row | Holds | Times the file | Held to |
 | --- | --- | --- | --- |
 | (l) one RDN, in an MSI, 126 MB | 2,073 MB | 16.3 | 40 |
 | (l) one RDN, in a PE, 23 MB | 334 MB | 14.6 | 40 |
 | (l) a TSA of one RDN that is compared, in an MSI, 126 MB; the file fails | 2,074 MB | 16.3 | 40 |
-| (l) a TSA of the shortest directoryNames that differ, in an MSI, 126 MB; verifies | 1,545 MB | 12.2 | 15 |
+| (l) the same, of types of one octet | 2,205 MB | 17.4 | 40 |
+| (l) a `tsa` field of one RDN that repeats an attribute of a type of one octet, in an MSI, 126 MB; the file fails | 2,400 MB | 18.9 | 40 |
+| (l) one RDN of types of one octet, in an MSI, 126 MB | 1,996 MB | 15.7 | 40 |
+| (l) purposes of one octet, in an MSI, 126 MB | 1,646 MB | 13.0 | 15 |
+| (l) a TSA of directoryNames that differ, of 14 octets, in an MSI, 126 MB; verifies | 926 MB | 7.3 | 15 |
 | (l) empty names, in an MSI that verifies for integrity only, 126 MB | 1,145 MB | 9.0 | 15 |
 | (l) a TSA of a long name before the one that matches, in a PE, 127 MB | 892 MB | 7.0 | 15 |
 

@@ -848,8 +848,8 @@ to a CRL's issuer, holding a BMPString or UTF8String that is no Unicode text
     holding a byte above 0x7F. rssig's decoder (`der` 0.7, `Ia5StringRef`)
     rejects it: X.680 defines IA5String as the 7-bit IA5 set, so the value is
     malformed, and rssig takes the fail-closed reading.
-  - Not followed: rssig decodes each value with `x509-cert` 0.2 as strict
-    DER, as RFC 5280 section 4.1 requires of a certificate; OpenSSL's d2i
+  - Not followed: rssig decodes each value with `x509-cert` 0.2, or as it
+    does but for an OID (PATH-033), as strict DER, as RFC 5280 section 4.1 requires of a certificate; OpenSSL's d2i
     also accepts some BER (a BOOLEAN TRUE other than 0xFF, a non-minimal
     INTEGER). And `x509-cert`'s DirectoryString has no BMPString or
     UniversalString, so an ediPartyName in a subjectAltName,
@@ -3232,13 +3232,22 @@ algorithm and the outer `signatureAlgorithm`), of the attribute types of its
 issuer and subject names, and of its extension ids, a CRL entry's too. The
 OIDs inside a parameter, a name value or an extension's value are not read
 here: each is judged where it is used (ALG-T007, PATH-T044, PATH-013,
-PATH-028). The one a report prints is an extKeyUsage purpose, which the report
+PATH-028).
+
+An OID in an extension's value, a TSTInfo `tsa` name or an ESSCertID's issuer
+(an extKeyUsage purpose, a name's attribute type, an otherName's type-id or a
+registeredID) is read at any length there too
+(`engine/src/x509_model/extensions.rs`), and refused where a certificate's own
+is, but for a padded one that const-oid holds: it stays read, and is no other
+OID, since refusing a CRL's key identifier or its signer's extension for it
+could hide a revocation. An issuerAltName and a CRL's issuingDistributionPoint with an OID const-oid refuses
+are read by CRL-010's own reader instead. Of these a report prints an
+extKeyUsage purpose, which the report
 checks itself: a purpose that is no DER OID (`2b 06 01 05 05 07 03 80 08`,
 timeStamping with a padded arc) makes the extension one the report cannot
-decode (PATH-015, `malformed_extension`, no `extended_key_usage`), as a purpose
-const-oid refuses does, and the path is judged by the purposes' octets as
-before; a configured root with such an extension fails the path that ends at it
-(PATH-013).
+decode (PATH-015, `malformed_extension`, no `extended_key_usage`), and the path
+is judged by the purposes' octets as before; a configured root with such an
+extension fails the path that ends at it (PATH-013).
 
 x509-cert, whose fields and decoders the engine otherwise uses, holds an OID as
 const-oid 0.9.6 does, which fails three ways:
@@ -3275,7 +3284,10 @@ CRL-060), and a key or signature of such an algorithm verifies nothing.
   arcs of 2^32 and more up to the 128-bit reader limit, a first sub-identifier of
   120 or more), as OpenSSL and Bouncy Castle do and as for the TSTInfo policy
   (TSA-005) and the CMS envelope (CMS-016); refuse only a non-minimal encoding.
-  The ones x509-cert refuses were a move from reject to accept (ALG-T009).
+  The ones x509-cert refuses were a move from reject to accept (ALG-T009);
+  owner, PR #580 (2027-01-01, in the Claude conversation, "Merge, then ALG-T018
+  (Recommended)"): the same in a certificate's extensions, a CRL's key
+  identifier, a purpose and a timestamp's names, from reject to accept too.
 - **Pins:** acceptance
 - **Sources:**
   - X.690 8.19.2: the first octet of a subidentifier is never 0x80;
@@ -3288,14 +3300,11 @@ CRL-060), and a key or signature of such an algorithm verifies nothing.
     read an arc of 2^32 or more exactly, as rssig does here.
   - Written argument: one boundary, `oid::certificate_from_der` and
     `oid::crl_from_der`, so that no certificate or CRL is decoded without the
-    check; a source scan pins that nothing else decodes one. Its types differ
-    from x509-cert's in the OID and in an RDN that repeats an attribute
+    check; a source scan pins that nothing else decodes one. Its types, and
+    those of an extension's names, purposes and key identifier, differ
+    from x509-cert's in the OID, and its own in an RDN that repeats an attribute
     (PATH-048), so that no other reading moves.
-- **Note:** The OIDs inside the value of a certificate's extension but for a policy's, a TSTInfo
-  `tsa` name or an ESSCertID's issuer are still read with x509-cert's types, where
-  they are used, and so is a CRL's authorityKeyIdentifier; a CRL can go unused for
-  one there, and its revocation with it (ALG-T018). A name with a padded OID there is
-  compared as any other. The path
+- **Note:** A name with a padded OID in an extension is compared as any other. The path
   differential and the CRL differential see only what the boundary admits (a
   root is checked by it before webpki reads it). A retrieved CRL body refused
   for its OID is not loaded, and leaves the status of the issuer it claims
@@ -3304,6 +3313,8 @@ CRL-060), and a key or signature of such an algorithm verifies nothing.
 - **Unit tests:**
   `a_certificate_oid_is_read_exactly_or_refused_at_every_position`,
   `a_crl_oid_is_read_exactly_or_refused_at_every_position`,
+  `an_oid_in_an_extensions_value_is_read_exactly_at_every_position`,
+  `a_scope_or_an_issuer_alternative_name_with_such_an_oid_is_read_as_written_alone`,
   `a_repeat_of_an_oid_const_oid_refuses_is_read` (an attribute; an
   extension in `a_repeat_of_any_extension_is_found_and_reported_first`,
   `engine/src/trust/extensions/tests.rs`),

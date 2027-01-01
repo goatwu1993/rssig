@@ -3171,7 +3171,7 @@ fn a_partition_by_role_is_not_proved_by_one_of_too_many_relative_points() {
 fn a_point_is_named_in_full_by_a_full_name_alone() {
     let relative = tlv(0x30, &relative_name("sec10"));
     let read =
-        extension_value::<x509_cert::ext::pkix::crl::dp::IssuingDistributionPoint>(&relative);
+        extension_value::<crate::x509_model::extensions::IssuingDistributionPoint>(&relative);
     assert!(read.unwrap().distribution_point.is_some());
     for (value, in_full) in [
         (tlv(0x30, &tlv(0xa0, &tlv(0xa0, &uri("mine.crl")))), true),

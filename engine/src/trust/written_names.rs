@@ -2,8 +2,8 @@
 //! decode them (CRL-010, CRL-013; CRL-T130, owner, 2026-12-23).
 //!
 //! x509-cert 0.2 has no x400Address in its GeneralName, reads no
-//! UniversalString in an extension (PATH-034), and fails the whole value for
-//! one name it does not read. OpenSSL 3a3f1356 reads each of these, so a
+//! UniversalString in an extension (PATH-034), holds fewer OIDs (PATH-033), and
+//! fails the whole value for one name it does not read. OpenSSL 3a3f1356 reads each of these, so a
 //! partition naming its point or its issuer so is matched there. The reader
 //! here is asked only for a value `crate::set_order::extension_value` fails to
 //! read: what that reads is read as before. A name that is no Unicode text
@@ -27,9 +27,9 @@ use crate::der::{Node, one, take, take_any};
 use crate::parse::CertificateLimit;
 use crate::set_order::{ascend, extension_value, only};
 use crate::universal_string::{UNIVERSAL_STRING, no_unicode_text, text};
+use crate::x509_model::extensions::{IssuerAltName, IssuingDistributionPoint};
 use ::der::{Encode, oid::AssociatedOid};
 use alloc::{vec, vec::Vec};
-use x509_cert::ext::pkix::{IssuerAltName, crl::dp::IssuingDistributionPoint};
 
 /// An issuingDistributionPoint that has a distributionPoint: its other fields,
 /// as x509-cert decodes them, and the names of the point, one relative to the
@@ -64,7 +64,7 @@ pub(super) fn issuing_point<N: FromIterator<PointName>>(
 
 /// The attributes, in the order written, of the nameRelativeToCRLIssuer of an
 /// issuingDistributionPoint or a DistributionPoint of these contents, if it
-/// names its point so: x509-cert puts them in DER order, and OpenSSL keeps
+/// names its point so: `der` puts them in DER order, and OpenSSL keeps
 /// theirs (`ossl_dist_point_name_full`, `v3_crld.c:535-558`).
 pub(super) fn relative_name(mut point: &[u8]) -> Option<&[u8]> {
     let name = take(&mut point).ok()?.expect(0xa0).ok()?;
@@ -287,14 +287,14 @@ fn object_identifier(body: &[u8]) -> bool {
 }
 
 /// Fuzzing and tests only: panics unless this reader gives the names
-/// x509-cert gives, for each value of `der` that both read, taken as an
+/// decoding the extension gives (`x509_model::extensions`), for each value of `der` that both read, taken as an
 /// issuingDistributionPoint and as a GeneralNames, and for each such extension
 /// of a certificate, CRL or CRL entry that `der` holds. How many both read.
 #[cfg(any(test, feature = "fuzzing"))]
 pub(crate) fn check(der: &[u8]) -> usize {
     use super::loaded_crl::point_names;
+    use crate::x509_model::extensions::DistributionPointName;
     use ::der::Tagged as _;
-    use x509_cert::ext::pkix::name::DistributionPointName;
     fn compared(names: &[PointName]) -> Vec<(bool, Vec<u8>)> {
         let of = |name: &PointName| match name {
             PointName::Directory(name) => (true, name.octets()),
@@ -337,7 +337,7 @@ pub(crate) fn check(der: &[u8]) -> usize {
             });
             let relative = match named {
                 Some(DistributionPointName::NameRelativeToCRLIssuer(rdn)) => {
-                    let of = |attribute: &x509_cert::attr::AttributeTypeAndValue| {
+                    let of = |attribute: &crate::x509_model::extensions::AttributeTypeAndValue| {
                         let (id, value) = (attribute.oid.as_bytes(), &attribute.value);
                         (id.to_vec(), value.tag().octet(), value.value().to_vec())
                     };
