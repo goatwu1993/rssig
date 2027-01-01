@@ -865,9 +865,6 @@ that.
 - [ ] **BUILD-T075** test: Refuse another ref in the checks of CI's lint, library, package and coverage jobs.
   With `ref: main` on the checkout of all six, every repository test passes; on `verify` one fails. Copy
   `verify_job_problems` (`tests/repository/ci.rs`). Found in BUILD-T029 (PR #465).
-- [ ] **BUILD-T081** build: Try each mutant on the quick tests first in `make mutants`.
-  The run held #570 for over two hours, most of it a few slow tests. Each mutant left still meets every test.
-  Detail in [build-t081.md](docs/tasks/build-t081.md).
 
 ### CRL
 

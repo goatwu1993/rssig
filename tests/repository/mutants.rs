@@ -9,13 +9,20 @@
 //! it included: a condition can lose its test through a change to the line
 //! above it.
 //!
+//! Each mutant meets the quick tests before the slow ones (BUILD-T081):
+//! cargo-mutants calls `scripts/mutants-cargo.sh` for `cargo`.
+//!
 //! The run is an ignored test, so that nothing else needs cargo-mutants.
 
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
+    ffi::OsString,
+    fmt::Write as _,
+    path::{Path, PathBuf},
     process::Command,
+    time::SystemTime,
 };
 
 /// The run, by its name in this test target.
@@ -29,6 +36,35 @@ const NOT_RUN: [&str; 2] = ["manifest", "repository"];
 /// Modules of tests, which cargo-mutants takes for product code: it leaves
 /// out `#[cfg(test)]` and not `#[cfg(all(test, ...))]`.
 const TEST_MODULES: [&str; 2] = ["**/tests.rs", "**/tests/**"];
+
+/// From how many seconds a test is slow. A mutant left meets every test either
+/// way, so a low bound costs it nothing.
+const SLOW_SECONDS: &str = "0.5";
+
+/// How a flag of the caller starts with which the tests are not divided.
+const UNDIVIDED: [&str; 7] = [
+    // A filter of the caller's, to which the slow names would add tests.
+    "--cargo-test-arg",
+    "--cargo-arg",
+    "--config",
+    // No unchanged copy to time the tests on.
+    "--baseline",
+    // A limit taken from the first build, which the timing would lengthen.
+    "--build-timeout",
+    // No `cargo test`.
+    "--check",
+    "--test-tool",
+];
+
+/// Whether each mutant meets the quick tests and then the slow ones. Behind
+/// `--` are arguments of `cargo test`, a filter say; `-C` is `--cargo-arg`,
+/// and can stand behind other letters, as in `-vC`.
+fn divided(flags: &[String]) -> bool {
+    !flags.iter().any(|flag| {
+        let letters = flag.starts_with('-') && !flag.starts_with("--") && flag.contains('C');
+        flag == "--" || letters || UNDIVIDED.iter().any(|start| flag.starts_with(start))
+    })
+}
 
 /// Lines of a file's new text, first and last. A removal lies between two
 /// lines and is no line itself.
@@ -231,6 +267,9 @@ struct Run<'a> {
     /// Where the diff given to cargo-mutants, its lists and its logs go.
     output: &'a Path,
     cargo: String,
+    /// cargo-mutants, called by itself: `cargo mutants` would name Cargo's own
+    /// path in `CARGO`, whatever the caller set.
+    tool: String,
     /// `MUTANTS_BASE`.
     base: String,
     /// `MUTANTS_FILE`.
@@ -255,7 +294,8 @@ impl Run<'_> {
             .env_remove("GIT_LITERAL_PATHSPECS")
             .env_remove("GIT_GLOB_PATHSPECS")
             .env_remove("GIT_NOGLOB_PATHSPECS")
-            .env_remove("GIT_ICASE_PATHSPECS");
+            .env_remove("GIT_ICASE_PATHSPECS")
+            .env("PATH", path_with_cargo_bin());
         command
     }
 
@@ -310,7 +350,7 @@ impl Run<'_> {
     fn listed(&self, selection: &[String]) -> Vec<Mutant> {
         let mut arguments = vec!["mutants", "--list", "--json"];
         arguments.extend(selection.iter().map(String::as_str));
-        let list = self.printed(&self.cargo, &arguments);
+        let list = self.printed(&self.tool, &arguments);
         // With `--in-diff` and nothing left to list, the tool prints nothing.
         if list.trim().is_empty() {
             return Vec::new();
@@ -323,9 +363,106 @@ impl Run<'_> {
         serde_json::from_str(&self.printed(&self.cargo, &arguments)).expect("cargo's metadata")
     }
 
+    /// The file with the names of the slow tests, below the [`Run::key`] of
+    /// the run that timed them. `scripts/mutants-cargo.sh` writes it before the
+    /// first mutant, when `mutants.out` is that run's too. Nothing else does:
+    /// another run may be using both.
+    fn slow_tests(&self) -> PathBuf {
+        self.output.join("slow-tests.txt")
+    }
+
+    /// What decides which mutants a test catches: the files, the variables and
+    /// the tools. A run that was stopped goes on when it is the same.
+    fn key(&self) -> String {
+        // The tool leaves out the caught mutants before it cuts the shards,
+        // so a shard that went on would hold others.
+        let shard = self.flags.iter().any(|flag| flag.starts_with("--shard"));
+        let Some(files) = self.files_digest().filter(|_| !shard) else {
+            return format!("only {} {:?}", std::process::id(), SystemTime::now());
+        };
+        let asked = format!(
+            "{:?}",
+            (
+                files,
+                &self.base,
+                &self.files,
+                &self.flags,
+                self.printed(&self.tool, &["mutants", "--version"]),
+                self.printed(&self.cargo, &["-vV"]),
+            )
+        );
+        hex(&Sha256::digest(asked))
+    }
+
+    /// Of every file git does not ignore, which are those a copy has, by its
+    /// path, kind and content. None outside a repository.
+    fn files_digest(&self) -> Option<String> {
+        let arguments = [
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ];
+        let listed = self.program("git", &arguments).output().ok()?;
+        if !listed.status.success() {
+            return None;
+        }
+        let listed = String::from_utf8(listed.stdout).expect("paths are UTF-8");
+        let files: BTreeSet<&str> = listed.split_terminator('\0').collect();
+        let mut digest = Sha256::new();
+        for file in files {
+            let path = self.root.join(file);
+            let (kind, content) = match std::fs::symlink_metadata(&path) {
+                Ok(metadata) if metadata.is_symlink() => (
+                    "link".to_owned(),
+                    format!("{:?}", std::fs::read_link(&path).unwrap()).into_bytes(),
+                ),
+                Ok(metadata) if metadata.is_file() => (
+                    format!("{:?}", metadata.permissions()),
+                    std::fs::read(&path).unwrap(),
+                ),
+                Ok(_) => ("directory".to_owned(), Vec::new()),
+                // Removed, and still in the index.
+                Err(_) => ("none".to_owned(), Vec::new()),
+            };
+            digest.update(format!("{:?}", (file, kind, Sha256::digest(content))));
+        }
+        Some(hex(&digest.finalize()))
+    }
+
+    /// Makes the run and says what came of it, or what stopped it.
+    fn make(&self) -> Result<String, String> {
+        let Some(mut command) = self.command()? else {
+            return Ok(format!(
+                "no function that has a mutant differs from {}",
+                self.base
+            ));
+        };
+        let status = command
+            .status()
+            .map_err(|error| format!("{}: {error}", self.tool))?;
+        // Made to its end, or with a test that fails for a reason the key does
+        // not hold: the next one starts afresh.
+        if let Some(0 | 2 | 3 | 4) = status.code() {
+            let _ = std::fs::remove_file(self.slow_tests());
+        }
+        let lists = self.output.join("mutants.out");
+        finished(status.code())
+            .map_err(|problem| format!("{problem} ({status}); logs: {}", lists.display()))?;
+        Ok(format!("lists and logs: {}", lists.display()))
+    }
+
     /// The call of cargo-mutants, none when the branch changes no function, or
     /// why there is nothing to run.
     fn command(&self) -> Result<Option<Command>, String> {
+        if self.flags.iter().any(|flag| flag == "--iterate") {
+            return Err(
+                "a stopped run goes on by itself; `--iterate` would also leave out what was caught \
+                 before a change"
+                    .to_owned(),
+            );
+        }
         let mut selection = vec!["--workspace".to_owned()];
         selection.extend(TEST_MODULES.map(|glob| format!("--exclude={glob}")));
         selection.extend(self.files.iter().map(|file| format!("--file={file}")));
@@ -364,9 +501,27 @@ impl Run<'_> {
         if self.listed(&narrowed).is_empty() {
             return Err(format!("{:?} leaves no mutant to try", self.flags));
         }
-        let mut command = Command::new(&self.cargo);
+        let key = self.key();
+        let slow_tests = self.slow_tests();
+        let timed = std::fs::read_to_string(&slow_tests).unwrap_or_default();
+        let goes_on = timed.lines().next() == Some(key.as_str());
+        if goes_on {
+            println!(
+                "going on with the run that was stopped; to start afresh, remove {}",
+                slow_tests.display()
+            );
+        }
+        let targets = test_targets(&self.metadata());
+        // The tool's own file can set what those flags do.
+        let configured = self.root.join(".cargo/mutants.toml").exists();
+        let timed_targets = match divided(&self.flags) && !configured {
+            true => targets.join(" "),
+            false => String::new(),
+        };
+        let mut command = Command::new(&self.tool);
         command
             .arg("mutants")
+            .args(goes_on.then_some("--iterate"))
             .args(&selection)
             .arg(format!("--output={}", self.output.display()))
             // The copies leave out the reference clones and the builds of the
@@ -379,12 +534,19 @@ impl Run<'_> {
             // given.
             .args(["--cargo-arg=--locked", "--cargo-arg=--workspace"])
             .args(
-                test_targets(&self.metadata())
+                targets
                     .iter()
                     .map(|target| format!("--cargo-test-arg={target}")),
             )
             .args(&self.flags)
             .current_dir(self.root)
+            .env("PATH", path_with_cargo_bin())
+            .env("CARGO", self.root.join("scripts/mutants-cargo.sh"))
+            .env("MUTANTS_CARGO", &self.cargo)
+            .env("MUTANTS_TARGETS", timed_targets)
+            .env("MUTANTS_SLOW", slow_tests)
+            .env("MUTANTS_KEY", key)
+            .env("MUTANTS_SLOW_SECONDS", SLOW_SECONDS)
             // Under each copy, both what Cargo builds and what it keeps while
             // building: one directory for the copies of two jobs, which the
             // caller's environment or Cargo's configuration can name, would
@@ -393,6 +555,24 @@ impl Run<'_> {
             .env("CARGO_BUILD_BUILD_DIR", "target");
         Ok(Some(command))
     }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::new(), |mut text, byte| {
+        let _ = write!(text, "{byte:02x}");
+        text
+    })
+}
+
+/// `PATH`, and behind it where `cargo install` puts a program, in which Cargo
+/// looks for its subcommands too.
+fn path_with_cargo_bin() -> OsString {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let home = std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(Path::new(&std::env::var_os("HOME")?).join(".cargo")));
+    let directories = std::env::split_paths(&path).chain(home.map(|home| home.join("bin")));
+    std::env::join_paths(directories).unwrap_or(path)
 }
 
 /// The run the variables of `make mutants` ask for, of this checkout.
@@ -405,6 +585,7 @@ fn asked(output: &Path, variable: impl Fn(&str) -> Option<String>) -> Run<'_> {
         root: Path::new(env!("CARGO_MANIFEST_DIR")),
         output,
         cargo: std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()),
+        tool: "cargo-mutants".to_owned(),
         base: words("MUTANTS_BASE")
             .pop()
             .unwrap_or_else(|| "origin/main".to_owned()),
@@ -416,17 +597,16 @@ fn asked(output: &Path, variable: impl Fn(&str) -> Option<String>) -> Run<'_> {
 #[test]
 #[ignore = "needs cargo-mutants and runs the tests once a mutant; `make mutants` runs it"]
 fn the_mutants_of_each_changed_function_are_tried() {
-    let output = Path::new(env!("CARGO_TARGET_TMPDIR")).join("mutants");
+    // Named by a test, whose run must not end one that was stopped here.
+    let output = std::env::var_os("MUTANTS_OUTPUT").map_or_else(
+        || Path::new(env!("CARGO_TARGET_TMPDIR")).join("mutants"),
+        PathBuf::from,
+    );
     std::fs::create_dir_all(&output).unwrap();
     let run = asked(&output, |name| std::env::var(name).ok());
-    let Some(mut command) = run.command().unwrap_or_else(|problem| panic!("{problem}")) else {
-        println!("no function that has a mutant differs from {}", run.base);
-        return;
-    };
-    let status = command.status().expect("cargo runs");
-    println!("lists and logs: {}", output.join("mutants.out").display());
-    if let Err(problem) = finished(status.code()) {
-        panic!("{problem} ({status})");
+    match run.make() {
+        Ok(says) => println!("{says}"),
+        Err(problem) => panic!("{problem}"),
     }
 }
 
@@ -510,12 +690,14 @@ fn the_diff_given_to_the_tool_adds_the_lines() {
 #[cfg(unix)]
 mod scratch {
     use super::*;
+    use std::{ffi::OsStr, os::unix::process::ExitStatusExt as _};
 
     /// `first` on lines 1 to 3, `other` on 5 to 7 and `last` on 9 to 11.
     const SOURCE: &str = "fn first() {\n    1;\n}\n\nfn other() {\n    2;\n}\n\n\
                           fn last() {\n    3;\n}\n";
     const STAND_IN: &str = "#!/bin/sh\ncase \"$*\" in\n\
         metadata*) cat metadata.json ;;\n\
+        'mutants --version' | -vV) cat version ;;\n\
         *--in-diff=*--none*|*--file=*--none*) ;;\n\
         *--in-diff=*--empty*|*--file=*--empty*) echo '[]' ;;\n\
         *--in-diff=*) cat kept.json ;;\n\
@@ -604,6 +786,7 @@ mod scratch {
             ]}"#,
         )
         .unwrap();
+        std::fs::write(root.join("version"), "1\n").unwrap();
         crate::stand_in(&root.join("cargo"), STAND_IN);
     }
 
@@ -612,6 +795,7 @@ mod scratch {
             root,
             output: root,
             cargo: root.join("cargo").to_str().unwrap().to_owned(),
+            tool: root.join("cargo").to_str().unwrap().to_owned(),
             base: "main".to_owned(),
             files: Vec::new(),
             flags: Vec::new(),
@@ -649,12 +833,19 @@ mod scratch {
         let arguments = |run: &Run| -> Vec<String> {
             let command = run.command().unwrap().expect("a run");
             assert_eq!(command.get_current_dir(), Some(root.as_path()));
-            let set: Vec<_> = command.get_envs().collect();
-            assert_eq!(
-                set,
-                ["CARGO_BUILD_BUILD_DIR", "CARGO_TARGET_DIR"]
-                    .map(|name| (name.as_ref(), Some("target".as_ref())))
-            );
+            let set: BTreeMap<_, _> = command.get_envs().collect();
+            for (name, value) in [
+                ("CARGO_BUILD_BUILD_DIR", Path::new("target")),
+                ("CARGO_TARGET_DIR", Path::new("target")),
+                ("CARGO", &root.join("scripts/mutants-cargo.sh")),
+                ("MUTANTS_CARGO", &root.join("cargo")),
+                ("MUTANTS_TARGETS", Path::new("--lib --bins --test=spec")),
+                ("MUTANTS_SLOW", &run.slow_tests()),
+                ("MUTANTS_KEY", Path::new(&run.key())),
+                ("MUTANTS_SLOW_SECONDS", Path::new(SLOW_SECONDS)),
+            ] {
+                assert_eq!(set[OsStr::new(name)], Some(value.as_os_str()), "{name}");
+            }
             command
                 .get_args()
                 .map(|argument| argument.to_str().unwrap().to_owned())
@@ -688,11 +879,24 @@ mod scratch {
              @@ -5,0 +9,3 @@\n+fn last() {\n+    30;\n+}\n"
         );
         run.files = vec!["src/a.rs".to_owned()];
-        run.flags = vec!["--shard".to_owned(), "0/2".to_owned()];
+        run.flags = vec!["--jobs".to_owned(), "2".to_owned()];
         assert_eq!(
             arguments(&run),
-            expected("--file=src/a.rs", &["--shard", "0/2"])
+            expected("--file=src/a.rs", &["--jobs", "2"])
         );
+        let timed = |run: &Run| {
+            let command = run.command().unwrap().expect("a run");
+            let mut set = command.get_envs();
+            let (_, value) = set.find(|(name, _)| *name == "MUTANTS_TARGETS").unwrap();
+            value.unwrap().to_owned()
+        };
+        assert_ne!(timed(&run), "");
+        run.flags = vec!["--baseline=skip".to_owned()];
+        assert_eq!(timed(&run), "");
+        run.flags.clear();
+        std::fs::create_dir(root.join(".cargo")).unwrap();
+        std::fs::write(root.join(".cargo/mutants.toml"), "").unwrap();
+        assert_eq!(timed(&run), "");
     }
 
     #[test]
@@ -720,6 +924,8 @@ mod scratch {
             problem(&run),
             "cargo-mutants has no mutant of src/ß.rs, read as a path from the root"
         );
+        run.flags = vec!["--iterate".to_owned()];
+        assert!(problem(&run).contains("goes on by itself"));
         run.files.clear();
         run.flags.clear();
         // A tool that reads the diff otherwise than this does, and keeps as
@@ -743,19 +949,28 @@ mod scratch {
         let root = directory("run");
         let _remove = crate::Scratch::new(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let cargo = root.join("cargo");
+        let cargo = root.join("cargo-mutants");
         crate::stand_in(
             &cargo,
             "#!/bin/sh\ncase \"$*\" in\n\
              metadata*) echo '{\"packages\": []}' ;;\n\
+             *--version | -vV) echo 1 ;;\n\
              *--list*) echo \"$LISTED\" ;;\n\
-             *) exit \"$STATUS\" ;;\nesac\n",
+             *) echo \"$MUTANTS_KEY\" >\"$MUTANTS_SLOW\"; exit \"$STATUS\" ;;\nesac\n",
         );
         let listed = json(&[("first", 1, 3)]);
+        let path = std::env::var_os("PATH").unwrap();
+        let path =
+            std::env::join_paths(std::iter::once(root.clone()).chain(std::env::split_paths(&path)))
+                .unwrap();
+        let in_git = asked(&root, |_| None).files_digest().is_some();
         for (file, listed, status, passes, says) in [
             ("src/a.rs", listed.as_str(), "2", true, "lists and logs: "),
             ("src/a.rs", &listed, "4", false, "with nothing changed"),
             ("src/b.rs", &listed, "0", false, "no mutant of src/b.rs"),
+            // Stopped, and then gone on with.
+            ("src/a.rs", &listed, "1", false, "could not make the run"),
+            ("src/a.rs", &listed, "1", false, "going on with the run"),
             (
                 "",
                 "[]",
@@ -764,9 +979,15 @@ mod scratch {
                 "no function that has a mutant differs from HEAD",
             ),
         ] {
+            // A source archive has no git to say that nothing changed.
+            if says.starts_with("going on") && !in_git {
+                continue;
+            }
             let output = Command::new(std::env::current_exe().unwrap())
                 .args([RUN, "--ignored", "--exact", "--nocapture"])
                 .env("CARGO", &cargo)
+                .env("PATH", &path)
+                .env("MUTANTS_OUTPUT", &root)
                 .env("LISTED", listed)
                 .env("STATUS", status)
                 .env("MUTANTS_BASE", "HEAD")
@@ -778,7 +999,407 @@ mod scratch {
             let printed = String::from_utf8_lossy(&printed);
             assert_eq!(output.status.success(), passes, "{says}: {printed}");
             assert!(printed.contains(says), "{says}: {printed}");
+            let goes_on = printed.contains("going on with");
+            assert_eq!(goes_on, says.starts_with("going on"), "{says}: {printed}");
         }
+    }
+
+    /// Whether the run leaves out what was caught, when one that was stopped
+    /// left this key behind.
+    fn goes_on(run: &Run, stopped: &str) -> bool {
+        std::fs::write(run.slow_tests(), format!("{stopped}\nslow\n")).unwrap();
+        let command = run.command().unwrap().expect("a run");
+        let iterates = command.get_args().any(|argument| argument == "--iterate");
+        // Another run may be using it.
+        let left = std::fs::read_to_string(run.slow_tests()).unwrap();
+        assert_eq!(left, format!("{stopped}\nslow\n"));
+        iterates
+    }
+
+    /// Each change is undone before the next, so that each counts alone.
+    #[test]
+    fn a_stopped_run_goes_on_only_where_nothing_has_changed() {
+        let root = directory("goes-on");
+        let _remove = crate::Scratch::new(&root);
+        let output = directory("goes-on-output");
+        let _remove_output = crate::Scratch::new(&output);
+        repository(&root);
+        let run = || Run {
+            output: &output,
+            ..run(&root)
+        };
+        let key = run().key();
+        assert!(goes_on(&run(), &key));
+        let at = |file: &str| root.join(file);
+        // A file of the branch, one that is no code, an untracked one, and the
+        // version of the two tools, which the stand-ins share.
+        for file in ["src/a.rs", "src/a.txt", "src/ß.rs"] {
+            let before = std::fs::read(at(file)).unwrap();
+            std::fs::write(at(file), [&before[..], b"\n"].concat()).unwrap();
+            assert!(!goes_on(&run(), &key), "{file}");
+            std::fs::write(at(file), before).unwrap();
+            assert!(goes_on(&run(), &key), "{file} as it was");
+        }
+        // A new file, a link in the place of a file with its content, a file
+        // that is gone, and another mode.
+        std::fs::write(at("new.txt"), "").unwrap();
+        assert!(!goes_on(&run(), &key), "a new file");
+        std::fs::remove_file(at("new.txt")).unwrap();
+        std::fs::rename(at("src/a.txt"), at("src/ignored.rs")).unwrap();
+        assert!(!goes_on(&run(), &key), "a file that is gone");
+        std::os::unix::fs::symlink("ignored.rs", at("src/a.txt")).unwrap();
+        let linked = run().key();
+        assert!(!goes_on(&run(), &key), "a link");
+        std::fs::remove_file(at("src/a.txt")).unwrap();
+        std::os::unix::fs::symlink("a.rs", at("src/a.txt")).unwrap();
+        assert!(!goes_on(&run(), &linked), "another link");
+        std::fs::remove_file(at("src/a.txt")).unwrap();
+        std::fs::rename(at("src/ignored.rs"), at("src/a.txt")).unwrap();
+        let read_only = || {
+            let mut permissions = std::fs::metadata(at("src/a.txt")).unwrap().permissions();
+            permissions.set_readonly(true);
+            std::fs::set_permissions(at("src/a.txt"), permissions).unwrap();
+        };
+        let before = std::fs::metadata(at("src/a.txt")).unwrap().permissions();
+        read_only();
+        assert!(!goes_on(&run(), &key), "another mode");
+        std::fs::set_permissions(at("src/a.txt"), before).unwrap();
+        // git names a repository inside this one, and none of its files.
+        git(&root, &["init", "-q", "inner"]);
+        assert!(!goes_on(&run(), &key), "a repository inside");
+        std::fs::remove_dir_all(at("inner")).unwrap();
+        // What git ignores is in no copy.
+        std::fs::write(at("src/ignored.rs"), "fn other() {}\n").unwrap();
+        assert!(goes_on(&run(), &key), "an ignored file");
+        // The variables.
+        let changed = |change: &dyn Fn(&mut Run)| {
+            let mut other = run();
+            change(&mut other);
+            assert!(goes_on(&other, &other.key()));
+            goes_on(&other, &key)
+        };
+        assert!(!changed(&|run| run.base = "main~0".to_owned()), "base");
+        assert!(
+            !changed(&|run| run.files = vec!["src/a.rs".to_owned()]),
+            "files"
+        );
+        assert!(
+            !changed(&|run| run.flags = vec!["--caught".to_owned()]),
+            "flags"
+        );
+        // The two tools, each by a stand-in with a version of its own.
+        let other = root.join(".git/other");
+        crate::stand_in(&other, &STAND_IN.replace("cat version", "echo 2"));
+        let other = other.to_str().unwrap();
+        assert!(
+            !changed(&|run| run.tool = other.to_owned()),
+            "cargo-mutants"
+        );
+        assert!(!changed(&|run| run.cargo = other.to_owned()), "cargo");
+        assert!(goes_on(&run(), &key), "all as it was");
+    }
+
+    /// cargo-mutants cuts the shards after it leaves out what was caught. And
+    /// with no repository there is no telling what changed.
+    #[test]
+    fn a_shard_and_a_tree_outside_git_start_afresh() {
+        let root = directory("afresh");
+        let _remove = crate::Scratch::new(&root);
+        // Outside the tree, which the file it takes would change.
+        let output = directory("afresh-output");
+        let _remove_output = crate::Scratch::new(&output);
+        repository(&root);
+        let run = || Run {
+            output: &output,
+            ..run(&root)
+        };
+        for flags in [&["--shard", "0/2"][..], &["--shard=0/2"]] {
+            let mut run = run();
+            run.flags = flags.iter().map(|&flag| flag.to_owned()).collect();
+            assert!(!goes_on(&run, &run.key()), "{flags:?}");
+        }
+        std::fs::remove_dir_all(root.join(".git")).unwrap();
+        // A file where git looks for its directory ends its search upwards,
+        // which would find this checkout.
+        std::fs::write(root.join(".git"), "gitdir: nosuch\n").unwrap();
+        let mut run = run();
+        run.files = vec!["src/a.rs".to_owned()];
+        assert!(!goes_on(&run, &run.key()));
+    }
+
+    /// One that was stopped leaves the file, and one made to its end takes it.
+    #[test]
+    fn a_run_made_to_its_end_is_not_gone_on_with() {
+        let root = directory("end");
+        let _remove = crate::Scratch::new(&root);
+        let output = directory("end-output");
+        let _remove_output = crate::Scratch::new(&output);
+        repository(&root);
+        for (status, left) in [(0, false), (2, false), (3, false), (4, false), (1, true)] {
+            let tool = root.join(format!(".git/tool-{status}"));
+            let text = STAND_IN.replace(
+                "metadata*)",
+                &format!("*--output=*) exit {status} ;;\nmetadata*)"),
+            );
+            crate::stand_in(&tool, &text);
+            let mut run = run(&root);
+            run.output = &output;
+            run.tool = tool.to_str().unwrap().to_owned();
+            std::fs::write(run.slow_tests(), run.key()).unwrap();
+            assert_eq!(run.make().is_err(), matches!(status, 1 | 4), "{status}");
+            assert_eq!(run.slow_tests().exists(), left, "{status}");
+        }
+    }
+
+    /// `scripts/mutants-cargo.sh`, with a Cargo that logs its arguments and
+    /// ends with status 101 at the half or the timing that `FAILS` names.
+    struct Wrapped<'a> {
+        root: &'a Path,
+        targets: &'a str,
+    }
+
+    const LOGS: &str = "#!/bin/sh\n\
+        [ \"$CARGO\" = \"$0\" ] || exit 7\n\
+        echo \"$*\" >>\"$LOG\"\n\
+        case \"$*\" in\n\
+        *--report-time*) half=timing; cat \"$TIMES\" ;;\n\
+        *--no-run*) half=build ;;\n\
+        *--skip*) half=quick ;;\n\
+        *) half=slow ;;\nesac\n\
+        [ \"$half\" != \"$FAILS\" ] || exit 101\n";
+
+    impl<'a> Wrapped<'a> {
+        fn new(root: &'a Path) -> Self {
+            crate::stand_in(&root.join("cargo"), LOGS);
+            Self {
+                root,
+                targets: "--lib --bins",
+            }
+        }
+
+        /// The status, and the calls of Cargo.
+        fn call(&self, arguments: &[&str], fails: &str) -> (i32, Vec<String>) {
+            let log = self.root.join("log");
+            std::fs::write(&log, "").unwrap();
+            let output = Command::new(
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/mutants-cargo.sh"),
+            )
+            .args(arguments)
+            .env("CARGO", "the wrapper")
+            .env("MUTANTS_CARGO", self.root.join("cargo"))
+            .env("MUTANTS_SLOW", self.slow())
+            .env("MUTANTS_KEY", "key")
+            .env("MUTANTS_SLOW_SECONDS", SLOW_SECONDS)
+            .env("MUTANTS_TARGETS", self.targets)
+            .env("LOG", &log)
+            .env("TIMES", self.root.join("times"))
+            .env("FAILS", fails)
+            .output()
+            .expect("the script runs");
+            let calls = std::fs::read_to_string(&log).unwrap();
+            (
+                output.status.code().unwrap(),
+                calls.lines().map(str::to_owned).collect(),
+            )
+        }
+
+        fn slow(&self) -> PathBuf {
+            self.root.join("slow-tests.txt")
+        }
+    }
+
+    const RUNNER: &str = "--config target.\"cfg(all())\".runner = [\"env\", \"RUSTC_BOOTSTRAP=1\"]";
+
+    /// The build of a mutant has no limit, so none is timed: a test that fails
+    /// at the timing, or a build that does, ends the run at the unchanged copy.
+    #[test]
+    fn the_first_build_is_followed_by_the_timing_of_every_test() {
+        let root = directory("timing");
+        let _remove = crate::Scratch::new(&root);
+        let wrapped = Wrapped::new(&root);
+        std::fs::write(
+            root.join("times"),
+            "test a::quick ... ok <0.499s>\ntest a::slow ... ok <0.500s>\n\
+             test b - should panic ... ok <12.000s>\ntest c ... ignored\n\
+             test a::slow ... ok <3.000s>\n\
+             test result: ok. 5 passed; finished in 9.00s\n",
+        )
+        .unwrap();
+        let build = ["test", "--no-run", "--locked"];
+        let built = build.join(" ");
+        let timing =
+            format!("{RUNNER} test --locked --lib --bins -- -Z unstable-options --report-time");
+        // Nothing yet, and what another run left.
+        for left in [None, Some("other key\nold\n")] {
+            let _ = std::fs::remove_file(wrapped.slow());
+            if let Some(left) = left {
+                std::fs::write(wrapped.slow(), left).unwrap();
+            }
+            let calls = wrapped.call(&build, "build");
+            assert_eq!(calls, (101, vec![built.clone()]));
+            // A mutant that does not build may be on this run's lists now.
+            assert!(!wrapped.slow().exists(), "{left:?}");
+            if let Some(left) = left {
+                std::fs::write(wrapped.slow(), left).unwrap();
+            }
+            let calls = wrapped.call(&build, "timing");
+            assert_eq!(calls, (101, vec![built.clone(), timing.clone()]));
+            assert!(!wrapped.slow().exists(), "{left:?}");
+            let calls = wrapped.call(&build, "");
+            assert_eq!(calls, (0, vec![built.clone(), timing.clone()]));
+            let list = std::fs::read_to_string(wrapped.slow()).unwrap();
+            assert_eq!(list, "key\na::slow\nb\n");
+            // The build of a mutant.
+            for (fails, status) in [("", 0), ("build", 101)] {
+                assert_eq!(wrapped.call(&build, fails), (status, vec![built.clone()]));
+            }
+        }
+        let mut names: Vec<_> = std::fs::read_dir(&root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["cargo", "log", "slow-tests.txt", "times"]);
+    }
+
+    /// So a mutant is missed only when both halves pass, and the one limit of
+    /// cargo-mutants, which it takes from this call on the unchanged copy, is
+    /// on both together. A test of either half that fails there fails the
+    /// call, and with it the run, before a mutant.
+    #[test]
+    fn a_mutant_meets_the_quick_tests_and_then_the_slow_ones() {
+        let root = directory("halves");
+        let _remove = crate::Scratch::new(&root);
+        let wrapped = Wrapped::new(&root);
+        std::fs::write(wrapped.slow(), "key\na::slow\nb\n").unwrap();
+        let quick = "test --lib -- --skip a::slow --skip b".to_owned();
+        let slow = "test --lib -- a::slow b".to_owned();
+        for (fails, status, calls) in [
+            ("", 0, vec![quick.clone(), slow.clone()]),
+            ("slow", 101, vec![quick.clone(), slow]),
+            ("quick", 101, vec![quick]),
+        ] {
+            assert_eq!(wrapped.call(&["test", "--lib"], fails), (status, calls));
+        }
+        // No slow test: no second half, which would be every test again.
+        std::fs::write(wrapped.slow(), "key\n").unwrap();
+        let (status, calls) = wrapped.call(&["test", "--lib"], "");
+        assert_eq!((status, calls), (0, vec!["test --lib".to_owned()]));
+    }
+
+    /// cargo-mutants puts such a mutant on no list, and a failed one on one.
+    #[test]
+    fn a_cargo_that_a_signal_ends_ends_the_script_by_it() {
+        let root = directory("signal");
+        let _remove = crate::Scratch::new(&root);
+        crate::stand_in(&root.join("cargo"), "#!/bin/sh\nkill -KILL $$\n");
+        let list = root.join("slow-tests.txt");
+        std::fs::write(&list, "key\nslow\n").unwrap();
+        for arguments in [&["test", "--no-run"][..], &["test", "--lib"]] {
+            let status = Command::new(
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/mutants-cargo.sh"),
+            )
+            .args(arguments)
+            .env("MUTANTS_TARGETS", "--lib")
+            .env("MUTANTS_CARGO", root.join("cargo"))
+            .env("MUTANTS_SLOW", &list)
+            .env("MUTANTS_KEY", "key")
+            .env("MUTANTS_SLOW_SECONDS", SLOW_SECONDS)
+            .status()
+            .expect("the script runs");
+            assert_eq!(status.signal(), Some(9), "{arguments:?}");
+        }
+    }
+
+    /// With no targets to time. The key is written all the same, for the lists
+    /// are this run's now; but not by what cargo-mutants asks before they are.
+    #[test]
+    fn tests_that_are_not_divided_are_handed_on() {
+        let root = directory("other");
+        let _remove = crate::Scratch::new(&root);
+        let wrapped = Wrapped {
+            targets: "",
+            ..Wrapped::new(&root)
+        };
+        for (arguments, writes) in [
+            (&["metadata", "--no-deps"][..], false),
+            (&["locate-project"], false),
+            (&["test", "--no-run", "--lib"], true),
+            (&["test", "--lib", "filter"], true),
+            (&["nextest", "run", "--no-run"], true),
+            (&["check", "--tests"], true),
+        ] {
+            let left = "other key\nold\n";
+            std::fs::write(wrapped.slow(), left).unwrap();
+            for _ in 0..2 {
+                let expected = (0, vec![arguments.join(" ")]);
+                assert_eq!(wrapped.call(arguments, ""), expected);
+                let list = std::fs::read_to_string(wrapped.slow()).unwrap();
+                assert_eq!(list, if writes { "key\n" } else { left }, "{arguments:?}");
+            }
+        }
+    }
+
+    /// The real harness, this test program: it times each test as the script
+    /// reads it, and its two halves are every test.
+    #[test]
+    fn the_harness_takes_what_the_script_gives_it() {
+        let root = directory("harness");
+        let _remove = crate::Scratch::new(&root);
+        let program = std::env::current_exe().unwrap();
+        // What Cargo hands the program is behind `--`. Two quick tests stand
+        // for all of them where they are run.
+        crate::stand_in(
+            &root.join("cargo"),
+            "#!/bin/sh\n\
+             case \"$*\" in *--no-run*) exit ;; esac\n\
+             while [ \"$1\" != -- ]; do shift; done\nshift\n\
+             case \"$*\" in *--report-time*) set -- $ONLY \"$@\"; export RUSTC_BOOTSTRAP=1 ;;\n\
+             *) set -- --list \"$@\" ;; esac\n\
+             exec \"$PROGRAM\" \"$@\"\n",
+        );
+        let only = [
+            "mutants::a_diff_is_read_hunk_by_hunk",
+            "mutants::only_a_run_that_was_made_passes",
+        ];
+        let call = |arguments: &[&str]| -> Vec<String> {
+            let output = Command::new(
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/mutants-cargo.sh"),
+            )
+            .args(arguments)
+            .env("MUTANTS_TARGETS", "--lib")
+            .env("MUTANTS_CARGO", root.join("cargo"))
+            .env("MUTANTS_SLOW", root.join("slow"))
+            .env("MUTANTS_KEY", "key")
+            .env("MUTANTS_SLOW_SECONDS", "0")
+            .env("PROGRAM", &program)
+            .env("ONLY", only.join(" "))
+            .output()
+            .expect("the script runs");
+            let printed = String::from_utf8(output.stdout).unwrap();
+            assert!(output.status.success(), "{printed}");
+            let mut listed: Vec<String> = printed
+                .lines()
+                .filter_map(|line| line.strip_suffix(": test").map(str::to_owned))
+                .collect();
+            listed.sort();
+            listed
+        };
+        call(&["test", "--no-run"]);
+        assert_eq!(
+            std::fs::read_to_string(root.join("slow")).unwrap(),
+            format!("key\n{}\n{}\n", only[0], only[1])
+        );
+        let halves = call(&["test"]);
+        let output = Command::new(&program).arg("--list").output().unwrap();
+        let mut every: Vec<String> = String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .filter_map(|line| line.strip_suffix(": test").map(str::to_owned))
+            .collect();
+        every.sort();
+        assert!(every.len() > 2);
+        assert_eq!(halves, every);
     }
 
     /// Not a branch that changes nothing.
@@ -904,6 +1525,34 @@ fn the_tests_of_both_packages_run_on_a_mutant() {
     tests.sort();
     assert_eq!(tests, expected);
     assert!(tests.contains(&"--test=spec".to_owned()));
+}
+
+#[test]
+fn a_flag_that_changes_what_cargo_is_asked_leaves_the_tests_whole() {
+    let flags = |text: &str| -> Vec<String> { text.split(' ').map(str::to_owned).collect() };
+    for text in [
+        "-- filter",
+        "--caught -- filter",
+        "--cargo-test-arg=filter",
+        "--cargo-test-arg filter",
+        "--cargo-arg=filter",
+        "-C filter",
+        "-vC filter",
+        "--config other.toml",
+        "--baseline=skip",
+        "--build-timeout-multiplier=2",
+        "--check",
+        "--test-tool=nextest",
+    ] {
+        assert!(!divided(&flags(text)), "{text}");
+    }
+    assert!(divided(&[]));
+    // A `C` of a pattern.
+    assert!(divided(&flags("--re Crl")));
+    assert!(divided(&flags("--re=Crl")));
+    assert!(divided(&flags(
+        "--caught --unviable --re -> --shard 0/4 -j 2"
+    )));
 }
 
 /// A list of survivors is an answer; a run that stopped is none.
