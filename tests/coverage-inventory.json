@@ -599,6 +599,21 @@
       ]
     },
     {
+      "id": "catalog-membership",
+      "claim": "A file verified through a catalog: each kind of digest, a changed, an unlisted and a malformed file, a failing catalog, a nested list, SHA-1 and page hashes",
+      "cases": [
+        "cat-005-unsigned-files",
+        "cat-005-unlisted-with-a-good-signature",
+        "cat-005-catalog-with-a-broken-signature",
+        "cat-006-whole-file-formats",
+        "cat-006-changed-files",
+        "cat-007-certificate-payload",
+        "cat-008-any-failing-nested-lists-it",
+        "cat-009-sha1-refused",
+        "cat-010-page-hash-mismatch"
+      ]
+    },
+    {
       "id": "warnings",
       "claim": "Warnings of an accepted answer: unsigned RDP settings, an unverified catalog, a catalog given as a file, a status a CRL without nextUpdate decided, a discounted listing of a signer and of a TSA",
       "cases": [
@@ -765,6 +780,14 @@
         "pe-005-header-offset",
         "pe-005-truncated",
         "pe-003-trailing-data"
+      ],
+      "gap": ""
+    },
+    "file_not_in_catalog": {
+      "cases": [
+        "cat-005-unlisted-unsigned",
+        "cat-006-changed-files",
+        "cat-008-any-failing-nested-lists-it"
       ],
       "gap": ""
     },

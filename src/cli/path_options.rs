@@ -7,4 +7,4 @@
 /// Every long name, alias and short form of an option whose value is a file,
 /// as the runner sees it before a path value (`--crl path`) or inline
 /// (`--crl=path`).
-pub const PATH_OPTIONS: &[&str] = &["--roots", "--crl"];
+pub const PATH_OPTIONS: &[&str] = &["--roots", "--crl", "--catalog"];

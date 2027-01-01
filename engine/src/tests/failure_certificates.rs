@@ -118,7 +118,7 @@ fn set_extension(tbs: &mut x509_cert::TbsCertificate, id: &str, value: &[u8]) {
 
 const KEY_USAGE: &str = "2.5.29.15";
 
-const CODE_SIGNING: &str = "1.3.6.1.5.5.7.3.3";
+pub(super) const CODE_SIGNING: &str = "1.3.6.1.5.5.7.3.3";
 const TIME_STAMPING: &str = "1.3.6.1.5.5.7.3.8";
 const LATER: u64 = NOW + 10000;
 
@@ -174,7 +174,7 @@ pub(super) fn leaf(
 
 /// Signer `number`, sharing nothing with any other: its own certificate and
 /// its own CA's, issued by the test root.
-fn party(number: u32, usage: Option<&str>, not_after: u64, padding: usize) -> Party {
+pub(super) fn party(number: u32, usage: Option<&str>, not_after: u64, padding: usize) -> Party {
     let (name, ca_key) = (named(&format!("CA {number}")), key(10_000 + number));
     let issuer = issuer(10_000 + number, &name, &ca_key, identity(), padding);
     let id = leaf(1000 + number, &name, &ca_key, usage, not_after, padding);

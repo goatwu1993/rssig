@@ -26,6 +26,18 @@ impl Pe<'_> {
         Ok(digest.finalize().to_vec())
     }
 
+    /// The digest a catalog lists the image by (CAT-006): without a certificate
+    /// table, that of the image with zeros up to a multiple of 8 bytes, where a
+    /// table would start.
+    pub(crate) fn listed_digest(&self, algorithm: Hash) -> Vec<u8> {
+        let mut digest = algorithm.hasher();
+        for chunk in self.authenticode_chunks() {
+            digest.update(chunk);
+        }
+        digest.update(&[0; 7][..self.cert_start.wrapping_neg() % 8]);
+        digest.finalize().to_vec()
+    }
+
     pub(crate) fn page_hashes(&self, hash: Hash) -> Result<Vec<u8>> {
         ensure!(
             self.headers_end <= self.page_size,

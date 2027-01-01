@@ -96,7 +96,7 @@ below), but say so in the report if you know it.
   file that Windows rejects and rssig accepts is in scope only when rssig's
   own rules should have rejected it.
 - **What [docs/boundaries.md](docs/boundaries.md) lists as not implemented**,
-  such as OCSP, AIA fetching, HTTPS or LDAP CRL retrieval, catalog membership,
+  such as OCSP, AIA fetching, HTTPS or LDAP CRL retrieval, lookup of a file's catalog,
   delta and indirect CRLs, RSA-PSS, and the formats rssig does not verify. A
   file in an unsupported format that rssig rejects is working as documented.
 - **The roots you configure.** The OS root store, or the `--roots` files you

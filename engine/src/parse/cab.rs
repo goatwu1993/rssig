@@ -29,6 +29,18 @@ fn u32_at(bytes: &[u8], at: usize) -> Result<usize> {
     Ok(u32::from_le_bytes(b.try_into()?) as usize)
 }
 
+/// The octets a catalog's digest of a cabinet covers, and its signature.
+#[cfg(feature = "verify-core")]
+pub(crate) type Listed<'a> = (Vec<&'a [u8]>, Option<&'a [u8]>);
+
+/// What a well-formed cabinet has of a signature.
+enum Layout<'a> {
+    Signed(Cab<'a>),
+    /// A signature reserve that holds none; the cabinet is the whole file.
+    Empty(#[cfg_attr(not(feature = "verify-core"), allow(dead_code))] Cab<'a>),
+    NoReserve,
+}
+
 /// Where the tables start and the per-folder and per-datablock reserve sizes
 /// (Microsoft Cabinet Format, CFHEADER `cbCFFolder` and `cbCFData`).
 #[derive(Clone, Copy)]
@@ -123,6 +135,28 @@ impl<'a> Cab<'a> {
     }
 
     fn parse_inner(bytes: &'a [u8]) -> Result<Self> {
+        let none = match Self::layout(bytes)? {
+            Layout::Signed(cab) => return Ok(cab),
+            Layout::Empty(_) => "CAB has no embedded signature",
+            Layout::NoReserve => "CAB has no signature reserve",
+        };
+        Err(Error::new(ErrorKind::UnsignedCab, anyhow::anyhow!(none)).into())
+    }
+
+    /// What a catalog's digest of the cabinet covers (CAT-006), and the
+    /// signature, if it has one. Without a signature reserve that is every
+    /// byte but `reserved1`, which is zero.
+    #[cfg(feature = "verify-core")]
+    pub(crate) fn listed(bytes: &'a [u8]) -> core::result::Result<Listed<'a>, Error> {
+        let layout = Self::layout(bytes).map_err(|e| Error::new(ErrorKind::InvalidCab, e))?;
+        Ok(match layout {
+            Layout::Signed(cab) => (cab.authenticode_chunks().into(), Some(cab.signature())),
+            Layout::Empty(cab) => (cab.authenticode_chunks().into(), None),
+            Layout::NoReserve => ([&bytes[..4], &bytes[8..]].into(), None),
+        })
+    }
+
+    fn layout(bytes: &'a [u8]) -> Result<Layout<'a>> {
         ensure!(
             bytes.len() >= 36 && bytes.starts_with(MAGIC),
             "truncated or invalid CAB header"
@@ -176,11 +210,7 @@ impl<'a> Cab<'a> {
                 }
             };
             walk_tables(bytes, end, reserves)?;
-            return Err(Error::new(
-                ErrorKind::UnsignedCab,
-                anyhow::anyhow!("CAB has no signature reserve"),
-            )
-            .into());
+            return Ok(Layout::NoReserve);
         }
         ensure!(
             bytes.len() >= 60 && bytes[36..40] == [20, 0, 0, 0],
@@ -208,14 +238,12 @@ impl<'a> Cab<'a> {
                 data: 0,
             },
         )?;
-        if size == 0 {
-            return Err(Error::new(
-                ErrorKind::UnsignedCab,
-                anyhow::anyhow!("CAB has no embedded signature"),
-            )
-            .into());
-        }
-        Ok(Self { bytes, end })
+        let cab = Self { bytes, end };
+        Ok(if size == 0 {
+            Layout::Empty(cab)
+        } else {
+            Layout::Signed(cab)
+        })
     }
     /// The original complete container bytes, borrowed without copying.
     pub fn as_bytes(&self) -> &'a [u8] {

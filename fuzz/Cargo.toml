@@ -102,6 +102,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "verify_catalog"
+path = "fuzz_targets/verify_catalog.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "verify_logged"
 path = "fuzz_targets/verify_logged.rs"
 test = false

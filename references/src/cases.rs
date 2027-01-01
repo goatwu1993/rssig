@@ -9,13 +9,14 @@ use std::path::Path;
 /// The codes rssig gives for what neither reference reads: the file around
 /// the signature, the digests of it, a retrieval of CRLs that failed, and
 /// rssig's own limits.
-const NOT_THE_SIGNATURES: [&str; 30] = [
+const NOT_THE_SIGNATURES: [&str; 31] = [
     "appx_digest_mismatch",
     "appx_publisher_mismatch",
     "block_hash_mismatch",
     "cab_digest_mismatch",
     "duplicate_certificate_entry",
     "extended_digest_mismatch",
+    "file_not_in_catalog",
     "image_digest_mismatch",
     "invalid_appx",
     "invalid_cab",
@@ -320,7 +321,9 @@ pub fn plan(suite: &Value, tests: &Path) -> Result<Plan, String> {
         let mut now = None;
         for (flag, value) in command.iter().zip(command.iter().skip(1)) {
             match *flag {
-                "--roots" | "--crl" => paths.entry(flag).or_default().push((*value).to_owned()),
+                "--roots" | "--crl" | "--catalog" => {
+                    paths.entry(flag).or_default().push((*value).to_owned())
+                }
                 "--time" => now = value.parse().ok(),
                 _ => {}
             }
@@ -351,14 +354,25 @@ pub fn plan(suite: &Value, tests: &Path) -> Result<Plan, String> {
                 }
             }
         };
-        if NOT_THE_SIGNATURES.contains(&rssig.as_str()) {
+        let of_a_member = result["error"]["stage"] == "catalog";
+        if of_a_member || NOT_THE_SIGNATURES.contains(&rssig.as_str()) {
             skip(
                 "rssig refuses what no reference reads: the file around the signature, a failed CRL retrieval or a limit",
             );
             continue;
         }
-        let bytes = file(format!("fixtures/{input}"))?;
-        let Some((signatures, usage)) = embedded(&bytes, input) else {
+        // A file verified through a catalog is judged by the catalog's signature.
+        let through = paths.contains_key("--catalog");
+        let signed = match paths.remove("--catalog").unwrap_or_default().pop() {
+            Some(catalog) => catalog,
+            None => format!("fixtures/{input}"),
+        };
+        let bytes = file(signed.clone())?;
+        if through && !matches!(detect(&bytes, None), Ok(Format::Catalog)) {
+            skip("what `--catalog` names is no catalog");
+            continue;
+        }
+        let Some((signatures, usage)) = embedded(&bytes, &signed) else {
             skip("no parser of rssig's finds the signature");
             continue;
         };

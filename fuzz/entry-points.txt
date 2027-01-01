@@ -43,6 +43,7 @@ engine/src/lib.rs fuzz_signing_certificate: match_signing_certificate
 engine/src/lib.rs fuzz_tsa_name: match_tsa_name
 engine/src/lib.rs fuzz_written_names: written_names
 engine/src/lib.rs fuzz_xml_steps: xml_steps
+engine/src/msi.rs Unkept::update: none, keeps nothing of what it is given
 engine/src/parse/appx.rs Appx::parse: parse_appx
 engine/src/parse/appx.rs AppxArchitecture::from_manifest: as verify_as
 engine/src/parse/appx.rs BlockMap::parse: parse_appx
@@ -89,6 +90,7 @@ engine/src/trust/loading.rs TrustStore::from_system_roots: trust_loading
 engine/src/verify/mod.rs Verifier::verify: verify_logged
 engine/src/verify/mod.rs Verifier::verify_as: as verify_as
 engine/src/verify/mod.rs Verifier::verify_with_hint: as detect verify_as
+engine/src/verify/mod.rs Verifier::with_catalog: verify_catalog
 engine/src/verify/mod.rs verify: verify_text verify_trusted
 engine/src/verify/mod.rs verify_appx: as verify_as
 engine/src/verify/mod.rs verify_as: verify_binary verify_text

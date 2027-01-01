@@ -20,7 +20,8 @@ pub enum Format {
     Wsh(Kind),
     Appx,
     Rdp,
-    /// A security catalog (`.cat`), verified by its own signature (CAT-001).
+    /// A security catalog (`.cat`), verified by its own signature (CAT-001)
+    /// or through another (CAT-006).
     Catalog,
 }
 

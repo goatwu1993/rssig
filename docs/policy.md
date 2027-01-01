@@ -628,14 +628,17 @@ error is the `error` of the signature it stopped. Either result names the
 signature policy in `policy.signatures`, as every result of a verification
 does. An error from a bundle member comes with the member's own signatures;
 the file's error adds `details.bundle_package`,
-which the errors in the list, as the member reported them, do not. The
-`appx_publisher_mismatch` of a package that does not bind to its bundle
-(POLICY-002) is no signature's failure, but comes with the bundle's own
-signatures, all checked by then; it names the package in `details.file_name`
-and has no `details.bundle_package`. Under
+which the errors in the list, as the member reported them, do not. Two
+errors are no signature's failure and come with the signatures, all checked by
+then: the `appx_publisher_mismatch` of a package that does not bind to its
+bundle (POLICY-002) with the bundle's own, where it names the package in
+`details.file_name` and has no `details.bundle_package`; and the error at `catalog`
+or `page_hashes` of a file that a catalog which verifies does not list
+([CAT-008](cat-decisions.md#cat-008-only-the-list-of-a-verified-signature-lists-a-file)) with the catalog's. Under
 `--fetch-crls`, an error rewritten as `crl_fetch_aborted` keeps the list, and
 so does the failure that ends retrieval before any request (CRL-011), which
-under `any` is the first signature that failed in file order.
+under `any` is the first signature that failed in file order, or the
+catalog's refusal of the file.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -647,7 +650,7 @@ under `any` is the first signature that failed in file order.
     longer decides the file, so the fatal error is reported.
   - Written choice (POLICY-T008): a binding compares the signatures that
     verified, so its failure says which those are. CRL retrieval does not read
-    that list, so what is asked and accepted is as without it (POLICY-T016).
+    the list of a binding's, as it does a catalog's (CAT-008), so what is asked and accepted is as without it (POLICY-T016).
 - **Note:** PR #294 (PE-T005) made a second PE certificate-table entry
   PE-008's fatal `duplicate_certificate_entry`, so a PE file has one primary.
   The case whose failing primary was the first of two entries was removed with

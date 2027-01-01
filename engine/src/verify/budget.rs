@@ -74,6 +74,9 @@ pub(crate) struct Budget<'a> {
     /// Caller-injected diagnostics for this verification; never affects a
     /// result.
     pub(crate) log: crate::log::Sink<'a>,
+    /// The catalog each file of this verification is judged through
+    /// (CAT-005). It is here so that every pass over the file has it.
+    pub(crate) catalog: Option<&'a [u8]>,
     /// Signatures and timestamps examined (LIMIT-003).
     pub(crate) signatures_and_timestamps: Counter,
     /// What this verification has read of the configured roots and CRLs
@@ -86,6 +89,7 @@ impl Default for Budget<'_> {
     fn default() -> Self {
         Self {
             log: crate::log::Sink::default(),
+            catalog: None,
             signatures_and_timestamps: Counter::new("signatures_and_timestamps", 64),
             trust: Default::default(),
             #[cfg(test)]
@@ -105,6 +109,7 @@ impl<'a> Budget<'a> {
     pub(crate) fn for_the_last(&self) -> Self {
         Self {
             log: self.log,
+            catalog: self.catalog,
             trust: self.trust.for_the_last(),
             ..Self::default()
         }
@@ -148,6 +153,7 @@ mod tests {
     fn a_verification_counts_its_reports_alone() {
         let Budget {
             log: _,
+            catalog: _,
             signatures_and_timestamps,
             trust: _,
             tally: _,

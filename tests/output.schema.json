@@ -132,6 +132,7 @@
         "ok": {"const": false},
         "error": {"$ref": "#/$defs/VerificationError"},
         "file_hex": {"$ref": "#/$defs/Hex"},
+        "catalog": {"$ref": "#/$defs/ListingCatalog"},
         "policy": {"$ref": "#/$defs/Policy"},
         "signatures": {"type": "array", "items": {"$ref": "#/$defs/SignatureAnswer"}},
         "warnings": {"type": "array", "items": {"$ref": "#/$defs/Warning"}}
@@ -252,6 +253,7 @@
       "properties": {
         "format": {"$ref": "#/$defs/VerifiedFormat"},
         "file_sha256": {"$ref": "#/$defs/Sha256"},
+        "catalog": {"$ref": "#/$defs/ListingCatalog"},
         "policy": {"$ref": "#/$defs/Policy"},
         "signatures": {"type": "array", "items": {"$ref": "#/$defs/SignatureAnswer"}},
         "warnings": {"type": "array", "items": {"$ref": "#/$defs/Warning"}},
@@ -273,29 +275,45 @@
           "then": {"properties": {"signatures": {"items": {"properties": {"verified": {"const": true}}}}}}
         },
         {
-          "if": {"required": ["format"], "properties": {"format": {"const": "rdp_signed_settings"}}},
+          "if": {
+            "required": ["format"],
+            "properties": {"format": {"const": "rdp_signed_settings"}, "catalog": false}
+          },
           "then": {"required": ["rdp"]},
           "else": {"properties": {"rdp": false}}
         },
         {
-          "if": {
-            "required": ["format"],
-            "properties": {"format": {"enum": ["rdp_signed_settings", "catalog_authenticode"]}}
-          },
-          "then": {"properties": {"signatures": {"items": {"properties": {"digests": false}}}}},
-          "else": {
-            "properties": {
-              "signatures": {
-                "items": {
-                  "if": {"required": ["verified"], "properties": {"verified": {"const": true}}},
-                  "then": {"required": ["digests"]}
+          "if": {"properties": {"catalog": false}},
+          "then": {
+            "if": {
+              "required": ["format"],
+              "properties": {"format": {"enum": ["rdp_signed_settings", "catalog_authenticode"]}}
+            },
+            "then": {"properties": {"signatures": {"items": {"properties": {"digests": false}}}}},
+            "else": {
+              "properties": {
+                "signatures": {
+                  "items": {
+                    "if": {"required": ["verified"], "properties": {"verified": {"const": true}}},
+                    "then": {"required": ["digests"]}
+                  }
                 }
               }
             }
           }
         },
         {
-          "if": {"required": ["format"], "properties": {"format": {"const": "catalog_authenticode"}}},
+          "if": {"required": ["catalog"]},
+          "then": {"properties": {"signatures": {"contains": {"required": ["digests"]}}}},
+          "else": {
+            "properties": {"signatures": {"items": {"properties": {"digests": {"properties": {"file": false}}}}}}
+          }
+        },
+        {
+          "if": {
+            "required": ["format"],
+            "properties": {"format": {"const": "catalog_authenticode"}, "catalog": false}
+          },
           "then": {
             "properties": {
               "warnings": {
@@ -314,7 +332,10 @@
           }
         },
         {
-          "if": {"required": ["format"], "properties": {"format": {"const": "appx_authenticode"}}},
+          "if": {
+            "required": ["format"],
+            "properties": {"format": {"const": "appx_authenticode"}, "catalog": false}
+          },
           "then": {"required": ["appx"]},
           "else": {"properties": {"appx": false}}
         },
@@ -422,6 +443,12 @@
         }
       ]
     },
+    "ListingCatalog": {
+      "description": "The security catalog of `--catalog`, by whose signatures alone the file was judged; docs/cli.md, \"A file a catalog lists\".",
+      "type": "object",
+      "required": ["sha256"],
+      "properties": {"sha256": {"$ref": "#/$defs/Sha256"}}
+    },
     "SignatureAnswer": {
       "type": "object",
       "required": ["verified", "nested_depth"],
@@ -504,7 +531,8 @@
         "package": {"$ref": "#/$defs/Digest"},
         "script": {"$ref": "#/$defs/Digest"},
         "extended": {"$ref": "#/$defs/Digest"},
-        "page_hashes": {"$ref": "#/$defs/Digest"}
+        "page_hashes": {"$ref": "#/$defs/Digest"},
+        "file": {"$ref": "#/$defs/Digest"}
       },
       "minProperties": 1
     },
@@ -1084,6 +1112,7 @@
         "package_digest_mismatch",
         "extended_digest_mismatch",
         "unsupported_format",
+        "file_not_in_catalog",
         "unsigned",
         "invalid_certificate_table",
         "duplicate_certificate_entry",
@@ -1127,6 +1156,7 @@
         "pe",
         "certificate_table",
         "cms",
+        "catalog",
         "image_digest",
         "msi",
         "cab",

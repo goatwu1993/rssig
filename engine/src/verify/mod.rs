@@ -11,6 +11,7 @@ mod authenticode;
 pub(crate) mod budget;
 mod container;
 mod integrity;
+pub(crate) mod listed;
 pub(crate) mod timestamp;
 
 #[cfg(feature = "appx")]
@@ -116,12 +117,14 @@ impl<'a> VerifyOptions<'a> {
     }
 }
 
-/// Verification with caller-injected collaborators, currently a diagnostic
-/// [`Logger`](crate::log::Logger). Policy still comes only from [`VerifyOptions`];
-/// a logger observes verification and cannot change its result.
+/// Verification with what a caller injects: a diagnostic
+/// [`Logger`](crate::log::Logger), which observes verification and cannot
+/// change its result, and a security catalog ([`Self::with_catalog`]), which
+/// decides it. Policy still comes only from [`VerifyOptions`].
 ///
 /// Fields are private so later collaborators do not break callers. Without a
-/// logger the methods behave exactly like the free functions of the same name.
+/// logger and a catalog the methods behave exactly like the free functions of
+/// the same name.
 /// Parsed-container entry points (`verify_parsed_*`) do not log.
 ///
 /// ```
@@ -148,6 +151,7 @@ impl<'a> VerifyOptions<'a> {
 pub struct Verifier<'a> {
     options: &'a VerifyOptions<'a>,
     logger: Option<&'a dyn crate::log::Logger>,
+    catalog: Option<&'a [u8]>,
 }
 
 impl<'a> Verifier<'a> {
@@ -156,6 +160,7 @@ impl<'a> Verifier<'a> {
         Self {
             options,
             logger: None,
+            catalog: None,
         }
     }
 
@@ -163,6 +168,40 @@ impl<'a> Verifier<'a> {
     pub fn with_logger(mut self, logger: &'a dyn crate::log::Logger) -> Self {
         self.logger = Some(logger);
         self
+    }
+
+    /// Verify subsequent files through `catalog`, the bytes of one security
+    /// catalog (`.cat`), which alone decides (CAT-005). A file verifies when
+    /// the catalog does, under every rule of a catalog given as the file, and
+    /// a signature of it that verifies lists the file. A file it does not list
+    /// is `file_not_in_catalog`, whatever signature the file has: that one is
+    /// not checked, so a file whose own signature is broken or revoked
+    /// verifies when it is listed, where the block that holds it is well
+    /// formed (CAT-007). The result's signatures are the catalog's,
+    /// and its `catalog` names it.
+    ///
+    /// The catalog is read and judged again for each file.
+    ///
+    /// ```
+    /// use rssig_engine::verify::{Verifier, VerifyOptions};
+    /// # let catalog = include_bytes!(concat!(concat!(env!("CARGO_MANIFEST_DIR"), "/.."), "/tests/fixtures/listing.cat"));
+    /// # let file = include_bytes!(concat!(concat!(env!("CARGO_MANIFEST_DIR"), "/.."), "/tests/fixtures/unsigned.cab"));
+    /// let options = VerifyOptions::integrity_only(1800000000);
+    /// let verified = Verifier::new(&options).with_catalog(catalog).verify(file)?;
+    /// assert!(verified.catalog().is_some());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn with_catalog(mut self, catalog: &'a [u8]) -> Self {
+        self.catalog = Some(catalog);
+        self
+    }
+
+    /// What a verification of this verifier shares.
+    pub(crate) fn budget(&self) -> Budget<'a> {
+        Budget {
+            catalog: self.catalog,
+            ..Budget::with_logger(self.logger)
+        }
     }
 
     /// Detect the signed container from its bytes; see [`verify`].
@@ -177,7 +216,7 @@ impl<'a> Verifier<'a> {
         bytes: &[u8],
         filename: Option<&str>,
     ) -> core::result::Result<Verification, Rejection> {
-        let budget = Budget::with_logger(self.logger);
+        let budget = self.budget();
         let format = format::detect(bytes, filename);
         let rdp = matches!(format, Ok(Format::Rdp));
         logged(&budget, self.options, rdp, || {
@@ -193,7 +232,7 @@ impl<'a> Verifier<'a> {
         bytes: &[u8],
         format: Format,
     ) -> core::result::Result<Verification, Rejection> {
-        let budget = Budget::with_logger(self.logger);
+        let budget = self.budget();
         logged(&budget, self.options, matches!(format, Format::Rdp), || {
             let verified = verify_inner_budget(bytes, self.options, format, &budget)?;
             judged_last(verified, bytes, self.options, format, &budget)
@@ -201,8 +240,8 @@ impl<'a> Verifier<'a> {
     }
 
     #[cfg(feature = "retrieval")]
-    pub(crate) fn parts(&self) -> (&'a VerifyOptions<'a>, Option<&'a dyn crate::log::Logger>) {
-        (self.options, self.logger)
+    pub(crate) fn options(&self) -> &'a VerifyOptions<'a> {
+        self.options
     }
 }
 
@@ -239,8 +278,10 @@ pub(crate) fn logged(
             ),
         );
     }
+    // A catalog's signature is judged as Authenticode, whatever the file is.
+    let rdp = rdp && budget.catalog.is_none();
     run()
-        .map_err(|e| rejected(e, options, rdp))
+        .map_err(|e| rejected(e, options, rdp).through(budget.catalog))
         .inspect_err(|rejection| {
             let error = rejection.error();
             log.warn(
@@ -429,6 +470,20 @@ pub(crate) fn judged_last(
     verify_inner_budget(bytes, options, format, &budget)
 }
 
+/// The error of a package format this build does not verify.
+#[cfg(not(all(feature = "msi", feature = "appx")))]
+fn disabled(format: Format) -> VerificationError {
+    VerificationError::new(
+        ErrorCode::Configuration,
+        Stage::Configuration,
+        if matches!(format, Format::Msi) {
+            "msi verification feature is disabled"
+        } else {
+            "appx verification feature is disabled"
+        },
+    )
+}
+
 pub(crate) fn verify_inner_budget(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
@@ -444,6 +499,13 @@ pub(crate) fn verify_inner_budget(
             options.now
         ),
     );
+    if let Some(catalog) = budget.catalog {
+        return with_crls(
+            listed::verify(bytes, options, format, catalog, budget)?,
+            options,
+            budget,
+        );
+    }
     #[cfg(feature = "appx")]
     let appx;
     #[cfg(feature = "msi")]
@@ -482,30 +544,16 @@ pub(crate) fn verify_inner_budget(
             Container::Msi(&msi)
         }
         #[cfg(not(feature = "appx"))]
-        Format::Appx => {
-            return Err(VerificationError::new(
-                ErrorCode::Configuration,
-                Stage::Configuration,
-                "appx verification feature is disabled",
-            )
-            .into());
-        }
+        Format::Appx => return Err(disabled(format).into()),
         #[cfg(not(feature = "msi"))]
-        Format::Msi => {
-            return Err(VerificationError::new(
-                ErrorCode::Configuration,
-                Stage::Configuration,
-                "msi verification feature is disabled",
-            )
-            .into());
-        }
+        Format::Msi => return Err(disabled(format).into()),
         Format::Pe => Container::Pe(
             Pe::parse(bytes).map_err(VerificationError::from)?,
             core::marker::PhantomData,
         ),
         Format::Navx => Container::Navx(Navx::parse(bytes).map_err(VerificationError::from)?),
         Format::Cab => Container::Cab(Cab::parse(bytes).map_err(VerificationError::from)?),
-        Format::Catalog => Container::Catalog(bytes),
+        Format::Catalog => Container::Catalog(bytes, None),
     };
     with_crls(
         authenticode::verify_container_budget(

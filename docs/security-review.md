@@ -103,7 +103,8 @@ the repository reaches nothing ([Markdown links](testing.md#repository-checks)).
    `engine/src/parse/cms.rs`, `engine/src/parse/signer.rs`,
    `engine/src/verify/mod.rs`, `engine/src/verify/container.rs` (which bytes
    of each container are its embedded signature),
-   `engine/src/verify/authenticode.rs`, `engine/src/verify/integrity.rs` and
+   `engine/src/verify/authenticode.rs`, `engine/src/verify/integrity.rs`,
+   `engine/src/verify/listed.rs` (a file and the catalog that lists it) and
    `engine/src/verify/appx.rs` (bundle members' identity and signer),
    `engine/src/format.rs` (which verifier an input is sent to) and
    `engine/src/der.rs` (the DER reader under the PKCS#7 envelope), then the

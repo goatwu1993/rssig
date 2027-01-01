@@ -215,10 +215,14 @@ impl<'a> SignedData<'a> {
         );
         Ok(())
     }
-    /// How many members the trust list of a security catalog has (CAT-003).
-    pub fn catalog_members(&self) -> Result<usize> {
+    /// Read the trust list of a security catalog, and give `each` the digest
+    /// of every member (CAT-003).
+    pub(crate) fn catalog_members(
+        &self,
+        each: &mut dyn FnMut(catalog::MemberDigest<'a>),
+    ) -> Result<()> {
         ensure!(self.content_type == CTL, "not a security catalog signature");
-        catalog::read(self.content).context("catalog trust list")
+        catalog::read(self.content, each).context("catalog trust list")
     }
     fn indirect_digest(&self) -> Result<(Hash, &'a [u8])> {
         let indirect = der::fields(self.content, 2)?;
@@ -413,44 +417,66 @@ impl<'a> SignedData<'a> {
     }
 
     pub fn page_hashes(&self) -> Result<Option<(Hash, &'a [u8])>> {
-        let indirect = der::fields(self.content, 2)?;
-        let data = indirect[0].expect(0x30)?.children()?;
-        ensure!(data.len() <= 2, "invalid SpcAttributePeImageData");
-        if data.len() == 1 {
-            return Ok(None);
-        }
-        let image = data[1].expect(0x30)?.children()?;
-        ensure!(image.len() == 2, "invalid SpcPeImageData");
-        image[0].expect(3)?;
-        let link = der::one(image[1].expect(0xa0)?.body, 0xa1);
-        // A file-name link [2] carries no page hashes.
-        let mut bytes = image[1].body;
-        let choice = der::take(&mut bytes)?;
-        ensure!(bytes.is_empty(), "invalid SpcLink");
-        if choice.tag == 0xa2 || choice.tag == 0x80 {
-            return Ok(None);
-        }
-        let moniker = der::fields(link?, 2)?;
-        const CLASS: &[u8] = &[
-            0xa6, 0xb5, 0x86, 0xd5, 0xb4, 0xa1, 0x24, 0x66, 0xae, 5, 0xa2, 0x17, 0xda, 0x8e, 0x60,
-            0xd6,
-        ];
-        ensure!(
-            moniker[0].expect(4)?.body == CLASS,
-            "unknown SpcSerializedObject class"
-        );
-        let set = der::fields(der::one(moniker[1].expect(4)?.body, 0x31)?, 1)?;
-        let attr = der::fields(set[0].expect(0x30)?, 2)?;
-        let hash = if der::oid(attr[0], &[43, 6, 1, 4, 1, 130, 55, 2, 3, 1]) {
-            Hash::Sha1
-        } else if der::oid(attr[0], &[43, 6, 1, 4, 1, 130, 55, 2, 3, 2]) {
-            Hash::Sha256
-        } else {
-            anyhow::bail!("unknown page hash algorithm");
-        };
-        let values = der::fields(attr[1].expect(0x31)?, 1)?;
-        Ok(Some((hash, values[0].expect(4)?.body)))
+        page_hashes(self.content)
     }
+}
+
+/// Read the trust list of the security catalog `bytes` to its end (CAT-003),
+/// signed or not. Of the rest of its SignedData the form is read, each
+/// certificate's too, and nothing is verified.
+pub(crate) fn read_catalog(bytes: &[u8]) -> Result<()> {
+    let parsed = crate::parse::SignedData::parse_inner(bytes)?;
+    let list = parsed.content.context("missing trust list")?;
+    catalog::read(list, &mut |_| ()).context("catalog trust list")
+}
+/// The page hashes of a catalog's member, which only one of a PE has.
+pub(crate) fn member_page_hashes(indirect: Node<'_>) -> Result<Option<(Hash, &[u8])>> {
+    let data = der::fields(indirect, 2)?[0].expect(0x30)?.children()?;
+    if data.first().is_some_and(|oid| der::oid(*oid, PE_IMAGE)) {
+        page_hashes(indirect)
+    } else {
+        Ok(None)
+    }
+}
+
+/// The page hashes a PE's SpcIndirectDataContent holds, if any (PE-002).
+fn page_hashes(content: Node<'_>) -> Result<Option<(Hash, &[u8])>> {
+    let indirect = der::fields(content, 2)?;
+    let data = indirect[0].expect(0x30)?.children()?;
+    ensure!(data.len() <= 2, "invalid SpcAttributePeImageData");
+    if data.len() == 1 {
+        return Ok(None);
+    }
+    let image = data[1].expect(0x30)?.children()?;
+    ensure!(image.len() == 2, "invalid SpcPeImageData");
+    image[0].expect(3)?;
+    let link = der::one(image[1].expect(0xa0)?.body, 0xa1);
+    // A file-name link [2] carries no page hashes.
+    let mut bytes = image[1].body;
+    let choice = der::take(&mut bytes)?;
+    ensure!(bytes.is_empty(), "invalid SpcLink");
+    if choice.tag == 0xa2 || choice.tag == 0x80 {
+        return Ok(None);
+    }
+    let moniker = der::fields(link?, 2)?;
+    const CLASS: &[u8] = &[
+        0xa6, 0xb5, 0x86, 0xd5, 0xb4, 0xa1, 0x24, 0x66, 0xae, 5, 0xa2, 0x17, 0xda, 0x8e, 0x60, 0xd6,
+    ];
+    ensure!(
+        moniker[0].expect(4)?.body == CLASS,
+        "unknown SpcSerializedObject class"
+    );
+    let set = der::fields(der::one(moniker[1].expect(4)?.body, 0x31)?, 1)?;
+    let attr = der::fields(set[0].expect(0x30)?, 2)?;
+    let hash = if der::oid(attr[0], &[43, 6, 1, 4, 1, 130, 55, 2, 3, 1]) {
+        Hash::Sha1
+    } else if der::oid(attr[0], &[43, 6, 1, 4, 1, 130, 55, 2, 3, 2]) {
+        Hash::Sha256
+    } else {
+        anyhow::bail!("unknown page hash algorithm");
+    };
+    let values = der::fields(attr[1].expect(0x31)?, 1)?;
+    Ok(Some((hash, values[0].expect(4)?.body)))
 }
 
 pub(crate) type Attributes<'a> = Vec<(Vec<u8>, Vec<Node<'a>>)>;

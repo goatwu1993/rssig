@@ -79,7 +79,7 @@ fn printed_with(arguments: &[&str], crl: &str, file: &str) -> Value {
     let fixture = |name: &str| format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
     let mut command = vec!["rssig".to_owned()];
     command.extend(arguments.iter().map(|argument| (*argument).to_owned()));
-    if arguments == ["verify"] {
+    if arguments[0] == "verify" {
         command.extend(["--no-system-roots", "--time", "1800000000"].map(String::from));
         command.extend(["--roots".into(), fixture("root.der")]);
         command.extend(["--crl".into(), fixture(crl)]);
@@ -173,6 +173,10 @@ fn a_document_that_contradicts_itself_is_refused() {
     let package = printed(&["verify"], "good-appx-catalog.msix");
     let bundle = printed(&["verify"], "good.appxbundle");
     let catalog = printed(&["verify"], "good.cat");
+    let list = format!("{}/tests/fixtures/listing.cat", env!("CARGO_MANIFEST_DIR"));
+    let listed = printed(&["verify", "--catalog", &list], "unsigned.navx");
+    let listed_catalog = printed(&["verify", "--catalog", &list], "good.cat");
+    let listing = listed["results"][0]["catalog"].clone();
     let unparsed = printed(&["parse"], "root.der");
     let revoked = printed_with(
         &["verify"],
@@ -325,6 +329,26 @@ fn a_document_that_contradicts_itself_is_refused() {
             &rejected,
             vec![("/warnings".into(), warning("no_file_checked"))],
         ),
+        // Through a catalog a file has the digest that lists it, and no report
+        // or warning of its own; `file` is such a digest alone.
+        (&listed, vec![("/signatures/0/digests".into(), Value::Null)]),
+        (&listed, vec![("/catalog".into(), Value::Null)]),
+        (&listed, vec![("/catalog/sha256".into(), Value::Null)]),
+        (
+            &listed_catalog,
+            vec![("/warnings".into(), warning("no_file_checked"))],
+        ),
+        (
+            &rdp,
+            vec![
+                ("/catalog".into(), listing.clone()),
+                (
+                    "/signatures/0/digests".into(),
+                    listed["results"][0]["signatures"][0]["digests"].clone(),
+                ),
+            ],
+        ),
+        (&package, vec![("/catalog".into(), listing)]),
         (&bundle, vec![(format!("{member}/certificates"), pem)]),
         (&bundle, vec![(format!("{member}/crls"), crls)]),
         (

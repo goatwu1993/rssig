@@ -1,5 +1,5 @@
 //! Bind Authenticode content to container bytes before authenticating signers.
-use super::{container::Container, tagged};
+use super::{container::Container, listed::Found, tagged};
 use crate::{cms::SignedData, crypto::Hash, domain::*, quoted};
 use alloc::boxed::Box;
 #[cfg(feature = "appx")]
@@ -16,12 +16,17 @@ pub(super) struct Integrity {
     pub script_digest: Option<DigestReport>,
     pub extended_digest: Option<DigestReport>,
     pub page_hashes: Option<DigestReport>,
+    /// What a catalog's list says of the file verified through it.
+    pub listed: Found,
 }
 
 impl Integrity {
     /// What a verified signature gives of them: each digest once, the
     /// computed one, which equals the one the signature states.
     pub(super) fn digests(&self) -> crate::domain::Digests {
+        if let Some(digests) = &self.listed.digests {
+            return digests.clone();
+        }
         let of = |digest: &Option<DigestReport>| {
             digest
                 .as_ref()
@@ -33,6 +38,7 @@ impl Integrity {
             script: of(&self.script_digest),
             extended: of(&self.extended_digest),
             page_hashes: of(&self.page_hashes),
+            file: None,
         }
     }
 }
@@ -127,9 +133,14 @@ fn bind(
     convert: &dyn Fn(anyhow::Error) -> Failure,
 ) -> core::result::Result<Integrity, Fault> {
     // Each of a catalog's signatures is over a trust list of its own
-    // (CAT-002), and no file is compared with it (CAT-001).
-    if let Container::Catalog(_) = container {
-        tagged(sd.catalog_members(), ErrorCode::MalformedCms, Stage::Cms)?;
+    // (CAT-002), and no file is compared with it (CAT-001) but one that is
+    // verified through the catalog (CAT-005).
+    if let Container::Catalog(_, file) = container {
+        let found = match file {
+            Some(file) => file.find(sd, allow_sha1),
+            None => sd.catalog_members(&mut |_| ()).map(|()| Found::default()),
+        };
+        let listed = tagged(found, ErrorCode::MalformedCms, Stage::Cms)?;
         return Ok(Integrity {
             hash: None,
             appx: None,
@@ -138,6 +149,7 @@ fn bind(
             script_digest: None,
             extended_digest: None,
             page_hashes: None,
+            listed,
         });
     }
     #[cfg(not(feature = "msi"))]
@@ -331,6 +343,7 @@ fn bind(
         script_digest: is_script.then_some(image_digest),
         extended_digest,
         page_hashes,
+        listed: Found::default(),
     })
 }
 
@@ -360,7 +373,7 @@ fn digest_container(container: &mut Container<'_, '_>, hash: Hash) -> Result<Dig
         Container::Powershell(script) => (script.digest(hash), None),
         Container::Wsh(script) => (script.digest(hash), None),
         // `bind` returns before it asks for one.
-        Container::Catalog(_) => anyhow::bail!("a security catalog has no content digest"),
+        Container::Catalog(..) => anyhow::bail!("a security catalog has no content digest"),
     };
     Ok(Digested {
         computed,

@@ -48,6 +48,12 @@ pub(super) struct Args {
     /// Complete, current CRLs (PEM bundle or DER); cover every issuer in each chain.
     #[arg(long)]
     crl: Vec<PathBuf>,
+    /// Verify each file through this security catalog (`.cat`), which alone
+    /// decides: a file verifies when the catalog does and lists it, signed or
+    /// not, and the file's own signature is not checked. A file it does not
+    /// list fails. Reported in output.
+    #[arg(long)]
+    catalog: Option<PathBuf>,
     /// Discover and retrieve direct CRLs over bounded public HTTP (opt-in).
     #[arg(long, conflicts_with_all = ["integrity_only", "no_revocation"])]
     fetch_crls: bool,
@@ -106,6 +112,7 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
         roots,
         no_system_roots,
         crl,
+        catalog,
         fetch_crls,
         no_revocation,
         allow_sha1,
@@ -119,6 +126,7 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
     limits.validate(&files)?;
     super::limits::validate_paths(&roots, super::limits::MAX_TRUST_FILES)?;
     super::limits::validate_paths(&crl, super::limits::MAX_TRUST_FILES)?;
+    super::limits::validate_paths(catalog.as_slice(), 1)?;
     ensure!(
         roots.len() + crl.len() <= super::limits::MAX_TRUST_FILES,
         "at most {} root/CRL files are allowed",
@@ -168,6 +176,22 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
             .with_context(|| format!("loading CRL from {}", path.display()))?;
         super::limits::check_trust(&trust)?;
     }
+    // A catalog that cannot be read ends the command, as a root does; one that
+    // does not verify, or is none, is each file's failure.
+    let catalog = match &catalog {
+        Some(path) => {
+            let (bytes, overflow) = super::limits::read_file(path, limits.max_input_bytes)
+                .with_context(|| format!("reading {}", path.display()))?;
+            ensure!(
+                !overflow,
+                "the catalog {} exceeds --max-input-bytes ({})",
+                path.display(),
+                limits.max_input_bytes
+            );
+            Some(bytes)
+        }
+        None => None,
+    };
     let now = match at {
         Some(at) => at,
         None => SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
@@ -204,6 +228,9 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
                 .and_then(|e| e.to_str())
                 .map(|e| format!("input.{e}"));
             let mut verifier = rssig_engine::verify::Verifier::new(&options);
+            if let Some(catalog) = &catalog {
+                verifier = verifier.with_catalog(catalog);
+            }
             if let Some(logger) = logger {
                 verifier = verifier.with_logger(logger);
                 if logger.enabled(rssig_engine::log::Level::Debug) {

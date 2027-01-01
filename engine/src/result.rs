@@ -41,6 +41,7 @@ pub struct Verification {
     pub(crate) appx: Option<Box<AppxReport>>,
     pub(crate) members: Vec<Verification>,
     pub(crate) crl_retrieval: Option<CrlRetrievalReport>,
+    pub(crate) catalog: Option<ListingCatalog>,
 }
 
 impl Verification {
@@ -90,7 +91,7 @@ impl Verification {
         if self.appx.as_deref().is_some_and(unverified) {
             warnings.push(Warning::CatalogNotVerified);
         }
-        if self.format == VerifiedFormat::CatalogAuthenticode {
+        if self.format == VerifiedFormat::CatalogAuthenticode && self.catalog.is_none() {
             warnings.push(Warning::NoFileChecked);
         }
         warnings
@@ -104,14 +105,16 @@ impl Verification {
         &self.crls
     }
 
-    /// What an RDP file's signature covers.
+    /// What an RDP file's signature covers; none for any other format, and
+    /// for a file verified through a catalog.
     pub fn rdp(&self) -> Option<&RdpCoverage> {
         self.rdp.as_ref()
     }
 
     /// A package's or a bundle's own report. Each entry of its
     /// `bundle_packages` holds the answer of that member, and
-    /// [`Self::bundle_members`] its result.
+    /// [`Self::bundle_members`] its result. None for any other format, and for
+    /// a file verified through a catalog.
     pub fn appx(&self) -> Option<&AppxReport> {
         self.appx.as_deref()
     }
@@ -120,6 +123,13 @@ impl Verification {
     /// in the order of `appx().bundle_packages`; empty for any other file.
     pub fn bundle_members(&self) -> &[Verification] {
         &self.members
+    }
+
+    /// The security catalog the file was verified through, when one was given
+    /// ([`crate::verify::Verifier::with_catalog`]): [`Self::signatures`] are
+    /// then the catalog's, and the file's own signature was not checked.
+    pub fn catalog(&self) -> Option<&ListingCatalog> {
+        self.catalog.as_ref()
     }
 
     /// What CRL retrieval did, when the verification retrieved CRLs.
@@ -162,6 +172,7 @@ impl Verification {
     pub(crate) fn own_answer(&self) -> Answer {
         Answer {
             crl_retrieval: self.crl_retrieval.clone(),
+            catalog: self.catalog.clone(),
             format: self.format,
             file_sha256: self.file_sha256.clone(),
             policy: self.policy.clone(),
@@ -305,6 +316,7 @@ pub struct Rejection {
     error: Box<VerificationError>,
     signatures: Vec<Signature>,
     policy: Policy,
+    catalog: Option<ListingCatalog>,
 }
 
 impl Rejection {
@@ -320,7 +332,22 @@ impl Rejection {
             error: Box::new(error),
             signatures,
             policy,
+            catalog: None,
         }
+    }
+
+    /// The rejection of a file judged through `catalog`, if one was given.
+    pub(crate) fn through(mut self, catalog: Option<&[u8]>) -> Self {
+        self.catalog = catalog.map(|bytes| ListingCatalog {
+            sha256: hex(&crate::crypto::Hash::Sha256.digest(bytes)),
+        });
+        self
+    }
+
+    /// The security catalog the file was judged through, when one was given:
+    /// [`Self::signatures`] are then the catalog's.
+    pub fn catalog(&self) -> Option<&ListingCatalog> {
+        self.catalog.as_ref()
     }
 
     /// Why the file was rejected: the deciding signature's error, or the
@@ -330,9 +357,10 @@ impl Rejection {
     }
 
     /// Every signature checked before verification stopped, in file order, or
-    /// those of the bundle member whose failure the error is, or the bundle's
-    /// own when a member does not bind to it; empty when the error is another
-    /// that is no signature's (POLICY-004).
+    /// those of the bundle member whose failure the error is, the bundle's own
+    /// when a member does not bind to it, or the catalog's when it does not
+    /// list the file; empty when the error is another that is no signature's
+    /// (POLICY-004).
     pub fn signatures(&self) -> &[Signature] {
         &self.signatures
     }
@@ -366,6 +394,7 @@ impl Rejection {
             signatures: (!self.signatures.is_empty())
                 .then(|| self.signatures.iter().map(listed).collect()),
             warnings: self.warnings(),
+            catalog: self.catalog.clone(),
         }
     }
 }

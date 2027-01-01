@@ -1,7 +1,9 @@
 //! XML-dependent WSF placement validation, separate from text/block framing.
 use alloc::{borrow::Cow, string::String, vec::Vec};
 use anyhow::{Context, Result, ensure};
-pub(super) fn validate(text: &str, start: usize, after: usize) -> Result<()> {
+/// `signed` is where the signature block starts and ends; without one the file
+/// has no signature element either.
+pub(super) fn validate(text: &str, signed: Option<(usize, usize)>) -> Result<()> {
     super::xml::ensure_slots(text)?;
     let text = without_scripts(text);
     let doc = super::xml::parse(&text)?;
@@ -30,6 +32,13 @@ pub(super) fn validate(text: &str, start: usize, after: usize) -> Result<()> {
         .descendants()
         .filter(|n| n.is_element() && n.tag_name().name() == "signature")
         .collect();
+    let Some((start, after)) = signed else {
+        ensure!(
+            signatures.is_empty(),
+            "WSF has a signature element without a signature"
+        );
+        return Ok(());
+    };
     ensure!(
         signatures.len() == 1,
         "WSF requires exactly one signature element"

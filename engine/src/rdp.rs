@@ -239,6 +239,7 @@ pub(crate) fn verify_budget(
         appx: None,
         members: Vec::new(),
         crl_retrieval: None,
+        catalog: None,
     })
 }
 /// Give each signer that verified the `certificates` of the SignedData. The

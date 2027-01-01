@@ -107,7 +107,7 @@ verifysign has a different platform/format boundary:
 | Supported hosts | Windows and macOS; compile error elsewhere | rssig targets macOS and Linux |
 | Windows Authenticode on macOS/Linux | No portable Authenticode implementation | rssig's central use case |
 | Verification engine | Windows WinTrust / macOS Security code-signing services | Native verification conflicts with rssig's engine constraints |
-| Windows catalog membership | System catalog lookup and WinTrust verification | rssig verifies a catalog alone, and no file through one (CAT-T004) |
+| Windows catalog membership | System catalog lookup and WinTrust verification | rssig verifies a file through the catalog `--catalog` names, and looks none up |
 | Timestamp / certificate path | Delegated to OS policy; strict-expiration option | rssig implements and reports its own explicit policy |
 | Revocation | Disabled by default; configurable native chain checks and network policy | rssig defaults to required local CRL coverage |
 | Custom roots and time | No root-bundle or validation-time setter in public VerifyPolicy | rssig supports explicit roots and fixed time |
@@ -351,7 +351,7 @@ Jsign or Relic. Important limits remain:
   only for affiliationChanged, superseded or cessationOfOperation (TIME-015);
   any other reason, or none, rejects it, where Microsoft documents the
   revocation date alone.
-- No automatic AIA/CRL fetching, OCSP, RSA-PSS, catalog membership,
+- No automatic AIA/CRL fetching, OCSP, RSA-PSS, lookup of a file's catalog,
   or generic detached Authenticode input. Some PE layouts, script encodings,
   CAB variants, and bundle layouts are intentionally rejected.
 - MSP support verifies its embedded MSI-family signature, not patch semantics,
@@ -376,7 +376,7 @@ expansion of this existing corpus rather than treating it as absent.
 3. Make historical revocation rules explicit (lifetime-signing and duplicate
    timestamp rules are documented; a signer revoked after its timestamp is
    TIME-015, and a TSA revoked after its token's time is TIME-017). Improve reporting of which supplied CRLs actually validated paths.
-4. Add controlled retrieval, OCSP, RSA-PSS, catalog membership, or
+4. Add controlled retrieval, OCSP, RSA-PSS, catalog lookup, or
    detached inputs only when each has evidence-backed demand and test coverage.
 
 Windows oracle integration remains deferred. No signing functionality is needed

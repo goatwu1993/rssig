@@ -22,6 +22,7 @@ mod fixture_faults;
 mod generated_fixtures;
 mod held_memory;
 mod issuer_names;
+mod listed;
 mod msi_fixtures;
 mod msp_fixtures;
 mod navx_fixtures;
@@ -602,6 +603,51 @@ fn sha1_page_hashes_are_refused_unless_allowed() {
     options.allow_sha1 = true;
     verify_pe(&file, &options).unwrap();
 }
+/// Every PE fixture has one section and one machine type.
+#[test]
+fn a_second_section_and_the_page_size_of_the_machine_are_read() {
+    use crate::pe::Pe;
+    let pe = make_pe(false, false, false);
+    let u32_at = |at: usize| u32::from_le_bytes(pe[at..at + 4].try_into().unwrap());
+    let header = u32_at(0x3c) as usize;
+    let optional = usize::from(u16::from_le_bytes([pe[header + 20], pe[header + 21]]));
+    let table = header + 24 + optional;
+    let (size, start) = (u32_at(table + 16), u32_at(table + 20));
+    assert!(size > 16);
+    let split = |second: u32| {
+        let mut image = pe.to_vec();
+        image[header + 6] = 2;
+        for (at, value) in [
+            (table + 16, 16),
+            (table + 40 + 16, size - 16),
+            (table + 40 + 20, second),
+        ] {
+            image[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        Pe::parse_inner(&image)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    };
+    assert_eq!(split(start + 16), Ok(()));
+    for overlap_or_gap in [start + 8, start + 24] {
+        assert_eq!(
+            split(overlap_or_gap),
+            Err("unsupported overlapping or noncontiguous PE sections".to_owned())
+        );
+    }
+
+    for (machine, page) in [
+        (0x8664_u16, 4096),
+        (0x200, 8192),
+        (0x184, 8192),
+        (0x284, 8192),
+    ] {
+        let mut image = pe.to_vec();
+        image[header + 4..header + 6].copy_from_slice(&machine.to_le_bytes());
+        assert_eq!(Pe::parse_inner(&image).unwrap().page_size, page);
+    }
+}
+
 #[test]
 fn checksum_is_excluded_but_section_data_is_not() {
     let mut bytes = make_pe(false, false, false);
@@ -1203,6 +1249,10 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
     ("certificate_limits::write", certificate_limits::write),
     ("error_certificates::write", error_certificates::write),
     ("xml_shapes::write", xml_shapes::write),
+    (
+        "catalog_fixtures::write_listing",
+        catalog_fixtures::write_listing,
+    ),
     // Last of all: it verifies every committed fixture, so it reads the
     // files of every generator before it.
     ("tsa_name_seeds::write", tsa_name_seeds::write),

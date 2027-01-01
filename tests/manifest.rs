@@ -38,6 +38,7 @@ const UNLISTED: &[&str] = &[MANIFEST];
 const ABSENT_INPUTS: &[&str] = &[
     "missing.exe",
     "missing-root.der",
+    "missing.cat",
     "missing.crl",
     "missing-parse-input.exe",
 ];

@@ -574,7 +574,17 @@ impl<'a> Msi<'a> {
         Self::parse_inner(bytes)
             .map_err(|e| Error::new(ErrorKind::InvalidMsi, e.context("MSI container")))
     }
+    /// [`Self::parse`] of a file a catalog may list (CAT-007): one without a
+    /// signature is read by the same rules, and its signature is empty.
+    #[cfg(feature = "verify-core")]
+    pub(crate) fn parse_listed(bytes: &'a [u8]) -> core::result::Result<Self, Error> {
+        Self::parse_layout(bytes, true)
+            .map_err(|e| Error::new(ErrorKind::InvalidMsi, e.context("MSI container")))
+    }
     fn parse_inner(bytes: &'a [u8]) -> Result<Self> {
+        Self::parse_layout(bytes, false)
+    }
+    fn parse_layout(bytes: &'a [u8], unsigned: bool) -> Result<Self> {
         ensure!(bytes.starts_with(MAGIC), "invalid MSI magic");
         let sector_size = match bytes.get(26..28) {
             Some([3, 0]) => 512,
@@ -596,7 +606,8 @@ impl<'a> Msi<'a> {
             nodes: vec![],
         };
         listing.list()?;
-        if listing.reserved(SIGNATURE)?.is_none() {
+        let signed = listing.reserved(SIGNATURE)?.is_some();
+        if !signed && !unsigned {
             return Err(Error::new(
                 ErrorKind::UnsignedMsi,
                 anyhow::anyhow!("no embedded MSI signature"),
@@ -611,7 +622,11 @@ impl<'a> Msi<'a> {
                 .is_some(),
             "MSI streams share chains that take too many steps to follow"
         );
-        let signature = listing.stream(Path::new(&format!("/{SIGNATURE}")))?;
+        let signature = if signed {
+            listing.stream(Path::new(&format!("/{SIGNATURE}")))?
+        } else {
+            vec![]
+        };
         // Validate presence separately from length: an empty Ex stream is
         // malformed evidence, never permission to downgrade to legacy hashing.
         let mut extended = None;

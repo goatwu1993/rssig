@@ -85,10 +85,20 @@ fn signed_data(bytes: &[u8]) -> Result<&[u8]> {
     Ok(der::one(outer[1].expect(0xa0)?.body, 0x30)?.body)
 }
 
-/// Read the trust list of a catalog, and say how many members it has. Each
-/// octet is framed once and no member is kept, so the work and the memory are
-/// bounded by the list's own size, whatever it holds (CAT-003).
-pub(crate) fn read(list: Node<'_>) -> Result<usize> {
+/// A member's digest and the SpcIndirectDataContent that holds it.
+pub(crate) struct MemberDigest<'a> {
+    /// The OID of one of [`DIGESTS`].
+    pub(crate) algorithm: &'a [u8],
+    pub(crate) value: &'a [u8],
+    pub(crate) indirect: Node<'a>,
+}
+
+/// Read the trust list of a catalog, and give `each` the digest of every
+/// member that has one, in the list's order. Each octet is framed once and no
+/// member is kept, so the work and the memory are bounded by the list's own
+/// size, whatever it holds (CAT-003). What `each` was given is the list's only
+/// once this has returned `Ok`.
+pub(crate) fn read<'a>(list: Node<'a>, each: &mut dyn FnMut(MemberDigest<'a>)) -> Result<()> {
     let mut rest = list.expect(0x30)?.body;
     let usage = der::take(&mut rest)?;
     ensure!(usage.tag != 2, "a catalog's trust list has a version");
@@ -121,7 +131,10 @@ pub(crate) fn read(list: Node<'_>) -> Result<usize> {
     ensure!(!members.is_empty(), "the catalog lists no member");
     let mut count = 0;
     while !members.is_empty() {
-        member(der::take(&mut members)?).with_context(|| format!("member {count}"))?;
+        let digest = member(der::take(&mut members)?).with_context(|| format!("member {count}"))?;
+        if let Some(digest) = digest {
+            each(digest);
+        }
         count += 1;
     }
     if !rest.is_empty() {
@@ -135,16 +148,16 @@ pub(crate) fn read(list: Node<'_>) -> Result<usize> {
         }
     }
     ensure!(rest.is_empty(), "trailing trust list fields");
-    Ok(count)
+    Ok(())
 }
 
 /// Read one entry: a tag, which the signer chose, and a set of attributes, of
 /// which at most one holds the digest.
-fn member(entry: Node<'_>) -> Result<()> {
+fn member(entry: Node<'_>) -> Result<Option<MemberDigest<'_>>> {
     let fields = der::fields(entry.expect(0x30)?, 2)?;
     fields[0].expect(4)?;
     let mut attributes = fields[1].expect(0x31)?.body;
-    let mut digested = false;
+    let mut digest = None;
     while !attributes.is_empty() {
         let attribute = der::fields(der::take(&mut attributes)?.expect(0x30)?, 2)?;
         attribute[0].expect(6)?;
@@ -157,16 +170,15 @@ fn member(entry: Node<'_>) -> Result<()> {
             }
             continue;
         }
-        ensure!(!digested, "more than one digest");
-        digested = true;
-        indirect(der::one(values.body, 0x30)?)?;
+        ensure!(digest.is_none(), "more than one digest");
+        digest = Some(indirect(der::one(values.body, 0x30)?)?);
     }
-    Ok(())
+    Ok(digest)
 }
 
 /// Read a member's SpcIndirectDataContent, whose digest has its algorithm's
 /// length.
-fn indirect(content: Node<'_>) -> Result<()> {
+fn indirect(content: Node<'_>) -> Result<MemberDigest<'_>> {
     let fields = der::fields(content, 2)?;
     let data = fields[0].expect(0x30)?.children()?;
     ensure!(
@@ -177,11 +189,16 @@ fn indirect(content: Node<'_>) -> Result<()> {
     let algorithm = algorithm_oid(digest[0])?;
     let octets = DIGESTS.iter().find(|(oid, _)| *oid == algorithm);
     let (_, octets) = octets.context("unsupported digest algorithm")?;
+    let value = digest[1].expect(4)?.body;
     ensure!(
-        digest[1].expect(4)?.body.len() == *octets,
+        value.len() == *octets,
         "the digest has not its algorithm's length"
     );
-    Ok(())
+    Ok(MemberDigest {
+        algorithm,
+        value,
+        indirect: content,
+    })
 }
 
 /// The OID of an AlgorithmIdentifier whose parameters are NULL or absent.

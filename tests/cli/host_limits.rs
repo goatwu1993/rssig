@@ -167,6 +167,46 @@ fn sparse_oversized_root_is_a_configuration_failure() {
     );
 }
 
+/// `--catalog` names one file, no longer than an input may be, and one that is
+/// longer ends the command before any input is read (CAT-005, LIMIT-006).
+#[test]
+fn a_catalog_is_one_file_within_the_input_limit() {
+    let fixture = |name: &str| format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    let catalog = fixture("listing.cat");
+    let octets = std::fs::metadata(&catalog).unwrap().len();
+    let run = |more: &[&str]| {
+        let mut command = vec!["rssig", "verify", "--time", "1800000000"];
+        if !more.contains(&"--roots") {
+            command.push("--integrity-only");
+        }
+        command.extend(more);
+        let input = fixture("unsigned.cab");
+        command.push(&input);
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let code = rssig::cli::run_with_writers(command, &mut stdout, &mut stderr).unwrap();
+        assert_eq!(stdout.is_empty(), code == 2);
+        (code, String::from_utf8(stderr).unwrap())
+    };
+    let limited = |limit: u64| {
+        let limit = limit.to_string();
+        run(&["--catalog", &catalog, "--max-input-bytes", &limit])
+    };
+    assert_eq!(limited(octets).0, 0);
+    let long = "a".repeat(4097);
+    for ((code, stderr), said) in [
+        (limited(octets - 1), "exceeds --max-input-bytes"),
+        // Before any file is read.
+        (run(&["--catalog", &long, "--roots", "absent.pem"]), "4096"),
+        (
+            run(&["--catalog", &catalog, "--catalog", &catalog]),
+            "cannot be used multiple times",
+        ),
+    ] {
+        assert_eq!(code, 2, "{said}");
+        assert!(stderr.contains(said), "{stderr}");
+    }
+}
+
 #[test]
 fn batch_count_is_checked_before_reads() {
     let mut args = vec!["rssig", "verify", "--integrity-only"];
