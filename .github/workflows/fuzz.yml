@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     # 270 minutes of fuzzing shared by every target in fuzz/targets.txt (the
     # duration check below enforces it), leaving 75 for the toolchain, build,
-    # corpus cache and minimization.
+    # loading of each corpus, corpus cache and minimization.
     timeout-minutes: 345
     env:
       CARGO_TERM_COLOR: always
@@ -48,7 +48,7 @@ jobs:
       # Four at a time about double what an input takes on this runner, and the limit is
       # of the clock: this is the ten seconds of a target that runs alone.
       FUZZ_TIMEOUT: 20
-      # 60 seconds per target every six hours; weekly 900, or less when the rounds
+      # From the end of the loading of a target's corpus: 60 every six hours; weekly 900, or less when the rounds
       # of targets would pass 270 minutes (the check below).
       FUZZ_SECONDS: ${{ inputs.seconds || (github.event.schedule == '17 3 * * 1' && '900') || '60' }}
     steps:
@@ -60,7 +60,7 @@ jobs:
             # Over six digits is never valid, and would overflow `[ -gt ]`.
             ???????*) echo "seconds must be at most 999999"; exit 1 ;;
           esac
-          # libFuzzer reads -max_total_time=0 as no limit.
+          # fuzz/each-target.sh reads 0 as no limit.
           if [ "$FUZZ_SECONDS" -eq 0 ]; then
             echo "seconds must be at least 1"; exit 1
           fi

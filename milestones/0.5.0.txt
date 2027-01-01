@@ -16,6 +16,7 @@ required ALG-T012
 required BUILD-T019
 required BUILD-T077
 required BUILD-T079
+required BUILD-T080
 required CAT-T001
 required CMS-T015
 required CMS-T018

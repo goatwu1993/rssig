@@ -20,7 +20,7 @@ facts:
 change:
   - "what a run shows to be wrong, in `.github/workflows/fuzz.yml`"
 done_when:
-  - the log of the first weekly run after 2026-12-23 has `max_total_time` of 900, or of the most `fuzz.yml` allows its targets if less
+  - in the log of the first weekly run after 2026-12-23 a target's `DONE` comes 900 seconds after its `INITED`, or the most `fuzz.yml` allows if less
   - "of a six-hourly and a weekly run that overlap, both finish, and the later one's \"Add a corpus saved meanwhile\" restores the other's key"
   - a six-hourly run that arrives while another runs waits for it
   - "the first run since BUILD-T047 with a failing target is red, uploads `fuzz-artifacts-1` and `fuzz-artifacts-1-shrink`, and saves one cache"
