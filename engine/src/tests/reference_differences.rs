@@ -513,7 +513,7 @@ pub(super) fn write(out: &mut Generated) {
         "bad-difference-leaf-universal-string-pair.exe",
         pe_of(&made, &[]),
     );
-    // CMS-T018: a [0] after the signer's key, where [1] may stand.
+    // PATH-049: a [0] after the signer's key, where [1] may stand.
     let made = certificate_with(
         50,
         root,

@@ -2482,7 +2482,7 @@ const EXCLUDED_INDEXES: &[(&str, &str)] = &[
 /// certificate path (POLICY-009): of `TIME-`, that a timestamp is not after
 /// the validation time; of `PATH-`, how an embedded certificate is read
 /// (PATH-033, PATH-034, PATH-040, which also refuses a TSTInfo `tsa` name,
-/// PATH-041 and PATH-048); of
+/// PATH-041, PATH-048 and PATH-049); of
 /// `POLICY-`, the signature policy and that verifying again gives the same
 /// result.
 const PATH_FREE_ENTRIES: &[&str] = &[
@@ -2492,6 +2492,7 @@ const PATH_FREE_ENTRIES: &[&str] = &[
     "PATH-040",
     "PATH-041",
     "PATH-048",
+    "PATH-049",
     "POLICY-001",
     "POLICY-002",
     "POLICY-010",

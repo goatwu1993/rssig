@@ -42437,37 +42437,6 @@
       }
     },
     {
-      "id": "cms-003-signer-with-a-stray-field-integrity-only",
-      "input": "cms-signer-stray-field.exe",
-      "decision": "CMS-003",
-      "command": [
-        "verify",
-        "--integrity-only",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 0,
-        "json": {
-          "ok": true,
-          "results": [
-            {
-              "ok": true,
-              "signatures": [
-                {
-                  "verified": true
-                }
-              ],
-              "policy": {
-                "trust": "none",
-                "revocation": "none"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
       "id": "cms-004-bad-signer-policy-first",
       "input": "bad-cms-signer-policy-first.exe",
       "decision": "CMS-004",
@@ -100760,9 +100729,35 @@
       }
     },
     {
-      "id": "path-016-signer-with-a-stray-field",
+      "id": "path-049-bad-signer-with-a-stray-field-integrity-only",
       "input": "cms-signer-stray-field.exe",
-      "decision": "PATH-016",
+      "decision": "PATH-049",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-049-bad-signer-with-a-stray-field",
+      "input": "cms-signer-stray-field.exe",
+      "decision": "PATH-049",
       "command": [
         "verify",
         "--no-system-roots",
@@ -100780,11 +100775,8 @@
             {
               "ok": false,
               "error": {
-                "code": "certificate_chain_invalid",
-                "stage": "certificate_chain",
-                "details": {
-                  "failure": "trailing_data"
-                }
+                "code": "malformed_cms",
+                "stage": "cms"
               }
             }
           ]

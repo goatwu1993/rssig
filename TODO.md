@@ -527,11 +527,6 @@ that.
 - [ ] **CMS-T016** fix: Give the right octet in the message for a certificate that does not decode.
   A PE of 218,552 octets reports `at DER byte 432069`, past its end: the position `der` 0.7 gives from inside nested readers is not the octet's
   (it reports 6 for a bad tag at octet 11, 23, 35 and 71 alike). The message's text alone is wrong, no code or verdict. Found in LIMIT-T051.
-- [ ] **CMS-T018** fix: Refuse an embedded certificate with a stray field after its subjectPublicKeyInfo.
-  x509-cert skips a `[0]` there, or a second `[1]` (PATH-T071), and OpenSSL's
-  template does not read such a certificate. rssig's path builder refuses it
-  on a path; integrity-only verification accepts one, a signer's too
-  (`cms-003-signer-with-a-stray-field-integrity-only`).
 - [ ] **CMS-T019** test: Pin what a nested-signature or timestamp attribute among a timestamp signer's unsigned attributes does.
   rssig reads neither among the unsigned attributes of an RFC 3161 token's signer or a legacy countersignature, and no
   case or entry pins that (CMS-020 covers the signed set). Honouring one there is ask-first. Found in CMS-T014.
@@ -961,9 +956,8 @@ that.
   A root that decodes as X.509 but that the builder cannot read is refused
   ([TRUST-003](docs/trust.md#trust-003-a-root-the-path-builder-cannot-read-as-an-anchor-is-refused-when-it-is-loaded))
   with the builder's text as its cause: `root-v1-extensions.der` (no version
-  field, extensions after the key) says "a certificate is not valid DER", and a
-  root that repeats its issuerUniqueID "trailing data after a certificate's
-  extensions", though the builder stops before them. Diagnostics only (PATH-016, Observed). Found in TRUST-T004.
+  field, extensions after the key) says "a certificate is not valid DER".
+  Diagnostics only (PATH-016, Observed). Found in TRUST-T004.
 - [ ] **PATH-T078** docs: Give how a malformed certificate is reported a short entry of its own.
   PATH-013 holds it among its other rules, and PATH-006, PATH-014, PATH-028 and PATH-038 defer to it there.
 - [ ] **PATH-T079** test: Show each claim of PATH-013 that nothing shows.

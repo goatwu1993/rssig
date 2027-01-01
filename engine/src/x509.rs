@@ -7,7 +7,8 @@
 //! `from_der` reads through the one boundary that decodes a certificate or a
 //! CRL in the engine (`crate::oid`), so it accepts DER exactly when
 //! verification and trust loading decode it (PATH-033, PATH-034, PATH-040).
-//! It refuses, as they do, a certificate over a limit of PATH-041.
+//! It refuses, as they do, a certificate over a limit of PATH-041 or with a
+//! stray field after its key (PATH-049).
 //!
 //! A certificate's reader gives the value its report has for the field, in the
 //! report's type but for `sha256`, which lends the text made with the object, and for the
