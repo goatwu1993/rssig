@@ -25,14 +25,16 @@ Work out your first day from the repository alone:
 7. follow-up tasks; a session that stopped; a red main
 8. how the release is cut, and who pushes its tag
 
-Report gaps, not the plan. Mark each step:
+Report gaps, not the plan. Name a gap that an open task in TODO.md holds in
+one line, with its ID. Mark each step:
 - ANSWERED: file and section
 - AMBIGUOUS: the text, and how two careful sessions would differ
 - MISSING: the exact question
 - STALE or CONTRADICTORY: both places
 
 Check too:
-- the milestone's done / total by hand against the command's
+- the milestone's done / total by hand against the command's; with no milestone
+  open, the last one's, with `bash scripts/status.sh <version>`
 - that each skill agrees with AGENTS.md and the others, and that each section
   or file it cites exists
 - how many lines a session reads before it can start, by role
@@ -62,7 +64,8 @@ Walk through the whole life of the task from the repository alone:
 7. when it merges and who merges; what you report, and to whom
 8. what becomes of things you notice
 
-Mark each step ANSWERED (file and section), AMBIGUOUS (how two sessions would
+Name a gap that an open task in TODO.md holds in one line, with its ID. Mark
+each step ANSWERED (file and section), AMBIGUOUS (how two sessions would
 differ), MISSING (the exact question) or STALE or CONTRADICTORY (both places).
 
 Check too:

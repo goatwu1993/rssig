@@ -152,6 +152,7 @@ Merge your own pull request, without asking, when AGENTS.md's list holds:
 | CI green | `scripts/ci-state.sh wait`: the head's `ci.yml` run has finished and passed, and the newest run of each check of the head is `success`; the fuzz job may still run |
 | no conflict | GitHub's `mergeable` is `true`; the latest main is not needed |
 | main not red | `scripts/ci-state.sh main`: the newest finished `Rust verification` run of a push to main that was not cancelled is `success`; a pull request that repairs main is free of this |
+| no release under way | read after the waits: no open pull request of another names the release task of the open milestone, and `git ls-remote --tags origin` has the tag of the newest milestone whose release task is done; free of this are the release task, a repair of main, and what the release waits for: a required task, a fuzz run to handle, a milestone's lines, the fix of what the release checklist found; held: tell the session that started yours, or the owner, and go on once the tag is there |
 | merged with main | `scripts/merge-check.sh`, after the waits: the repository checks pass on the head merged with current main |
 | task done | each `done_when` item is shown, nothing is open, and a figure's judgement passed ([measured figures](../../../docs/testing.md#measured-figures)) |
 | verdict moves | `scripts/ci-state.sh verdicts <n>`: `verdict_moves` names each move CI's "Verdict report" job lists for the head, and no other |

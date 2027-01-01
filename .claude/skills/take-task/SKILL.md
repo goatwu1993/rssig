@@ -18,7 +18,7 @@ description: >-
 | Read | Stop, and say so, when |
 |---|---|
 | the entry in `TODO.md`, and `docs/tasks/<id>.md` if there is one | no entry is open: name the commit that has the ID in its subject or under "Also finishes" (`git log origin/main --grep <ID>`, after `git fetch --unshallow` in a shallow clone), and its follow-ups |
-| `make status` | an open pull request, draft or not, names the ID in its title; none could be listed: list them with your own tool, `#<n> (draft)  <title>` a line, and give the file as `STATUS_PULLS` |
+| `make status` | an open pull request, draft or not, names the ID in its title; none could be listed: list them with your own tool, `#<n> (draft)  <title>` a line, and give the file as `STATUS_PULLS`. Exit 1 with "no milestone with an open release task" is no error: the pull requests are printed all the same |
 | `waits_for` in its document, "Waits for <ID>" in its entry | it names an open task |
 
 ## 2. Claim it
@@ -77,7 +77,9 @@ the owner first":
    the coordinator counts them there. Ask with the `owner-question` skill. What does not depend on it goes on.
 3. The answer rewrites `changes`, `must_not_change` and `done_when`; section
    3, step 4 again.
-4. One pull request carries the record and the work.
+4. One pull request carries the record and the work. A task split after its
+   answers: the first one records them all, and each task left holds its own
+   (`owner-question`, section 4, "the work is left to a later pull request").
 
 ## 5. The work
 
@@ -103,11 +105,12 @@ the amend:
 
 1. Before marking ready: `changes` matches the diff, and the commit holds its
    bookkeeping (pr-maintenance, "One commit").
-2. Each follow-up has its entry and, when this task is in a milestone, a line
-   in that file: `required` or `if-ready` (coordinate-release, "The lines").
+2. Each follow-up has its entry and, when this task is in a milestone whose
+   release task is open, a line in that file: `required` or `if-ready` (coordinate-release, "The lines").
 3. Mark ready; run the `review-loop` skill.
 4. Merge and report (pr-maintenance, "Merge"). Add each place where the
-   repository left you guessing.
+   repository left you guessing. Another session started yours: send it one
+   message too, with the merge commit, or with what stops you.
 
 ## 7. "Take over <ID>"
 

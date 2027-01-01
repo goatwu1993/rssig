@@ -37,10 +37,13 @@ The owner gives the goal; do not infer one.
 
 1. Run the cold-start audit (section 6) and close what it finds.
 2. Open the release's task. Its document has the goal and exit criteria that
-   can be checked, no list of tasks and no count.
+   can be checked, and under "Order" the order of the goals when the owner gave
+   one or a goal needs another first: no list of tasks and no count.
 3. Write `milestones/<version>.txt`. Whether an `if-ready` task that the last
-   release left open joins is yours to decide.
-4. The owner confirms the goal and the list before work starts.
+   release left open joins is yours to decide. The last release's file takes no
+   line more: only a milestone whose release task is open does.
+4. The owner confirms the goal and the list before the pull request that holds
+   them merges; until then it is a draft.
 
 ## 3. Starting sessions
 
@@ -52,20 +55,25 @@ The owner gives the goal; do not infer one.
    whichever task asks it, and a session of these tasks that has not asked yet
    counts as one. At three, start no other of these tasks. Each asks in its own
    conversation. You neither answer nor relay an answer.
-3. Then the ready list: the release document's order, `TODO.md`'s priority, a
-   task others wait for first; the release task last.
+3. Then the ready list, by the first of these that tells two tasks apart: the
+   release document's "Order", a task others wait for first, `TODO.md`'s
+   priority. The release task is last.
 4. `Open pull requests: not read`: start nothing.
 
 | Limit | Is |
 |---|---|
-| sessions at work | three, unless the owner says another number; one that waits for the owner does not count |
+| sessions at work | three, unless the owner says another number; one that waits for the owner or for a release's tag does not count |
 | never together | a task and one it waits for |
 | model | Opus at low effort, whatever the task (owner, 2026-12-25) |
 
 ## 4. Following the work
 
-At each message from a session or the owner, each merge, and at least once an
-hour while a session runs:
+A session you started sends you one message when it has merged or cannot go on.
+One that stopped sends none: before you go idle while a session runs or waits, or a
+release under way has no tag yet, set a wake-up an hour ahead with your
+scheduling tool; with no such tool, ask the owner to write to you.
+
+At each message from a session or the owner, each merge and each wake-up:
 
 1. `git fetch origin main && git checkout --detach origin/main`, then
    `make status`.
@@ -73,7 +81,8 @@ hour while a session runs:
    commit of the last report; without one, say so.
 3. For each merge: its task is finished when the entry is gone from `TODO.md`.
    Read `decided_without_asking` and `follow_ups` of its description. Each
-   follow-up has a line in the milestone, unless its own task was in none.
+   follow-up has a line in the milestone, unless the finished task was in no
+   open one.
 4. Main is red: the session that turned it red repairs it first; start one for
    it when that session is gone.
 5. `make status` lists a scheduled fuzz run to handle, and neither an open pull
@@ -117,8 +126,20 @@ After each merge, and when asked:
   a session;
 - the commit of main the report covers.
 
-Every required task but the release task is done and the exit criteria hold:
-a session takes the release task. Name the `if-ready` tasks still open.
+### The last steps of a release
+
+1. Every required task but the release task is done, and each exit criterion
+   holds but one that only the release task can meet: a session takes the
+   release task. Name the `if-ready` tasks still open.
+2. From the release task's draft to the tag, only what pr-maintenance,
+   "Merge", "no release under way", lets through merges, and you start a session
+   for nothing else. The release task's session stopped: start "Take over <ID>"
+   at once, since every other pull request waits for it.
+3. The release task is merged: you do steps 3 to 5 of
+   [the release checklist](../../../docs/release.md#release-checklist). Ask the
+   owner to approve the runs of the bot's pull request, start the macOS and the
+   fuzz run, and when all are green ask the owner to merge it. Never merge it
+   yourself. The tag is there: tell each session whose merge waited to go on.
 
 ## 6. The cold-start audit
 

@@ -309,6 +309,31 @@ fn waits_outside_the_milestone(
     outside
 }
 
+/// What `waits_outside_the_milestone` finds in each milestone file whose
+/// release task is open. The file of a finished release takes no line more, so
+/// a task it still lists may wait for one it does not.
+fn waits_outside_open_milestones(
+    files: &BTreeMap<String, String>,
+    todo: &str,
+    scopes: &[String],
+    document: impl Fn(&str) -> Option<String>,
+) -> Vec<String> {
+    let open = open_entries(todo);
+    let mut outside = Vec::new();
+    for (version, text) in files {
+        let read = milestone(version, text, scopes);
+        if !read.release.iter().any(|id| open.contains_key(id)) {
+            continue;
+        }
+        let counted = read.release.into_iter().chain(read.required).collect();
+        let if_ready = read.if_ready.into_iter().collect();
+        for wait in waits_outside_the_milestone(todo, &counted, &if_ready, &document) {
+            outside.push(format!("milestones/{version}.txt: {wait}"));
+        }
+    }
+    outside
+}
+
 #[test]
 fn an_open_task_a_milestone_lists_waits_only_for_tasks_it_lists() {
     let todo = "- [ ] **CRL-T001** fix: A, required.\n  Waits for CRL-T002 and\n  CRL-T003; then CRL-T009. Waits\n  \
@@ -377,6 +402,23 @@ fn an_open_task_a_milestone_lists_waits_only_for_tasks_it_lists() {
         Vec::<String>::new()
     );
     let scopes = scopes();
+    // CRL-T009 is open and CRL-T004 is not: only the first file is read.
+    let files = BTreeMap::from([
+        ("0.2.0", "release CRL-T009\nrequired CRL-T001\n"),
+        ("0.1.0", "release CRL-T004\nrequired CRL-T001\n"),
+    ])
+    .into_iter()
+    .map(|(version, lines)| (version.to_owned(), lines.to_owned()))
+    .collect();
+    assert_eq!(
+        waits_outside_open_milestones(&files, todo, &scopes, |id| {
+            (id == "CRL-T001").then(|| form("waits_for: [CRL-T003]"))
+        }),
+        [
+            "milestones/0.2.0.txt: CRL-T001 waits for CRL-T003",
+            "milestones/0.2.0.txt: CRL-T009 waits for CRL-T003",
+        ]
+    );
     let todo = read("TODO.md");
     // A task's document is `docs/tasks/<its ID in lower case>.md`: each one
     // in the tree is found by its ID.
@@ -388,16 +430,11 @@ fn an_open_task_a_milestone_lists_waits_only_for_tasks_it_lists() {
         assert_eq!(document(&format!("{scope}-T{number:03}")), text, "{name}");
     }
     assert_eq!(document("DOC-T000"), None);
-    for (version, text) in milestone_files() {
-        let read = milestone(&version, &text, &scopes);
-        let counted = read.release.into_iter().chain(read.required).collect();
-        let if_ready = read.if_ready.into_iter().collect();
-        assert_eq!(
-            waits_outside_the_milestone(&todo, &counted, &if_ready, document),
-            Vec::<String>::new(),
-            "milestones/{version}.txt: a task a listed one waits for has a line as firm as its own"
-        );
-    }
+    assert_eq!(
+        waits_outside_open_milestones(&milestone_files(), &todo, &scopes, document),
+        Vec::<String>::new(),
+        "a task a listed one waits for has a line as firm as its own"
+    );
 }
 
 /// `scripts/status.sh` on a small tree. A task with no open entry is done.

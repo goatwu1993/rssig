@@ -232,9 +232,58 @@ fn a_main_not_read_or_moved_meanwhile_is_no_answer() {
 
 /// The session's commands run it after those that wait, since main moves on
 /// meanwhile, and read main's state after it, since it takes a while itself.
+/// Whether a release is under way is read last, for the same reason.
 #[test]
 fn the_merge_commands_run_it_between_the_waits_and_the_squash() {
     let commands = read(".claude/skills/pr-maintenance/commands.md");
-    let last = "verdicts <n> && scripts/merge-check.sh &&\n  scripts/ci-state.sh main && merge_by_squash\n";
+    let last = "verdicts <n> && scripts/merge-check.sh &&\n  scripts/ci-state.sh main && no_release && \
+                merge_by_squash\n";
     assert!(commands.contains(last));
+}
+
+/// `no_release` of the merge commands, as the document has it, with `gh` and
+/// `git` replaced: a pull request on an open milestone's release task holds
+/// the merge, as does a finished milestone with no tag, until each is gone. What
+/// could not be read is no answer.
+#[cfg(unix)]
+#[test]
+fn the_merge_commands_hold_a_merge_while_a_release_is_under_way() {
+    let commands = read(".claude/skills/pr-maintenance/commands.md");
+    let start = commands.find("no_release() {").unwrap();
+    let end = start + commands[start..].find("\n}\n").unwrap() + 3;
+    let run = |open: &str, pulls: &str, tags: &str| {
+        let script = format!(
+            "slug=o/r\n{}\ngh() {{ {pulls}; }}\ngit() {{\n  case \"$*\" in\n    \
+             fetch*) fetched=yes ;;\n    ls-remote*) {tags} ;;\n    \
+             ls-tree*) printf 'milestones/0.10.0.txt\\nmilestones/0.9.0.txt\\n' ;;\n    \
+             *0.10.0.txt) echo 'release CRL-T010' ;;\n    \
+             *0.9.0.txt) echo 'release CRL-T009' ;;\n    \
+             *TODO.md) echo '- [ ] **{open}** build: Release' ;;\n    \
+             *) exit 9 ;;\n  esac\n}}\nno_release\n",
+            &commands[start..end]
+        );
+        let output = std::process::Command::new("bash")
+            .args(["-c", &script])
+            .output()
+            .unwrap();
+        output.status.code()
+    };
+    let (old, both) = (
+        "echo 'a refs/tags/v0.9.0'",
+        "echo 'a refs/tags/v0.9.0'; echo 'b refs/tags/v0.10.0'",
+    );
+    let other = "echo 'fix(crl): CRL-T011 read it'";
+    assert_eq!(run("CRL-T010", other, old), Some(0));
+    assert_eq!(
+        run("CRL-T010", "echo 'build(crl): CRL-T010 release it'", old),
+        Some(1)
+    );
+    // Its pull request is merged while this reads: the list is read first.
+    let merging = "[ -n \"${fetched:-}\" ] || echo 'build(crl): CRL-T010 release it'";
+    assert_eq!(run("CRL-T010", merging, old), Some(1));
+    // The release task is merged, and the tag is not there yet; then it is.
+    assert_eq!(run("CRL-T011", other, old), Some(1));
+    assert_eq!(run("CRL-T011", other, both), Some(0));
+    assert_eq!(run("CRL-T010", "return 1", old), Some(2));
+    assert_eq!(run("CRL-T010", other, "return 1"), Some(2));
 }
