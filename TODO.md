@@ -27,8 +27,8 @@ a new task takes its scope's number from [Next task numbers](#next-task-numbers)
 and raises it by one in the same change. Its document, when it has one, is
 `docs/tasks/<scope>-t<nnn>.md` in lowercase. The scope is one of the closed
 list in [scopes.yml](scopes.yml): every decision prefix in
-[docs/decisions.md](docs/decisions.md) but `ARCH` (such work is `LIB`, `BUILD` or `DOC`), the formats with no decision index
-yet (`CAT`, `P7S`), and `TEST`, `LIB`, `DOC` and `BUILD` for work on the
+[docs/decisions.md](docs/decisions.md) but `ARCH` (such work is `LIB`, `BUILD` or `DOC`), the format with no decision index
+yet (`P7S`), and `TEST`, `LIB`, `DOC` and `BUILD` for work on the
 repository itself. The same scope, lowercase, is the scope of the PR title.
 
 A task takes the scope where its change is decided, by the
@@ -87,7 +87,7 @@ that.
 | `WSH` | `WSH-T004` | WSH-T003 fix: Decide whether to accept scripts a source writes or signs and rssig refuses (owner decision) |
 | `RDP` | `RDP-T016` | RDP-T015 fix: Decide whether an unsigned setting of Azure Virtual Desktop is refused |
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
-| `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
+| `CAT` | `CAT-T006` | CAT-T005 feat: Check the signature of the catalog inside an AppX package (owner decision) |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T085` | TEST-T084 test: Run OpenSSL and Bouncy Castle on what the cases hold, and list each difference |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
@@ -1433,9 +1433,15 @@ that.
 
 ### CAT
 
-- [ ] **CAT-T001** docs: Design catalog signature and membership verification (owner decision).
-  A catalog's own signature first, then a file's membership, then the catalog inside an AppX package.
-  Detail in [cat-t001.md](docs/tasks/cat-t001.md).
+- [ ] **CAT-T003** feat: Verify a security catalog's own signature.
+  Owner decision (PR #579): a catalog verifies alone, with a warning that no file was checked against it.
+  Detail in [cat-t003.md](docs/tasks/cat-t003.md).
+- [ ] **CAT-T004** feat: Verify a file through the catalog `--catalog` names. Waits for CAT-T003.
+  Owner decision (PR #579): one catalog, which must list every file, and it alone decides.
+  Detail in [cat-t004.md](docs/tasks/cat-t004.md).
+- [ ] **CAT-T005** feat: Check the signature of the catalog inside an AppX package (owner decision). Waits for CAT-T003.
+  Owner decision (PR #579): not in 0.5.0. Open: whether a bad one is reported or refused, as relic does
+  ([cat-decisions.md](docs/cat-decisions.md)).
 
 ### P7S
 

@@ -26,6 +26,7 @@ the format of every decision index.
 | `WSH-` | [wsh-decisions.md](wsh-decisions.md) | Windows Script Host scripts |
 | `RDP-` | [rdp-decisions.md](rdp-decisions.md) | RDP signed settings |
 | `APPX-` | [appx-decisions.md](appx-decisions.md) | MSIX/AppX packages and bundles |
+| `CAT-` | [cat-decisions.md](cat-decisions.md) | Security catalogs, and the files that verify through one; no entry yet |
 | `ARCH-` | [architecture-decisions.md](architecture-decisions.md) | Why rssig is built and run as it is |
 
 A new subject gets its own prefix and index file directly under `docs/`, and
@@ -81,6 +82,7 @@ The usual error codes are a hint, not the rule.
 | What does the command line accept and report? | `CLI-` | exit codes, `read_failed`, argument errors |
 | What does `parse` report about a file? | `INSPECT-` | `parse` output |
 | How is a file of this format parsed and hashed for signing? | `PE-`, `MSI-`, `CAB-`, `NAVX-`, `PS-`, `WSH-`, `RDP-`, `APPX-` | the format's `invalid_*`, digest-mismatch and `unsigned` codes |
+| How is a security catalog read, and when does a file verify through one? | `CAT-` | none yet |
 | Why is rssig built or run this way? | `ARCH-` | none: it decides no result |
 
 A rule that touches two questions goes where its decision is made: the

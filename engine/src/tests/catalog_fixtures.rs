@@ -10,7 +10,7 @@ pub(super) fn write(out: &mut Generated) {
     // A minimal CertificateTrustList: subjectUsage szOID_CATALOG_LIST, a list
     // identifier, thisUpdate and subjectAlgorithm szOID_CATALOG_LIST_MEMBER,
     // with no members. Signed by the test publisher over the content body,
-    // as an Authenticode signer does; rssig does not verify it (CAT-T001).
+    // as an Authenticode signer does; rssig does not verify it (CAT-T003).
     // The root-list counterpart differs only in its usage,
     // szOID_ROOT_LIST_SIGNER (1.3.6.1.4.1.311.10.3.9), as in authroot.stl.
     for (name, usage) in [

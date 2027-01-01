@@ -120,6 +120,7 @@ cab_digest_calc
 cab_obsolete_link_get
 cab_pkcs7_extract
 cab_verify_digests
+digest_calc
 dirent_cmp_hash
 msi_check_file
 msi_dirent_new
@@ -140,6 +141,8 @@ read_mini_stream
 script_digest_convert
 script_spc_sip_info_get
 verify_additional_hashes
+verify_content
+verify_signed_file
 
 # libmspack
 cabd_read_headers
