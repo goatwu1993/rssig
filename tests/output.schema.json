@@ -168,6 +168,15 @@
             }
           }
         },
+        {
+          "properties": {
+            "warnings": {
+              "items": {
+                "not": {"required": ["code"], "properties": {"code": {"const": "no_file_checked"}}}
+              }
+            }
+          }
+        },
         {"properties": {"signatures": {"minItems": 1}}},
         {
           "properties": {
@@ -265,24 +274,43 @@
         },
         {
           "if": {"required": ["format"], "properties": {"format": {"const": "rdp_signed_settings"}}},
-          "then": {
-            "required": ["rdp"],
-            "properties": {"signatures": {"items": {"properties": {"digests": false}}}}
+          "then": {"required": ["rdp"]},
+          "else": {"properties": {"rdp": false}}
+        },
+        {
+          "if": {
+            "required": ["format"],
+            "properties": {"format": {"enum": ["rdp_signed_settings", "catalog_authenticode"]}}
           },
+          "then": {"properties": {"signatures": {"items": {"properties": {"digests": false}}}}},
           "else": {
-            "properties": {"rdp": false},
-            "allOf": [
-              {
-                "properties": {
-                  "signatures": {
-                    "items": {
-                      "if": {"required": ["verified"], "properties": {"verified": {"const": true}}},
-                      "then": {"required": ["digests"]}
-                    }
-                  }
+            "properties": {
+              "signatures": {
+                "items": {
+                  "if": {"required": ["verified"], "properties": {"verified": {"const": true}}},
+                  "then": {"required": ["digests"]}
                 }
               }
-            ]
+            }
+          }
+        },
+        {
+          "if": {"required": ["format"], "properties": {"format": {"const": "catalog_authenticode"}}},
+          "then": {
+            "properties": {
+              "warnings": {
+                "contains": {"required": ["code"], "properties": {"code": {"const": "no_file_checked"}}}
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "warnings": {
+                "items": {
+                  "not": {"required": ["code"], "properties": {"code": {"const": "no_file_checked"}}}
+                }
+              }
+            }
           }
         },
         {
@@ -977,7 +1005,6 @@
         "public_key_algorithm": {"$ref": "#/$defs/OidOctets"},
         "publisher": {"$ref": "#/$defs/QuotedText"},
         "reason": {"type": "string"},
-        "recognized_format": {"type": "string"},
         "relative_points": {"$ref": "#/$defs/Count"},
         "requested": {"$ref": "#/$defs/Count"},
         "required_eku": {"$ref": "#/$defs/Oid"},
@@ -1135,7 +1162,8 @@
         "jscript_authenticode",
         "wsf_authenticode",
         "appx_authenticode",
-        "rdp_signed_settings"
+        "rdp_signed_settings",
+        "catalog_authenticode"
       ]
     },
     "DigestAlgorithm": {"type": "string", "examples": ["sha1", "sha256", "sha384", "sha512"]},
@@ -1149,7 +1177,8 @@
         "decided_without_next_update",
         "revoked_after_signing",
         "unsigned_settings",
-        "catalog_not_verified"
+        "catalog_not_verified",
+        "no_file_checked"
       ]
     },
     "WarnedPath": {"type": "string", "examples": ["signer", "timestamp"]},

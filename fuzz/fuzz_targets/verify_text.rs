@@ -1,5 +1,5 @@
-//! Complete integrity-only verification of the text formats. Each input is
-//! offered to every text verifier so no format depends on a filename hint,
+//! Complete integrity-only verification of the text formats and of security
+//! catalogs. Each input is offered to every one of them so no format depends on a filename hint,
 //! and to `verify`, whose detection also reports input of no supported format.
 #![no_main]
 
@@ -20,6 +20,7 @@ fuzz_target!(|data: &[u8]| {
         Format::Wsh(WshKind::JScript),
         Format::Wsh(WshKind::Wsf),
         Format::Rdp,
+        Format::Catalog,
     ] {
         let _ = verify_as(data, format, &options);
     }

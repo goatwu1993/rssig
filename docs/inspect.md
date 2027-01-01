@@ -143,7 +143,7 @@ Data after the CMS object fails other formats too, but for CAB-005's padding.
 `--format` names what the file is read as: `pe`, the default, `cab`, `navx`, or
 `cms` for a DER SignedData in a file of its own. The result's `format` repeats
 it. A CMS is read whatever its content type, a security catalog's trust list
-included, which `verify` does not support, and without its content too, unless
+included, and without its content too, unless
 that is a TSTInfo (INSPECT-002). `parse` never detects a format.
 
 - **Status:** Observed
@@ -263,7 +263,7 @@ code and stage verification has for it in that format: a file that is not a PE
 is `invalid_pe` at `pe` even when it is a security catalog, and a well-formed one
 with no signature is `unsigned` at its format's stage, never a report without
 signatures. `verify` detects the format first, so a file that is not of the named
-one can have another error there, as the catalog's `unsupported_format` (CLI-005).
+one can have another result there, as the catalog has (CAT-001).
 
 Within a format one fault has two names: a PE payload that does not start with a
 DER object is `invalid_certificate_table` here and `malformed_cms` in

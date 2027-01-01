@@ -495,6 +495,7 @@ pub(crate) fn verify_inner_budget(
         ),
         Format::Navx => Container::Navx(Navx::parse(bytes).map_err(VerificationError::from)?),
         Format::Cab => Container::Cab(Cab::parse(bytes).map_err(VerificationError::from)?),
+        Format::Catalog => Container::Catalog(bytes),
     };
     with_crls(
         authenticode::verify_container_budget(

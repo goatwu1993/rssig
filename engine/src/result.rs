@@ -73,7 +73,8 @@ impl Verification {
     }
 
     /// What qualifies the file's answer: what the policy left unchecked,
-    /// and what an RDP file's or a package's own report says of it. A
+    /// what an RDP file's or a package's own report says of it, and that no
+    /// file was checked against a security catalog. A
     /// bundle's hold none of its members' ([`Self::bundle_members`]).
     pub fn warnings(&self) -> Vec<Warning> {
         let mut warnings = self.policy.warnings();
@@ -88,6 +89,9 @@ impl Verification {
         };
         if self.appx.as_deref().is_some_and(unverified) {
             warnings.push(Warning::CatalogNotVerified);
+        }
+        if self.format == VerifiedFormat::CatalogAuthenticode {
+            warnings.push(Warning::NoFileChecked);
         }
         warnings
     }

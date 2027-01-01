@@ -2,6 +2,7 @@ mod answer_bounds;
 pub(crate) mod appx_fixtures;
 mod bundle_report_figures;
 mod cab_fixtures;
+mod catalog;
 mod catalog_fixtures;
 mod certificate_choices;
 mod certificate_limits;

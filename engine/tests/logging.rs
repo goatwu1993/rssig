@@ -225,13 +225,13 @@ fn unsupported_input_fails_identically_with_a_logger() {
 }
 
 /// Every error detection raises, before a parser runs, fails identically with
-/// and without a logger: an unsupported format, named or not, and a WSH file
-/// of mixed signature styles (CAT-T002).
+/// and without a logger: an unsupported format, and a WSH file of mixed
+/// signature styles (CAT-T002).
 #[test]
 fn detection_errors_fail_identically_with_a_logger() {
     let options = VerifyOptions::integrity_only(NOW);
     for name in [
-        "unsupported-format-catalog.cat",
+        "unsupported-format-root-list.stl",
         "unsupported-format.mof",
         "bad-wsh-mixed.vbs",
     ] {

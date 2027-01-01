@@ -666,9 +666,8 @@ expose the verifier's classification rules without filesystem paths or reads.
 The optional hint is a filename string. Binary magic wins over filename hints;
 recognized text/package extensions win over signature markers. WSH mixed-style
 errors remain typed. Bytes that match no format are `ErrorCode::UnsupportedFormat`
-at `Stage::Input`; a security catalog (SignedData whose eContentType is
-szOID_CTL and whose trust list's subjectUsage lists szOID_CATALOG_LIST) is named in `details.recognized_format` as `security_catalog`, and anything else
-carries no name ([CLI-005](cli.md#cli-005-input-of-no-supported-format-is-unsupported_format-and-a-security-catalog-is-named)).
+at `Stage::Input`, after the shape of a security catalog was looked for, last of all (SignedData whose eContentType is
+szOID_CTL and whose trust list's subjectUsage lists szOID_CATALOG_LIST: `Format::Catalog`) ([CLI-005](cli.md#cli-005-input-of-no-supported-format-is-unsupported_format)).
 Bytes that start with `MZ` are a PE however broken. Before CAT-T002 unknown
 bytes fell back to the PE parser and reported `invalid_pe`.
 Detection only selects a parser; it does not validate or authenticate input.
@@ -870,7 +869,7 @@ required no trust, its path ends at a configured root.
 
 | Method | Gives |
 | --- | --- |
-| `digest_algorithm()` | The algorithm of the content digest the signature signs. |
+| `digest_algorithm()` | The algorithm of the content digest the signature signs, or a security catalog's signer's. |
 | `digests()` | The digests of the file the signature signs (`domain::Digests`): `image`, `package`, `script`, `extended` and `page_hashes`, each a `Digest` with `algorithm` and `value`, the signed value that the file's content was found to have, and each `None` when the format or the signature has none. |
 | `signer()` | The signer's certificate. |
 | `certificates()` | Every certificate the signature's SignedData carries, the signer's among them: untrusted path candidates. The signers of one SignedData share the list. |
@@ -930,10 +929,11 @@ vocabulary: a caller keeps a wildcard arm, and a reader of the JSON ignores a
 | `RevocationNotChecked` | `revocation_not_checked` | a file | Revocation was not checked (`policy.revocation` is `none`; POLICY-008, POLICY-011). |
 | `UnsignedSettings` | `unsigned_settings` | an RDP file | The file has settings its signature does not cover, which `rdp.unsigned_settings` lists. |
 | `CatalogNotVerified` | `catalog_not_verified` | a package | The package's code-integrity catalog was not verified (`appx.code_integrity_catalog.signature_verified` is false). |
+| `NoFileChecked` | `no_file_checked` | a security catalog | No file was checked against the catalog's members: only its own signature was verified (CAT-001). |
 | `DecidedWithoutNextUpdate` | `decided_without_next_update` | a signature | A CRL without nextUpdate decided a certificate's status; such a CRL claims no expiry, so it is current however old it is (CRL-002), and the warning names it (CRL-069). With `path` (`WarnedPath::Signer` or `Timestamp`, the path the certificate is on, or relied on it), `certificate_sha256`, `crl_sha256`, and `crl_signer_sha256` when the certificate is on the own path of a CRL signer whose CRL decided a status on `path` (CRL-007). |
 | `RevokedAfterSigning` | `revoked_after_signing` | a signature | A CRL lists a certificate that was accepted: a timestamped signer listed after the signing time for a reason that states no compromise (TIME-015, TIME-016), or a TSA listed after its token's time (TIME-017). With `path`, `certificate_sha256`, `crl_sha256`, `revocation_time`, `invalidity_time` when the listing has one, and `reason` (`DatedRevocationReason`). |
 
-A file's warnings come in the order of the first four rows. A signature's are
+A file's warnings come in the order of the first five rows. A signature's are
 those of its signer's path and then those of its timestamp's path, and of each
 path the `decided_without_next_update` entries before the
 `revoked_after_signing` ones, each kind in the order of the path's
@@ -1167,6 +1167,21 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### A security catalog verifies by its own signature
+
+A security catalog (`.cat`) was `ErrorCode::UnsupportedFormat` with
+`details.recognized_format: "security_catalog"`. `verify` now reads it as
+`Format::Catalog` and judges its signature
+([CAT-001](cat-decisions.md#cat-001-a-security-catalog-given-as-a-file-verifies-by-its-own-signature-and-warns)): add the variant where you match every
+`Format`. An accepted one is `VerifiedFormat::CatalogAuthenticode`
+(`catalog_authenticode`), its signatures have no `digests`, and its warnings have
+`Warning::NoFileChecked` (`no_file_checked`): it says nothing of any file it lists. To
+refuse catalogs as before, refuse that format. One with no signer is `unsigned`
+([CAT-004](cat-decisions.md#cat-004-a-catalog-with-no-signer-is-unsigned)), and
+one of another profile `malformed_cms`
+([CAT-003](cat-decisions.md#cat-003-a-catalogs-trust-list-has-the-fields-of-a-catalog-and-no-others)), both at `cms`.
+`details.recognized_format` is no longer written.
 
 #### A certificate with a stray field after its key is refused
 
@@ -3102,7 +3117,7 @@ A caller that wants the PE parser's diagnosis of any bytes selects it:
 `verify_with_hint` and `verify_with_crl_source` now run the `Verifier` methods,
 so every error has the same `causes` either way; this changes only the free
 `verify_with_crl_source`, whose retrieval configuration errors and
-`crl_fetch_aborted` had none ([CLI-005](cli.md#cli-005-input-of-no-supported-format-is-unsupported_format-and-a-security-catalog-is-named), CAT-T002).
+`crl_fetch_aborted` had none ([CLI-005](cli.md#cli-005-input-of-no-supported-format-is-unsupported_format), CAT-T002).
 
 #### A malformed CAB with no per-cabinet reserve, or a continued-folder file index, is `invalid_cab`
 

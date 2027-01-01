@@ -600,10 +600,11 @@
     },
     {
       "id": "warnings",
-      "claim": "Warnings of an accepted answer: unsigned RDP settings, an unverified catalog, a status a CRL without nextUpdate decided, a discounted listing of a signer and of a TSA",
+      "claim": "Warnings of an accepted answer: unsigned RDP settings, an unverified catalog, a catalog given as a file, a status a CRL without nextUpdate decided, a discounted listing of a signer and of a TSA",
       "cases": [
         "rdp-009-trusted",
         "appx-001-catalog",
+        "cat-001-trusted",
         "crl-002-no-next-update-crl-clears-the-certificate",
         "time-015-superseded-after-signing-stays-valid",
         "time-017-tsa-superseded-after-gen-time-stays-valid"
@@ -769,7 +770,7 @@
     },
     "unsupported_format": {
       "cases": [
-        "cli-005-catalog",
+        "cli-005-catalog-trailing-data",
         "cli-005-mof",
         "cli-005-plain-text",
         "cli-005-root-list-ctl"

@@ -964,10 +964,7 @@
         "contains": {
           "/results/0/error/message": "matches no supported format",
           "/detail": "matches no supported format"
-        },
-        "json_absent": [
-          "/results/0/error/details/recognized_format"
-        ]
+        }
       }
     },
     {
@@ -1003,16 +1000,13 @@
         },
         "contains": {
           "/results/0/error/message": "matches no supported format"
-        },
-        "json_absent": [
-          "/results/0/error/details/recognized_format"
-        ]
+        }
       }
     },
     {
-      "id": "cli-005-catalog",
+      "id": "cli-005-catalog-trailing-data",
       "decision": "CLI-005",
-      "input": "unsupported-format-catalog.cat",
+      "input": "bad-cat-trailing.cat",
       "command": [
         "verify",
         "--integrity-only",
@@ -1032,18 +1026,10 @@
                 "code": "unsupported_format",
                 "stage": "input",
                 "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#unsupported_format",
-                "title": "Unsupported input format",
-                "details": {
-                  "recognized_format": "security_catalog"
-                }
+                "title": "Unsupported input format"
               }
             }
-          ],
-          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#unsupported_format",
-          "title": "Unsupported input format"
-        },
-        "contains": {
-          "/results/0/error/message": "security catalog"
+          ]
         }
       }
     },
@@ -1080,10 +1066,7 @@
         },
         "contains": {
           "/results/0/error/message": "matches no supported format"
-        },
-        "json_absent": [
-          "/results/0/error/details/recognized_format"
-        ]
+        }
       }
     },
     {
@@ -36035,7 +36018,7 @@
         },
         "stderr": ""
       },
-      "input": "unsupported-format-catalog.cat"
+      "input": "good.cat"
     },
     {
       "id": "inspect-003-pe-named",
@@ -36181,7 +36164,7 @@
           "/results/0/error/message": "missing MZ"
         }
       },
-      "input": "unsupported-format-catalog.cat"
+      "input": "good.cat"
     },
     {
       "id": "inspect-007-pe-unsigned",
@@ -101168,6 +101151,466 @@
               "policy": {
                 "trust": "roots",
                 "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-001-trusted",
+      "decision": "CAT-001",
+      "input": "good.cat",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "catalog_authenticode",
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256"
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": [
+                {
+                  "code": "no_file_checked"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-009-cat-integrity-only",
+      "decision": "POLICY-009",
+      "input": "good.cat",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "catalog_authenticode",
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256"
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                },
+                {
+                  "code": "no_file_checked"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-008-cat-without-revocation",
+      "decision": "POLICY-008",
+      "input": "good.cat",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "catalog_authenticode",
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256"
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "revocation_not_checked"
+                },
+                {
+                  "code": "no_file_checked"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-013-cat-nested",
+      "decision": "CMS-013",
+      "input": "good-cat-nested.cat",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "catalog_authenticode",
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256"
+                },
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256"
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": [
+                {
+                  "code": "no_file_checked"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "alg-001-cat-sha1-denied",
+      "decision": "ALG-001",
+      "input": "legacy-cat-sha1.cat",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "weak_algorithm",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#weak_algorithm",
+                "title": "Weak algorithm disallowed"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "security catalog"
+        }
+      }
+    },
+    {
+      "id": "alg-001-cat-sha1-allowed",
+      "decision": "ALG-001",
+      "input": "legacy-cat-sha1.cat",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--allow-sha1",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "catalog_authenticode",
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha1"
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": [
+                {
+                  "code": "no_file_checked"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-002-changed-member",
+      "decision": "CAT-002",
+      "input": "bad-cat-member.cat",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "content_digest_mismatch",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#content_digest_mismatch",
+                "title": "Content digest mismatch"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-002-changed-member-integrity-only",
+      "decision": "CAT-002",
+      "input": "bad-cat-member.cat",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "content_digest_mismatch",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#content_digest_mismatch",
+                "title": "Content digest mismatch"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-001-cat-unrelated-root",
+      "decision": "PATH-001",
+      "input": "good.cat",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/unrelated-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#untrusted_root",
+                "title": "Untrusted root certificate"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-016-cat-revoked",
+      "decision": "CRL-016",
+      "input": "good.cat",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/revoked.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#certificate_revoked",
+                "title": "Certificate revoked"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-003-no-members",
+      "decision": "CAT-003",
+      "input": "bad-cat-no-members.cat",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#malformed_cms",
+                "title": "Malformed CMS data"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "lists no member"
+        }
+      }
+    },
+    {
+      "id": "cat-004-no-signer",
+      "decision": "CAT-004",
+      "input": "unsigned.cat",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsigned",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#unsigned",
+                "title": "Missing embedded signature"
               }
             }
           ]

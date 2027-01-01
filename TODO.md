@@ -1211,9 +1211,9 @@ that.
   A signer has its `children` alone by default, so its issuer and serial number, or key identifier, are read only
   from `--include der`. Give the `sha256` of the choice they match, unverified; none or several fails no file.
 - [ ] **INSPECT-T003** fix: Decide whether `parse` detects the input format when `--format` is not given (owner decision).
-  Today it runs the PE parser, so a security catalog or text file is `invalid_pe`
-  "missing MZ" where `verify` reports `unsupported_format` (`inspect-007-catalog-as-pe`,
-  CLI-005). Detecting could turn a rejection into a successful
+  Today it runs the PE parser, so a security catalog is `invalid_pe`
+  "missing MZ" where `verify` reads it as a catalog (`inspect-007-catalog-as-pe`,
+  CAT-001). Detecting could turn a rejection into a successful
   inspection (`inspect-007-catalog-as-pe` would exit 0), so it is asked first (AGENTS.md,
   "Ask the owner first"). From CAT-T002.
 
@@ -1428,13 +1428,10 @@ that.
 
 ### CAT
 
-- [ ] **CAT-T003** feat: Verify a security catalog's own signature.
-  Owner decision (PR #579): a catalog verifies alone, with a warning that no file was checked against it.
-  Detail in [cat-t003.md](docs/tasks/cat-t003.md).
-- [ ] **CAT-T004** feat: Verify a file through the catalog `--catalog` names. Waits for CAT-T003.
+- [ ] **CAT-T004** feat: Verify a file through the catalog `--catalog` names.
   Owner decision (PR #579): one catalog, which must list every file, and it alone decides.
   Detail in [cat-t004.md](docs/tasks/cat-t004.md).
-- [ ] **CAT-T005** feat: Check the signature of the catalog inside an AppX package (owner decision). Waits for CAT-T003.
+- [ ] **CAT-T005** feat: Check the signature of the catalog inside an AppX package (owner decision).
   Owner decision (PR #579): not in 0.5.0. Open: whether a bad one is reported or refused, as relic does
   ([cat-decisions.md](docs/cat-decisions.md)).
 

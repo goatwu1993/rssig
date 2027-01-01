@@ -565,18 +565,18 @@ fn inspects_cab_and_navx_without_authentication() {
 
 /// `parse` runs the parser `--format` selects (PE by default) and never
 /// detects a format: a security catalog is `invalid_pe` to the default and a
-/// SignedData naming szOID_CTL to `--format cms`, where `verify` reports
-/// `unsupported_format` (CLI-005).
+/// SignedData naming szOID_CTL to `--format cms`, where `verify` takes it as
+/// a catalog (CAT-001).
 #[test]
 fn parse_runs_the_selected_parser_on_a_security_catalog() {
-    let (exit, json) = invoke(&["unsupported-format-catalog.cat"], &[]);
+    let (exit, json) = invoke(&["good.cat"], &[]);
     assert_eq!(exit, 1);
     let error = &json["results"][0]["error"];
     assert_eq!(error["code"], "invalid_pe");
     assert_eq!(error["stage"], "pe");
     assert!(error["message"].as_str().unwrap().contains("missing MZ"));
 
-    let (exit, json) = invoke(&["unsupported-format-catalog.cat"], &["--format", "cms"]);
+    let (exit, json) = invoke(&["good.cat"], &["--format", "cms"]);
     assert_eq!(exit, 0);
     let result = &json["results"][0];
     assert_eq!(result["format"], "cms");

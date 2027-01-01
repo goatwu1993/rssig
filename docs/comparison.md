@@ -62,7 +62,7 @@ implement using that project's lower-level dependencies.
 | Revocation in normal verification | Local CRLs; unknown status denied | Absent | Absent | No implemented CRL path found | Disabled in inspected rules | No CRL/OCSP check found in CLI path |
 | Nested signatures | Yes, bounded depth | No recursive verification | No recursive verification | Primary + immediate nested blobs | Yes, via signature extraction | Yes, via Authenticode extraction |
 | PE page-hash verification | Yes | No verifier | No verifier | No check found | Not established in this review | Implemented in PE verifier |
-| Other relevant Windows formats | MSI/MSP, CAB, NAVX, PowerShell/XML, WSH, RDP, AppX/MSIX packages and bundles | PE only | PE only | PE only | Broad Signable handlers, including MSI/MSP, CAB, scripts, AppX, CAT, NAVX | MSI, CAB, AppX, PowerShell, CAT and others |
+| Other relevant Windows formats | MSI/MSP, CAB, NAVX, PowerShell/XML, WSH, RDP, AppX/MSIX packages and bundles, CAT | PE only | PE only | PE only | Broad Signable handlers, including MSI/MSP, CAB, scripts, AppX, CAT, NAVX | MSI, CAB, AppX, PowerShell, CAT and others |
 | CLI reporting | One JSON document: typed errors and a result of each file | Human-readable inspection / DER certificate extraction | Library API | Human-readable diagnostics | Structured Java result; human-readable CLI | Human-readable CLI; library signature structs |
 | Runtime model | Rust; OS roots only | `no_std` + alloc library; Rust CLI | Rust library | Rust application with additional native dependency concerns | JVM + Bouncy Castle | Go; platform X.509 policy requires care |
 
@@ -107,7 +107,7 @@ verifysign has a different platform/format boundary:
 | Supported hosts | Windows and macOS; compile error elsewhere | rssig targets macOS and Linux |
 | Windows Authenticode on macOS/Linux | No portable Authenticode implementation | rssig's central use case |
 | Verification engine | Windows WinTrust / macOS Security code-signing services | Native verification conflicts with rssig's engine constraints |
-| Windows catalog membership | System catalog lookup and WinTrust verification | Capability rssig does not currently implement |
+| Windows catalog membership | System catalog lookup and WinTrust verification | rssig verifies a catalog alone, and no file through one (CAT-T004) |
 | Timestamp / certificate path | Delegated to OS policy; strict-expiration option | rssig implements and reports its own explicit policy |
 | Revocation | Disabled by default; configurable native chain checks and network policy | rssig defaults to required local CRL coverage |
 | Custom roots and time | No root-bundle or validation-time setter in public VerifyPolicy | rssig supports explicit roots and fixed time |
@@ -289,7 +289,7 @@ validation separately requests timestamping EKU. `lib/pkcs9` checks timestamp
 binding and uses the authenticated timestamp for the primary chain. The reviewed
 CLI path does not add CRL/OCSP validation.
 
-Relic has broader package coverage, including standalone catalogs and generic
+Relic has broader package coverage, including generic
 detached-content handling that rssig lacks. Its Go `Certificate.Verify` call
 also means platform verifier behavior must be examined before assuming all
 verification on macOS is independent of native trust APIs.
@@ -351,7 +351,7 @@ Jsign or Relic. Important limits remain:
   only for affiliationChanged, superseded or cessationOfOperation (TIME-015);
   any other reason, or none, rejects it, where Microsoft documents the
   revocation date alone.
-- No automatic AIA/CRL fetching, OCSP, RSA-PSS, standalone catalog verification,
+- No automatic AIA/CRL fetching, OCSP, RSA-PSS, catalog membership,
   or generic detached Authenticode input. Some PE layouts, script encodings,
   CAB variants, and bundle layouts are intentionally rejected.
 - MSP support verifies its embedded MSI-family signature, not patch semantics,
@@ -376,7 +376,7 @@ expansion of this existing corpus rather than treating it as absent.
 3. Make historical revocation rules explicit (lifetime-signing and duplicate
    timestamp rules are documented; a signer revoked after its timestamp is
    TIME-015, and a TSA revoked after its token's time is TIME-017). Improve reporting of which supplied CRLs actually validated paths.
-4. Add controlled retrieval, OCSP, RSA-PSS, catalog signatures/membership, or
+4. Add controlled retrieval, OCSP, RSA-PSS, catalog membership, or
    detached inputs only when each has evidence-backed demand and test coverage.
 
 Windows oracle integration remains deferred. No signing functionality is needed

@@ -575,8 +575,7 @@ These members stay plain strings, each with its reason:
 
 - `rdns[][].asn1_tag` is a closed form over an open space: a tag number and
   class, not a fixed list ([ASN.1 tags](#asn1-tags)).
-- `details.reason`, `details.resource`, `details.recognized_format`,
-  `details.io_kind`, `details.failure`, `details.structure` and
+- `details.reason`, `details.resource`, `details.io_kind`, `details.failure`, `details.structure` and
   `details.component` are keys of `details`, a free-form map of each error's
   own facts (`BTreeMap<String, Value>`), so there is no struct field to type;
   each code's values are listed in [problems.md](problems.md), and each key
@@ -632,7 +631,7 @@ not here or this row lists one it does not write.
 | Rust enum | Values |
 | --- | --- |
 | `CommandName` | `verify`, `parse` |
-| `VerifiedFormat` | `pe_authenticode`, `msi_authenticode`, `cab_authenticode`, `navx_authenticode`, `powershell_authenticode`, `powershell_xml_authenticode`, `vbscript_authenticode`, `jscript_authenticode`, `wsf_authenticode`, `appx_authenticode`, `rdp_signed_settings` |
+| `VerifiedFormat` | `pe_authenticode`, `msi_authenticode`, `cab_authenticode`, `navx_authenticode`, `powershell_authenticode`, `powershell_xml_authenticode`, `vbscript_authenticode`, `jscript_authenticode`, `wsf_authenticode`, `appx_authenticode`, `rdp_signed_settings`, `catalog_authenticode` |
 | `InspectedFormat` | `pe`, `cms`, `cab`, `navx` |
 | `RevocationMethod` | `crl` |
 | `DatedRevocationReason` | `unspecified`, `affiliation_changed`, `superseded`, `cessation_of_operation` |

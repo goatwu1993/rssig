@@ -418,13 +418,16 @@ fn verify_signature(
         (integrity, appx)
     });
     if let Ok((integrity, _)) = &integrity {
-        budget.log.debug(
-            Stage::Cms,
-            format_args!(
-                "signed content digest matches ({})",
-                integrity.hash.algorithm()
+        match integrity.hash {
+            Some(hash) => budget.log.debug(
+                Stage::Cms,
+                format_args!("signed content digest matches ({})", hash.algorithm()),
             ),
-        );
+            None => budget.log.debug(
+                Stage::Cms,
+                format_args!("trust list read; no file is checked against it"),
+            ),
+        }
     }
     for si in core::mem::take(&mut sd.signers) {
         // The one SignerInfo (CMS-017) of a primary envelope is a primary,
@@ -671,7 +674,8 @@ fn verify_signer<'a>(
         path.as_ref(),
     );
     let report = VerifiedSignature {
-        digest_algorithm: integrity.hash.algorithm(),
+        // The content digest's too, where there is one (CMS-018).
+        digest_algorithm: signer.hash.algorithm(),
         digests: integrity.digests(),
         signer: certificate,
         // Listed by `verify_signature`, once nothing reads them decoded.

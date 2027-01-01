@@ -256,6 +256,11 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
             Box::new(|| cab_fixtures::signed_of(cabinet(230, 1, 14_900_000), &sign)),
         ),
         (
+            "a catalog of 22,000,000 members",
+            2,
+            Box::new(|| catalog_fixtures::of_most_members(FILE)),
+        ),
+        (
             "a PE of 65,535 sections",
             5,
             Box::new(|| {

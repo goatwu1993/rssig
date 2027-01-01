@@ -35,7 +35,7 @@ The reasons are the `ARCH-` entries ([architecture-decisions.md](architecture-de
 
 | Module | Responsibility |
 | --- | --- |
-| `format` | Public verifier-feature selector and filename-hint detection without filesystem access. Input classification: binary magic, then optional filename hints, then text signature markers. Input that matches none is `unsupported_format` at `input`, naming a security catalog in `details.recognized_format`; input that starts with `MZ` is a PE. |
+| `format` | Public verifier-feature selector and filename-hint detection without filesystem access. Input classification: binary magic, then optional filename hints, then text signature markers, then the shape of a security catalog. Input that matches none is `unsupported_format` at `input`; input that starts with `MZ` is a PE. |
 | `parse` | `no_std + alloc` PE/CAB/NAVX/CMS/script/RDP structures, typed parsing errors, and borrowed container digest chunks; no signature verification, trust, clocks, or file I/O. |
 | `parse/msi.rs` | Optional `msi`/`std` CFB structure, extracted signature streams, and generic canonical metadata/content input; no digest comparison or reports. |
 | `parse/appx.rs` / `parse/appx/zip.rs` | Optional `appx`/`std` ZIP/DEFLATE/XML structures, parts, component inputs, identities, bundle entries and lazy block-map views. |
