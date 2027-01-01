@@ -373,6 +373,26 @@ each before use.
 | 2010 | `df545bf919a2439c36983b54cdfc903dfa4f37d3996d8d84b4c31eec6f3c163e` |
 | 2011 | `847df6a78497943f27fc72eb93f9a637320a02b561d0a91b09e87a7807ed7c61` |
 
+### A file through a catalog of Microsoft
+
+PowerShell 7.5.0 (not committed) has a module with a catalog of its scripts, which are signed themselves too. On
+2027-01-01, with the roots above, its three scripts verify through it, each by
+`digests.file`:
+
+```sh
+v=7.5.0 m=tools/net9.0/any/win/Modules/Microsoft.PowerShell.Archive
+curl -fsSO "https://api.nuget.org/v3-flatcontainer/powershell/$v/powershell.$v.nupkg"
+unzip -q "powershell.$v.nupkg" "$m/*" -d powershell
+find "powershell/$m" -name '*.ps*1' -print0 |
+  xargs -0 rssig verify --no-system-roots --roots microsoft-roots.pem --fetch-crls \
+    --catalog "powershell/$m/Microsoft.PowerShell.Archive.cat"
+```
+
+The package's SHA-256 is
+`4e15ec9bd4247e2a12fe9fea631eecf88cdd8397ebdd224330aa86bcddae1857`,
+and the catalog's
+`80ff18a0f1da3c8de428effe7e8f70d3233be546a45d7195a19379aefde81c47`.
+
 ## Proposed CI jobs
 
 Which change to `.github/workflows/` is asked first is in the

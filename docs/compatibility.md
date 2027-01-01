@@ -553,7 +553,7 @@ enums, two of which name what only the library gives:
 | `CrlSourceErrorKind` | `crl_retrieval.failures[].source_error` |
 | `RdpValueType` | `rdp.signed_settings[].value_type`, `rdp.unsigned_settings[].value_type` |
 | `AppxKind` | `appx.kind` |
-| `DigestAlgorithm` | `digest_algorithm` of a signature; `algorithm` of each member of its `digests` (`image`, `package`, `script`, `extended`, `page_hashes`), of `appx.block_map`, `appx.components[].digest` and an error's `details.digest` and `details.page_hashes` |
+| `DigestAlgorithm` | `digest_algorithm` of a signature; `algorithm` of each member of its `digests` (`image`, `package`, `script`, `extended`, `page_hashes`, `file`), of `appx.block_map`, `appx.components[].digest` and an error's `details.digest` and `details.page_hashes` |
 | `CommandName` | `command` of the root document |
 | `VerifiedFormat` | `format` of a `verify` result |
 | `InspectedFormat` | `format` of a `parse` result |
@@ -853,7 +853,8 @@ always `false` for an RDP signature
   signature through its `AXCI` digest (listed in `appx.components`), but its
   own catalog signature is never verified ([appx.md](appx.md)). The result
   writes `appx.code_integrity_catalog` with `signature_verified: false`, and
-  the warning `catalog_not_verified`, in every mode, trusted included; it is
+  the warning `catalog_not_verified`, in every mode, trusted included, but not for a package
+  verified through a catalog, whose own signature is not checked (CAT-005); it is
   orthogonal to the four states above.
 
 A case in `tests/cases.json` pins each cell, under the entry it

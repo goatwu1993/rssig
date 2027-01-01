@@ -3,7 +3,7 @@ use super::{
     VerifyOptions,
     budget::Budget,
     container::{Container, cms_der},
-    integrity, tagged,
+    integrity, listed, tagged,
     timestamp::verify_timestamp,
 };
 use crate::{
@@ -57,6 +57,16 @@ pub(super) fn verify_container_budget(
         Ok(der) => verify_signature(der, &mut container, options, 0, None, &mut walk, budget)?,
         Err(error) => walk.failed(0, None, error, true)?,
     }
+    if let Container::Catalog(_, Some(_)) = &container
+        && !walk.lists
+    {
+        // The catalog verifies, and not for this file (CAT-008). The failed
+        // signatures go with the error: one of them may list it.
+        let refused = walk.refused.take();
+        let mut error = refused.map_or_else(listed::not_listed, |error| *error);
+        error.signatures = Some(walk.outcomes);
+        return Err(error.into());
+    }
     #[allow(unused_mut)]
     let mut verification = Verification {
         format: format.report_format(),
@@ -68,6 +78,7 @@ pub(super) fn verify_container_budget(
         appx: walk.appx.map(|appx| Box::new(Rc::unwrap_or_clone(appx))),
         members: Vec::new(),
         crl_retrieval: None,
+        catalog: None,
     };
     #[cfg(feature = "appx")]
     if let Container::Appx(appx) = &container
@@ -97,6 +108,10 @@ struct Walk {
     /// The container's digests, kept by algorithm for every signature of
     /// the walk (LIMIT-T028).
     digests: integrity::Digests,
+    /// Whether a verified signature of a catalog lists the file verified
+    /// through it, and why the first that has its digest does not.
+    lists: bool,
+    refused: Option<Box<VerificationError>>,
 }
 
 impl Walk {
@@ -110,6 +125,8 @@ impl Walk {
             primary: 0,
             primary_verified: 0,
             digests: integrity::Digests::default(),
+            lists: false,
+            refused: None,
         }
     }
 
@@ -285,6 +302,7 @@ fn own_failure(code: ErrorCode) -> bool {
         | ErrorCode::InvalidCertificateTable
         | ErrorCode::DuplicateCertificateEntry
         | ErrorCode::ResourceLimitExceeded
+        | ErrorCode::FileNotInCatalog
         | ErrorCode::ReadFailed
         | ErrorCode::Configuration
         | ErrorCode::InternalError => false,
@@ -423,10 +441,9 @@ fn verify_signature(
                 Stage::Cms,
                 format_args!("signed content digest matches ({})", hash.algorithm()),
             ),
-            None => budget.log.debug(
-                Stage::Cms,
-                format_args!("trust list read; no file is checked against it"),
-            ),
+            None => budget
+                .log
+                .debug(Stage::Cms, format_args!("trust list read")),
         }
     }
     for si in core::mem::take(&mut sd.signers) {
@@ -459,6 +476,10 @@ fn verify_signature(
                             .map(|certificate| certificate.object())
                             .collect();
                         walk.verified(depth, parent, signature, appx.clone());
+                        walk.lists |= integrity.listed.digests.is_some();
+                        if walk.refused.is_none() {
+                            walk.refused.clone_from(&integrity.listed.refused);
+                        }
                         nested
                     }
                     Err(error) => {
@@ -864,6 +885,7 @@ mod tests {
             ErrorCode::InvalidCertificateTable,
             ErrorCode::DuplicateCertificateEntry,
             ErrorCode::ResourceLimitExceeded,
+            ErrorCode::FileNotInCatalog,
         ] {
             assert!(!own_failure(code), "{code:?}");
         }

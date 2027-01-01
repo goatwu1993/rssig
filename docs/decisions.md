@@ -82,7 +82,7 @@ The usual error codes are a hint, not the rule.
 | What does the command line accept and report? | `CLI-` | exit codes, `read_failed`, argument errors |
 | What does `parse` report about a file? | `INSPECT-` | `parse` output |
 | How is a file of this format parsed and hashed for signing? | `PE-`, `MSI-`, `CAB-`, `NAVX-`, `PS-`, `WSH-`, `RDP-`, `APPX-` | the format's `invalid_*`, digest-mismatch and `unsigned` codes |
-| How is a security catalog read, and when does a file verify through one? | `CAT-` | `malformed_cms`, `content_digest_mismatch` and `unsigned` at `cms`, for a catalog |
+| How is a security catalog read, and when does a file verify through one? | `CAT-` | `malformed_cms`, `content_digest_mismatch` and `unsigned` at `cms`, for a catalog; `file_not_in_catalog` and `weak_algorithm` at `catalog` |
 | Why is rssig built or run this way? | `ARCH-` | none: it decides no result |
 
 A rule that touches two questions goes where its decision is made: the

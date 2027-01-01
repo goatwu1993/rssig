@@ -364,6 +364,11 @@ Microsoft Store acceptance, installation checks, OCSP, or Windows policy parity.
 
 ## JSON and errors
 
+A package verified through a catalog (`--catalog`, CAT-005) is judged by the
+catalog's signature, not its own: the result has no `appx` and no
+`catalog_not_verified`, and `digests` has `file`, on the signatures CAT-008
+names. What follows is of a package's own signature.
+
 Success returns `format: "appx_authenticode"`. Every verified signature has
 `digests.package`, with the `algorithm` and, as `value`, the component-bundle hex:
 the signed digest, which the package was found to have. The signer, its path, the

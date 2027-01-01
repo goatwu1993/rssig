@@ -42,7 +42,8 @@ What a file that verifies for its integrity only, with one short certificate, ho
 > 6 for PowerShell, VBScript and JScript text and 20 for RDP. A WSF file, all of it XML, has the 40 times
 > [above](#what-reading-a-structure-holds). A package or bundle holds at most 4 times its
 > octets, its signature and XML counted as they expand (the file's octets where that is less), with its largest
-> entry, a code-integrity catalog too, and 24 MiB.
+> entry, a code-integrity catalog too, and 24 MiB. A file verified through a catalog (`--catalog`) holds what the two
+> would, each alone, and takes the time of both, the file's for each digest algorithm the members of the catalog name.
 >
 > **Time.** In a release build, at most 1 s, and 0.05 s for each MiB of the file, a package's counted as its
 > entries expand, for each digest algorithm its signatures name; a bundle takes 0.3 ms more for each

@@ -54,6 +54,7 @@ pub enum ErrorCode {
     PackageDigestMismatch,
     ExtendedDigestMismatch,
     UnsupportedFormat,
+    FileNotInCatalog,
     Unsigned,
     InvalidCertificateTable,
     DuplicateCertificateEntry,
@@ -112,6 +113,7 @@ impl ErrorCode {
             Self::PackageDigestMismatch => "package_digest_mismatch",
             Self::ExtendedDigestMismatch => "extended_digest_mismatch",
             Self::UnsupportedFormat => "unsupported_format",
+            Self::FileNotInCatalog => "file_not_in_catalog",
             Self::Unsigned => "unsigned",
             Self::InvalidCertificateTable => "invalid_certificate_table",
             Self::DuplicateCertificateEntry => "duplicate_certificate_entry",
@@ -162,6 +164,7 @@ pub enum Stage {
     Pe,
     CertificateTable,
     Cms,
+    Catalog,
     ImageDigest,
     Msi,
     Cab,
@@ -188,6 +191,7 @@ impl Stage {
             Self::Pe => "pe",
             Self::CertificateTable => "certificate_table",
             Self::Cms => "cms",
+            Self::Catalog => "catalog",
             Self::ImageDigest => "image_digest",
             Self::Msi => "msi",
             Self::Cab => "cab",
@@ -256,6 +260,7 @@ impl ErrorCode {
     pub fn title(self) -> &'static str {
         match self {
             Self::UnsupportedFormat => "Unsupported input format",
+            Self::FileNotInCatalog => "File not listed in the catalog",
             Self::InvalidAppx => "Invalid MSIX/AppX package",
             Self::UnsupportedAppx => "Unsupported MSIX/AppX package",
             Self::AppxDigestMismatch => "MSIX/AppX package digest mismatch",
@@ -341,8 +346,9 @@ pub struct VerificationError {
     details: BTreeMap<String, Value>,
     pub causes: Vec<String>,
     /// Every signature checked before verification stopped, when this
-    /// error is a signature's failure, or a bundle's own when a package does
-    /// not bind to it (POLICY-004), on its way to the
+    /// error is a signature's failure, a bundle's own when a package does
+    /// not bind to it, or a catalog's when it does not list the file
+    /// (POLICY-004), on its way to the
     /// [`crate::Rejection`] that gives them: never written, and absent from
     /// an error a caller holds.
     #[serde(skip)]
@@ -591,8 +597,9 @@ impl VerificationError {
         self
     }
     /// The failures of the signatures listed beside this error, where it is
-    /// one of theirs: what CRL retrieval reads of the list. None where a
-    /// package does not bind to its bundle: no signature's failure is that.
+    /// one of theirs or a catalog's that does not list the file: what CRL
+    /// retrieval reads of the list. None where a package does not bind to its
+    /// bundle: no other signature of the bundle could change that.
     #[cfg(feature = "retrieval")]
     pub(crate) fn signature_failures(&self) -> impl Iterator<Item = &Self> {
         let binding = self.carried.as_ref().is_some_and(|c| c.of_binding);
@@ -1965,7 +1972,7 @@ pub enum VerifiedFormat {
     AppxAuthenticode,
     #[serde(rename = "rdp_signed_settings")]
     RdpSignedSettings,
-    /// A security catalog, verified by its own signature.
+    /// A security catalog, verified by its own signature or through another.
     #[serde(rename = "catalog_authenticode")]
     CatalogAuthenticode,
 }
@@ -2104,7 +2111,8 @@ pub enum Warning {
     /// (`appx.code_integrity_catalog.signature_verified` is false).
     CatalogNotVerified,
     /// The file is a security catalog (CAT-001): its signature was verified,
-    /// and no file was checked against its members.
+    /// and no file was checked against its members. Not of one verified through
+    /// another catalog.
     NoFileChecked,
 }
 /// One digest of a file that a signature signs (`digests`).
@@ -2137,6 +2145,17 @@ pub struct Digests {
     /// Left out when the signature carries no page hashes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_hashes: Option<Digest>,
+    /// The whole file's: by it a catalog lists a file that is neither a PE
+    /// nor a CAB (CAT-006).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<Digest>,
+}
+/// The security catalog a file was judged through (CAT-005).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ListingCatalog {
+    /// SHA-256 of the catalog, in lowercase hex.
+    pub sha256: String,
 }
 /// What gave the time a path was judged at (`time.from`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -2254,6 +2273,10 @@ pub struct Answer {
     pub rdp: Option<RdpCoverage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub appx: Option<Box<AppxReport>>,
+    /// The security catalog the file was judged through, when one was given
+    /// (CAT-005): `signatures` are then the catalog's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<ListingCatalog>,
 }
 /// What `rssig verify` prints of a file a verification rejected, beside its
 /// name: built by [`crate::Rejection::answer`]. It holds no certificate or
@@ -2265,13 +2288,18 @@ pub struct RejectedAnswer {
     /// file's own (POLICY-003).
     pub error: VerificationError,
     pub policy: Policy,
-    /// Every signature checked before verification stopped, or a bundle's own
-    /// when a package does not bind to it; absent when the error is another
+    /// Every signature checked before verification stopped, a bundle's own
+    /// when a package does not bind to it, or a catalog's when it does not
+    /// list the file; absent when the error is another
     /// that is no signature's (POLICY-004).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signatures: Option<Vec<SignatureAnswer>>,
     /// What qualifies the file's answer, empty or not.
     pub warnings: Vec<Warning>,
+    /// The security catalog the file was judged through, when one was given
+    /// (CAT-005): `signatures` are then the catalog's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<ListingCatalog>,
 }
 #[cfg(feature = "std")]
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -2466,14 +2494,19 @@ pub struct FileFailure {
     /// unreadable file, a refused option, a host limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policy: Option<Policy>,
-    /// Every signature checked before verification stopped, or a bundle's own
-    /// when a package does not bind to it; absent when the error is another
+    /// Every signature checked before verification stopped, a bundle's own
+    /// when a package does not bind to it, or a catalog's when it does not
+    /// list the file; absent when the error is another
     /// that is no signature's (POLICY-004).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signatures: Option<Vec<SignatureAnswer>>,
     /// What qualifies the file's answer, empty or not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub warnings: Option<Vec<Warning>>,
+    /// The security catalog the file was judged through, when one was given
+    /// (CAT-005): `signatures` are then the catalog's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<ListingCatalog>,
 }
 #[cfg(feature = "std")]
 impl FileFailure {
@@ -2487,6 +2520,7 @@ impl FileFailure {
             policy: None,
             signatures: None,
             warnings: None,
+            catalog: None,
         }
     }
 
@@ -2500,6 +2534,7 @@ impl FileFailure {
             policy: Some(answer.policy),
             signatures: answer.signatures,
             warnings: Some(answer.warnings),
+            catalog: answer.catalog,
         }
     }
 

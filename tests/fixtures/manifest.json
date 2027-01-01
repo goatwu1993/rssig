@@ -660,6 +660,127 @@
       ]
     },
     {
+      "file": "unsigned-odd-size.exe",
+      "sha256": "97d7e69d9d15c5a16f4007dfc179109ca68f8cd544fc7c21cdeaf170a157fcdf",
+      "bytes": 1027,
+      "description": "unsigned.exe with three bytes after it, so that its size is no multiple of 8 and its Authenticode digest covers five zeros more.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_listing_fixtures",
+      "cases": [
+        "cat-006-integrity-only",
+        "cat-006-pe-size-no-multiple-of-8"
+      ]
+    },
+    {
+      "file": "bad-certificate-not-der.exe",
+      "sha256": "ec383c450d47361cb4a996a29c9abb1924aab82f17ef7008e438f9ab22ad129d",
+      "bytes": 1040,
+      "description": "unsigned.exe with a WIN_CERTIFICATE whose payload is no DER object.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_listing_fixtures",
+      "cases": [
+        "cat-007-certificate-not-der"
+      ]
+    },
+    {
+      "file": "bad-cab-padding.cab",
+      "sha256": "8fff99c6f1024acadcd0699b6ff80baa780d03fcd04e24e57f7fd54d4fdbbc8e",
+      "bytes": 1234,
+      "description": "good.cab with its last padding byte, after the signature, changed from zero to 1.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_listing_fixtures",
+      "cases": [
+        "cat-007-cab-padding"
+      ]
+    },
+    {
+      "file": "listing.cat",
+      "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc",
+      "bytes": 3043,
+      "description": "Synthetic security catalog of version 2 that lists committed fixtures: unsigned.exe, unsigned-odd-size.exe, unsigned.cab and unsigned-cab-no-reserve.cab by their Authenticode SHA-256, and msi-good-pe64.msi, good-powershell.ps1, unsigned-powershell.ps1, unsigned.rdp, unsigned.navx, unsigned.msix, good.cat, unsupported-format.mof, msi-bad-stream-chain.msi, bad-appx-block-hash.msix and bad-cat-no-members.cat by the SHA-256 of the whole file. Signed by the test publisher; never install it.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_listing_fixtures",
+      "cases": [
+        "cat-005-unsigned-files",
+        "cat-005-integrity-only",
+        "cat-005-broken-own-signature",
+        "cat-005-unlisted-with-a-good-signature",
+        "cat-005-unlisted-unsigned",
+        "cat-005-unrelated-root",
+        "cat-005-revoked-signer",
+        "cat-005-integrity-only-unlisted",
+        "cat-006-listed-msi",
+        "cat-006-listed-signed-files",
+        "cat-006-integrity-only",
+        "cat-006-pe-size-no-multiple-of-8",
+        "cat-006-cab-without-reserve",
+        "cat-006-whole-file-formats",
+        "cat-006-changed-files",
+        "cat-006-integrity-only-changed-pe",
+        "cat-007-second-certificate-entry",
+        "cat-007-certificate-not-der",
+        "cat-007-certificate-payload",
+        "cat-007-cab-padding",
+        "cat-007-unsupported-format",
+        "cat-007-malformed-whole-files",
+        "cat-007-integrity-only",
+        "cat-007-integrity-only-certificate-payload"
+      ]
+    },
+    {
+      "file": "bad-listing-signature.cat",
+      "sha256": "cc428770e49a54418517decc2292e1f849addb16863f28d96a5d1a9de46e46b8",
+      "bytes": 3043,
+      "description": "listing.cat with one bit of its signature changed.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_listing_fixtures",
+      "cases": [
+        "cat-005-catalog-with-a-broken-signature"
+      ]
+    },
+    {
+      "file": "listing-nested.cat",
+      "sha256": "8441a0d3e9f4e8db11a6c684c4ee4cf95f7b20cb5f55a80efd3374a9f343f72c",
+      "bytes": 4330,
+      "description": "A catalog that lists another file, with a nested signature of a second test publisher whose list is that of listing.cat.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_listing_fixtures",
+      "cases": [
+        "cat-008-all-nested-lists-it",
+        "cat-008-integrity-only-nested-lists-it"
+      ]
+    },
+    {
+      "file": "bad-listing-nested.cat",
+      "sha256": "068f05fffee18475872ede3e488f81b3a762d2df1c5534d5ac556fb4922e6426",
+      "bytes": 4330,
+      "description": "listing-nested.cat with one bit of the nested signature changed.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_listing_fixtures",
+      "cases": [
+        "cat-008-all-failing-nested-lists-it",
+        "cat-008-any-failing-nested-lists-it",
+        "cat-008-integrity-only-any-failing-nested-lists-it"
+      ]
+    },
+    {
+      "file": "listing-sha1.cat",
+      "sha256": "fbb7d1b49665df3fe6b5a6d2804043afad174f5648cd040b533b3153a24580c9",
+      "bytes": 1232,
+      "description": "Synthetic security catalog of version 1 that lists unsigned.navx by the SHA-1 of the whole file, signed with SHA-256 by the test publisher.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_listing_fixtures",
+      "cases": [
+        "cat-009-sha1-refused",
+        "cat-009-sha1-allowed",
+        "cat-009-integrity-only-sha1-allowed",
+        "cat-009-integrity-only-sha1-refused"
+      ]
+    },
+    {
+      "file": "bad-listing-pages.cat",
+      "sha256": "a677244abede98a39d9937e74a99c4cc40dd15d649ea24df2f5a177bcd942363",
+      "bytes": 1400,
+      "description": "Synthetic security catalog that lists unsigned.exe by its Authenticode SHA-256, with page hashes one bit of which is changed.",
+      "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_listing_fixtures",
+      "cases": [
+        "cat-010-page-hash-mismatch",
+        "cat-010-integrity-only-page-hash-mismatch"
+      ]
+    },
+    {
       "file": "revoked.crl",
       "sha256": "00f343914863f661f501ad230d2e91fc304c8e1fc4348674b67e8fef3bdc9031",
       "bytes": 208,

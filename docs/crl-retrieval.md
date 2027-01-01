@@ -44,7 +44,8 @@ page links to them instead of restating them.
    or any failure but `revocation_unknown`, is final, with the exceptions
    below (a revocation naming another path's gap, an expired or replaceable
    CRL, and under `--signatures any` a signature whose certificate waits for
-   the source under CRL-007): a forged or revoking local CRL is reported as it is without
+   the source under CRL-007, or one of a catalog that may be the one to list the
+   file ([CAT-008](cat-decisions.md#cat-008-only-the-list-of-a-verified-signature-lists-a-file))): a forged or revoking local CRL is reported as it is without
    `--fetch-crls`, unless another CRL of the same issuer is usable (the best
    CRL decides). A certificate that only a CRL of another key of its issuer
    clears is asked about as one without a CRL, and that CRL counts once the
@@ -168,11 +169,12 @@ page links to them instead of restating them.
    they are read for every certificate.
 4. If evidence is still missing, the result is the verifier's own:
    `revocation_unknown`, a revocation, or the failure of a CRL a source
-   could have replaced (`crl_expired`, `crl_not_yet_valid`, `invalid_crl`).
+   could have replaced (`crl_expired`, `crl_not_yet_valid`, `invalid_crl`),
+   or that of a file its catalog does not list.
    When the source aborted and that cut retrieval short (a certificate
    still named was never asked about, or was being asked about), an unknown
    status is `crl_fetch_aborted` (the verifier's message under
-   `revocation_unknown`), and a revocation or CRL failure keeps its code
+   `revocation_unknown`), and another of these keeps its code
    with `retrieval_aborted: true`
    (`crl-036-stale-local-source-abort-is-marked`,
    `crl-036-not-yet-valid-local-source-abort-is-marked`,

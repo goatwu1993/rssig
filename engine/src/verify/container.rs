@@ -9,7 +9,7 @@ use crate::{
     cab::Cab, der, domain::*, format::Format, navx::Navx, parse::catalog, pe::Pe,
     powershell::Powershell, wsh::Wsh,
 };
-use alloc::borrow::Cow;
+use alloc::{borrow::Cow, boxed::Box};
 use anyhow::Result;
 
 pub(super) enum Container<'a, 'p> {
@@ -21,8 +21,9 @@ pub(super) enum Container<'a, 'p> {
     Navx(Navx<'a>),
     Powershell(Powershell<'a>),
     Wsh(Wsh<'a>),
-    /// A security catalog, which is its own SignedData.
-    Catalog(&'a [u8]),
+    /// A security catalog, which is its own SignedData, and the file that is
+    /// verified through it, if one is (CAT-005).
+    Catalog(&'a [u8], Option<Box<super::listed::Listed<'p>>>),
     #[cfg(feature = "msi")]
     Msi(&'p Msi<'a>),
 }
@@ -48,7 +49,7 @@ where
             Container::Cab(cab) => Cow::Borrowed(cab.signature()),
             Container::Powershell(script) => Cow::Owned(script.signature().to_vec()),
             Container::Wsh(script) => Cow::Owned(script.signature().to_vec()),
-            Container::Catalog(bytes) => {
+            Container::Catalog(bytes, _) => {
                 // CAT-004.
                 if catalog::is_unsigned(bytes) {
                     return Err(VerificationError::new(

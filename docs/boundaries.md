@@ -102,7 +102,7 @@ Windows Script Host `.vbs`/`.vbe`/`.js`/`.jse` and `.wsf` (a job or a package of
 see `docs/wsh.md` for strict encoding/block limits and opaque encoded-text handling.
 RDP detached CMS over selected settings is supported; `rdp` JSON reports signed and
 unsigned settings explicitly, and a result with unsigned settings warns of them
-(`unsigned_settings`). See `docs/rdp.md` for canonicalization and trust limits.
+(`unsigned_settings`); a file verified through a catalog has neither (CAT-005). See `docs/rdp.md` for canonicalization and trust limits.
 MSIX/AppX package and bundle embedded signatures, package components, block maps,
 Publisher binding, and embedded package verification are supported; see `docs/appx.md`
 for ZIP/compression and bundle limits (a bundle's signatures and its packages' expand
@@ -114,7 +114,7 @@ not RFC 4514. A Publisher value may not hold a backslash or a newline (LF), nor
 a carriage return if Windows would quote the value (APPX-T007). Flat/external, stub, and nested bundles are
 unsupported. Embedded CodeIntegrity catalogs are package-hashed but not independently
 signature-verified; JSON must report this explicitly, and does: the catalog's
-`signature_verified` is `false` and the result warns `catalog_not_verified`.
+`signature_verified` is `false` and the result warns `catalog_not_verified`. A package verified through a catalog has neither (CAT-005).
 `verify` detects formats; `verify_pe`, `verify_msi`, `verify_cab`, `verify_navx`, `verify_powershell`, `verify_powershell_xml`, `verify_rdp`, `verify_appx`, and `verify_wsh` select formats explicitly (WSH detects its comment style).
 
 CRLs are supplied as local PEM/DER files, checked for signature, authority,
@@ -339,11 +339,12 @@ every listed URI and keeps 16 failure entries per certificate in its report
 (LIMIT-002, CRL-039): once the store retains 32 MiB of roots and CRLs, or 64 CRLs,
 supplied ones included, no further certificate is asked, so `--fetch-crls`
 with 64 supplied CRLs fetches nothing. AIA fetching, HTTPS and LDAP retrieval, OCSP,
-catalog membership, delta/indirect CRLs, RSA-PSS, arbitrary PE section layouts,
+a system's catalog store, delta/indirect CRLs, RSA-PSS, arbitrary PE section layouts,
 Windows-specific trust lists, and Windows policy parity are not implemented.
 A security catalog given as a file is verified by its own signature, and a warning says that no file was checked against it
-([CAT-001](cat-decisions.md#cat-001-a-security-catalog-given-as-a-file-verifies-by-its-own-signature-and-warns)); a file is not
-verified through one (CAT-T004). Input of no supported format
+([CAT-001](cat-decisions.md#cat-001-a-security-catalog-given-as-a-file-verifies-by-its-own-signature-and-warns)). With
+`--catalog`, each file is verified through the one catalog named, which must list it ([CAT-005](cat-decisions.md#cat-005-with---catalog-the-catalog-alone-decides-about-each-file)); no catalog is
+looked for. Input of no supported format
 (a MOF file, plain text) is `unsupported_format`
 ([CLI-005](cli.md#cli-005-input-of-no-supported-format-is-unsupported_format)).
 A PE certificate table may hold one WIN_CERTIFICATE, a revision 2.0 PKCS#7

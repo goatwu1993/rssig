@@ -624,7 +624,8 @@ fn listed_points(
 /// revocation naming another path's gap, or the failure of a CRL a source
 /// could replace: `crl_expired`, `crl_not_yet_valid`, `invalid_crl`), ask
 /// the source about exactly those certificates (under `--signatures any`, also
-/// ones another signature waits for under CRL-007), and verify again. A good
+/// ones another signature waits for under CRL-007, and through a catalog those
+/// of a signature that may list the file, CAT-008), and verify again. A good
 /// result or any other failure is final. When the source aborts before one of
 /// the named certificates was asked about, or while one was being asked about
 /// (CRL-047), an unknown status becomes `crl_fetch_aborted` and the
@@ -653,8 +654,8 @@ impl crate::verify::Verifier<'_> {
         filename: Option<&str>,
         source: &mut dyn CrlSource,
     ) -> Result<Verification, Rejection> {
-        let (options, logger) = self.parts();
-        let budget = Budget::with_logger(logger);
+        let options = self.options();
+        let budget = self.budget();
         let format = crate::format::detect(bytes, filename);
         let rdp = matches!(format, Ok(crate::format::Format::Rdp));
         crate::verify::logged(&budget, options, rdp, || {
@@ -1586,7 +1587,7 @@ fn retrieve_capped(
             // cannot be handled here and not there. A result that names none
             // is final, but for `waiting`: asking about every selected
             // certificate would ask about covered ones.
-            let mut named = match uncovered(failure) {
+            let mut named = match uncovered(failure, budget) {
                 Uncovered::Listed(named) => named.into_iter().cloned().collect(),
                 Uncovered::Final => Vec::new(),
             };
@@ -1669,7 +1670,7 @@ fn retrieve_capped(
         // without a CRL was never asked about, or was being asked about.
         let cut_short = |e: &VerificationError| {
             state.aborted
-                && match uncovered(e) {
+                && match uncovered(e, budget) {
                     Uncovered::Listed(named) => named.iter().any(|certificate| {
                         !asked.contains(certificate.sha256())
                             || state.aborted_for.as_deref() == Some(certificate.sha256())
@@ -1774,11 +1775,20 @@ enum Uncovered<'e> {
 /// evidence: only the certificates it names (and those [`waiting`] adds) are
 /// worth asking about, never
 /// every selected one, which would ask about covered ones.
-fn uncovered(failure: &VerificationError) -> Uncovered<'_> {
+fn uncovered<'e>(failure: &'e VerificationError, budget: &Budget) -> Uncovered<'e> {
     let mut named: Vec<&AskedCertificate> = Vec::new();
+    // A file that no verified list holds, or that one refuses by its member: a
+    // signature of the catalog that failed may be the one that lists it.
+    let unlisted =
+        budget.catalog.is_some() && matches!(failure.stage, Stage::Catalog | Stage::PageHashes);
+    let others = unlisted.then(|| failure.signature_failures());
+    let failures = core::iter::once(failure).chain(others.into_iter().flatten());
     // Once each: a certificate can lack a CRL on one path and have only an
     // expired or unusable one on another.
-    for certificate in failure.asked().flat_map(|(_, certificates)| certificates) {
+    for certificate in failures
+        .flat_map(VerificationError::asked)
+        .flat_map(|(_, certificates)| certificates)
+    {
         if !named.iter().any(|c| c.sha256() == certificate.sha256()) {
             named.push(certificate);
         }
@@ -4584,7 +4594,7 @@ mod tests {
         .unwrap();
         let mut error = error(ErrorCode::RevocationUnknown, "x");
         error.ask_about([vec![cert.clone()], vec![cert], vec![]]);
-        let Uncovered::Listed(reports) = uncovered(&error) else {
+        let Uncovered::Listed(reports) = uncovered(&error, &Budget::default()) else {
             panic!("listed");
         };
         assert_eq!(reports.len(), 1);
@@ -6172,11 +6182,17 @@ mod tests {
             (ErrorCode::CertificateRevoked, false),
         ] {
             let mut failure = error(code, "x");
-            assert!(matches!(uncovered(&failure), Uncovered::Final));
+            assert!(matches!(
+                uncovered(&failure, &Budget::default()),
+                Uncovered::Final
+            ));
             failure.ask_about(Default::default());
             let empty = failure.details().get("certificates_without_crl");
             assert_eq!(empty, listed.then(|| serde_json::json!([])).as_ref());
-            assert!(matches!(uncovered(&failure), Uncovered::Final));
+            assert!(matches!(
+                uncovered(&failure, &Budget::default()),
+                Uncovered::Final
+            ));
         }
     }
     #[test]

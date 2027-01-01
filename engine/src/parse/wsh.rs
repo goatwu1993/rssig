@@ -125,6 +125,23 @@ impl<'a> Wsh<'a> {
     pub fn parse(bytes: &'a [u8], kind: Kind) -> core::result::Result<Self, Error> {
         Self::parse_inner(bytes, kind).map_err(|e| Error::new(ErrorKind::InvalidWsh, e))
     }
+    /// Hold a file a catalog may list to the rules [`Self::parse`] has
+    /// (CAT-007). It ends at a file's having no signature, before it reads the
+    /// XML of a WSF; that is read here.
+    #[cfg(feature = "verify-core")]
+    pub(crate) fn well_formed(bytes: &[u8], kind: Kind) -> core::result::Result<(), Error> {
+        match Wsh::parse(bytes, kind) {
+            Err(error) if error.kind() == ErrorKind::UnsignedWsh => {
+                if kind == Kind::Wsf {
+                    decode(bytes, kind)
+                        .and_then(|text| validate_wsf(&text, None))
+                        .map_err(|e| Error::new(ErrorKind::InvalidWsh, e))?;
+                }
+                Ok(())
+            }
+            parsed => parsed.map(|_| ()),
+        }
+    }
     fn parse_inner(bytes: &'a [u8], kind: Kind) -> Result<Self> {
         let text = decode(bytes, kind)?;
         for other in KINDS.into_iter().filter(|k| *k != kind) {
@@ -183,7 +200,7 @@ impl<'a> Wsh<'a> {
             Base64::decode_vec(&base64).map_err(|e| anyhow::anyhow!("invalid WSH base64: {e}"))?;
         ensure!(!signature.is_empty(), "empty WSH signature");
         if kind == Kind::Wsf {
-            validate_wsf(&text, start, after)?;
+            validate_wsf(&text, Some((start, after)))?;
         } else {
             ensure!(after == text.len(), "WSH signature must terminate the file");
         }
@@ -244,11 +261,11 @@ impl<'a> Wsh<'a> {
     }
 }
 #[cfg(feature = "xml")]
-fn validate_wsf(text: &str, start: usize, after: usize) -> Result<()> {
-    super::wsf_xml::validate(text, start, after)
+fn validate_wsf(text: &str, signed: Option<(usize, usize)>) -> Result<()> {
+    super::wsf_xml::validate(text, signed)
 }
 #[cfg(not(feature = "xml"))]
-fn validate_wsf(_text: &str, _start: usize, _after: usize) -> Result<()> {
+fn validate_wsf(_text: &str, _signed: Option<(usize, usize)>) -> Result<()> {
     Err(Error::new(
         ErrorKind::UnsupportedWsfXml,
         anyhow::anyhow!("WSF parsing requires the xml feature"),

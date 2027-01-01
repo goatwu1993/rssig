@@ -78,6 +78,20 @@ pub(crate) fn validate(
     hash: Hash,
     components: Vec<AppxComponentReport>,
 ) -> Result<Box<AppxReport>> {
+    described(appx, Some(hash), components)
+}
+/// What [`validate`] checks of a package but for its signature, which a
+/// catalog's stands in for (CAT-007).
+pub(crate) fn structure(appx: &Appx<'_>) -> Result<Box<AppxReport>> {
+    described(appx, None, Vec::new())
+}
+/// `signed` is the digest algorithm of the package's signature, which its
+/// block map must share.
+fn described(
+    appx: &Appx<'_>,
+    signed: Option<Hash>,
+    components: Vec<AppxComponentReport>,
+) -> Result<Box<AppxReport>> {
     appx.content_types().map_err(VerificationError::from)?;
     let (identity, packages) = if appx.is_bundle() {
         appx.bundle_identity().map_err(VerificationError::from)?
@@ -87,7 +101,7 @@ pub(crate) fn validate(
             Vec::new(),
         )
     };
-    let block_map = tagged(block_map(appx, hash, &packages), Stage::BlockMap)?;
+    let block_map = tagged(block_map(appx, signed, &packages), Stage::BlockMap)?;
     let catalog = appx
         .code_integrity_catalog()
         .map_err(VerificationError::from)?
@@ -136,7 +150,7 @@ pub(crate) fn publisher(
 }
 fn block_map(
     appx: &Appx<'_>,
-    signature_hash: Hash,
+    signature_hash: Option<Hash>,
     packages: &[BundlePackage<'_>],
 ) -> Result<AppxBlockMapReport> {
     let bytes = appx.block_map_bytes().map_err(|e| e.inner)?;
@@ -155,7 +169,7 @@ fn block_map(
         }
     };
     ensure!(
-        hash == signature_hash,
+        signature_hash.is_none_or(|signed| signed == hash),
         "block-map and signed package digest algorithms differ"
     );
     let expected = appx.payload_parts(packages);

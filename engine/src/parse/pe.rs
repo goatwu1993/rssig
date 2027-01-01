@@ -106,6 +106,21 @@ impl<'a> Pe<'a> {
         Self::parse_inner(data).map_err(|e| Error::new(ErrorKind::InvalidPe, e))
     }
 
+    /// [`Self::parse`] of a file a catalog may list (CAT-006), which needs no
+    /// certificate table: an image without one ends at the end of the file,
+    /// and is held to the same layout rules.
+    #[cfg(feature = "verify-core")]
+    pub(crate) fn parse_listed(data: &'a [u8]) -> core::result::Result<Self, Error> {
+        Self::parse_layout(data, true).map_err(|e| Error::new(ErrorKind::InvalidPe, e))
+    }
+
+    /// Whether the image has a certificate table, as each that
+    /// [`Self::parse`] returns has.
+    #[cfg(feature = "verify-core")]
+    pub(crate) fn has_certificate_table(&self) -> bool {
+        self.cert_start < self.cert_end
+    }
+
     /// Original immutable bytes, including the certificate table.
     pub fn as_bytes(&self) -> &'a [u8] {
         self.data
@@ -144,6 +159,10 @@ impl<'a> Pe<'a> {
     }
 
     pub(crate) fn parse_inner(data: &'a [u8]) -> Result<Self> {
+        Self::parse_layout(data, false)
+    }
+
+    fn parse_layout(data: &'a [u8], unsigned: bool) -> Result<Self> {
         ensure!(data.get(..2) == Some(b"MZ"), "not a PE file (missing MZ)");
         let pe = u32_at(data, 0x3c)?;
         ensure!(
@@ -179,24 +198,34 @@ impl<'a> Pe<'a> {
         );
         let cert_start = u32_at(data, directory)?;
         let cert_size = u32_at(data, directory + 4)?;
-        if cert_start == 0 || cert_size == 0 {
-            return Err(Error::new(
-                ErrorKind::Unsigned,
-                anyhow::anyhow!("PE has no embedded signature"),
-            )
-            .into());
-        }
-        let cert_end = cert_start
-            .checked_add(cert_size)
-            .ok_or_else(|| anyhow::anyhow!("certificate size overflow"))?;
-        ensure!(
-            cert_start % 8 == 0 && cert_size % 8 == 0,
-            "unaligned certificate table"
-        );
-        ensure!(
-            cert_start >= headers_end && cert_end == data.len(),
-            "certificate table must end at EOF and follow headers"
-        );
+        let (cert_start, cert_end) = if cert_start == 0 || cert_size == 0 {
+            if !unsigned {
+                return Err(Error::new(
+                    ErrorKind::Unsigned,
+                    anyhow::anyhow!("PE has no embedded signature"),
+                )
+                .into());
+            }
+            // No digest covers the entry, so nothing may stand in it.
+            ensure!(
+                cert_start == cert_size,
+                "a security directory entry of no certificate table is not zero"
+            );
+            (data.len(), data.len())
+        } else {
+            let cert_end = cert_start
+                .checked_add(cert_size)
+                .ok_or_else(|| anyhow::anyhow!("certificate size overflow"))?;
+            ensure!(
+                cert_start % 8 == 0 && cert_size % 8 == 0,
+                "unaligned certificate table"
+            );
+            ensure!(
+                cert_start >= headers_end && cert_end == data.len(),
+                "certificate table must end at EOF and follow headers"
+            );
+            (cert_start, cert_end)
+        };
         // Accept ordinary contiguous PE layouts, as relic does. Refuse ambiguous
         // gaps/overlaps rather than claim Windows-equivalent hashing for them.
         let mut sections = Vec::new();

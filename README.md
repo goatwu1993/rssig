@@ -32,7 +32,7 @@ necessarily establish a trusted publisher.
 
 | Tool / library | Verification implementation | Scope and differences |
 | --- | --- | --- |
-| **rssig** | Pure Rust with RustCrypto; OS used only for roots | Windows artifacts on macOS/Linux: PE, MSI/MSP, CAB, NAVX, PowerShell/XML, WSH, RDP, AppX/MSIX packages/bundles, and the signature of a security catalog. Checks CMS, configured-root trust, signer/TSA EKUs, timestamps, and supplied CRLs. JSON reports explicit integrity-only or revocation-disabled modes. Opt-in bounded HTTP CRL retrieval; no AIA retrieval, OCSP, or catalog membership. |
+| **rssig** | Pure Rust with RustCrypto; OS used only for roots | Windows artifacts on macOS/Linux: PE, MSI/MSP, CAB, NAVX, PowerShell/XML, WSH, RDP, AppX/MSIX packages/bundles, security catalogs and the files they list. Checks CMS, configured-root trust, signer/TSA EKUs, timestamps, and supplied CRLs. JSON reports explicit integrity-only or revocation-disabled modes. Opt-in bounded HTTP CRL retrieval; no AIA retrieval, OCSP, or lookup of a file's catalog. |
 | [authenticode-rs / authenticode-tool](https://github.com/google/authenticode-rs) | Rust `no_std` parsing/hashing library; inspection CLI | PE digest computation, signature parsing, and certificate extraction. No CMS public-key verification, trusted-chain validation, or timestamp/revocation verification workflow. Hosted under Google, but explicitly not an official Google project. |
 | [authenticode-parser 0.5.0](https://docs.rs/authenticode-parser/0.5.0/authenticode_parser/) | Rust bindings to Avast's C/OpenSSL engine | PE digest, CMS, nested-signature, and timestamp cryptographic checks. Chains are reconstructed without validating trust; `Valid` does not mean trusted. `parse()` leaves file-digest comparison to the caller; `parse_pe()` includes it. |
 | [cross-authenticode](https://github.com/secana/cross-authenticode) | Rust PE library | `verify()` compares the computed PE digest with the embedded digest. It does not verify CMS public-key signatures, certificate trust, timestamps, or revocation. |
@@ -162,13 +162,12 @@ supported list with a green check.
 | ✅ | Remote Desktop settings | `.rdp` | Detached CMS signatures over the supported scoped settings. See [RDP support](docs/rdp.md). |
 | ✅ | Single AppX/MSIX packages | `.appx`, `.msix` | Embedded package signature, package digests, block map, and Publisher binding. See [AppX/MSIX support](docs/appx.md). |
 | ✅ | AppX/MSIX bundles | `.appxbundle`, `.msixbundle` | Bundle signature and manifest, plus every embedded application's or resource package's signature, identity, digests, timestamps, trust, and CRLs. See [bundle limits](docs/appx.md#bundles). |
-| ✅ | Security catalogs | `.cat` | The catalog's own signature, with a warning that no file was checked against it. See [the catalog decisions](docs/cat-decisions.md). |
+| ✅ | Security catalogs | `.cat` | The catalog's own signature, with a warning that no file was checked against it; or, with `--catalog`, each file of a format above that the catalog lists. See [the catalog decisions](docs/cat-decisions.md). |
 
 ### Not implemented
 
 | Format | Extensions | Notes |
 | --- | --- | --- |
-| Files listed in a catalog | any, with its `.cat` | Verification of a file through the catalog that lists it. |
 | Detached Authenticode sidecars | `.sig`, `.p7s` with the signed file | Generic detached signature inputs beyond the RDP-specific verifier. |
 
 `Report.wer` files are Windows Error Reporting metadata, not a separate

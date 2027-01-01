@@ -676,6 +676,10 @@ Detection only selects a parser; it does not validate or authenticate input.
 verification policy. `verify::verify_as(bytes, format, options)` bypasses detection
 and invokes the selected parser, including explicit WSH comment styles through
 `Format::Wsh(parse::WshKind)`. Existing format-specific entry points remain available.
+A `Verifier` has the same `verify_with_hint` and `verify_as`, and
+`Verifier::new(&options).with_catalog(catalog)` runs them through a security catalog the
+caller holds: `bytes` is then the file, `format` the file's, and the catalog's signatures decide
+([CAT-005](cat-decisions.md#cat-005-with---catalog-the-catalog-alone-decides-about-each-file)).
 These selection APIs require `verify-core` (also enabled by `verify`); parser-only consumers use
 the existing explicit parser constructors.
 
@@ -790,7 +794,8 @@ signatures checked until verification stopped in the same form, and its
 policy; under `any` the error is the primary's failure (POLICY-003). A fatal
 error comes with no signatures, unless under `any` it follows a primary that
 failed alone: then the primary's failure is the file's error and the fatal
-error is only the error of the signature it stopped (POLICY-004).
+error is only the error of the signature it stopped (POLICY-004). A file that a
+catalog does not list comes with the catalog's signatures (CAT-008).
 
 ## The verification result
 
@@ -844,14 +849,15 @@ match rssig_engine::verify(bytes, &options) {
 | Method | Gives |
 | --- | --- |
 | `format()`, `file_sha256()` | The format the file was verified as (`VerifiedFormat`) and the SHA-256 of the file, in lowercase hex. |
-| `policy()` | The mode the verification judged in, a `domain::Policy`: `signatures` (`SignaturePolicy`), `trust` (`PolicyTrust::Roots`, or `None` for integrity only), `revocation` (`PolicyRevocation::Crl`, or `None` when it was disabled or no path was required), `validation_time`, `require_critical_tsa_eku` (false when no path was required, POLICY-005) and `allow_countersignature_content_type` (false for an RDP file, POLICY-006). |
+| `policy()` | The mode the verification judged in, a `domain::Policy`: `signatures` (`SignaturePolicy`), `trust` (`PolicyTrust::Roots`, or `None` for integrity only), `revocation` (`PolicyRevocation::Crl`, or `None` when it was disabled or no path was required), `validation_time`, `require_critical_tsa_eku` (false when no path was required, POLICY-005) and `allow_countersignature_content_type` (false for an RDP file not verified through a catalog, POLICY-006). |
 | `signatures()` | Every signature, primary and nested, in file order (a primary, then its nested signatures depth first), the failed ones included (POLICY-003). Under `SignaturePolicy::Any` some may have failed. |
 | `verified()` | The verified signatures, in file order: those a caller may rely on. |
 | `warnings()` | What qualifies the file's answer ([warnings](#warnings)); of a bundle, its own alone: each of `bundle_members()` gives its own. |
 | `crls()` | Every CRL the trust store held when revocation was checked, used or not, in the store's order, a retrieved one after the supplied (CRL-065). Empty when revocation was not checked, and for an AppX bundle's member, which was verified under its bundle's store. |
-| `rdp()` | What an RDP file's signature covers (`RdpCoverage`); `None` for any other format. |
-| `appx()` | A package's or a bundle's own report (`AppxReport`). Each entry of its `bundle_packages` holds the answer of that member in `verification`. |
+| `rdp()` | What an RDP file's signature covers (`RdpCoverage`); `None` for any other format, and for a file verified through a catalog. |
+| `appx()` | A package's or a bundle's own report (`AppxReport`). Each entry of its `bundle_packages` holds the answer of that member in `verification`. `None` for any other format, and for a file verified through a catalog. |
 | `bundle_members()` | The `Verification` of each member a bundle's verification verified, in the order of `appx().bundle_packages`; empty for any other file. |
+| `catalog()` | The security catalog the file was verified through (`ListingCatalog`), when one was given: `signatures()` are then the catalog's (CAT-005). |
 | `crl_retrieval()` | What CRL retrieval did (`CrlRetrievalReport`), when the verification was given a CRL source, asked or not. |
 | `answer(Include)` | The answer `rssig verify` prints ([the answer](#the-answer)). |
 
@@ -870,7 +876,7 @@ required no trust, its path ends at a configured root.
 | Method | Gives |
 | --- | --- |
 | `digest_algorithm()` | The algorithm of the content digest the signature signs, or a security catalog's signer's. |
-| `digests()` | The digests of the file the signature signs (`domain::Digests`): `image`, `package`, `script`, `extended` and `page_hashes`, each a `Digest` with `algorithm` and `value`, the signed value that the file's content was found to have, and each `None` when the format or the signature has none. |
+| `digests()` | The digests of the file the signature signs (`domain::Digests`): `image`, `package`, `script`, `extended`, `page_hashes` and, through a catalog, `file`, each a `Digest` with `algorithm` and `value`, the signed value that the file's content was found to have, and each `None` when the format or the signature has none. |
 | `signer()` | The signer's certificate. |
 | `certificates()` | Every certificate the signature's SignedData carries, the signer's among them: untrusted path candidates. The signers of one SignedData share the list. |
 | `other_certificate_choices()` | The SignedData's certificates of other forms ([CertificateChoices](#certificatechoices), CMS-012), each an `UnverifiedCertificateChoice` with `tag` and `der`: not decoded, not authenticated and not used for trust. |
@@ -905,9 +911,10 @@ TSA's `CertificatePath`; `None` when the policy required none).
 | Method | Gives |
 | --- | --- |
 | `error()` | Why the file was rejected: the deciding signature's `VerificationError`, or the file's own (POLICY-003). |
-| `signatures()` | Every signature checked before verification stopped, in file order, or those of the bundle member whose failure the error is, or the bundle's own when a member does not bind to it; empty when the error is another that is no signature's (POLICY-004). A verified signature among them says nothing for the file. |
+| `signatures()` | Every signature checked before verification stopped, in file order, or those of the bundle member whose failure the error is, the bundle's own when a member does not bind to it, or the catalog's when it does not list the file; empty when the error is another that is no signature's (POLICY-004). A verified signature among them says nothing for the file. |
 | `policy()` | The mode the verification judged in. |
 | `warnings()` | What the policy left unchecked: `Warning::TrustNotChecked`, `Warning::RevocationNotChecked`, or neither. |
+| `catalog()` | The security catalog the file was judged through (`ListingCatalog`), when one was given: `signatures()` are then the catalog's (CAT-005). |
 | `into_error()` | The error alone, without the signatures. |
 | `answer()` | What `rssig verify` prints of the file ([the answer](#the-answer)). |
 
@@ -927,9 +934,9 @@ vocabulary: a caller keeps a wildcard arm, and a reader of the JSON ignores a
 | --- | --- | --- | --- |
 | `TrustNotChecked` | `trust_not_checked` | a file | No path to a configured root was required (`policy.trust` is `none`): the signatures say nothing about who signed (POLICY-011). |
 | `RevocationNotChecked` | `revocation_not_checked` | a file | Revocation was not checked (`policy.revocation` is `none`; POLICY-008, POLICY-011). |
-| `UnsignedSettings` | `unsigned_settings` | an RDP file | The file has settings its signature does not cover, which `rdp.unsigned_settings` lists. |
-| `CatalogNotVerified` | `catalog_not_verified` | a package | The package's code-integrity catalog was not verified (`appx.code_integrity_catalog.signature_verified` is false). |
-| `NoFileChecked` | `no_file_checked` | a security catalog | No file was checked against the catalog's members: only its own signature was verified (CAT-001). |
+| `UnsignedSettings` | `unsigned_settings` | an RDP file, not verified through a catalog | The file has settings its signature does not cover, which `rdp.unsigned_settings` lists. |
+| `CatalogNotVerified` | `catalog_not_verified` | a package, not verified through a catalog | The package's code-integrity catalog was not verified (`appx.code_integrity_catalog.signature_verified` is false). |
+| `NoFileChecked` | `no_file_checked` | a security catalog, not verified through another | No file was checked against the catalog's members: only its own signature was verified (CAT-001). |
 | `DecidedWithoutNextUpdate` | `decided_without_next_update` | a signature | A CRL without nextUpdate decided a certificate's status; such a CRL claims no expiry, so it is current however old it is (CRL-002), and the warning names it (CRL-069). With `path` (`WarnedPath::Signer` or `Timestamp`, the path the certificate is on, or relied on it), `certificate_sha256`, `crl_sha256`, and `crl_signer_sha256` when the certificate is on the own path of a CRL signer whose CRL decided a status on `path` (CRL-007). |
 | `RevokedAfterSigning` | `revoked_after_signing` | a signature | A CRL lists a certificate that was accepted: a timestamped signer listed after the signing time for a reason that states no compromise (TIME-015, TIME-016), or a TSA listed after its token's time (TIME-017). With `path`, `certificate_sha256`, `crl_sha256`, `revocation_time`, `invalidity_time` when the listing has one, and `reason` (`DatedRevocationReason`). |
 
@@ -968,9 +975,9 @@ names them. An answer read back from JSON is an `Answer`, not a
 | `signatures[].time` (`at`, `from`) | `VerifiedSignature::time`; `CertificatePath::validation_time` and `time_from` |
 | `signatures[].timestamp`: `kind`, `signing_time`, `fractional_seconds`, `signer`, `path` | `VerifiedSignature::timestamp`: `Timestamp::kind`, `signing_time`, `fractional_seconds`, `signer`, `path` |
 | `certificates`, `crls` (asked for) | the objects themselves: `signer`, `certificates`, `path` and `Verification::crls`, each with `der()`, `to_pem()` and `sha256()` |
-| `rdp`, `appx`, `crl_retrieval` | `Verification::rdp`, `appx`, `crl_retrieval` |
+| `rdp`, `appx`, `catalog`, `crl_retrieval` | `Verification::rdp`, `appx`, `catalog`, `crl_retrieval` |
 | `appx.bundle_packages[].verification` | the member's answer; its result is `Verification::bundle_members` |
-| a rejected file's `error`, `policy`, `signatures`, `warnings` | `Rejection::error`, `policy`, `signatures`, `warnings` |
+| a rejected file's `error`, `policy`, `signatures`, `warnings`, `catalog` | `Rejection::error`, `policy`, `signatures`, `warnings`, `catalog` |
 
 What the library gives and an answer does not print:
 
@@ -1167,6 +1174,15 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### A file verifies through the catalog that lists it
+
+`Verifier::with_catalog(bytes)` verifies each file through one security catalog, as
+`verify --catalog` does ([CAT-005](cat-decisions.md#cat-005-with---catalog-the-catalog-alone-decides-about-each-file)).
+Nothing changes for a caller that does not ask for it. New names: `ErrorCode::FileNotInCatalog`
+(`file_not_in_catalog`) and `Stage::Catalog` (`catalog`);
+`Digests::file`; `catalog`, a `ListingCatalog`, on `Answer`, `RejectedAnswer` and
+`FileFailure`; and `catalog()` of `Verification` and `Rejection`.
 
 #### A CRL with an invalidityDate that is a UTCTime is refused
 

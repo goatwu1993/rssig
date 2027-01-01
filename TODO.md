@@ -89,7 +89,7 @@ that.
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T006` | CAT-T005 feat: Check the signature of the catalog inside an AppX package (owner decision) |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T085` | TEST-T084 test: Run OpenSSL and Bouncy Castle on what the cases hold, and list each difference |
+| `TEST` | `TEST-T086` | TEST-T085 test: Run `make references` on the cases of a catalog, and list each difference |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T075` | DOC-T074 docs: Close the gaps the cold-start audit before 0.5.0 found (owner decision) |
 | `BUILD` | `BUILD-T083` | BUILD-T082 build: Fail `make pr-check` when a commit holds a conflict marker |
@@ -713,6 +713,9 @@ that.
 - [ ] **TEST-T083** test: Compare the logged run of a case with the plain one when the clock ticks between them.
   `tests/spec.rs` runs each case twice, and one with no fixed time writes the clock's second as `validation_time`.
   `cms-024-content-type-integrity-only` failed so in PR #558's coverage job: "a logger changed the stdout".
+- [ ] **TEST-T085** test: Run `make references` on the cases of a catalog, and list each difference.
+  `cat-003-no-members` has a good signature and is `malformed_cms`, so the run should report it, and
+  `references/differences.txt` has no line for it. Found in the review of CAT-T004.
 
 ### BUILD
 
@@ -1414,9 +1417,6 @@ that.
 
 ### CAT
 
-- [ ] **CAT-T004** feat: Verify a file through the catalog `--catalog` names.
-  Owner decision (PR #579): one catalog, which must list every file, and it alone decides.
-  Detail in [cat-t004.md](docs/tasks/cat-t004.md).
 - [ ] **CAT-T005** feat: Check the signature of the catalog inside an AppX package (owner decision).
   Owner decision (PR #579): not in 0.5.0. Open: whether a bad one is reported or refused, as relic does
   ([cat-decisions.md](docs/cat-decisions.md)).

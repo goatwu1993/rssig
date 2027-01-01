@@ -102085,6 +102085,2212 @@
           ]
         }
       }
+    },
+    {
+      "id": "cat-005-unsigned-files",
+      "decision": "CAT-005",
+      "inputs": [
+        "unsigned.exe",
+        "unsigned.cab",
+        "unsigned-powershell.ps1"
+      ],
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "pe_authenticode",
+              "file_sha256": "6ec4f605a911749e36210e9bf86f5f08f096ea43334ea5ddf711af13cc361917",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "image": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            },
+            {
+              "ok": true,
+              "format": "cab_authenticode",
+              "file_sha256": "70cd71ae9a92afd88fafd15de04c6bc7a10a2ee32ed2d558c01c8fa2a0145641",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "package": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            },
+            {
+              "ok": true,
+              "format": "powershell_authenticode",
+              "file_sha256": "cadd2420ac3ebfaab51d43b00612849a19256ef85a6372370a87a017df390414",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha256",
+                      "value": "cadd2420ac3ebfaab51d43b00612849a19256ef85a6372370a87a017df390414"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-005-integrity-only",
+      "decision": "CAT-005",
+      "inputs": [
+        "unsigned.exe",
+        "unsigned.cab",
+        "msi-good-pe64.msi",
+        "unsigned-powershell.ps1"
+      ],
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "pe_authenticode",
+              "file_sha256": "6ec4f605a911749e36210e9bf86f5f08f096ea43334ea5ddf711af13cc361917",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "image": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                }
+              ]
+            },
+            {
+              "ok": true,
+              "format": "cab_authenticode",
+              "file_sha256": "70cd71ae9a92afd88fafd15de04c6bc7a10a2ee32ed2d558c01c8fa2a0145641",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "package": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                }
+              ]
+            },
+            {
+              "ok": true,
+              "format": "msi_authenticode",
+              "file_sha256": "32f72ead5d63c21649a6eaa1634798b42ad307a95eb827db62eda526fc76ab24",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha256",
+                      "value": "32f72ead5d63c21649a6eaa1634798b42ad307a95eb827db62eda526fc76ab24"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                }
+              ]
+            },
+            {
+              "ok": true,
+              "format": "powershell_authenticode",
+              "file_sha256": "cadd2420ac3ebfaab51d43b00612849a19256ef85a6372370a87a017df390414",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha256",
+                      "value": "cadd2420ac3ebfaab51d43b00612849a19256ef85a6372370a87a017df390414"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-005-broken-own-signature",
+      "decision": "CAT-005",
+      "input": "bad-cms-signature.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "pe_authenticode",
+              "file_sha256": "0a9f986d663b9469da056642678bc863ee182649ed8f205300d3f9582db18586",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "image": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-005-unlisted-with-a-good-signature",
+      "decision": "CAT-005",
+      "input": "good-pe32.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "file_not_in_catalog",
+                "stage": "catalog",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#file_not_in_catalog",
+                "title": "File not listed in the catalog"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-005-unlisted-unsigned",
+      "decision": "CAT-005",
+      "input": "unsigned-wsh.js",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "file_not_in_catalog",
+                "stage": "catalog",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#file_not_in_catalog",
+                "title": "File not listed in the catalog"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-005-catalog-with-a-broken-signature",
+      "decision": "CAT-005",
+      "input": "unsigned.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/bad-listing-signature.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              },
+              "catalog": {
+                "sha256": "cc428770e49a54418517decc2292e1f849addb16863f28d96a5d1a9de46e46b8"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-005-unrelated-root",
+      "decision": "CAT-005",
+      "input": "unsigned.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/unrelated-root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#untrusted_root",
+                "title": "Untrusted root certificate"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-005-revoked-signer",
+      "decision": "CAT-005",
+      "input": "unsigned.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/revoked.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#certificate_revoked",
+                "title": "Certificate revoked"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-005-not-a-catalog",
+      "decision": "CAT-005",
+      "input": "unsigned.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/good-pe64.exe"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#malformed_cms",
+                "title": "Malformed CMS data"
+              },
+              "catalog": {
+                "sha256": "c30639fcffdacdc52defddc0b39606fee30e23784d21508c38b6533a278a2f83"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-005-missing-catalog",
+      "decision": "CAT-005",
+      "input": "unsigned.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/missing.cat"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "error:",
+          "missing.cat"
+        ]
+      }
+    },
+    {
+      "id": "cat-005-integrity-only-unlisted",
+      "decision": "CAT-005",
+      "input": "good-pe32.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "file_not_in_catalog",
+                "stage": "catalog",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#file_not_in_catalog",
+                "title": "File not listed in the catalog"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-006-listed-msi",
+      "decision": "CAT-006",
+      "input": "msi-good-pe64.msi",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "msi_authenticode",
+              "file_sha256": "32f72ead5d63c21649a6eaa1634798b42ad307a95eb827db62eda526fc76ab24",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha256",
+                      "value": "32f72ead5d63c21649a6eaa1634798b42ad307a95eb827db62eda526fc76ab24"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-006-listed-signed-files",
+      "decision": "CAT-006",
+      "inputs": [
+        "good-pe64.exe",
+        "good.cab",
+        "good-powershell.ps1"
+      ],
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "pe_authenticode",
+              "file_sha256": "c30639fcffdacdc52defddc0b39606fee30e23784d21508c38b6533a278a2f83",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "image": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            },
+            {
+              "ok": true,
+              "format": "cab_authenticode",
+              "file_sha256": "b6c8e1fff783d7d667a435f123286e587f60cc7da954b76ec593d2cd4cabfb83",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "package": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            },
+            {
+              "ok": true,
+              "format": "powershell_authenticode",
+              "file_sha256": "56852a159626c7a16705e21a1014cca553e78a1cf8c90871942319a2c9a181ed",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha256",
+                      "value": "56852a159626c7a16705e21a1014cca553e78a1cf8c90871942319a2c9a181ed"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-006-integrity-only",
+      "decision": "CAT-006",
+      "inputs": [
+        "unsigned-odd-size.exe",
+        "unsigned-cab-no-reserve.cab",
+        "unsigned.rdp",
+        "unsigned.navx",
+        "unsigned.msix",
+        "good.cat"
+      ],
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "pe_authenticode",
+              "file_sha256": "97d7e69d9d15c5a16f4007dfc179109ca68f8cd544fc7c21cdeaf170a157fcdf",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "image": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                }
+              ]
+            },
+            {
+              "ok": true,
+              "format": "cab_authenticode",
+              "file_sha256": "b3bcc29c815e9a9cb3225414e6c05572e3ea5e978bf8f5cc85198148206bdc83",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "package": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                }
+              ]
+            },
+            {
+              "ok": true,
+              "format": "rdp_signed_settings",
+              "file_sha256": "24038ccce9a489b5dea9b873d9681369e594a4f67c8ad00cd10eceb83a4f0637",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha256",
+                      "value": "24038ccce9a489b5dea9b873d9681369e594a4f67c8ad00cd10eceb83a4f0637"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                }
+              ]
+            },
+            {
+              "ok": true,
+              "format": "navx_authenticode",
+              "file_sha256": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha256",
+                      "value": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                }
+              ]
+            },
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "file_sha256": "105c4193c0caa6d2dffcfe161e540a24d14d613c06823a729e6fe3a6f38d7595",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha256",
+                      "value": "105c4193c0caa6d2dffcfe161e540a24d14d613c06823a729e6fe3a6f38d7595"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                }
+              ]
+            },
+            {
+              "ok": true,
+              "format": "catalog_authenticode",
+              "file_sha256": "13fa1835fc35496fee5fffbb6003b3a00d62fb8bb87ba4351b6086fe32b3ef9a",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha256",
+                      "value": "13fa1835fc35496fee5fffbb6003b3a00d62fb8bb87ba4351b6086fe32b3ef9a"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-006-pe-size-no-multiple-of-8",
+      "decision": "CAT-006",
+      "input": "unsigned-odd-size.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "pe_authenticode",
+              "file_sha256": "97d7e69d9d15c5a16f4007dfc179109ca68f8cd544fc7c21cdeaf170a157fcdf",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "image": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-006-cab-without-reserve",
+      "decision": "CAT-006",
+      "input": "unsigned-cab-no-reserve.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "cab_authenticode",
+              "file_sha256": "b3bcc29c815e9a9cb3225414e6c05572e3ea5e978bf8f5cc85198148206bdc83",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "package": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-006-whole-file-formats",
+      "decision": "CAT-006",
+      "inputs": [
+        "unsigned.rdp",
+        "unsigned.navx",
+        "unsigned.msix",
+        "good.cat"
+      ],
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "rdp_signed_settings",
+              "file_sha256": "24038ccce9a489b5dea9b873d9681369e594a4f67c8ad00cd10eceb83a4f0637",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha256",
+                      "value": "24038ccce9a489b5dea9b873d9681369e594a4f67c8ad00cd10eceb83a4f0637"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            },
+            {
+              "ok": true,
+              "format": "navx_authenticode",
+              "file_sha256": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha256",
+                      "value": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            },
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "file_sha256": "105c4193c0caa6d2dffcfe161e540a24d14d613c06823a729e6fe3a6f38d7595",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha256",
+                      "value": "105c4193c0caa6d2dffcfe161e540a24d14d613c06823a729e6fe3a6f38d7595"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            },
+            {
+              "ok": true,
+              "format": "catalog_authenticode",
+              "file_sha256": "13fa1835fc35496fee5fffbb6003b3a00d62fb8bb87ba4351b6086fe32b3ef9a",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha256",
+                      "value": "13fa1835fc35496fee5fffbb6003b3a00d62fb8bb87ba4351b6086fe32b3ef9a"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-006-changed-files",
+      "decision": "CAT-006",
+      "inputs": [
+        "bad-image-digest.exe",
+        "bad-cab-digest.cab",
+        "msi-bad-stream-content.msi",
+        "bad-powershell-digest.ps1"
+      ],
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "file_not_in_catalog",
+                "stage": "catalog",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#file_not_in_catalog",
+                "title": "File not listed in the catalog"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            },
+            {
+              "ok": false,
+              "error": {
+                "code": "file_not_in_catalog",
+                "stage": "catalog",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#file_not_in_catalog",
+                "title": "File not listed in the catalog"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            },
+            {
+              "ok": false,
+              "error": {
+                "code": "file_not_in_catalog",
+                "stage": "catalog",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#file_not_in_catalog",
+                "title": "File not listed in the catalog"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            },
+            {
+              "ok": false,
+              "error": {
+                "code": "file_not_in_catalog",
+                "stage": "catalog",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#file_not_in_catalog",
+                "title": "File not listed in the catalog"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-006-integrity-only-changed-pe",
+      "decision": "CAT-006",
+      "input": "bad-image-digest.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "file_not_in_catalog",
+                "stage": "catalog",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#file_not_in_catalog",
+                "title": "File not listed in the catalog"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-007-second-certificate-entry",
+      "decision": "CAT-007",
+      "input": "pe-008-two-good-entries.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "duplicate_certificate_entry",
+                "stage": "certificate_table",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#duplicate_certificate_entry",
+                "title": "Duplicate certificate table entry"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-007-certificate-not-der",
+      "decision": "CAT-007",
+      "input": "bad-certificate-not-der.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_certificate_table",
+                "stage": "certificate_table",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_certificate_table",
+                "title": "Invalid certificate table"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-007-certificate-payload",
+      "decision": "CAT-007",
+      "input": "bad-certificate-payload.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_certificate_table",
+                "stage": "certificate_table",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_certificate_table",
+                "title": "Invalid certificate table"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-007-cab-padding",
+      "decision": "CAT-007",
+      "input": "bad-cab-padding.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_cab",
+                "title": "Invalid CAB container"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-007-unsupported-format",
+      "decision": "CAT-007",
+      "input": "unsupported-format.mof",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsupported_format",
+                "stage": "input",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#unsupported_format",
+                "title": "Unsupported input format"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-007-malformed-whole-files",
+      "decision": "CAT-007",
+      "inputs": [
+        "msi-bad-stream-chain.msi",
+        "bad-appx-block-hash.msix",
+        "bad-cat-no-members.cat"
+      ],
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_msi",
+                "stage": "msi",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_msi",
+                "title": "Invalid MSI container"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            },
+            {
+              "ok": false,
+              "error": {
+                "code": "block_hash_mismatch",
+                "stage": "block_map",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#block_hash_mismatch",
+                "title": "Block-map hash mismatch"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            },
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "input",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#malformed_cms",
+                "title": "Malformed CMS data"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-007-integrity-only",
+      "decision": "CAT-007",
+      "inputs": [
+        "good-pe64.exe",
+        "good.cab"
+      ],
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "pe_authenticode",
+              "file_sha256": "c30639fcffdacdc52defddc0b39606fee30e23784d21508c38b6533a278a2f83",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "image": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                }
+              ]
+            },
+            {
+              "ok": true,
+              "format": "cab_authenticode",
+              "file_sha256": "b6c8e1fff783d7d667a435f123286e587f60cc7da954b76ec593d2cd4cabfb83",
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "package": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-007-integrity-only-certificate-payload",
+      "decision": "CAT-007",
+      "input": "bad-certificate-payload.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_certificate_table",
+                "stage": "certificate_table",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_certificate_table",
+                "title": "Invalid certificate table"
+              },
+              "catalog": {
+                "sha256": "b3bb83c149ab81f2a13b948e97f84fe0f07cf3541103d5fb1a3e04ac3ce349cc"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-008-all-nested-lists-it",
+      "decision": "CAT-008",
+      "input": "unsigned.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing-nested.cat"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "cab_authenticode",
+              "file_sha256": "70cd71ae9a92afd88fafd15de04c6bc7a10a2ee32ed2d558c01c8fa2a0145641",
+              "catalog": {
+                "sha256": "8441a0d3e9f4e8db11a6c684c4ee4cf95f7b20cb5f55a80efd3374a9f343f72c"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "nested_depth": 0
+                },
+                {
+                  "verified": true,
+                  "nested_depth": 1,
+                  "digests": {
+                    "package": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/digests"
+        ]
+      }
+    },
+    {
+      "id": "cat-008-integrity-only-nested-lists-it",
+      "decision": "CAT-008",
+      "input": "unsigned.cab",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing-nested.cat"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "cab_authenticode",
+              "file_sha256": "70cd71ae9a92afd88fafd15de04c6bc7a10a2ee32ed2d558c01c8fa2a0145641",
+              "catalog": {
+                "sha256": "8441a0d3e9f4e8db11a6c684c4ee4cf95f7b20cb5f55a80efd3374a9f343f72c"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "nested_depth": 0
+                },
+                {
+                  "verified": true,
+                  "nested_depth": 1,
+                  "digests": {
+                    "package": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/digests"
+        ]
+      }
+    },
+    {
+      "id": "cat-008-all-failing-nested-lists-it",
+      "decision": "CAT-008",
+      "input": "unsigned.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/bad-listing-nested.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              },
+              "catalog": {
+                "sha256": "068f05fffee18475872ede3e488f81b3a762d2df1c5534d5ac556fb4922e6426"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-008-any-failing-nested-lists-it",
+      "decision": "CAT-008",
+      "input": "unsigned.cab",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/bad-listing-nested.cat",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "file_not_in_catalog",
+                "stage": "catalog",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#file_not_in_catalog",
+                "title": "File not listed in the catalog"
+              },
+              "catalog": {
+                "sha256": "068f05fffee18475872ede3e488f81b3a762d2df1c5534d5ac556fb4922e6426"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-008-integrity-only-any-failing-nested-lists-it",
+      "decision": "CAT-008",
+      "input": "unsigned.cab",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/bad-listing-nested.cat",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "file_not_in_catalog",
+                "stage": "catalog",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#file_not_in_catalog",
+                "title": "File not listed in the catalog"
+              },
+              "catalog": {
+                "sha256": "068f05fffee18475872ede3e488f81b3a762d2df1c5534d5ac556fb4922e6426"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-009-sha1-refused",
+      "decision": "CAT-009",
+      "input": "unsigned.navx",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing-sha1.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "weak_algorithm",
+                "stage": "catalog",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#weak_algorithm",
+                "title": "Weak algorithm disallowed"
+              },
+              "catalog": {
+                "sha256": "fbb7d1b49665df3fe6b5a6d2804043afad174f5648cd040b533b3153a24580c9"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-009-sha1-allowed",
+      "decision": "CAT-009",
+      "input": "unsigned.navx",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing-sha1.cat",
+        "--allow-sha1"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "navx_authenticode",
+              "file_sha256": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
+              "catalog": {
+                "sha256": "fbb7d1b49665df3fe6b5a6d2804043afad174f5648cd040b533b3153a24580c9"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha1",
+                      "value": "2e55bd140ff398655b650ca4a67d19116254b551"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              },
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-009-integrity-only-sha1-allowed",
+      "decision": "CAT-009",
+      "input": "unsigned.navx",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing-sha1.cat",
+        "--allow-sha1"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "navx_authenticode",
+              "file_sha256": "d4730dbf146d65b907b10aa60abd91eb4afb5c169a8921bef08d77edac3aa1e3",
+              "catalog": {
+                "sha256": "fbb7d1b49665df3fe6b5a6d2804043afad174f5648cd040b533b3153a24580c9"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256",
+                  "digests": {
+                    "file": {
+                      "algorithm": "sha1",
+                      "value": "2e55bd140ff398655b650ca4a67d19116254b551"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              },
+              "warnings": [
+                {
+                  "code": "trust_not_checked"
+                },
+                {
+                  "code": "revocation_not_checked"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-009-integrity-only-sha1-refused",
+      "decision": "CAT-009",
+      "input": "unsigned.navx",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/listing-sha1.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "weak_algorithm",
+                "stage": "catalog",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#weak_algorithm",
+                "title": "Weak algorithm disallowed"
+              },
+              "catalog": {
+                "sha256": "fbb7d1b49665df3fe6b5a6d2804043afad174f5648cd040b533b3153a24580c9"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-010-page-hash-mismatch",
+      "decision": "CAT-010",
+      "input": "unsigned.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/bad-listing-pages.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "page_hash_mismatch",
+                "stage": "page_hashes",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#page_hash_mismatch",
+                "title": "Page hash mismatch"
+              },
+              "catalog": {
+                "sha256": "a677244abede98a39d9937e74a99c4cc40dd15d649ea24df2f5a177bcd942363"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cat-010-integrity-only-page-hash-mismatch",
+      "decision": "CAT-010",
+      "input": "unsigned.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--catalog",
+        "fixtures/bad-listing-pages.cat"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 2,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "page_hash_mismatch",
+                "stage": "page_hashes",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#page_hash_mismatch",
+                "title": "Page hash mismatch"
+              },
+              "catalog": {
+                "sha256": "a677244abede98a39d9937e74a99c4cc40dd15d649ea24df2f5a177bcd942363"
+              }
+            }
+          ]
+        }
+      }
     }
   ]
 }

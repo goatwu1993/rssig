@@ -143,6 +143,7 @@ script_digest_convert
 script_spc_sip_info_get
 verify_additional_hashes
 verify_content
+verify_content_member_digest
 verify_signed_file
 
 # libmspack

@@ -134,11 +134,12 @@ Each SHA-256 is 64 hexadecimal digits, cut here. The members of the result:
 | `ok` | always | `true`. |
 | `format` | always | The format the file was verified as (`VerifiedFormat`, [values](compatibility.md#vocabulary-values)). |
 | `file_sha256` | always | SHA-256 of the file. |
+| `catalog` | with `--catalog` | `sha256` of the security catalog by whose signatures alone the file was judged ([a file a catalog lists](#a-file-a-catalog-lists)). |
 | `policy` | always | The mode the verification judged in, once for the result: `signatures` (`all` or `any`, [POLICY-001](policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify)); `trust` (`roots`: a path to a configured root was required of every signer and TSA; `none`: integrity only, no path was built); `revocation` (`crl`: the revocation of each path's certificates was checked against CRLs; `none`: not checked, with `--no-revocation` or `--integrity-only`); `validation_time`, the time the verification was given, in seconds since the Unix epoch; `require_critical_tsa_eku` ([POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)); `allow_countersignature_content_type` ([POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data)). The [verification states](compatibility.md#verification-states) are read from `trust` and `revocation`. |
 | `signatures` | always | Every signature, primary and nested, in file order (a primary, then its nested signatures depth first), verified or failed ([POLICY-003](policy.md#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome)). |
 | `warnings` | always, empty or not | What qualifies the file's answer ([warnings](#warnings)). |
-| `rdp` | an RDP file | What the signature covers: `signscope`, `signed_settings`, `unsigned_settings`, `full_file_signed`, `canonical_sha256` ([rdp.md](rdp.md)). |
-| `appx` | an MSIX/AppX package or bundle | The package's own report ([appx.md](appx.md)). Each entry of `bundle_packages` holds in `verification` the answer of that member: `format`, `file_sha256`, `policy`, `signatures`, `warnings` and `appx`, and never `certificates` or `crls`, which the bundle's result lists. |
+| `rdp` | an RDP file, without `--catalog` | What the signature covers: `signscope`, `signed_settings`, `unsigned_settings`, `full_file_signed`, `canonical_sha256` ([rdp.md](rdp.md)). |
+| `appx` | an MSIX/AppX package or bundle, without `--catalog` | The package's own report ([appx.md](appx.md)). Each entry of `bundle_packages` holds in `verification` the answer of that member: `format`, `file_sha256`, `policy`, `signatures`, `warnings` and `appx`, and never `certificates` or `crls`, which the bundle's result lists. |
 | `crl_retrieval` | with `--fetch-crls`, whether a source was asked or not | What retrieval did: `artifacts` and `failures` ([CRL retrieval](crl-retrieval.md)). |
 | `certificates`, `crls` | only under `--include`, and only when not empty | Lists of `{sha256, pem}` ([CLI-014](#cli-014---include-adds-certificates-and-crls-as-pem-to-the-result-of-a-file-that-verifies)). |
 
@@ -150,7 +151,7 @@ The members of an entry of `signatures`:
 | `nested_depth` | always | 0 for a primary signature, one more for each nesting level. |
 | `parent` | a nested signature | The position, in the same list, of the signature whose nested-signature attribute carries this one. |
 | `digest_algorithm` | a verified signature | The algorithm of the content digest the signature signs, or a security catalog's signer's ([CLI-012](#cli-012-output-names-a-value-by-its-documented-word-never-by-rusts)). |
-| `digests` | a verified signature that signs a digest of the file | `image`, `package`, `script`, `extended` and `page_hashes`, each `{algorithm, value}` and each written only when the format and the signature have it: `value` is the signed digest, which the file's content was found to have. An RDP signature and a security catalog's have no `digests`. |
+| `digests` | a verified signature that signs a digest of the file | `image`, `package`, `script`, `extended` and `page_hashes`, each `{algorithm, value}` and each written only when the format and the signature have it, which the page of each format says of a file's own signature: `value` is the signed digest, which the file's content was found to have. An RDP signature and a security catalog's have no `digests`. With `--catalog`, the digest by which the signature's list has the file: `image` (and `page_hashes`), `package` for a CAB, or `file`, that of the whole file ([CAT-006](cat-decisions.md#cat-006-a-catalog-lists-a-pe-and-a-cab-by-their-authenticode-digest-and-any-other-file-by-all-its-bytes)). |
 | `signer` | a verified signature | The signer's certificate, `{sha256, subject}` ([CLI-013](#cli-013-a-signature-and-a-timestamp-name-their-signer-and-each-certificate-of-their-path)). |
 | `path` | a verified signature, when `policy.trust` is `roots` | The signer's certificate path, the signer first and the configured root last ([CLI-013](#cli-013-a-signature-and-a-timestamp-name-their-signer-and-each-certificate-of-their-path)). |
 | `time` | a verified signature, when `policy.trust` is `roots` | The time the path was judged at: `at`, in seconds since the Unix epoch, and `from`, which is `timestamp` (the signature's verified timestamp gave it) or `validation_time` (the signature has no timestamp, or its signer has the lifetime-signing EKU; [validation time](validation-time.md)). |
@@ -223,7 +224,8 @@ rssig verify --no-system-roots --roots fixtures/root.der --crl fixtures/good.crl
 | `file`, `file_hex`, `ok` | always | As above, with `ok` `false`. |
 | `error` | always | Why the file was rejected: the deciding signature's error, or the file's own ([POLICY-003](policy.md#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome)), an error object ([problems.md](problems.md)). |
 | `policy` | when a verification rejected the file | As above; `revocation` is `none` too where the check `--fetch-crls` makes of the whole input, without revocation, before its first request found the failure ([CRL-011](crl.md#crl-011-nothing-is-fetched-for-an-input-that-cannot-verify)). |
-| `signatures` | when the error is a signature's, or a package's that does not bind to its bundle | The signatures checked until verification stopped, in file order; those of one bundle member where the error's `details.bundle_package` names it, and the bundle's own where a package does not bind to it ([POLICY-004](policy.md#policy-004-a-signatures-failure-comes-with-the-signatures-checked-so-far-and-a-fatal-error-with-none)). A failed entry is as in a file that verifies. A verified entry has `verified`, `nested_depth` and `parent` and nothing else, no `warnings` either: a verified signature of a rejected file says nothing for the file, and the library's `Rejection::signatures` gives the rest. |
+| `signatures` | when the error is a signature's, a package's that does not bind to its bundle, or that of a file the catalog does not list | The signatures checked until verification stopped, in file order; those of one bundle member where the error's `details.bundle_package` names it, and the bundle's own where a package does not bind to it ([POLICY-004](policy.md#policy-004-a-signatures-failure-comes-with-the-signatures-checked-so-far-and-a-fatal-error-with-none)). A failed entry is as in a file that verifies. A verified entry has `verified`, `nested_depth` and `parent` and nothing else, no `warnings` either: a verified signature of a rejected file says nothing for the file, and the library's `Rejection::signatures` gives the rest. |
+| `catalog` | with `--catalog`, when a verification rejected the file | As in a file that verifies: `signatures` are then the catalog's. |
 | `warnings` | when a verification rejected the file | `trust_not_checked` and `revocation_not_checked` where the policy left them unchecked, and no other. |
 
 A result with no verification behind it has `error` alone beside `file` and
@@ -244,9 +246,9 @@ open, and a reader ignores a `code` it does not know.
 | --- | --- | --- | --- |
 | `trust_not_checked` | a file | No path to a configured root was required (`policy.trust` is `none`): the signatures say nothing about who signed (POLICY-011). | none |
 | `revocation_not_checked` | a file | Revocation was not checked (`policy.revocation` is `none`; POLICY-008, POLICY-011). | none |
-| `unsigned_settings` | an RDP file | The file has settings its signature does not cover, which `rdp.unsigned_settings` lists. | none |
-| `catalog_not_verified` | a package | The package's code-integrity catalog was not verified: `appx.code_integrity_catalog.signature_verified` is `false`. | none |
-| `no_file_checked` | a security catalog | No file was checked against the catalog's members: only its own signature was verified ([CAT-001](cat-decisions.md#cat-001-a-security-catalog-given-as-a-file-verifies-by-its-own-signature-and-warns)). | none |
+| `unsigned_settings` | an RDP file, not verified through a catalog | The file has settings its signature does not cover, which `rdp.unsigned_settings` lists. | none |
+| `catalog_not_verified` | a package, not verified through a catalog | The package's code-integrity catalog was not verified: `appx.code_integrity_catalog.signature_verified` is `false`. | none |
+| `no_file_checked` | a security catalog, not verified through another | No file was checked against the catalog's members: only its own signature was verified ([CAT-001](cat-decisions.md#cat-001-a-security-catalog-given-as-a-file-verifies-by-its-own-signature-and-warns)). | none |
 | `decided_without_next_update` | a signature | A CRL without nextUpdate decided a certificate's revocation status. Such a CRL claims no expiry, so it is current however old it is ([CRL-002](crl.md#crl-002-a-crl-without-nextupdate-is-current)), and the warning names it ([CRL-069](crl.md#crl-069-a-crl-without-nextupdate-that-decides-a-status-is-named-in-a-warning)). | `path` (`signer` or `timestamp`: which path of the signature the certificate is on, or relied on it), `certificate_sha256` (as `path` names the certificate), `crl_sha256`, `crl_signer_sha256` (only when the certificate is on the own path of a CRL signer whose CRL decided a status on `path`, [CRL-007](crl.md#crl-007-a-crl-may-be-signed-by-any-certified-key-of-the-certificates-issuer): that signer's certificate) |
 | `revoked_after_signing` | a signature | A CRL lists a certificate that was accepted: a timestamped signer listed after the signing time for a reason that states no compromise ([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid), [TIME-016](time.md#time-016-an-accepted-result-names-the-newest-listing-time-015-discounted)), or a TSA listed after its token's time ([TIME-017](time.md#time-017-a-tsa-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-stays-valid)). | `path`, `certificate_sha256`, `crl_sha256`, `revocation_time`, `invalidity_time` (when the listing has an invalidityDate), `reason` (`unspecified`, `affiliation_changed`, `superseded` or `cessation_of_operation`) |
 
@@ -300,6 +302,21 @@ signature's `error` with what the error holds, and what `--include` adds with
 the certificates and CRLs it lists; the [host limits](host-limits.md) bound
 the whole result
 ([LIMIT-007](limit.md#limit-007-a-result-is-kept-only-within-the-report-limits)).
+
+### A file a catalog lists
+
+```sh
+rssig verify --roots root.pem --crl signer.crl --catalog driver.cat driver.sys
+```
+
+`--catalog` names one security catalog, and each of FILES verifies only when that
+catalog verifies and lists it
+([CAT-005](cat-decisions.md#cat-005-with---catalog-the-catalog-alone-decides-about-each-file)). The
+file's own signature, if it has one, is not checked. The `signatures` of the
+result are the catalog's, `catalog.sha256` says which catalog, and every other
+option judges the catalog's signatures as it would the file's. A file it does not
+list is `file_not_in_catalog`, and one of no supported format, such as a driver's
+`.inf`, stays `unsupported_format`.
 
 ### What `--include` adds
 
@@ -381,7 +398,7 @@ Entries are numbered from most to least important, in the tiers of [CRL decision
 
 The run exits 2, with plain text on stderr and nothing on stdout, for:
 
-- an unknown subcommand or option, a value an option does not take, no FILES, or more or longer paths than LIMIT-006 allows;
+- an unknown subcommand or option, a value an option does not take, no FILES, more or longer paths than LIMIT-006 allows, or more than one `--catalog`;
 - options that contradict each other: `--integrity-only` beside an option on roots, CRLs, revocation or the TSA's EKU, or `--no-revocation` beside `--fetch-crls`;
 - a `verify` that says nothing of revocation: it needs `--crl`, `--fetch-crls`, `--no-revocation` or `--integrity-only`.
 
@@ -392,7 +409,7 @@ A missing choice of revocation is never guessed, where a missing time or signatu
 - **Pins:** acceptance
 - **Sources:**
   - Written argument: a choice made in silence gives a verdict under another policy than the caller asked for. The checks a caller leaves out weaken the verdict, so leaving out revocation takes an explicit word. A mistake in the command is no finding about a file, so it is not a result.
-- **Unit tests:** `a_lowered_mode_refuses_the_options_of_another_mode` in `tests/cli/policy.rs`; `integrity_only_conflicts_with_trust_policy_flags`, `integrity_only_conflicts_with_the_critical_tsa_eku_requirement`, `missing_files_are_plain_usage_errors` and `unknown_subcommands_are_argument_problems` in `tests/cli_interface.rs`; `argument_errors_about_inputs_stay_plain_text_with_exit_2` in `tests/cli/input_files.rs`; `two_values_joined_by_a_comma_are_an_argument_error` in `tests/cli/include.rs`.
+- **Unit tests:** `a_catalog_is_one_file_within_the_input_limit` in `tests/cli/host_limits.rs`; `a_lowered_mode_refuses_the_options_of_another_mode` in `tests/cli/policy.rs`; `integrity_only_conflicts_with_trust_policy_flags`, `integrity_only_conflicts_with_the_critical_tsa_eku_requirement`, `missing_files_are_plain_usage_errors` and `unknown_subcommands_are_argument_problems` in `tests/cli_interface.rs`; `argument_errors_about_inputs_stay_plain_text_with_exit_2` in `tests/cli/input_files.rs`; `two_values_joined_by_a_comma_are_an_argument_error` in `tests/cli/include.rs`.
 
 ### CLI-003: A run whose output cannot be written exits 2
 

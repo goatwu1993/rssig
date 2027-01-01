@@ -269,7 +269,16 @@ impl<'a> Appx<'a> {
     pub fn parse(bytes: &'a [u8]) -> core::result::Result<Self, Error> {
         structural(Self::parse_inner(bytes))
     }
+    /// [`Self::parse`] of a file a catalog may list (CAT-007): one without a
+    /// signature is read by the same rules, and its signature is empty.
+    #[cfg(feature = "verify-core")]
+    pub(crate) fn parse_listed(bytes: &'a [u8]) -> core::result::Result<Self, Error> {
+        structural(Self::parse_layout(bytes, true))
+    }
     fn parse_inner(bytes: &'a [u8]) -> Result<Self> {
+        Self::parse_layout(bytes, false)
+    }
+    fn parse_layout(bytes: &'a [u8], unsigned: bool) -> Result<Self> {
         let zip = zip::Zip::parse(bytes)?;
         let is_bundle = zip.get(BUNDLE_MANIFEST).is_some();
         ensure!(
@@ -283,12 +292,20 @@ impl<'a> Appx<'a> {
                 "missing required MSIX/AppX part: {name}"
             );
         }
-        let entry = zip.get(SIG).ok_or_else(|| {
-            Error::new(
+        let Some(entry) = zip.get(SIG) else {
+            if unsigned {
+                return Ok(Self {
+                    bytes,
+                    zip,
+                    signature: vec![],
+                });
+            }
+            return Err(Error::new(
                 ErrorKind::UnsignedAppx,
                 anyhow::anyhow!("package has no AppxSignature.p7x"),
             )
-        })?;
+            .into());
+        };
         zip.unsigned_directory()?;
         let blob = entry.read(MAX_SIGNATURE_PART)?;
         ensure!(

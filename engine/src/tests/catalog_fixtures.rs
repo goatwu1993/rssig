@@ -190,3 +190,134 @@ pub(super) fn write(out: &mut Generated) {
 fn regenerate_catalog_fixtures() {
     regenerate("catalog_fixtures::write");
 }
+
+/// An entry of version 2 that lists a file by `digest`, its SHA-256.
+fn by_sha256(digest: &[u8]) -> Vec<u8> {
+    member(digest, &[digest_attribute(crypto::Hash::Sha256, digest)])
+}
+
+/// The entry of a file whose whole contents are digested.
+pub(super) fn whole(contents: &[u8]) -> Vec<u8> {
+    by_sha256(&crypto::Hash::Sha256.digest(contents))
+}
+
+/// The octets of a `base_pe(true)`, signed or not, that its Authenticode
+/// digest covers, with the zeros that end an image of another size.
+pub(super) fn image_octets(pe: &[u8]) -> Vec<u8> {
+    const DIRECTORY: usize = 152 + 144;
+    let start = u32::from_le_bytes(pe[DIRECTORY..][..4].try_into().unwrap()) as usize;
+    let end = if start == 0 { pe.len() } else { start };
+    let mut covered = [&pe[..216], &pe[220..DIRECTORY], &pe[DIRECTORY + 8..end]].concat();
+    covered.resize(covered.len() + end.next_multiple_of(8) - end, 0);
+    covered
+}
+
+/// The entry of a PE, by its Authenticode digest, with no page hashes.
+pub(super) fn image(pe: &[u8]) -> Vec<u8> {
+    let digest = crypto::Hash::Sha256.digest(&image_octets(pe));
+    let no_pages = tlv(0xa0, &tlv(0xa2, &tlv(0x80, &[])));
+    let content = seq(&[
+        seq(&[
+            oid(&[43, 6, 1, 4, 1, 130, 55, 2, 1, 15]),
+            seq(&[vec![3, 1, 0], no_pages]),
+        ]),
+        seq(&[sha256_alg(), tlv(4, &digest)]),
+    ]);
+    member(&digest, &[attr(cms::INDIRECT, content)])
+}
+
+/// The entry of a PE that also has the page hashes `pages`.
+pub(super) fn paged(pe: &[u8], pages: Vec<u8>) -> Vec<u8> {
+    member(
+        b"pages",
+        &[attr(cms::INDIRECT, image_content(pe, true, Some(pages)))],
+    )
+}
+
+/// The entry of a CAB with a signature reserve, by its Authenticode digest.
+pub(super) fn cabinet(cab: &[u8]) -> Vec<u8> {
+    let end = u32::from_le_bytes(cab[8..12].try_into().unwrap()) as usize;
+    let covered = [&cab[..4], &cab[8..34], &cab[56..end]].concat();
+    by_sha256(&crypto::Hash::Sha256.digest(&covered))
+}
+
+/// The entry of a CAB with no signature reserve.
+pub(super) fn cabinet_without_reserve(cab: &[u8]) -> Vec<u8> {
+    by_sha256(&crypto::Hash::Sha256.digest(&[&cab[..4], &cab[8..]].concat()))
+}
+
+/// Catalogs that list committed fixtures, and the files that only a run
+/// through one needs (CAT-005 to CAT-010).
+pub(super) fn write_listing(out: &mut Generated) {
+    let pe = out.read("unsigned.exe");
+    let mut odd = pe.clone();
+    odd.extend(b"odd");
+    let cab = out.read("unsigned.cab");
+    let mut members = vec![
+        image(&pe),
+        image(&odd),
+        cabinet(&cab),
+        cabinet_without_reserve(&out.read("unsigned-cab-no-reserve.cab")),
+    ];
+    for name in [
+        "msi-good-pe64.msi",
+        "good-powershell.ps1",
+        "unsigned-powershell.ps1",
+        "unsigned.rdp",
+        "unsigned.navx",
+        "unsigned.msix",
+        "good.cat",
+        "unsupported-format.mof",
+        "msi-bad-stream-chain.msi",
+        "bad-appx-block-hash.msix",
+        "bad-cat-no-members.cat",
+    ] {
+        members.push(whole(&out.read(name)));
+    }
+    out.put("unsigned-odd-size.exe", odd);
+    out.put(
+        "bad-certificate-not-der.exe",
+        attach(pe.clone(), &[0x30, 0x84, 255, 255, 255, 255, 0, 0], true),
+    );
+    let mut padded = out.read("good.cab");
+    let last = padded.last_mut().unwrap();
+    assert_eq!(*last, 0, "good.cab ends in padding");
+    *last = 1;
+    out.put("bad-cab-padding.cab", padded);
+
+    let list = List::new(2, members).encode();
+    let listing = signed(list.clone());
+    let broken = |mut catalog: Vec<u8>| {
+        *catalog.last_mut().unwrap() ^= 1;
+        catalog
+    };
+    out.put("bad-listing-signature.cat", broken(listing.clone()));
+    out.put("listing.cat", listing);
+    // The primary lists another file, and the nested signature these.
+    let other = List::new(2, vec![whole(b"another")]).encode();
+    let nested = signed_by(signature_policy::other_signer(), list, vec![]);
+    let holding = |nested| signed_by(identity(), other.clone(), vec![nested]);
+    out.put("bad-listing-nested.cat", holding(broken(nested.clone())));
+    out.put("listing-nested.cat", holding(nested));
+    let sha1 = crypto::Hash::Sha1.digest(&out.read("unsigned.navx"));
+    let sha1 = member(&sha1, &[digest_attribute(crypto::Hash::Sha1, &sha1)]);
+    out.put(
+        "listing-sha1.cat",
+        signed(List::new(1, vec![sha1]).encode()),
+    );
+    let mut pages = crate::pe::Pe::parse(&out.read("good-pe64.exe"))
+        .unwrap()
+        .page_hashes(crypto::Hash::Sha256)
+        .unwrap();
+    pages[4] ^= 1;
+    out.put(
+        "bad-listing-pages.cat",
+        signed(List::new(2, vec![paged(&pe, pages)]).encode()),
+    );
+}
+
+#[test]
+#[ignore = "explicit fixture maintenance; review binaries and update manifest"]
+fn regenerate_listing_fixtures() {
+    regenerate("catalog_fixtures::write_listing");
+}

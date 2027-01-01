@@ -7,7 +7,7 @@ The engine has [limits of its own](verification-budgets.md), and none on the len
 
 | Resource | Default and hard ceiling | Lowering the limit |
 | --- | --- | --- |
-| Input bytes per file | 128 MiB | `--max-input-bytes N` |
+| Input bytes per file, and of the `--catalog` file | 128 MiB | `--max-input-bytes N` |
 | Input bytes per batch | 512 MiB | `--max-total-input-bytes N` |
 | Compact JSON per successful file result | 8 MiB | `--max-report-bytes N` |
 | Retained successful-result JSON per batch | 32 MiB | `--max-total-report-bytes N` |
@@ -22,7 +22,7 @@ Input past the per-file limit is `input_bytes` at `input` when the file is
 read, before format detection runs, also when it matches no supported format.
 
 The two report limits bound a successful file's result as it is written: the
-answer (`policy`, `signatures`, `warnings`, and `rdp`, `appx` and
+answer (`policy`, `signatures`, `warnings`, and `rdp`, `appx`, `catalog` and
 `crl_retrieval` where the file has them) with `file`, `file_hex` and `ok`,
 and with what `--include` adds. Without `--include` an answer holds no
 certificate and no CRL and has a bound of its own: outside `rdp`, `appx`,
@@ -62,7 +62,7 @@ beside a limit's error.
 The four options accept positive decimal byte counts up to their hard ceilings.
 A count/path/option violation is a configuration error: plain stderr, exit 2,
 and no JSON on stdout. Root/CRL loading failures use the same configuration
-contract. Input-read and report-limit failures are per-file JSON failures (exit 1).
+contract. Input-read and report-limit failures are per-file JSON failures (exit 1), but for the file of `--catalog`, which ends the command with exit 2.
 The [root/CRL loading rules](trust-loading.md) reject malformed bundles and
 partial native enumeration atomically and deduplicates exact DER artifacts.
 
@@ -97,8 +97,8 @@ without allocating an encoded JSON buffer. Only admitted results are converted
 to JSON values. Each failure has a separate 64 KiB reserve, grown by the bytes that
 name an input whose path is not UTF-8 ([CLI-009](cli.md#cli-009-a-result-names-its-input-as-text-and-also-by-its-bytes-when-they-are-not-utf-8)), so a small or exhausted
 success budget cannot prevent reporting a failure. The reserve bounds a
-rejected file's whole result: its `error`, and the `policy`, `signatures`
-and `warnings` its verification answered, a failed signature's own `error`
+rejected file's whole result: its `error`, and the `policy`, `signatures`,
+`catalog` and `warnings` its verification answered, a failed signature's own `error`
 among them; `--include` adds nothing to it. Oversized failure evidence is
 replaced with a resource-limit error (`failure_report_bytes`) preserving
 `original_code` and `original_stage`, and the result then has that `error`

@@ -37,7 +37,7 @@ fn verify_logged(bytes: &[u8]) -> Result<(Verification, Vec<String>), Rejection>
   through the same logger builds a record with `Record::new`.
 - `verify::Verifier::new(&options).with_logger(&logger)` offers `verify`,
   `verify_with_hint`, `verify_as` and, with the engine's `retrieval` feature, `verify_with_crl_source`.
-  Without a logger each behaves exactly like the free function of the same name.
+  Without a logger and a catalog each behaves exactly like the free function of the same name.
 - `cli::run_with_host(argv, stdout, stderr, Host::new().with_logger(&logger))`
   injects a logger into the in-process CLI. `Host` also carries the optional
   `CrlSource` and an optional system-root listing

@@ -8,7 +8,7 @@ use crate::{
     domain::*,
     format::Format,
     parse::{
-        BundlePackageType,
+        BundlePackage, BundlePackageType,
         appx::{MAX_SIGNATURE_PART, zip::MAX_TOTAL},
     },
     quoted,
@@ -118,6 +118,105 @@ fn expanded(
 const DECLARED_LIMIT: &str = "bundle packages' total uncompressed size limit";
 const SIGNATURE_LIMIT: &str = "bundle packages' total signature size limit";
 
+/// The ZIP of a bundle's package, which is no bundle, as `parse` reads it.
+fn member<'a>(
+    package: &BundlePackage<'a>,
+    parse: impl FnOnce(&'a [u8]) -> core::result::Result<Appx<'a>, crate::parse::Error>,
+) -> Result<Appx<'a>> {
+    let nested = tagged(
+        parse(package.bytes).map_err(VerificationError::from),
+        ErrorCode::InvalidAppx,
+        Stage::Appx,
+    )?;
+    if nested.is_bundle() {
+        return Err(VerificationError::new(
+            ErrorCode::UnsupportedAppx,
+            Stage::Appx,
+            "nested MSIX/AppX bundles are unsupported",
+        )
+        .detail("file_name", quoted::text(&package.file_name))
+        .into());
+    }
+    Ok(nested)
+}
+
+/// Whether a package, whose own manifest gave `report`, is the one its entry
+/// in the manifest of `bundle` describes.
+fn matches_entry(
+    package: &BundlePackage<'_>,
+    nested: &Appx<'_>,
+    report: &AppxReport,
+    bundle: &AppxIdentity,
+) -> Result<()> {
+    if !(report.kind == AppxKind::Package
+        && report.identity.name == bundle.name
+        && report.identity.version == package.version
+        && report.identity.resource_id == package.resource_id
+        && (package.package_type == BundlePackageType::Resource)
+            == tagged(
+                nested.resource_package().map_err(VerificationError::from),
+                ErrorCode::InvalidAppx,
+                Stage::Appx,
+            )?
+        && package.architecture.is_none_or(|entry| {
+            report
+                .identity
+                .processor_architecture
+                .unwrap_or(AppxArchitecture::Neutral)
+                == crate::appx::architecture(entry)
+        }))
+    {
+        return Err(VerificationError::new(
+            ErrorCode::InvalidAppx,
+            Stage::Appx,
+            "bundle package identity differs from its manifest entry",
+        )
+        .detail("bundle_package", quoted::text(&package.file_name))
+        .into());
+    }
+    Ok(())
+}
+
+/// Hold a package or a bundle to every rule of its format that is no
+/// signature's: what is in it, its block map, and a bundle's packages
+/// (CAT-007). A package of the bundle may be unsigned as the file may.
+pub(super) fn well_formed(appx: &Appx<'_>) -> Result<()> {
+    let structure = |appx: &Appx<'_>| {
+        tagged(
+            crate::appx::structure(appx),
+            ErrorCode::InvalidAppx,
+            Stage::Appx,
+        )
+    };
+    let bundle = structure(appx)?;
+    if !appx.is_bundle() {
+        return Ok(());
+    }
+    let mut total = expanded(0, appx.declared_total(), MAX_TOTAL, DECLARED_LIMIT)?;
+    let own = appx.signature_part_len();
+    let mut signatures = expanded(0, own, MAX_SIGNATURE_PART, SIGNATURE_LIMIT)?;
+    for package in &appx.bundle_packages().map_err(VerificationError::from)? {
+        let nested = member(package, Appx::parse_listed)?;
+        let named = |error: VerificationError| {
+            error.detail("bundle_package", quoted::text(&package.file_name))
+        };
+        let declared = nested.declared_total();
+        total = expanded(total, declared, MAX_TOTAL, DECLARED_LIMIT).map_err(named)?;
+        let part = nested.signature_part_len();
+        signatures =
+            expanded(signatures, part, MAX_SIGNATURE_PART, SIGNATURE_LIMIT).map_err(named)?;
+        let report = structure(&nested).map_err(|error| {
+            named(VerificationError::from_internal(
+                error,
+                ErrorCode::InvalidAppx,
+                Stage::Appx,
+            ))
+        })?;
+        matches_entry(package, &nested, &report, &bundle.identity)?;
+    }
+    Ok(())
+}
+
 /// Verify a bundle's packages, which with the bundle itself declare at most
 /// `MAX_TOTAL` uncompressed bytes, as one ZIP does, and whose signature parts
 /// expand with its own to at most `MAX_SIGNATURE_PART`, as one does.
@@ -153,20 +252,7 @@ fn verify_bundle_within(
     let mut package_reports = Vec::with_capacity(packages.len());
     let mut members = Vec::with_capacity(packages.len());
     for package in &packages {
-        let nested = tagged(
-            Appx::parse(package.bytes).map_err(VerificationError::from),
-            ErrorCode::InvalidAppx,
-            Stage::Appx,
-        )?;
-        if nested.is_bundle() {
-            return Err(VerificationError::new(
-                ErrorCode::UnsupportedAppx,
-                Stage::Appx,
-                "nested MSIX/AppX bundles are unsupported",
-            )
-            .detail("file_name", quoted::text(&package.file_name))
-            .into());
-        }
+        let nested = member(package, Appx::parse)?;
         // Each package is a ZIP with a total and a signature part of its own:
         // bound their sums before this one is verified. Parsing read only its
         // signature part.
@@ -197,32 +283,8 @@ fn verify_bundle_within(
             .appx
             .as_ref()
             .context("verified bundle package has no AppX report")?;
-        if !(package_report.kind == AppxKind::Package
-            && package_report.identity.name == verification.appx.as_ref().unwrap().identity.name
-            && package_report.identity.version == package.version
-            && package_report.identity.resource_id == package.resource_id
-            && (package.package_type == BundlePackageType::Resource)
-                == tagged(
-                    nested.resource_package().map_err(VerificationError::from),
-                    ErrorCode::InvalidAppx,
-                    Stage::Appx,
-                )?
-            && package.architecture.is_none_or(|entry| {
-                package_report
-                    .identity
-                    .processor_architecture
-                    .unwrap_or(AppxArchitecture::Neutral)
-                    == crate::appx::architecture(entry)
-            }))
-        {
-            return Err(VerificationError::new(
-                ErrorCode::InvalidAppx,
-                Stage::Appx,
-                "bundle package identity differs from its manifest entry",
-            )
-            .detail("bundle_package", quoted::text(&package.file_name))
-            .into());
-        }
+        let bundle = &verification.appx.as_ref().unwrap().identity;
+        matches_entry(package, &nested, package_report, bundle)?;
         let package_signers = binding_signers(&package_verification.signatures, options.signatures)
             .context("bundle package has no verified signing certificate")?;
         if !binds(&bundle_digests, &package_signers, options.signatures)? {

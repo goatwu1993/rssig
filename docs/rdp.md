@@ -54,6 +54,11 @@ warnings `trust_not_checked` and `revocation_not_checked`, which come before
 for an RDP file whatever the option, as the allowance does not apply to its
 signers.
 
+A file verified through a catalog (`--catalog`, CAT-005) is judged by the
+catalog's signatures instead: its result has no `rdp` and no warning
+`unsigned_settings`, `digests` has `file`, on the signatures CAT-008 names,
+and the allowance is the option's.
+
 ## Parsing and canonical content
 
 The CLI recognizes `.rdp` case-insensitively, including unsigned and malformed
