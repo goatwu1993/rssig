@@ -92,7 +92,7 @@ that.
 | `TEST` | `TEST-T085` | TEST-T084 test: Run OpenSSL and Bouncy Castle on what the cases hold, and list each difference |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T075` | DOC-T074 docs: Close the gaps the cold-start audit before 0.5.0 found (owner decision) |
-| `BUILD` | `BUILD-T081` | BUILD-T080 build: Count a fuzz target's time from the end of the loading of its corpus |
+| `BUILD` | `BUILD-T082` | BUILD-T081 build: Try each mutant on the quick tests first in `make mutants` |
 
 ## P0 — Verification correctness and bounded work
 
@@ -869,6 +869,9 @@ that.
 - [ ] **BUILD-T075** test: Refuse another ref in the checks of CI's lint, library, package and coverage jobs.
   With `ref: main` on the checkout of all six, every repository test passes; on `verify` one fails. Copy
   `verify_job_problems` (`tests/repository/ci.rs`). Found in BUILD-T029 (PR #465).
+- [ ] **BUILD-T081** build: Try each mutant on the quick tests first in `make mutants`.
+  The run held #570 for over two hours, most of it a few slow tests. Each mutant left still meets every test.
+  Detail in [build-t081.md](docs/tasks/build-t081.md).
 
 ### CRL
 
