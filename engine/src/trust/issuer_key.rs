@@ -2,11 +2,12 @@
 //! with the names, the identifiers and the cRLSign permission that go with it.
 use super::names::CanonicalName;
 use crate::report::DecodedCertificate;
+use crate::x509_model::{Certificate, Oid};
 use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
 use alloc::{rc::Rc, vec, vec::Vec};
 use anyhow::Result;
-use x509_cert::{Certificate, ext::pkix::SubjectKeyIdentifier};
+use x509_cert::ext::pkix::SubjectKeyIdentifier;
 
 /// A certificate of an issuer: its issuer name and serial number.
 #[derive(Clone)]
@@ -146,13 +147,13 @@ pub(super) fn key_value(spki: &[u8]) -> &[u8] {
 /// The algorithm of `spki` and its subjectPublicKey's octets:
 /// SEQUENCE { SEQUENCE { algorithm, parameters }, subjectPublicKey }. The
 /// parameters are not read.
-fn algorithm_and_key(spki: &[u8]) -> ::der::Result<(::der::asn1::ObjectIdentifier, &[u8])> {
+fn algorithm_and_key(spki: &[u8]) -> ::der::Result<(Oid, &[u8])> {
     use ::der::{Header, Reader, SliceReader, asn1::BitStringRef};
     let mut reader = SliceReader::new(spki)?;
     Header::decode(&mut reader)?;
     let identifier = Header::decode(&mut reader)?;
     let end = (reader.position() + identifier.length)?;
-    let algorithm = ::der::asn1::ObjectIdentifier::decode(&mut reader)?;
+    let algorithm = Oid::decode(&mut reader)?;
     let parameters = (end - reader.position())?;
     reader.read_slice(parameters)?;
     let key = BitStringRef::decode(&mut reader)?;

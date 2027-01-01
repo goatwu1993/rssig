@@ -1,8 +1,8 @@
 use super::*;
 use crate::trust::crl_reading::Malformation;
+use crate::x509_model::CertificateList;
 use ::der::{Decode, Encode};
 use alloc::format;
-use x509_cert::crl::CertificateList;
 
 std::thread_local! {
     /// The octets [`verdict`] does not hand webpki on this thread, with the

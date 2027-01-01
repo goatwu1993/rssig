@@ -5,8 +5,8 @@
 //! keeps them under it.
 use super::*;
 use crate::trust::path_forge::{self as forge, Cert, tlv};
+use crate::x509_model::Extension;
 use rdp_fixtures::{frame, objects_held, one_object, signer as rdp_signer};
-use x509_cert::ext::Extension;
 
 mod failures;
 #[cfg(feature = "path-differential")]
@@ -31,21 +31,36 @@ pub(super) enum Shape {
     /// RDNs of 40 attributes each, of three-octet types and two-octet values: 11
     /// octets an attribute.
     Attributes,
+    /// `Rdns` of a type of one octet, the shortest DER OID (ALG-T009): 9 octets.
+    ShortRdns,
+    /// `Pairs` of types of one octet: 18 octets.
+    ShortPairs,
+    /// `Rdns` of a type of 23 octets, the fewest not held in place: 31 octets.
+    LongRdns,
     /// Extensions of a three-octet type and no value: 9 octets.
     Extensions,
+    /// Extensions of a one-octet type and no value: 7 octets.
+    ShortExtensions,
+    /// One extension of no value, whose type fills the certificate.
+    LongExtension,
     /// Purposes of three octets in one extKeyUsage: 5 octets.
     Purposes,
     /// Distinct URIs of two octets in one point of a cRLDistributionPoints: 4
     /// octets.
     Uris,
 }
-pub(super) const SHAPES: [Shape; 8] = [
+pub(super) const SHAPES: [Shape; 13] = [
     Shape::Rdns,
     Shape::EmptyCns,
     Shape::Cns,
     Shape::Pairs,
     Shape::Attributes,
+    Shape::ShortRdns,
+    Shape::ShortPairs,
+    Shape::LongRdns,
     Shape::Extensions,
+    Shape::ShortExtensions,
+    Shape::LongExtension,
     Shape::Purposes,
     Shape::Uris,
 ];
@@ -64,6 +79,12 @@ fn long_name(shape: Shape, mark: &str, octets: usize) -> Vec<u8> {
                 (0..40u8).flat_map(|n| [0x30, 9, 6, 3, 0x2a, 3, 4, 0x0c, 2, b'A' + n, b'a']);
             tlv(0x31, &attributes.collect::<Vec<_>>())
         }
+        Shape::ShortRdns => vec![0x31, 7, 0x30, 5, 6, 1, 0x2a, 5, 0],
+        Shape::ShortPairs => {
+            let attribute = |letter| [0x30, 6, 6, 1, 0x2a, 0x13, 1, letter];
+            tlv(0x31, &[attribute(b'A'), attribute(b'B')].concat())
+        }
+        Shape::LongRdns => tlv(0x31, &seq(&[oid(&[0x2a; 23]), vec![5, 0]])),
         _ => vec![0x31, 9, 0x30, 7, 6, 3, 0x55, 4, 3, 0x0c, 0],
     };
     let own = forge::name(mark);
@@ -94,6 +115,14 @@ pub(super) fn filled(shape: Shape, mark: &str, octets: usize) -> Vec<u8> {
             for _ in 0..octets / 9 {
                 cert = cert.with(vec![0x30, 7, 6, 3, 0x2a, 3, 4, 4, 0]);
             }
+        }
+        Shape::ShortExtensions => {
+            for _ in 0..octets / 7 {
+                cert = cert.with(vec![0x30, 5, 6, 1, 0x2a, 4, 0]);
+            }
+        }
+        Shape::LongExtension => {
+            cert = cert.with(seq(&[oid(&vec![0x2a; octets]), vec![4, 0]]));
         }
         Shape::Purposes => {
             let purposes: Vec<&[u8]> = vec![&[0x2a, 3, 4]; octets / 5];
@@ -227,7 +256,7 @@ fn rdp_points(signers: u16) -> Input {
     }
     // Its one name is none of theirs.
     let point = Extension {
-        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28"),
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28").into(),
         critical: true,
         extn_value: ::der::asn1::OctetString::new(tlv(
             0x30,
@@ -288,7 +317,7 @@ fn rdp_signers_below(
     let mut held: Vec<_> = (0..crls)
         .map(|n| {
             let other = Extension {
-                extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("1.2.3.4"),
+                extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("1.2.3.4").into(),
                 critical: false,
                 extn_value: ::der::asn1::OctetString::new(vec![2, 1, n as u8]).unwrap(),
             };
@@ -315,7 +344,7 @@ fn verified_twice(shape: Shape) -> Input {
     let points = forge::extension(&[0x55, 0x1d, 31], false, &seq(&[point(0x13)]));
     let mut input = rdp_signers_below(Some(points), 1, 62, 0, shape);
     let scope = Extension {
-        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28"),
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28").into(),
         critical: true,
         extn_value: ::der::asn1::OctetString::new(point(0x0c)).unwrap(),
     };
@@ -388,7 +417,7 @@ fn unused(count: usize, octets: usize, shape: Shape) -> Input {
 #[cfg(feature = "path-differential")]
 fn long_keys_crls_name(keys: u8, octets: usize) -> Input {
     let extension = |id: &str, value: Vec<u8>| Extension {
-        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(id),
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(id).into(),
         critical: false,
         extn_value: ::der::asn1::OctetString::new(value).unwrap(),
     };
@@ -969,8 +998,8 @@ enum Filling {
     Entries,
     /// Entries with a reasonCode.
     Reasons,
-    /// Extensions of a three-octet type and no value.
-    Extensions,
+    /// Extensions of no value, in this shape.
+    Extensions(Shape),
     /// One extension.
     Extension,
     /// The names of its critical issuingDistributionPoint (LIMIT-T054).
@@ -1056,7 +1085,7 @@ impl Named {
 fn stored(count: usize, octets: usize, filling: Filling) -> Input {
     let short = forge::name("R");
     let extension = |oid: &str, value: &[u8]| Extension {
-        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid),
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid).into(),
         critical: false,
         extn_value: ::der::asn1::OctetString::new(value).unwrap(),
     };
@@ -1064,7 +1093,7 @@ fn stored(count: usize, octets: usize, filling: Filling) -> Input {
         .map(|n| {
             let number = extension("1.2.3.4", &[2, 1, n as u8]);
             let entries = |each: usize, with: Option<Vec<Extension>>| {
-                let revoked = |at: usize| x509_cert::crl::RevokedCert {
+                let revoked = |at: usize| crate::x509_model::RevokedCert {
                     serial_number: SerialNumber::new(&(at as u32 + 1_000).to_be_bytes()[1..])
                         .unwrap(),
                     revocation_date: Time::UtcTime(
@@ -1094,9 +1123,15 @@ fn stored(count: usize, octets: usize, filling: Filling) -> Input {
                     let reason = extension("2.5.29.21", &[10, 1, 1]);
                     tbs.revoked_certificates = Some(entries(36, Some(vec![reason])));
                 }),
-                Filling::Extensions => {
-                    let empty = extension("1.2.3.4", &[]);
-                    let filler = vec![empty; octets / 9];
+                Filling::Extensions(shape) => {
+                    let (id, count) = match shape {
+                        Shape::ShortExtensions => (vec![0x2a], octets / 7),
+                        Shape::LongExtension => (vec![0x2a; octets], 1),
+                        _ => (vec![0x2a, 3, 4], octets / 9),
+                    };
+                    let mut empty = extension("1.2.3.4", &[]);
+                    empty.extn_id = crate::x509_model::Oid::unchecked(&id);
+                    let filler = vec![empty; count];
                     crate::trust::crl_under(&short, 3, [vec![number], filler].concat(), |_| {})
                 }
                 Filling::Extension => {
@@ -1160,7 +1195,7 @@ impl Room {
             self.list(&attributes, "a decoded RDN");
             self.0 += attributes
                 .iter()
-                .map(|attribute| attribute.value.value().len())
+                .map(|attribute| attribute.oid.boxed() + attribute.value.value().len())
                 .sum::<usize>();
         }
     }
@@ -1170,7 +1205,7 @@ impl Room {
         self.list(&extensions, "a decoded list of extensions");
         self.0 += extensions
             .iter()
-            .map(|extension| extension.extn_value.as_bytes().len())
+            .map(|extension| extension.extn_id.boxed() + extension.extn_value.as_bytes().len())
             .sum::<usize>();
     }
 
@@ -1212,10 +1247,14 @@ impl Room {
 /// lists of a certificate's report that do not grow with it are not counted.
 #[test]
 fn what_is_decoded_and_reported_holds_no_room_to_spare() {
-    // The most found are 8.7 and 17.7 times, on a 64-bit target, but for a
-    // report of `Pairs`, 18.6 (LIMIT-T056).
+    // The most found are 8.8 and 17.7 times, on a 64-bit target, but for a
+    // report of `Pairs`, 18.4, and of types of one octet, 18.8 (LIMIT-T056,
+    // ALG-T009).
     let decoded_times = 9;
-    let reported_times = |shape| if shape == Shape::Pairs { 19 } else { 18 };
+    let reported_times = |shape| match shape {
+        Shape::Pairs | Shape::ShortRdns | Shape::ShortPairs => 19,
+        _ => 18,
+    };
     let held = |what: &str, room: Room, octets: usize, times: usize| {
         assert!(
             room.0 <= times * octets,
@@ -1252,11 +1291,13 @@ fn what_is_decoded_and_reported_holds_no_room_to_spare() {
         room.extensions(tbs.extensions);
         held(&format!("{shape:?}"), room, der.len(), decoded_times);
     }
-    let fillings = SHAPES[..5].iter().map(|shape| Filling::Issuer(*shape));
+    let fillings = SHAPES[..8].iter().map(|shape| Filling::Issuer(*shape));
     for filling in fillings.chain([
         Filling::Entries,
         Filling::Reasons,
-        Filling::Extensions,
+        Filling::Extensions(Shape::Extensions),
+        Filling::Extensions(Shape::ShortExtensions),
+        Filling::Extensions(Shape::LongExtension),
         Filling::Extension,
     ]) {
         let der = stored(1, 20_000, filling).crls.remove(0);
@@ -1266,7 +1307,7 @@ fn what_is_decoded_and_reported_holds_no_room_to_spare() {
         room.reported_name(&object.issuer());
         room.reported_extensions(&object.extensions());
         let shape = match filling {
-            Filling::Issuer(shape) => shape,
+            Filling::Issuer(shape) | Filling::Extensions(shape) => shape,
             _ => Shape::Rdns,
         };
         held(
@@ -1296,11 +1337,11 @@ fn what_is_decoded_and_reported_holds_no_room_to_spare() {
 }
 
 /// Giving back the room its lists do not need changes nothing a decoded
-/// certificate or CRL holds, nor its order: each is what x509-cert decodes, for
-/// every committed one that x509-cert reads without help and one of each
+/// certificate or CRL holds, nor its order: each is what the engine's model decodes, for
+/// every committed one that it reads without help and one of each
 /// shape and filling here (LIMIT-T049).
 #[test]
-fn a_decoded_certificate_and_crl_are_x509_certs_own() {
+fn a_decoded_certificate_and_crl_are_as_the_model_decodes_them() {
     use ::der::Decode;
     let (mut certificates, mut crls) = (Vec::new(), Vec::new());
     for entry in std::fs::read_dir(generated_fixtures::fixtures_dir()).unwrap() {
@@ -1316,7 +1357,7 @@ fn a_decoded_certificate_and_crl_are_x509_certs_own() {
         Filling::Issuer(Shape::Attributes),
         Filling::Entries,
         Filling::Reasons,
-        Filling::Extensions,
+        Filling::Extensions(Shape::Extensions),
     ] {
         crls.push(stored(1, 2_000, filling).crls.remove(0));
     }
@@ -1333,7 +1374,7 @@ fn a_decoded_certificate_and_crl_are_x509_certs_own() {
     for der in crls {
         if let (Ok(ours), Ok(own)) = (
             crate::oid::crl_from_der(&der),
-            x509_cert::crl::CertificateList::from_der(&der),
+            crate::x509_model::CertificateList::from_der(&der),
         ) {
             assert_eq!(ours, own);
             compared[1] += 1;
@@ -2046,6 +2087,10 @@ fn held_memory_figures() {
             Box::new(|| rdp_signers(64, 62, 50, Shape::Cns)),
         ),
         (
+            "(a) and 50 other certificates of OIDs of one octet".into(),
+            Box::new(|| rdp_signers(64, 62, 50, Shape::ShortPairs)),
+        ),
+        (
             "(a) 1 RDP signer and 112 other certificates".into(),
             Box::new(|| rdp_signers(1, 1, 112, Shape::Cns)),
         ),
@@ -2054,7 +2099,15 @@ fn held_memory_figures() {
         "(a) 64 RDP signers of 16,200 distribution point names".into(),
         Box::new(|| rdp_points(64)),
     ));
-    for shape in [Shape::Rdns, Shape::Cns, Shape::Pairs, Shape::Attributes] {
+    for shape in [
+        Shape::Rdns,
+        Shape::Cns,
+        Shape::Pairs,
+        Shape::Attributes,
+        Shape::ShortRdns,
+        Shape::ShortPairs,
+        Shape::LongRdns,
+    ] {
         inputs.push((
             format!("(b) 64 chains of 7, {shape:?}"),
             Box::new(move || chains(64, 6, shape)),
@@ -2082,10 +2135,32 @@ fn held_memory_figures() {
         Box::new(|| unused(21, 1_000_000, Shape::Cns)),
     ));
     // As many as the 128 MiB the command line reads hold.
-    for shape in [Shape::Cns, Shape::Pairs] {
+    for shape in [
+        Shape::Cns,
+        Shape::Pairs,
+        Shape::ShortRdns,
+        Shape::ShortPairs,
+        Shape::LongRdns,
+        Shape::Extensions,
+        Shape::ShortExtensions,
+    ] {
         inputs.push((
             format!("(c) 2,050 unused, {shape:?}"),
             Box::new(move || unused(2_050, ROOM, shape)),
+        ));
+    }
+    // One certificate of 120 MB, filled by extensions.
+    for shape in [
+        Shape::Extensions,
+        Shape::ShortExtensions,
+        Shape::LongExtension,
+    ] {
+        inputs.push((
+            format!("(c) 1 unused of 120 MB, {shape:?}"),
+            Box::new(move || Input {
+                refused: None,
+                ..unused(1, 120_000_000, shape)
+            }),
         ));
     }
     // CRLs a search judges, which are kept decoded, by an RDP file of one
@@ -2116,7 +2191,17 @@ fn held_memory_figures() {
         (3, 8_000_000, Filling::IssuerOf(Named::Misordered)),
         (3, 8_000_000, Filling::Entries),
         (3, 8_000_000, Filling::Reasons),
-        (3, 8_000_000, Filling::Extensions),
+        (3, 8_000_000, Filling::Extensions(Shape::Extensions)),
+        // OIDs as short and as long as DER has them (ALG-T009).
+        (3, 8_000_000, Filling::Extensions(Shape::ShortExtensions)),
+        (3, 8_000_000, Filling::Extensions(Shape::LongExtension)),
+        (62, ROOM, Filling::Issuer(Shape::ShortRdns)),
+        (1, 8_000_000, Filling::Issuer(Shape::ShortRdns)),
+        (3, 8_000_000, Filling::Issuer(Shape::ShortRdns)),
+        (62, ROOM, Filling::Issuer(Shape::ShortPairs)),
+        (1, 8_000_000, Filling::Issuer(Shape::ShortPairs)),
+        (3, 8_000_000, Filling::Issuer(Shape::ShortPairs)),
+        (3, 8_000_000, Filling::Issuer(Shape::LongRdns)),
         (3, 8_000_000, Filling::Extension),
         // The names of an extension (LIMIT-T054): of one CRL, as reading each
         // is over before the next. A list that doubles its room holds the most
@@ -2159,7 +2244,13 @@ fn held_memory_figures() {
     // (f) Names of many attributes (LIMIT-T056): in one certificate as long as
     // the file, which is refused (PATH-041), and in as many of two names of the
     // most octets read as fill one.
-    for shape in [Shape::Cns, Shape::Pairs] {
+    for shape in [
+        Shape::Cns,
+        Shape::Pairs,
+        Shape::ShortRdns,
+        Shape::ShortPairs,
+        Shape::LongRdns,
+    ] {
         for megabytes in [20, 32, 48, 127] {
             inputs.push((
                 format!("(f) 1 unused of {megabytes} MB, {shape:?}"),

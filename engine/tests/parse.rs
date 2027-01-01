@@ -90,14 +90,14 @@ fn parser_preserves_certificate_choices_separately_from_x509() {
     let cms = SignedData::parse(pe.signature().unwrap()).unwrap();
     let choices = cms.certificate_choices();
     assert_eq!(choices.len(), 3);
-    assert_eq!(choices.iter().filter(|c| c.x509().is_some()).count(), 2);
+    assert_eq!(choices.iter().filter(|c| c.is_x509()).count(), 2);
     let opaque = &choices[2];
     assert_eq!(opaque.tag(), 0xa1);
     assert_eq!(
         opaque.as_der(),
         include_bytes!("../../tests/fixtures/attribute-certificate-v1.der")
     );
-    assert!(opaque.x509().is_none());
+    assert!(!opaque.is_x509());
 }
 
 #[test]
@@ -292,30 +292,25 @@ fn parsed_cab_and_navx_do_not_bypass_integrity_or_trust_checks() {
 }
 
 /// PATH-034: a certificate that writes a name value as a UniversalString
-/// parses, and `CertificateChoice::x509()` holds the value under the private
-/// tag number 28 (0xDC) with the file's octets; the choice's own bytes are the
-/// file's, where x509-cert writes 0xDC back (`docs/library.md`).
+/// parses, its choice's bytes are the file's, and the certificate object of
+/// them reads the value as text.
 #[test]
-fn parsing_a_universal_string_name_holds_it_under_the_private_28_tag() {
-    use der::{Encode, Tagged};
+fn parsing_a_universal_string_name_keeps_it_as_the_file_has_it() {
     const UNIVERSAL: &[u8] = include_bytes!("../../tests/fixtures/good-universal-names.exe");
     let pe = Pe::parse(UNIVERSAL).unwrap();
     let cms = SignedData::parse(pe.signature().unwrap()).unwrap();
     let choices = cms.certificate_choices();
     assert_eq!(choices.len(), 2);
     for choice in choices {
-        let certificate = choice.x509().unwrap();
-        let issuer = &certificate.tbs_certificate.issuer.0[0].0.as_slice()[0].value;
-        assert_eq!(u8::from(issuer.tag()), 0xdc);
-        // UCS-4: four octets a character.
-        assert_eq!(issuer.value().len() % 4, 0);
+        assert!(choice.is_x509());
         assert!(
             choice
                 .as_der()
                 .windows(2)
-                .any(|w| w == [0x1c, issuer.value().len() as u8])
+                .any(|w| w[0] == 0x1c && w[1] % 4 == 0)
         );
-        // x509-cert writes the tag it holds, which is not the file's.
-        assert_ne!(certificate.to_der().unwrap(), choice.as_der());
+        let certificate = rssig_engine::x509::Certificate::from_der(choice.as_der()).unwrap();
+        assert_eq!(certificate.der(), choice.as_der());
+        assert_eq!(certificate.issuer().common_names.len(), 1);
     }
 }

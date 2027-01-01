@@ -401,7 +401,7 @@ pub(super) fn write(out: &mut Generated) {
             |cert| {
                 let wrong_key = SigningKey::from_bytes((&[17u8; 32]).into()).unwrap();
                 cert.tbs_certificate.subject_public_key_info =
-                    SubjectPublicKeyInfoOwned::from_key(*wrong_key.verifying_key()).unwrap();
+                    SubjectPublicKeyInfo::from_key(*wrong_key.verifying_key()).unwrap();
             },
             true,
         ),
@@ -410,7 +410,7 @@ pub(super) fn write(out: &mut Generated) {
     let pe = pe::Pe::parse(&good).unwrap();
     let good_cms = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
     let mut intermediate_crl =
-        x509_cert::crl::CertificateList::from_der(&crl(false, false)).unwrap();
+        crate::x509_model::CertificateList::from_der(&crl(false, false)).unwrap();
     intermediate_crl.tbs_cert_list.issuer = good_cms.certs[1].tbs_certificate.subject.clone();
     let ca_key = SigningKey::from_bytes((&[15u8; 32]).into()).unwrap();
     let sig: Signature = ca_key.sign(&intermediate_crl.tbs_cert_list.to_der().unwrap());
@@ -419,7 +419,7 @@ pub(super) fn write(out: &mut Generated) {
     // The same CRL listing the leaf's serial number: the leaf of
     // good-intermediate.exe is revoked (CRL-T109 reaches the error it
     // reports).
-    let mut revoked_leaf = x509_cert::crl::CertificateList::from_der(&crl(true, false)).unwrap();
+    let mut revoked_leaf = crate::x509_model::CertificateList::from_der(&crl(true, false)).unwrap();
     revoked_leaf.tbs_cert_list.issuer = good_cms.certs[1].tbs_certificate.subject.clone();
     revoked_leaf
         .tbs_cert_list
@@ -456,7 +456,7 @@ pub(super) fn write(out: &mut Generated) {
         "bad-intermediate-signature.exe",
         attach(base_pe(true), &cms, true),
     );
-    let mut future = x509_cert::crl::CertificateList::from_der(&crl(false, false)).unwrap();
+    let mut future = crate::x509_model::CertificateList::from_der(&crl(false, false)).unwrap();
     future.tbs_cert_list.this_update = tm(NOW + 1);
     let sig: Signature = identity()
         .root_key
@@ -600,7 +600,8 @@ fn committed_certificate_policy_faults_are_correctly_signed() {
         }
     }
     let future =
-        x509_cert::crl::CertificateList::from_der(&committed("bad-crl-not-yet-valid.crl")).unwrap();
+        crate::x509_model::CertificateList::from_der(&committed("bad-crl-not-yet-valid.crl"))
+            .unwrap();
     let root = Certificate::from_der(&committed("root.der")).unwrap();
     crypto::verify_spki(
         &root

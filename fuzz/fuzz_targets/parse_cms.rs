@@ -12,7 +12,7 @@ fuzz_target!(|data: &[u8]| {
         let _ = cms.content_type();
         let _ = cms.content();
         for choice in cms.certificate_choices() {
-            let _ = choice.x509();
+            let _ = choice.is_x509();
         }
         for signer in cms.signer_infos() {
             if let Ok(signer) = SignerInfo::parse(signer) {

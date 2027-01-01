@@ -74,7 +74,7 @@ fn certificate(
             not_after: tm(not_after),
         },
         subject,
-        SubjectPublicKeyInfoOwned::from_key(*key.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(*key.verifying_key()).unwrap(),
         by,
     )
     .unwrap();
@@ -97,7 +97,7 @@ fn certificate(
 pub(super) fn edited(
     mut cert: Certificate,
     by: &SigningKey,
-    change: impl FnOnce(&mut x509_cert::TbsCertificate),
+    change: impl FnOnce(&mut crate::x509_model::TbsCertificate),
 ) -> Certificate {
     change(&mut cert.tbs_certificate);
     let signature: Signature = by.sign(&cert.tbs_certificate.to_der().unwrap());
@@ -106,7 +106,7 @@ pub(super) fn edited(
 }
 
 /// Replace the value of the extension `id` of `tbs`.
-fn set_extension(tbs: &mut x509_cert::TbsCertificate, id: &str, value: &[u8]) {
+fn set_extension(tbs: &mut crate::x509_model::TbsCertificate, id: &str, value: &[u8]) {
     let extension = tbs
         .extensions
         .iter_mut()
@@ -450,7 +450,7 @@ pub(super) fn store_with_crl(next_update: u64, revoked: &[u32]) -> TrustStore {
 
 /// [`store_with_crl`], the CRL's thisUpdate `this_update`.
 fn store_with_crl_from(this_update: u64, next_update: u64, revoked: &[u32]) -> TrustStore {
-    let entry = |serial: &u32| x509_cert::crl::RevokedCert {
+    let entry = |serial: &u32| crate::x509_model::RevokedCert {
         serial_number: SerialNumber::from(*serial),
         revocation_date: tm(NOW - 50),
         crl_entry_extensions: None,
@@ -466,7 +466,7 @@ fn store_with_crl_from(this_update: u64, next_update: u64, revoked: &[u32]) -> T
 pub(super) fn root_crl(
     this_update: u64,
     next_update: u64,
-    revoked: Option<Vec<x509_cert::crl::RevokedCert>>,
+    revoked: Option<Vec<crate::x509_model::RevokedCert>>,
 ) -> Vec<u8> {
     crl_applicability::crl_full(
         "CN=rssig test root",
@@ -1580,8 +1580,10 @@ fn a_report_is_at_most_a_fixed_multiple_of_its_certificate() {
     let (few, many) = (names(rdn(1)).unwrap(), names(rdn(101)).unwrap());
     keep(more(few, many), "one RDN".to_owned());
     let extensions = |id: &[u8], value: &[u8], count: usize| {
-        let extension = x509_cert::ext::Extension {
-            extn_id: ::der::asn1::ObjectIdentifier::from_bytes(id).unwrap(),
+        let extension = crate::x509_model::Extension {
+            extn_id: ::der::asn1::ObjectIdentifier::from_bytes(id)
+                .unwrap()
+                .into(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new(value).unwrap(),
         };

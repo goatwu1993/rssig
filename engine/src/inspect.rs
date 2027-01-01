@@ -161,7 +161,11 @@ impl Projection {
             parameters_der: algorithm.parameters_der().and_then(|der| self.octets(der)),
         }
     }
-    fn certificate(&self, certificate: &x509_cert::Certificate, der: &[u8]) -> CertificateReport {
+    fn certificate(
+        &self,
+        certificate: &crate::x509_model::Certificate,
+        der: &[u8],
+    ) -> CertificateReport {
         let mut report = CertificateReport::new(certificate, der);
         // The choice has it as `der`.
         report.der_hex = None;

@@ -375,19 +375,18 @@ mod tests {
     /// another length, fails.
     #[test]
     fn a_signature_verifies_over_the_digest_as_over_the_message() {
+        use crate::x509_model::SubjectPublicKeyInfo;
         use ::der::Encode;
         use rand::SeedableRng;
         use signature::{Keypair, SignatureEncoding, Signer};
-        use x509_cert::spki::SubjectPublicKeyInfoOwned;
         let message = b"the settings every signer signs";
         let other = b"other settings";
         let mut rng = rand::rngs::StdRng::seed_from_u64(28);
-        let spki = |key: SubjectPublicKeyInfoOwned| key.to_der().unwrap();
+        let spki = |key: SubjectPublicKeyInfo| key.to_der().unwrap();
         let rsa_private = rsa::RsaPrivateKey::new(&mut rng, 2048).unwrap();
         let rsa_key = rsa::pkcs1v15::SigningKey::<sha2::Sha256>::new(rsa_private.clone());
         let rsa_signature: rsa::pkcs1v15::Signature = rsa_key.sign(message);
-        let rsa_spki =
-            || spki(SubjectPublicKeyInfoOwned::from_key(rsa_key.verifying_key()).unwrap());
+        let rsa_spki = || spki(SubjectPublicKeyInfo::from_key(rsa_key.verifying_key()).unwrap());
         let rsa_sha1: rsa::pkcs1v15::Signature =
             rsa::pkcs1v15::SigningKey::<sha1::Sha1>::new(rsa_private.clone()).sign(message);
         let rsa_sha384: rsa::pkcs1v15::Signature =
@@ -426,13 +425,13 @@ mod tests {
                 rsa_sha512.to_vec(),
             ),
             (
-                spki(SubjectPublicKeyInfoOwned::from_key(*p256_key.verifying_key()).unwrap()),
+                spki(SubjectPublicKeyInfo::from_key(*p256_key.verifying_key()).unwrap()),
                 Hash::Sha256,
                 &[0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 2],
                 p256_signature.to_der().to_vec(),
             ),
             (
-                spki(SubjectPublicKeyInfoOwned::from_key(*p384_key.verifying_key()).unwrap()),
+                spki(SubjectPublicKeyInfo::from_key(*p384_key.verifying_key()).unwrap()),
                 Hash::Sha384,
                 &[0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 3],
                 p384_signature.to_der().to_vec(),

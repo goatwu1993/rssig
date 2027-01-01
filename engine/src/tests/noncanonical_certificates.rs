@@ -306,7 +306,7 @@ fn a_name_whose_set_is_not_in_der_order_decodes_and_re_encodes_sorted() {
     };
     let sorted = name(b"a", b"b");
     let unsorted = name(b"b", b"a");
-    let decoded = x509_cert::name::Name::from_der(&unsorted).unwrap();
+    let decoded = crate::x509_model::Name::from_der(&unsorted).unwrap();
     assert_eq!(decoded.to_der().unwrap(), sorted);
     assert_ne!(sorted, unsorted);
 }

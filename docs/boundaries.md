@@ -286,11 +286,10 @@ ASCII case and ASCII white space folded, string types compared as text, a SET
 OF in any order; a non-ASCII letter in another case is another name, where RFC
 5280 section 7.1 would fold it
 ([PATH-037](path.md#path-037-an-issuer-is-found-by-its-name-as-openssl-compares-names)). A certificate or CRL is not read when an OID in its
-algorithms, names or extension ids is no DER OID (a padded arc:
-[PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets)),
-nor, until ALG-T009, when it holds a valid OID its decoder refuses (fewer than three or
-more than 39 content octets, a first sub-identifier of 120 or more, an arc of five
-octets whose last is 0x10 or more or of six or more), nor when an RDN of its
+algorithms, names or extension ids is no DER OID (a padded arc) or has an arc of
+2^128 or more
+([PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets)),
+nor when an RDN of its
 issuer or subject repeats an attribute
 ([PATH-048](path.md#path-048-a-certificate-or-crl-with-an-rdn-that-repeats-an-attribute-is-refused)), nor a certificate with a stray field after its key
 ([PATH-049](path.md#path-049-a-certificate-with-a-stray-field-after-its-key-is-refused)). An email name is rejected under any

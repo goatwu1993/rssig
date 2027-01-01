@@ -198,13 +198,13 @@ mod tests {
             "/tests/fixtures/"
         );
         let crl = std::fs::read(alloc::format!("{dir}good.crl")).unwrap();
-        let decoded = x509_cert::crl::CertificateList::from_der(&crl).unwrap();
+        let decoded = crate::x509_model::CertificateList::from_der(&crl).unwrap();
         assert_eq!(
             tbs_issuer(&crl, 0x02, 1).unwrap(),
             decoded.tbs_cert_list.issuer.to_der().unwrap()
         );
         let cert = std::fs::read(alloc::format!("{dir}path-issuer.der")).unwrap();
-        let decoded = x509_cert::Certificate::from_der(&cert).unwrap();
+        let decoded = crate::x509_model::Certificate::from_der(&cert).unwrap();
         assert_eq!(
             tbs_issuer(&cert, 0xa0, 2).unwrap(),
             decoded.tbs_certificate.issuer.to_der().unwrap()

@@ -4,9 +4,9 @@ use super::{TIME_STAMPING, issued_after};
 use crate::domain::{ErrorCode, Stage, TimeSource, VerificationError};
 use crate::early_time::not_before;
 use crate::report::DecodedCertificate;
+use crate::x509_model::Certificate;
 use alloc::string::ToString;
 use anyhow::Result;
-use x509_cert::Certificate;
 
 /// Microsoft lifetime signing, 1.3.6.1.4.1.311.10.3.13.
 const LIFETIME_SIGNING: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 10, 3, 13];

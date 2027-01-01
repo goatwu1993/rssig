@@ -1215,55 +1215,31 @@ fn bad_path_ca_eku_open_arc() {
 }
 
 /// PATH-033 (ALG-T008): an embedded certificate with an OID that is no DER OID
-/// is no certificate rssig reads, though x509-cert decoded it and a report
-/// named the OID by what const-oid read (a subject's `55 04 80 03`, a padded
-/// arc, as commonName, or a second keyUsage): the file is `malformed_cms` at
-/// `cms`.
-fn refused_oid(input: &str) -> serde_json::Value {
+/// is no certificate rssig reads, where a report once named the OID by what
+/// const-oid read (a subject's `55 04 80 03`, a padded arc, as commonName, or a
+/// second keyUsage): the file is `malformed_cms` at `cms`.
+fn refused_oid(input: &str) {
     let output = run(input, "fixtures/path-root.der");
     assert_eq!(output.exit_code, 1, "{}", output.json);
     let error = &output.json["results"][0]["error"];
     assert_eq!(error["code"], "malformed_cms", "{error}");
     assert_eq!(error["stage"], "cms", "{error}");
-    // x509-cert's own refusal follows, and names the byte it read.
+    let detail = error["detail"].as_str().unwrap();
     assert!(
-        error["detail"]
-            .as_str()
-            .unwrap()
-            .starts_with("invalid embedded certificate: "),
+        detail.starts_with("invalid embedded certificate: malformed OID at DER byte "),
         "{error}"
     );
     no_verified_signature(&output.json["results"][0]);
-    error.clone()
-}
-
-/// PATH-033 (ALG-T008): an OID that x509-cert decodes and is no DER OID is
-/// refused by rssig's own check, `malformed OID`.
-fn refused_misread_oid(input: &str) {
-    let error = refused_oid(input);
-    assert_eq!(
-        error["detail"], "invalid embedded certificate: malformed OID",
-        "{error}"
-    );
-}
-
-/// PATH-033 (ALG-T008): a valid DER OID const-oid refuses stays a refused
-/// certificate: the verdict is as it was before PATH-033, `malformed_cms`.
-#[test]
-fn a_valid_oid_const_oid_refuses_refuses_the_embedded_certificate() {
-    for class in ["short", "long", "root-2", "six-octet-arc"] {
-        refused_oid(&format!("bad-cert-oid-{class}.exe"));
-    }
 }
 
 #[test]
 fn bad_path_leaf_name_oid_padded() {
-    refused_misread_oid("bad-path-leaf-name-oid-padded.exe");
+    refused_oid("bad-path-leaf-name-oid-padded.exe");
 }
 
 #[test]
 fn bad_path_ca_extension_oid_padded() {
-    refused_misread_oid("bad-path-ca-extension-oid-padded.exe");
+    refused_oid("bad-path-ca-extension-oid-padded.exe");
 }
 
 /// PATH-033 (ALG-T008): a valid DER OID whose arc is 2^32 or more, which

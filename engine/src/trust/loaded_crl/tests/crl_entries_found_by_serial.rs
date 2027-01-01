@@ -9,7 +9,7 @@ use crate::trust::revocation::tests::{REVOKING, at, edited, evidence_signed_at, 
 use crate::trust::revocation::{CRL_ENTRIES, Outcome, reported};
 use crate::trust::*;
 use crate::verify::verify_inner_budget;
-use x509_cert::crl::CertificateList;
+use crate::x509_model::CertificateList;
 use x509_cert::serial_number::SerialNumber;
 
 const AT: u64 = 1_800_000_000;

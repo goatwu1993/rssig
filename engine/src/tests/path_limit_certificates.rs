@@ -42,7 +42,7 @@ fn decoy(index: u8, subject: &str, issuer: &str) -> Vec<u8> {
             not_after: tm(NOW + 10000),
         },
         name(subject),
-        SubjectPublicKeyInfoOwned::from_key(*key.verifying_key()).unwrap(),
+        SubjectPublicKeyInfo::from_key(*key.verifying_key()).unwrap(),
         &key,
     )
     .unwrap()

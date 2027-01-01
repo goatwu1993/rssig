@@ -297,7 +297,10 @@ fn another_path(certificates: &[PathCertificate<'_>], top: &[u8], at: usize) -> 
 /// fullName URI of the issuingDistributionPoint equal byte for byte to a
 /// fullName URI of a point without reasons or cRLIssuer
 /// (`IssuingDistributionPoint::authoritative_for`, src/crl/types.rs:590-648).
-fn webpki_authoritative(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certificate) -> bool {
+fn webpki_authoritative(
+    tbs: &crate::x509_model::TbsCertList,
+    cert: &crate::x509_model::Certificate,
+) -> bool {
     use x509_cert::ext::pkix::{
         CrlDistributionPoints,
         crl::dp::IssuingDistributionPoint,
@@ -352,7 +355,7 @@ fn webpki_authoritative(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Cer
 /// own here (`written_names`), so a wrong one hides from this check (TEST-T041);
 /// its tests hold it to OpenSSL's reading.
 fn written_scope(
-    tbs: &x509_cert::crl::TbsCertList,
+    tbs: &crate::x509_model::TbsCertList,
     value: &[u8],
 ) -> Option<(
     x509_cert::ext::pkix::crl::dp::IssuingDistributionPoint,
@@ -373,8 +376,8 @@ fn written_scope(
 /// which skips a point it cannot read. Of a certificate without the extension
 /// it proves the role alone: `confirm` asks for the name too (CRL-T136).
 fn webpki_scope_holds(
-    tbs: &x509_cert::crl::TbsCertList,
-    cert: &x509_cert::Certificate,
+    tbs: &crate::x509_model::TbsCertList,
+    cert: &crate::x509_model::Certificate,
     end_entity: bool,
 ) -> bool {
     use x509_cert::ext::pkix::{CrlDistributionPoints, crl::dp::IssuingDistributionPoint};
@@ -425,7 +428,10 @@ fn webpki_scope_holds(
 /// compares them; names from extensions as written. The names of an
 /// issuingDistributionPoint or issuerAltName x509-cert does not decode are
 /// read as rssig reads them ([`written_scope`]) and compared here.
-fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certificate) -> bool {
+fn scope_name_holds(
+    tbs: &crate::x509_model::TbsCertList,
+    cert: &crate::x509_model::Certificate,
+) -> bool {
     use ::der::Encode;
     use x509_cert::ext::pkix::{
         CrlDistributionPoints, IssuerAltName,
@@ -571,7 +577,7 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
 struct PathCertificate<'a> {
     der: &'a CertificateDer<'a>,
     /// The certificate decoded, for its distribution points (CRL-010).
-    certificate: x509_cert::Certificate,
+    certificate: crate::x509_model::Certificate,
     /// The issuer, in the exact bytes webpki compares with a CRL's issuer
     /// (the Name's contents, without its SEQUENCE header).
     issuer: Vec<u8>,
@@ -1232,7 +1238,7 @@ fn confirm_discount(
 }
 
 /// Whether `tbs` has an issuingDistributionPoint.
-fn is_partition(tbs: &x509_cert::crl::TbsCertList) -> bool {
+fn is_partition(tbs: &crate::x509_model::TbsCertList) -> bool {
     tbs.crl_extensions
         .iter()
         .flatten()
@@ -1241,7 +1247,7 @@ fn is_partition(tbs: &x509_cert::crl::TbsCertList) -> bool {
 
 /// Whether the issuingDistributionPoint of `tbs` reads and names its point by
 /// a fullName, the only name webpki reads (CRL-056).
-fn names_point_in_full(tbs: &x509_cert::crl::TbsCertList) -> bool {
+fn names_point_in_full(tbs: &crate::x509_model::TbsCertList) -> bool {
     use x509_cert::ext::pkix::{crl::dp::IssuingDistributionPoint, name::DistributionPointName};
     tbs.crl_extensions
         .iter()
@@ -1348,7 +1354,7 @@ fn may_issue(at: &PathCertificate<'_>, eku: &[u8], time: u64) -> bool {
 }
 
 /// Whether `certificate`'s basicConstraints says cA.
-fn says_ca(certificate: &x509_cert::Certificate) -> bool {
+fn says_ca(certificate: &crate::x509_model::Certificate) -> bool {
     certificate
         .tbs_certificate
         .get::<x509_cert::ext::pkix::BasicConstraints>()
@@ -1358,7 +1364,7 @@ fn says_ca(certificate: &x509_cert::Certificate) -> bool {
 }
 
 /// Whether the keyUsage of `certificate`, when it has one, includes cRLSign.
-fn signs_crls(certificate: &x509_cert::Certificate) -> bool {
+fn signs_crls(certificate: &crate::x509_model::Certificate) -> bool {
     certificate
         .tbs_certificate
         .get::<x509_cert::ext::pkix::KeyUsage>()
@@ -1441,7 +1447,7 @@ impl Context<'_> {
         &self,
         position: usize,
         message: &[u8],
-        made_with: &::der::asn1::ObjectIdentifier,
+        made_with: &crate::x509_model::Oid,
         signature: &::der::asn1::BitString,
     ) -> bool {
         use ::der::{Encode, Header, Tag};

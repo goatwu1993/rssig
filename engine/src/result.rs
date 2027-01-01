@@ -754,7 +754,7 @@ pub struct Timestamp {
 #[derive(Clone)]
 pub(crate) struct TokenCertificate {
     der: Arc<[u8]>,
-    certificate: Arc<x509_cert::Certificate>,
+    certificate: Arc<crate::x509_model::Certificate>,
 }
 
 impl TokenCertificate {

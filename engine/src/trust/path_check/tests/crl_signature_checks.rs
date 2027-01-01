@@ -4,9 +4,9 @@ use crate::trust::loaded_crl::tests::crl_scopes_read_once::crl_under;
 use crate::trust::loaded_crl::tests::crls_read_whole_once::{extension, searched, store};
 use crate::trust::rssig_path::tests::forge::{self, Cert, tlv};
 use crate::trust::*;
+use crate::x509_model::CertificateList;
 use ::der::{Decode, Encode, asn1::ObjectIdentifier};
 use alloc::vec;
-use x509_cert::crl::CertificateList;
 
 /// The keys of the root `R`, of its CA `X`, of the leaf, of `X`'s CRL signer
 /// and of `P`, which issued that signer.
@@ -188,8 +188,8 @@ fn a_crl_of_an_unsupported_algorithm_counts() {
     let mut unsupported = CertificateList::from_der(&crls("R", ROOT, 1_025)[1_024]).unwrap();
     // ecdsa-with-SHA224.
     let algorithm = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.1");
-    unsupported.tbs_cert_list.signature.oid = algorithm;
-    unsupported.signature_algorithm.oid = algorithm;
+    unsupported.tbs_cert_list.signature.oid = algorithm.into();
+    unsupported.signature_algorithm.oid = algorithm.into();
     let unsupported = vec![unsupported.to_der().unwrap()];
     for count in [1_023, 1_024] {
         let store = holding(&[unsupported.clone(), crls("R", ROOT, count)]);

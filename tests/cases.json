@@ -47346,7 +47346,7 @@
               "error": {
                 "code": "malformed_cms",
                 "stage": "cms",
-                "detail": "invalid embedded certificate: malformed OID"
+                "detail": "invalid embedded certificate: malformed OID at DER byte 369"
               }
             }
           ]
@@ -47373,7 +47373,7 @@
               "error": {
                 "code": "malformed_cms",
                 "stage": "cms",
-                "detail": "invalid embedded certificate: malformed OID"
+                "detail": "invalid embedded certificate: malformed OID at DER byte 369"
               }
             }
           ]
@@ -47410,7 +47410,7 @@
               "error": {
                 "code": "malformed_cms",
                 "stage": "cms",
-                "detail": "invalid embedded certificate: malformed OID"
+                "detail": "invalid embedded certificate: malformed OID at DER byte 628"
               }
             }
           ]
@@ -47502,9 +47502,9 @@
       }
     },
     {
-      "id": "path-033-name-oid-short-const-oid-refuses",
+      "id": "path-033-cert-oid-short",
       "decision": "PATH-033",
-      "input": "bad-cert-oid-short.exe",
+      "input": "good-path-cert-oid-short.exe",
       "command": [
         "verify",
         "--no-system-roots",
@@ -47522,67 +47522,39 @@
         "fixtures/path-other-root.crl"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "malformed_cms",
-                "stage": "cms"
-              }
-            }
-          ]
+          "ok": true
         },
         "contains": {
-          "/results/0/error/detail": "invalid embedded certificate: "
+          "/results/0/signatures/0/signer/subject": "1.2.3=#0c0573686f7274,CN=SEC-06 publisher"
         }
       }
     },
     {
-      "id": "path-033-name-oid-long-const-oid-refuses",
+      "id": "path-033-parse-cert-oid-short",
       "decision": "PATH-033",
-      "input": "bad-cert-oid-long.exe",
+      "input": "good-path-cert-oid-short.exe",
       "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/path-root.der",
-        "--time",
-        "1800000000",
-        "--crl",
-        "fixtures/path-root.crl",
-        "--crl",
-        "fixtures/path-issuer.crl",
-        "--crl",
-        "fixtures/path-upper.crl",
-        "--crl",
-        "fixtures/path-other-root.crl"
+        "parse"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "malformed_cms",
-                "stage": "cms"
-              }
-            }
-          ]
+          "ok": true
         },
         "contains": {
-          "/results/0/error/detail": "invalid embedded certificate: "
+          "/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/1/0/oid": "1.2.3",
+          "/results/0/signatures/0/certificate_choices/0/certificate/extensions/5/oid": "1.2.3",
+          "/results/0/signatures/0/certificate_choices/2/certificate/signature_algorithm/oid": "1.2.3",
+          "/results/0/signatures/0/certificate_choices/2/certificate/public_key_algorithm/oid": "1.2.3"
         }
       }
     },
     {
-      "id": "path-033-name-oid-root-2-const-oid-refuses",
+      "id": "path-033-cert-oid-long",
       "decision": "PATH-033",
-      "input": "bad-cert-oid-root-2.exe",
+      "input": "good-path-cert-oid-long.exe",
       "command": [
         "verify",
         "--no-system-roots",
@@ -47600,28 +47572,139 @@
         "fixtures/path-other-root.crl"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "malformed_cms",
-                "stage": "cms"
-              }
-            }
-          ]
+          "ok": true
         },
         "contains": {
-          "/results/0/error/detail": "invalid embedded certificate: "
+          "/results/0/signatures/0/signer/subject": "1.2.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1=#0c046c6f6e67,CN=SEC-06 publisher"
         }
       }
     },
     {
-      "id": "path-033-name-oid-six-octet-arc-const-oid-refuses",
+      "id": "path-033-parse-cert-oid-long",
       "decision": "PATH-033",
-      "input": "bad-cert-oid-six-octet-arc.exe",
+      "input": "good-path-cert-oid-long.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        },
+        "contains": {
+          "/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/1/0/oid": "1.2.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1",
+          "/results/0/signatures/0/certificate_choices/0/certificate/extensions/5/oid": "1.2.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1",
+          "/results/0/signatures/0/certificate_choices/2/certificate/signature_algorithm/oid": "1.2.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1",
+          "/results/0/signatures/0/certificate_choices/2/certificate/public_key_algorithm/oid": "1.2.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1"
+        }
+      }
+    },
+    {
+      "id": "path-033-cert-oid-root-2",
+      "decision": "PATH-033",
+      "input": "good-path-cert-oid-root-2.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        },
+        "contains": {
+          "/results/0/signatures/0/signer/subject": "2.999.1=#0c06726f6f742d32,CN=SEC-06 publisher"
+        }
+      }
+    },
+    {
+      "id": "path-033-parse-cert-oid-root-2",
+      "decision": "PATH-033",
+      "input": "good-path-cert-oid-root-2.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        },
+        "contains": {
+          "/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/1/0/oid": "2.999.1",
+          "/results/0/signatures/0/certificate_choices/0/certificate/extensions/5/oid": "2.999.1",
+          "/results/0/signatures/0/certificate_choices/2/certificate/signature_algorithm/oid": "2.999.1",
+          "/results/0/signatures/0/certificate_choices/2/certificate/public_key_algorithm/oid": "2.999.1"
+        }
+      }
+    },
+    {
+      "id": "path-033-cert-oid-six-octet-arc",
+      "decision": "PATH-033",
+      "input": "good-path-cert-oid-six-octet-arc.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        },
+        "contains": {
+          "/results/0/signatures/0/signer/subject": "1.2.34359738369=#0c0d7369782d6f637465742d617263,CN=SEC-06 publisher"
+        }
+      }
+    },
+    {
+      "id": "path-033-parse-cert-oid-six-octet-arc",
+      "decision": "PATH-033",
+      "input": "good-path-cert-oid-six-octet-arc.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true
+        },
+        "contains": {
+          "/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/1/0/oid": "1.2.34359738369",
+          "/results/0/signatures/0/certificate_choices/0/certificate/extensions/5/oid": "1.2.34359738369",
+          "/results/0/signatures/0/certificate_choices/2/certificate/signature_algorithm/oid": "1.2.34359738369",
+          "/results/0/signatures/0/certificate_choices/2/certificate/public_key_algorithm/oid": "1.2.34359738369"
+        }
+      }
+    },
+    {
+      "id": "path-033-critical-extension-oid-short-is-unknown",
+      "decision": "PATH-033",
+      "input": "bad-path-leaf-critical-extension-oid-short.exe",
       "command": [
         "verify",
         "--no-system-roots",
@@ -47646,14 +47729,58 @@
             {
               "ok": false,
               "error": {
-                "code": "malformed_cms",
-                "stage": "cms"
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "unknown_critical_extension",
+                  "extension": "1.2.3"
+                }
               }
             }
           ]
-        },
-        "contains": {
-          "/results/0/error/detail": "invalid embedded certificate: "
+        }
+      }
+    },
+    {
+      "id": "path-033-critical-extension-oid-long-is-given-by-length-and-digest",
+      "decision": "PATH-033",
+      "input": "bad-path-leaf-critical-extension-oid-long.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "unknown_critical_extension",
+                  "extension": {
+                    "length": 65,
+                    "sha256": "fa0bc920d735f66c7945ae3ecc1de97a387f605a42db565d373a6f5c6d74eef5"
+                  }
+                }
+              }
+            }
+          ]
         }
       }
     },
@@ -47675,7 +47802,7 @@
               "error": {
                 "code": "malformed_cms",
                 "stage": "cms",
-                "detail": "invalid embedded certificate: malformed OID"
+                "detail": "invalid embedded certificate: malformed OID at DER byte 369"
               }
             }
           ]
@@ -49882,8 +50009,8 @@
       }
     },
     {
-      "id": "crl-061-refused-const-oid-body-beside-a-good-crl-leaves-status-unknown",
-      "decision": "CRL-061",
+      "id": "path-033-sourced-crl-with-a-short-extension-id-revokes-beside-a-good-crl",
+      "decision": "PATH-033",
       "input": "crl-leaf-crl-dp.exe",
       "crl_responses": {},
       "crl_certificate_responses": {
@@ -49919,7 +50046,7 @@
             {
               "ok": false,
               "error": {
-                "code": "revocation_unknown",
+                "code": "certificate_revoked",
                 "stage": "revocation"
               }
             }
@@ -51880,8 +52007,8 @@
       }
     },
     {
-      "id": "path-033-bad-leaf-extension-oid-of-two-octets",
-      "input": "bad-difference-leaf-extension-oid-short.exe",
+      "id": "path-033-leaf-extension-oid-of-two-octets",
+      "input": "good-difference-leaf-extension-oid-short.exe",
       "decision": "PATH-033",
       "command": [
         "verify",
@@ -51893,18 +52020,9 @@
         "1800000000"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "malformed_cms",
-                "stage": "cms"
-              }
-            }
-          ]
+          "ok": true
         }
       }
     },

@@ -8,10 +8,10 @@ use crate::trust::path::{Decisive, PathRejection, SearchFailure};
 use crate::trust::path_check::PathState;
 use crate::trust::revocation::*;
 use crate::trust::*;
+use crate::x509_model::CertificateList;
 use ::der::{Decode, Encode};
 use alloc::boxed::Box;
 use alloc::vec;
-use x509_cert::crl::CertificateList;
 
 /// A timestamped signer's signing time `at` (TIME-015).
 fn signer_at(at: u64) -> SignedAt {
@@ -473,7 +473,7 @@ fn a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() {
 
 /// A CRL's certificateIssuer, critical as RFC 5280 has it, of these
 /// GeneralNames.
-fn certificate_issuer(names: &[u8]) -> x509_cert::ext::Extension {
+fn certificate_issuer(names: &[u8]) -> crate::x509_model::Extension {
     let value = ::der::asn1::AnyRef::new(::der::Tag::Sequence, names).unwrap();
     crl_extension("2.5.29.29", true, &value.to_der().unwrap())
 }
@@ -481,7 +481,7 @@ fn certificate_issuer(names: &[u8]) -> x509_cert::ext::Extension {
 /// A directoryName of `CN=<name>`, as a GeneralName.
 fn directory(name: &str) -> Vec<u8> {
     use core::str::FromStr as _;
-    let name = x509_cert::name::Name::from_str(&format!("CN={name}")).unwrap();
+    let name = crate::x509_model::Name::from_str(&format!("CN={name}")).unwrap();
     let name = name.to_der().unwrap();
     assert!(name.len() < 126);
     [&[0xa4, u8::try_from(name.len()).unwrap()], name.as_slice()].concat()
@@ -497,8 +497,8 @@ fn common_name(tag: u8, value: &[u8]) -> Vec<u8> {
 /// `revoked.crl` with these entries (serial, extensions) and these CRL
 /// extensions more, newer than `good.crl`.
 fn listing_crl(
-    extensions: &[x509_cert::ext::Extension],
-    entries: &[(u32, Vec<x509_cert::ext::Extension>)],
+    extensions: &[crate::x509_model::Extension],
+    entries: &[(u32, Vec<crate::x509_model::Extension>)],
 ) -> LoadedCrl {
     edited(
         include_bytes!("../../../../tests/fixtures/revoked.crl"),
@@ -510,7 +510,7 @@ fn listing_crl(
                 .unwrap()
                 .extend_from_slice(extensions);
             let first = tbs.revoked_certificates.as_ref().unwrap()[0].clone();
-            let entry = |(serial, extensions): &(u32, Vec<_>)| x509_cert::crl::RevokedCert {
+            let entry = |(serial, extensions): &(u32, Vec<_>)| crate::x509_model::RevokedCert {
                 serial_number: x509_cert::serial_number::SerialNumber::from(*serial),
                 crl_entry_extensions: (!extensions.is_empty()).then(|| extensions.clone()),
                 ..first.clone()
@@ -535,7 +535,7 @@ fn an_entry_naming_its_crls_issuer_as_openssl_alone_compares_it_is_its_own() {
     ] {
         let named = vec![certificate_issuer(&common_name(tag, value))];
         let crl = edited(&listing_crl(&[indirect()], &[(2, named)]).bytes, |crl| {
-            crl.tbs_cert_list.issuer = x509_cert::name::Name::from_str("CN=Acme_CA").unwrap();
+            crl.tbs_cert_list.issuer = crate::x509_model::Name::from_str("CN=Acme_CA").unwrap();
         });
         assert_eq!(
             crate::trust::loaded_crl::lists_apart(&crl, &[2]),
@@ -958,7 +958,7 @@ fn a_named_issuer_is_read_once_for_a_serial() {
 #[test]
 fn a_crl_without_next_update_revokes_only_when_usable() {
     use ::der::Decode;
-    let crl = x509_cert::crl::CertificateList::from_der(include_bytes!(
+    let crl = crate::x509_model::CertificateList::from_der(include_bytes!(
         "../../../../tests/fixtures/crl-root-no-next-update-revoked.crl"
     ))
     .unwrap();
@@ -967,12 +967,12 @@ fn a_crl_without_next_update_revokes_only_when_usable() {
     // Whether the test signer, listed by the CRL, is revoked by it alone:
     // `evaluate_crls` decides, with every condition it applies.
     let signer_cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
-    let load = |tbs: &x509_cert::crl::TbsCertList| {
+    let load = |tbs: &crate::x509_model::TbsCertList| {
         let mut list = outer.clone();
         list.tbs_cert_list = tbs.clone();
         LoadedCrl::load(&list.to_der().unwrap()).unwrap()
     };
-    let revokes_without_next_update = |tbs: &x509_cert::crl::TbsCertList| {
+    let revokes_without_next_update = |tbs: &crate::x509_model::TbsCertList| {
         matches!(
             evaluated(&signer_cert, true, &[load(tbs)]),
             Outcome::Revoked(_)
@@ -981,14 +981,14 @@ fn a_crl_without_next_update_revokes_only_when_usable() {
     // Whether the CRL is usable apart from the missing nextUpdate
     // (webpki's rules and CRL-052). A scoped CRL is judged this way: the signer lists no
     // point, so it would be a scope miss before it could revoke.
-    let admitted = |tbs: &x509_cert::crl::TbsCertList| load(tbs).admits();
+    let admitted = |tbs: &crate::x509_model::TbsCertList| load(tbs).admits();
     assert!(revokes_without_next_update(&base));
-    let extension = |oid: &str, critical: bool, value: &[u8]| x509_cert::ext::Extension {
-        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid),
+    let extension = |oid: &str, critical: bool, value: &[u8]| crate::x509_model::Extension {
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid).into(),
         critical,
         extn_value: ::der::asn1::OctetString::new(value).unwrap(),
     };
-    let with_crl_extension = |e: x509_cert::ext::Extension| {
+    let with_crl_extension = |e: crate::x509_model::Extension| {
         let mut tbs = base.clone();
         tbs.crl_extensions.get_or_insert_with(Vec::new).push(e);
         tbs
@@ -1059,7 +1059,8 @@ fn a_crl_without_next_update_revokes_only_when_usable() {
     assert!(!revokes_without_next_update(&bare));
     // A tbsCertList signature algorithm that differs from the outer one.
     let mut mismatched = base.clone();
-    mismatched.signature.oid = ::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
+    mismatched.signature.oid =
+        ::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3").into();
     assert!(!revokes_without_next_update(&mismatched));
     // A duplicate issuingDistributionPoint.
     let mut twice = with_crl_extension(extension("2.5.29.28", true, &idp(&[])));
@@ -1075,7 +1076,7 @@ fn a_crl_without_next_update_revokes_only_when_usable() {
     // A non-critical unknown extension is ignorable.
     let tbs = with_crl_extension(extension("1.2.3.4", false, &[5, 0]));
     assert!(revokes_without_next_update(&tbs));
-    let with_entry_extension = |e: x509_cert::ext::Extension| {
+    let with_entry_extension = |e: crate::x509_model::Extension| {
         let mut tbs = base.clone();
         tbs.revoked_certificates.as_mut().unwrap()[0]
             .crl_entry_extensions
@@ -1414,7 +1415,7 @@ fn a_crl_issuer_written_out_of_der_order_still_matches_the_chain() {
     let tbs = tlv(0x30, &[tlv(0x02, &[1]), algorithm, raw.clone()].concat());
     let crl = tlv(0x30, &tbs);
     // The chain's names are re-encoded, so sorted.
-    let reencoded = x509_cert::name::Name::from_der(&raw)
+    let reencoded = crate::x509_model::Name::from_der(&raw)
         .unwrap()
         .to_der()
         .unwrap();
@@ -1440,7 +1441,11 @@ pub(in crate::trust) fn signer(pe: &[u8]) -> Certificate {
 }
 /// What a CRL of these fields says of a certificate where a name only OpenSSL
 /// finds equal is one too: what is asked last ([`Reading::OpenSsl`]).
-fn coverage(tbs: &x509_cert::crl::TbsCertList, cert: &Certificate, end_entity: bool) -> Coverage {
+fn coverage(
+    tbs: &crate::x509_model::TbsCertList,
+    cert: &Certificate,
+    end_entity: bool,
+) -> Coverage {
     let issuer = read_name(&tbs.issuer);
     let cert = DecodedCertificate::from_certificate(cert.clone());
     let scope = CrlScope::of(tbs, &issuer);
@@ -1450,7 +1455,7 @@ fn coverage(tbs: &x509_cert::crl::TbsCertList, cert: &Certificate, end_entity: b
 }
 /// Whether a listing in a CRL of these fields counts.
 fn listing_in_scope(
-    tbs: &x509_cert::crl::TbsCertList,
+    tbs: &crate::x509_model::TbsCertList,
     cert: &Certificate,
     end_entity: bool,
 ) -> bool {
@@ -1458,13 +1463,13 @@ fn listing_in_scope(
 }
 /// Whether a CRL of these fields decides alone.
 fn authority_for(
-    tbs: &x509_cert::crl::TbsCertList,
+    tbs: &crate::x509_model::TbsCertList,
     cert: &Certificate,
     end_entity: bool,
 ) -> Option<bool> {
     coverage(tbs, cert, end_entity).authority
 }
-fn tbs(crl: &[u8]) -> x509_cert::crl::TbsCertList {
+fn tbs(crl: &[u8]) -> crate::x509_model::TbsCertList {
     CertificateList::from_der(crl).unwrap().tbs_cert_list
 }
 
@@ -1478,9 +1483,9 @@ pub(in crate::trust) fn at(seconds: u64) -> x509_cert::time::Time {
         ::der::asn1::UtcTime::from_unix_duration(core::time::Duration::from_secs(seconds)).unwrap(),
     )
 }
-fn crl_extension(oid: &str, critical: bool, value: &[u8]) -> x509_cert::ext::Extension {
-    x509_cert::ext::Extension {
-        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid),
+fn crl_extension(oid: &str, critical: bool, value: &[u8]) -> crate::x509_model::Extension {
+    crate::x509_model::Extension {
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid).into(),
         critical,
         extn_value: ::der::asn1::OctetString::new(value).unwrap(),
     }
@@ -1564,7 +1569,7 @@ fn evidence_verified(
 fn listing(
     this_update: u64,
     revoked_at: u64,
-    extensions: Vec<x509_cert::ext::Extension>,
+    extensions: Vec<crate::x509_model::Extension>,
 ) -> LoadedCrl {
     edited(REVOKING, |crl| {
         crl.tbs_cert_list.this_update = at(this_update);
@@ -1573,10 +1578,10 @@ fn listing(
         entry.crl_entry_extensions = (!extensions.is_empty()).then_some(extensions);
     })
 }
-pub(in crate::trust) fn reason(code: u8) -> x509_cert::ext::Extension {
+pub(in crate::trust) fn reason(code: u8) -> crate::x509_model::Extension {
     crl_extension("2.5.29.21", false, &[0x0a, 1, code])
 }
-fn invalid_at(seconds: u64) -> x509_cert::ext::Extension {
+fn invalid_at(seconds: u64) -> crate::x509_model::Extension {
     let time =
         ::der::asn1::GeneralizedTime::from_unix_duration(core::time::Duration::from_secs(seconds))
             .unwrap();
@@ -1719,7 +1724,7 @@ fn listed_after_signing_reads_every_reason_and_both_dates() {
     // invalidityDate, a critical reasonCode, and another critical entry
     // extension each revoke, though the reader admits the critical
     // reasonCode (CRL-072).
-    let read_with = |extensions: Vec<x509_cert::ext::Extension>| {
+    let read_with = |extensions: Vec<crate::x509_model::Extension>| {
         read(&listing(AT - 50, AT - 60, extensions), AT - 61)
     };
     assert_eq!(read_with(vec![reason(1), reason(4)]), None);
@@ -2147,13 +2152,13 @@ fn a_refused_crl_counts_only_while_it_is_current_and_for_its_issuer() {
         Outcome::Missing(None)
     ));
     // Another issuer's name: not this certificate's issuer's.
-    let other = x509_cert::name::Name::from_str("CN=another issuer").unwrap();
+    let other = crate::x509_model::Name::from_str("CN=another issuer").unwrap();
     assert!(matches!(
         outcome(refused(&other.to_der().unwrap(), Some(decided), None)),
         Outcome::Good(0)
     ));
     // The issuer's name written another way, as CRL-041 compares names.
-    let upper = x509_cert::name::Name::from_str("CN=RSSIG TEST ROOT").unwrap();
+    let upper = crate::x509_model::Name::from_str("CN=RSSIG TEST ROOT").unwrap();
     assert!(matches!(
         outcome(refused(&upper.to_der().unwrap(), Some(decided), None)),
         Outcome::Missing(None)
@@ -2790,7 +2795,7 @@ fn equally_new_crls_are_chosen_by_content_not_by_order() {
     let tied = |crl: &mut CertificateList, next_update: Option<u64>, other_serial: u32| {
         crl.tbs_cert_list.this_update = at(AT - 50);
         crl.tbs_cert_list.next_update = next_update.map(at);
-        crl.tbs_cert_list.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+        crl.tbs_cert_list.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
             serial_number: x509_cert::serial_number::SerialNumber::from(other_serial),
             revocation_date: at(AT - 60),
             crl_entry_extensions: None,
@@ -2862,7 +2867,7 @@ fn tied_crl(next_update: Option<u64>, serials: &[u32], key: Option<&[u8]>) -> Lo
         crl.tbs_cert_list.revoked_certificates = Some(
             serials
                 .iter()
-                .map(|&serial| x509_cert::crl::RevokedCert {
+                .map(|&serial| crate::x509_model::RevokedCert {
                     serial_number: x509_cert::serial_number::SerialNumber::from(serial),
                     revocation_date: at(AT - 60),
                     crl_entry_extensions: None,
@@ -3237,7 +3242,7 @@ fn only_a_usable_covering_crl_clears_a_listing_without_next_update() {
     let listing = |crl: &mut CertificateList| {
         crl.tbs_cert_list.next_update = None;
         crl.tbs_cert_list.this_update = at(AT - 50);
-        crl.tbs_cert_list.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+        crl.tbs_cert_list.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
             serial_number: serial.clone(),
             revocation_date: at(AT - 60),
             crl_entry_extensions: None,
@@ -3271,6 +3276,68 @@ fn only_a_usable_covering_crl_clears_a_listing_without_next_update() {
         &[edited(full, listing), edited(partition, newer_partition)],
     );
     assert!(matches!(unreadable, Outcome::Revoked(_)));
+}
+
+/// PATH-033: the partition that revokes is the signer's where the two name the
+/// point alike but for its case, with a padded OID too, which x509-cert reads in
+/// an extension, and relative to an issuer's name with an OID it cannot hold: a
+/// full CRL that lists nothing does not clear the signer.
+#[test]
+fn a_point_named_with_a_padded_oid_in_another_case_is_the_same_point() {
+    fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
+        [&[tag, body.len() as u8][..], body].concat()
+    }
+    let attribute = |oid: &[u8], text: &[u8]| tlv(0x30, &[tlv(6, oid), tlv(0x0c, text)].concat());
+    let point = |relative: bool, oid: &[u8], text: &[u8]| {
+        let named = match relative {
+            true => tlv(0xa1, &attribute(oid, text)),
+            false => {
+                let name = tlv(0x30, &tlv(0x31, &attribute(oid, text)));
+                tlv(0xa0, &tlv(0xa4, &name))
+            }
+        };
+        tlv(0x30, &tlv(0xa0, &named))
+    };
+    let replace = |extensions: &mut Vec<crate::x509_model::Extension>, oid: &str, value: &[u8]| {
+        let extension = extensions.iter_mut().find(|e| e.extn_id.to_string() == oid);
+        extension.unwrap().extn_value = ::der::asn1::OctetString::new(value).unwrap();
+    };
+    let partition = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-match-revoked.crl");
+    let full = include_bytes!("../../../../tests/fixtures/path-issuer.crl");
+    let (plain, padded, short) = (&[0x55, 4, 3][..], &[0x55, 4, 0x80, 3][..], &[0x2a, 3][..]);
+    for (issuer, relative, oid) in [
+        (plain, false, plain),
+        (plain, false, padded),
+        (plain, true, plain),
+        (plain, true, padded),
+        (short, false, padded),
+        (short, true, plain),
+        (short, true, padded),
+    ] {
+        let name = tlv(0x30, &tlv(0x31, &attribute(issuer, b"Issuer")));
+        let name = crate::x509_model::Name::from_der(&name).unwrap();
+        let mut leaf = signer(include_bytes!(
+            "../../../../tests/fixtures/crl-leaf-crl-dp.exe"
+        ));
+        leaf.tbs_certificate.issuer = name.clone();
+        let extensions = leaf.tbs_certificate.extensions.as_mut().unwrap();
+        let points = tlv(0x30, &point(relative, oid, b"Acme"));
+        replace(extensions, "2.5.29.31", &points);
+        for (named, revoked) in [(&b"Acme"[..], true), (b"ACME", true), (b"Other", false)] {
+            let partition = edited(partition, |crl| {
+                crl.tbs_cert_list.issuer = name.clone();
+                let extensions = crl.tbs_cert_list.crl_extensions.as_mut().unwrap();
+                replace(extensions, "2.5.29.28", &point(relative, oid, named));
+            });
+            let full = edited(full, |crl| crl.tbs_cert_list.issuer = name.clone());
+            let outcome = evaluated(&leaf, true, &[partition, full]);
+            assert_eq!(
+                matches!(outcome, Outcome::Revoked(_)),
+                revoked,
+                "{issuer:02x?} {relative} {oid:02x?} {named:?}"
+            );
+        }
+    }
 }
 
 /// A CRL without nextUpdate known to cover another point is set aside
@@ -3617,7 +3684,7 @@ fn a_listing_counts_on_every_name_rfc_5280_matches() {
             .extensions
             .as_mut()
             .unwrap()
-            .push(x509_cert::ext::Extension {
+            .push(crate::x509_model::Extension {
                 extn_id: "2.5.29.31".parse().unwrap(),
                 critical: false,
                 extn_value: ::der::asn1::OctetString::new(points).unwrap(),
@@ -3634,7 +3701,7 @@ fn a_listing_counts_on_every_name_rfc_5280_matches() {
     let seq = |body: &[u8]| [&[0x30, u8::try_from(body.len()).unwrap()][..], body].concat();
     let ctx = |tag: u8, body: &[u8]| [&[tag, u8::try_from(body.len()).unwrap()][..], body].concat();
     let issuer = plain.tbs_certificate.issuer.to_der().unwrap();
-    let other = <x509_cert::name::Name as core::str::FromStr>::from_str("CN=SEC-06 upper")
+    let other = <crate::x509_model::Name as core::str::FromStr>::from_str("CN=SEC-06 upper")
         .unwrap()
         .to_der()
         .unwrap();
@@ -3699,7 +3766,7 @@ fn a_listing_counts_on_every_name_rfc_5280_matches() {
         .extensions
         .as_mut()
         .unwrap()
-        .push(x509_cert::ext::Extension {
+        .push(crate::x509_model::Extension {
             extn_id: "2.5.29.18".parse().unwrap(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new(vec![0x04, 0x00]).unwrap(),
@@ -3806,7 +3873,7 @@ fn a_relative_partition_counts_beside_other_crls_as_any_usable_crl_does() {
     let crl = |base: &[u8], this_update: u64, reasons: &[Option<u8>]| {
         edited(base, |crl| {
             crl.tbs_cert_list.this_update = at(this_update);
-            let entries = reasons.iter().map(|code| x509_cert::crl::RevokedCert {
+            let entries = reasons.iter().map(|code| crate::x509_model::RevokedCert {
                 serial_number: cert.tbs_certificate.serial_number.clone(),
                 revocation_date: at(AT - 90),
                 crl_entry_extensions: code.map(|code| vec![reason(code)]),
@@ -3943,7 +4010,7 @@ fn a_matched_point_keeps_the_issuer_name_from_deciding() {
         .extensions
         .as_mut()
         .unwrap()
-        .push(x509_cert::ext::Extension {
+        .push(crate::x509_model::Extension {
             extn_id: "2.5.29.31".parse().unwrap(),
             critical: false,
             extn_value: ::der::asn1::OctetString::new(points).unwrap(),
@@ -3996,7 +4063,7 @@ fn an_issuer_alt_name_x509_cert_does_not_decode_is_matched_and_a_malformed_one_f
     let x400 = ctx(0xa3, &ctx(0x30, &[]));
     let uri = ctx(0x86, b"http://crl.invalid/sec10-issuer-alt.crl");
     let names = |names: &[&[u8]]| ctx(0x30, &names.concat());
-    let said = |crl: &x509_cert::crl::TbsCertList, cert: &DecodedCertificate| {
+    let said = |crl: &crate::x509_model::TbsCertList, cert: &DecodedCertificate| {
         (
             listing_in_scope(crl, cert, true),
             authority_for(crl, cert, true),
@@ -4061,7 +4128,7 @@ fn a_name_openssl_compares_more_loosely_does_not_set_a_partition_aside() {
         let mut cert = signer(include_bytes!(
             "../../../../tests/fixtures/crl-leaf-issuer-alt.exe"
         ));
-        cert.tbs_certificate.issuer = x509_cert::name::Name::from_der(issuer).unwrap();
+        cert.tbs_certificate.issuer = crate::x509_model::Name::from_der(issuer).unwrap();
         let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
         extensions.retain(|e| e.extn_id.to_string() != "2.5.29.18");
         // A whole extension's value, or a name after an x400Address.
@@ -4081,7 +4148,7 @@ fn a_name_openssl_compares_more_loosely_does_not_set_a_partition_aside() {
         let mut crl = tbs(include_bytes!(
             "../../../../tests/fixtures/crl-issuer-idp-other-revoked.crl"
         ));
-        crl.issuer = x509_cert::name::Name::from_der(issuer).unwrap();
+        crl.issuer = crate::x509_model::Name::from_der(issuer).unwrap();
         crl.crl_extensions = Some(vec![crl_extension("2.5.29.28", true, &tlv(0x30, scope))]);
         let cert = signer_of(issuer, alternative, point);
         (
@@ -4343,8 +4410,10 @@ fn a_universal_string_issuer_matches_its_scope_names() {
     let restored = crate::universal_string::name_der(&universal.tbs_certificate.issuer).unwrap();
     assert_ne!(placeholder, restored);
     let as_extension_name =
-        <x509_cert::name::Name as ::der::Decode>::from_der(&placeholder).unwrap();
-    let scope = ScopeNames::from_iter([PointName::Directory(comparable(&as_extension_name))]);
+        <crate::x509_model::Name as ::der::Decode>::from_der(&placeholder).unwrap();
+    let scope = ScopeNames::from_iter([PointName::Directory(comparable(
+        &crate::x509_model::tests::as_x509_cert(&as_extension_name),
+    ))]);
     assert_eq!(
         listed_points::names_issuer(&scope, &universal, Reading::Own),
         Some(false)
@@ -4587,8 +4656,8 @@ fn only_a_differing_key_identifier_sets_a_failed_crl_aside() {
 
 #[test]
 fn a_failed_crl_naming_another_certificate_by_issuer_and_serial_is_set_aside() {
+    use crate::x509_model::Name;
     use core::str::FromStr;
-    use x509_cert::name::Name;
     let name = |text: &str| CanonicalName::new(Name::from_str(text).unwrap().to_der().unwrap());
     let issuer = IssuerKey {
         spki: Vec::new().into(),
@@ -5020,7 +5089,7 @@ fn of_another_keys_equally_new_crls_one_without_a_key_identifier_decides() {
     let named = [field(0xa1, &field(0xa4, &issuer)), field(0x82, &[0x7f; 20])].concat();
     let by_serial = edited(&by_key.bytes, |crl| {
         let extensions = crl.tbs_cert_list.crl_extensions.as_mut().unwrap();
-        extensions.retain(|held| held.extn_id != "2.5.29.35".parse().unwrap());
+        extensions.retain(|held| held.extn_id.to_string() != "2.5.29.35");
         extensions.push(crl_extension("2.5.29.35", false, &field(0x30, &named)));
     });
     assert!(by_key.order(&by_serial).is_lt());

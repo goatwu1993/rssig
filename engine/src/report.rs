@@ -10,6 +10,7 @@
         clippy::unreachable
     )
 )]
+use crate::x509_model::{Certificate, Name};
 use crate::{crypto::Hash, domain::*};
 use ::der::{Decode, Tagged};
 use alloc::{
@@ -22,7 +23,6 @@ use alloc::{
     vec::Vec,
 };
 use core::{cell::OnceCell, ops::Deref};
-use x509_cert::{Certificate, name::Name};
 
 /// A certificate with the bytes it was decoded from (PATH-031, LIB-T018).
 ///
@@ -203,7 +203,7 @@ impl Deref for DecodedCertificate {
 /// written `<oid>=#<value DER>` as x509-cert writes an unnamed one (PATH-033).
 pub(crate) fn name_display(name: &Name) -> String {
     use ::der::Encode;
-    let attribute = |atv: &x509_cert::attr::AttributeTypeAndValue| {
+    let attribute = |atv: &crate::x509_model::AttributeTypeAndValue| {
         let exact = crate::oid::dotted(&atv.oid);
         if crate::universal_string::is_placeholder(atv.value.tag()) {
             // x509-cert holds a UniversalString under a placeholder tag and would
@@ -214,8 +214,8 @@ pub(crate) fn name_display(name: &Name) -> String {
                 *first = crate::universal_string::UNIVERSAL_STRING;
             }
             format!("{exact}=#{}", hex(&value))
-        } else if exact == ::alloc::string::ToString::to_string(&atv.oid) {
-            atv.to_string()
+        } else if let Some(held) = atv.held().filter(|held| exact == held.oid.to_string()) {
+            held.to_string()
         } else {
             let value = atv.value.to_der().unwrap_or_default();
             format!("{exact}=#{}", hex(&value))
@@ -417,7 +417,7 @@ fn octet_name(octet: u8) -> String {
 }
 
 impl OidReport {
-    pub(crate) fn new(oid: &::der::asn1::ObjectIdentifier) -> Self {
+    pub(crate) fn new(oid: &impl AsRef<[u8]>) -> Self {
         Self::from_dotted(crate::oid::dotted(oid))
     }
 
@@ -445,7 +445,7 @@ impl OidReport {
 /// certificate does not carry it, or the reason it cannot be decoded
 /// (PATH-015). A repeat is one reason whatever its values, as PATH-014 names
 /// it first.
-fn decoded<T>(tbs: &x509_cert::TbsCertificate) -> Result<Option<(bool, T)>, UndecodedReason>
+fn decoded<T>(tbs: &crate::x509_model::TbsCertificate) -> Result<Option<(bool, T)>, UndecodedReason>
 where
     T: for<'a> Decode<'a> + ::der::oid::AssociatedOid,
 {
@@ -471,7 +471,7 @@ where
 /// [`crate::x509::Certificate`] both read through it, and through the two
 /// functions below, so they cannot differ.
 pub(crate) fn basic_constraints(
-    tbs: &x509_cert::TbsCertificate,
+    tbs: &crate::x509_model::TbsCertificate,
 ) -> Result<Option<BasicConstraintsReport>, UndecodedReason> {
     use x509_cert::ext::pkix::BasicConstraints;
     Ok(
@@ -485,7 +485,7 @@ pub(crate) fn basic_constraints(
 
 /// The keyUsage of `tbs`, as [`basic_constraints`] reads basicConstraints.
 pub(crate) fn key_usage(
-    tbs: &x509_cert::TbsCertificate,
+    tbs: &crate::x509_model::TbsCertificate,
 ) -> Result<Option<KeyUsageReport>, UndecodedReason> {
     use x509_cert::ext::pkix::KeyUsage;
     Ok(
@@ -502,13 +502,13 @@ pub(crate) fn key_usage(
 /// padded arc, makes the extension one that does not decode, as a purpose
 /// const-oid refuses does, rather than name another OID.
 pub(crate) fn extended_key_usage(
-    tbs: &x509_cert::TbsCertificate,
+    tbs: &crate::x509_model::TbsCertificate,
 ) -> Result<Option<EkuReport>, UndecodedReason> {
     use x509_cert::ext::pkix::ExtendedKeyUsage;
     let Some((critical, eku)) = decoded::<ExtendedKeyUsage>(tbs)? else {
         return Ok(None);
     };
-    if !eku.0.iter().all(crate::oid::is_der_oid) {
+    if !eku.0.iter().all(|oid| crate::oid::is_exact(oid.as_bytes())) {
         return Err(UndecodedReason::MalformedExtension);
     }
     Ok(Some(EkuReport {
@@ -598,7 +598,7 @@ impl CertificateReport {
     }
 }
 /// Each extension of `ext` as a report holds it, in their order.
-pub(crate) fn extensions(ext: &[x509_cert::ext::Extension]) -> Vec<ExtensionReport> {
+pub(crate) fn extensions(ext: &[crate::x509_model::Extension]) -> Vec<ExtensionReport> {
     ext.iter()
         .map(|e| ExtensionReport {
             oid: crate::oid::dotted(&e.extn_id),
@@ -619,6 +619,9 @@ pub(crate) fn extensions(ext: &[x509_cert::ext::Extension]) -> Vec<ExtensionRepo
 pub(crate) const FAILURE_CRL_ENTRIES: usize = 16;
 /// Extensions of one such entry.
 const FAILURE_ENTRY_EXTENSIONS: usize = 3;
+/// Octets of its id written in full: const-oid holds no more, and the 18 KiB
+/// of CRL-065 are of entries of three such.
+const FAILURE_ENTRY_OID: usize = 39;
 /// Octets of an entry's extension value written in full.
 const FAILURE_ENTRY_VALUE: usize = 32;
 /// Octets of DER of the CRL's issuer name written in full.
@@ -633,9 +636,9 @@ fn omitted(all: usize, kept: usize) -> Option<u64> {
 }
 
 /// The first `count` of `ext` as a failure holds them, a value over `value`
-/// octets by its length and digest, and how many more there are.
+/// octets and a long id by its length and digest, and how many more there are.
 fn failure_extensions(
-    ext: Option<&Vec<x509_cert::ext::Extension>>,
+    ext: Option<&Vec<crate::x509_model::Extension>>,
     count: usize,
     value: usize,
 ) -> (Vec<FailureExtensionReport>, Option<u64>) {
@@ -646,8 +649,11 @@ fn failure_extensions(
         .map(|e| {
             let octets = e.extn_value.as_bytes();
             let (value_der_hex, cut) = short_or_digest(octets, value);
+            let (oid, long) = short_or_digest(e.extn_id.as_bytes(), FAILURE_ENTRY_OID);
             FailureExtensionReport {
-                oid: crate::oid::dotted(&e.extn_id),
+                oid: oid.map(|oid| crate::oid::dotted(&oid)),
+                oid_length: long.as_ref().map(|(length, _)| *length),
+                oid_sha256: long.map(|(_, sha256)| sha256),
                 critical: e.critical,
                 value_der_hex: value_der_hex.map(hex),
                 value_length: cut.as_ref().map(|(length, _)| *length),
@@ -676,7 +682,7 @@ impl RevokedCertificateReport {
     /// listing it rests on (CRL-065). A CRL may list a serial more than once
     /// (CRL-064).
     pub(crate) fn listing<'a>(
-        entries: impl Iterator<Item = (&'a x509_cert::crl::RevokedCert, i64)>,
+        entries: impl Iterator<Item = (&'a crate::x509_model::RevokedCert, i64)>,
     ) -> Vec<Self> {
         entries
             .take(FAILURE_CRL_ENTRIES)
@@ -701,7 +707,7 @@ impl NamedCrl {
     /// The name of a CRL of `name`, whose DER is `issuer`, and of `dates`,
     /// whose own DER has the SHA-256 `sha256`, in hex.
     pub(crate) fn of(
-        name: &x509_cert::name::Name,
+        name: &crate::x509_model::Name,
         dates: crate::early_time::CrlDates,
         sha256: String,
         issuer: &[u8],

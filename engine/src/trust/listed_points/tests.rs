@@ -13,11 +13,11 @@ use crate::trust::loaded_crl::tests::fresh_crl_scope as fresh;
 use crate::trust::revocation::tests::{at, reason};
 use crate::trust::rssig_path::tests::forge::{self, tlv};
 use crate::trust::*;
+use crate::x509_model::Extension;
+use crate::x509_model::RevokedCert;
 use ::der::{Decode, Encode};
 use alloc::format;
 use listed_points::MAX_RELATIVE_POINTS;
-use x509_cert::crl::RevokedCert;
-use x509_cert::ext::Extension;
 
 const AT: u64 = 1_800_000_000;
 /// The most octets a certificate may be, header included
@@ -683,10 +683,10 @@ fn too_many_relative_points_fail_a_certificate_beside_other_crls() {
     let new_partition = dated(AT + 50, AT + 1000);
     // As stuck a failure as the cap's own, which is the one reported.
     let unsupported = {
-        let mut crl = x509_cert::crl::CertificateList::from_der(&full).unwrap();
+        let mut crl = crate::x509_model::CertificateList::from_der(&full).unwrap();
         let sha1 = ::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.4.1");
-        crl.signature_algorithm.oid = sha1;
-        crl.tbs_cert_list.signature.oid = sha1;
+        crl.signature_algorithm.oid = sha1.into();
+        crl.tbs_cert_list.signature.oid = sha1.into();
         crl.to_der().unwrap()
     };
     let capped = "certificate_distribution_points";

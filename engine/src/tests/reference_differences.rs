@@ -52,7 +52,7 @@ fn utf8_name(text: &str) -> Vec<u8> {
     common_name(0x0c, text.as_bytes())
 }
 fn p256_key(key: &SigningKey) -> Vec<u8> {
-    SubjectPublicKeyInfoOwned::from_key(*key.verifying_key())
+    SubjectPublicKeyInfo::from_key(*key.verifying_key())
         .unwrap()
         .to_der()
         .unwrap()
@@ -466,7 +466,7 @@ pub(super) fn write(out: &mut Generated) {
         ),
         // PATH-033: a noncritical extension 1.2.3, an OID of two octets.
         (
-            "bad-difference-leaf-extension-oid-short.exe",
+            "good-difference-leaf-extension-oid-short.exe",
             vec![extension(&[42, 3], false, vec![5, 0])],
         ),
         // CRL-010.

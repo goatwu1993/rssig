@@ -2419,7 +2419,7 @@ fn a_damaged_tsa_root_sets_a_signature_aside_before_its_path() {
     clean.tbs_certificate.subject = Name::from_str("CN=root of the tsa alone").unwrap();
     clean.tbs_certificate.issuer = clean.tbs_certificate.subject.clone();
     clean.tbs_certificate.subject_public_key_info =
-        SubjectPublicKeyInfoOwned::from_key(*root_key.verifying_key()).unwrap();
+        SubjectPublicKeyInfo::from_key(*root_key.verifying_key()).unwrap();
     let mut tsa = tsa_identity();
     tsa.cert.tbs_certificate.issuer = clean.tbs_certificate.subject.clone();
     let signature: p256::ecdsa::Signature =

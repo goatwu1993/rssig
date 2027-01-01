@@ -13,22 +13,18 @@
 //! decoded time has no room to tell the two apart. So a certificate's validity
 //! is read here alone, with the octets the certificate was decoded from
 //! (`dates`), and an encoding of it gets its digits back from them
-//! (`restore`): `a_validity_is_read_only_here`, in `tests/certificate_oids.rs`. The library's
-//! `parse::CertificateChoice::x509()` hands the decoded certificate out with
-//! the stand-in in it (docs/library.md).
+//! (`restore`): `a_validity_is_read_only_here`, in `tests/certificate_oids.rs`.
 //!
 //! A CRL's thisUpdate, nextUpdate and revocationDates are read so too, each
 //! with the octets the CRL was decoded from (`crl_dates`, `early_entries`,
 //! `revocation_date`): `a_crls_dates_are_read_only_here`, in the same file.
+#[cfg(feature = "verify-core")]
+use crate::x509_model::{Certificate, RevokedCert, TbsCertList};
 use alloc::borrow::Cow;
 #[cfg(feature = "verify-core")]
 use alloc::vec::Vec;
 #[cfg(feature = "verify-core")]
-use x509_cert::{
-    Certificate,
-    crl::{RevokedCert, TbsCertList},
-    time::Time,
-};
+use x509_cert::time::Time;
 
 use crate::der::{Node, take};
 

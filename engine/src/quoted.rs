@@ -31,8 +31,9 @@ mod members {
     use crate::{
         crypto::Hash,
         domain::{DigestAlgorithm, hex},
+        x509_model::Oid,
     };
-    use alloc::string::String;
+    use alloc::{format, string::String};
     use serde_json::{Value, json};
 
     /// Octets of a digest or an OID written in full: the longest digest,
@@ -46,6 +47,25 @@ mod members {
     /// A value by its length and SHA-256 alone.
     pub(crate) fn measured(octets: &[u8]) -> Value {
         json!({"length": octets.len(), "sha256": sha256(octets)})
+    }
+
+    /// The OID of an extension, dotted when its octets are at most [`SHORT`].
+    pub(crate) fn oid(oid: &Oid) -> Value {
+        if oid.as_bytes().len() > SHORT {
+            measured(oid.as_bytes())
+        } else {
+            crate::oid::dotted(oid).into()
+        }
+    }
+
+    /// [`oid`] in a message.
+    pub(crate) fn oid_in_words(oid: &Oid) -> String {
+        let octets = oid.as_bytes();
+        if octets.len() > SHORT {
+            format!("({} octets of SHA-256 {})", octets.len(), sha256(octets))
+        } else {
+            crate::oid::dotted(oid)
+        }
     }
 
     /// `octets` as hex when they are at most `most`.

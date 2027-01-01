@@ -65,7 +65,7 @@ fn of_purposes(purposes: &[Vec<u8>]) -> Vec<u8> {
         tbs.extensions
             .as_mut()
             .unwrap()
-            .push(x509_cert::ext::Extension {
+            .push(crate::x509_model::Extension {
                 extn_id: "2.5.29.37".parse().unwrap(),
                 critical: false,
                 extn_value: ::der::asn1::OctetString::new(tlv(0x30, &list)).unwrap(),
