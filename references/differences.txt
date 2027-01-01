@@ -444,8 +444,6 @@ path-033-crl-with-a-wide-arc-extension-id-revokes-beside-a-good-crl certificate_
 path-034-bad-leaf-universal-strings-in-one-rdn malformed_cms accept accept PATH-034 PATH-T050
 path-045-bad-leaf-unique-id-unused-bits certificate_chain_invalid accept accept PATH-045
 path-045-bad-tsa-unique-id-unused-bits certificate_chain_invalid accept accept PATH-045
-path-048-bad-leaf-name-attribute-repeated malformed_cms accept accept PATH-048 PATH-T087
-path-048-bad-leaf-name-attribute-repeated-integrity-only malformed_cms accept accept PATH-048 PATH-T087
 path-051-a-fetched-crl-with-a-visible-string-of-another-issuer-leaves-status-unknown revocation_unknown accept accept PATH-051
 path-051-a-fetched-revoking-crl-with-a-visible-string-leaves-status-unknown revocation_unknown accept accept PATH-051
 policy-001-all-rejects-a-sha1-primary-without-allow-sha1 weak_algorithm accept accept ALG-001

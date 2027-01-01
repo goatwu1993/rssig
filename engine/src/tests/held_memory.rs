@@ -37,6 +37,9 @@ pub(super) enum Shape {
     ShortPairs,
     /// `Rdns` of a type of 23 octets, the fewest not held in place: 31 octets.
     LongRdns,
+    /// One RDN of one attribute again and again, of a type of one octet and no
+    /// value, the shortest: 7 octets (PATH-048).
+    Repeats,
     /// Extensions of a three-octet type and no value: 9 octets.
     Extensions,
     /// Extensions of a one-octet type and no value: 7 octets.
@@ -49,7 +52,7 @@ pub(super) enum Shape {
     /// octets.
     Uris,
 }
-pub(super) const SHAPES: [Shape; 13] = [
+pub(super) const SHAPES: [Shape; 14] = [
     Shape::Rdns,
     Shape::EmptyCns,
     Shape::Cns,
@@ -58,6 +61,7 @@ pub(super) const SHAPES: [Shape; 13] = [
     Shape::ShortRdns,
     Shape::ShortPairs,
     Shape::LongRdns,
+    Shape::Repeats,
     Shape::Extensions,
     Shape::ShortExtensions,
     Shape::LongExtension,
@@ -88,7 +92,11 @@ fn long_name(shape: Shape, mark: &str, octets: usize) -> Vec<u8> {
         _ => vec![0x31, 9, 0x30, 7, 6, 3, 0x55, 4, 3, 0x0c, 0],
     };
     let own = forge::name(mark);
-    tlv(0x30, &[&own[2..], &one.repeat(octets / one.len())].concat())
+    let filled = match shape {
+        Shape::Repeats => tlv(0x31, &[0x30, 5, 6, 1, 0x2a, 5, 0].repeat(octets / 7)),
+        _ => one.repeat(octets / one.len()),
+    };
+    tlv(0x30, &[&own[2..], &filled].concat())
 }
 
 /// A cRLDistributionPoints of one point that names `octets / 4` distinct URIs.
@@ -1191,7 +1199,7 @@ impl Room {
     fn name(&mut self, name: Name) {
         self.list(&name.0, "a decoded name");
         for rdn in name.0 {
-            let attributes = rdn.0.into_vec();
+            let attributes = rdn.0;
             self.list(&attributes, "a decoded RDN");
             self.0 += attributes
                 .iter()
@@ -1248,11 +1256,12 @@ impl Room {
 #[test]
 fn what_is_decoded_and_reported_holds_no_room_to_spare() {
     // The most found are 8.8 and 17.7 times, on a 64-bit target, but for a
-    // report of `Pairs`, 18.4, and of types of one octet, 18.8 (LIMIT-T056,
-    // ALG-T009).
+    // report of `Pairs`, 18.4, of types of one octet, 18.8 (LIMIT-T056,
+    // ALG-T009), and of `Repeats`, 19.8 (PATH-048).
     let decoded_times = 9;
     let reported_times = |shape| match shape {
         Shape::Pairs | Shape::ShortRdns | Shape::ShortPairs => 19,
+        Shape::Repeats => 20,
         _ => 18,
     };
     let held = |what: &str, room: Room, octets: usize, times: usize| {
@@ -1291,7 +1300,7 @@ fn what_is_decoded_and_reported_holds_no_room_to_spare() {
         room.extensions(tbs.extensions);
         held(&format!("{shape:?}"), room, der.len(), decoded_times);
     }
-    let fillings = SHAPES[..8].iter().map(|shape| Filling::Issuer(*shape));
+    let fillings = SHAPES[..9].iter().map(|shape| Filling::Issuer(*shape));
     for filling in fillings.chain([
         Filling::Entries,
         Filling::Reasons,
@@ -2107,6 +2116,7 @@ fn held_memory_figures() {
         Shape::ShortRdns,
         Shape::ShortPairs,
         Shape::LongRdns,
+        Shape::Repeats,
     ] {
         inputs.push((
             format!("(b) 64 chains of 7, {shape:?}"),
@@ -2141,6 +2151,7 @@ fn held_memory_figures() {
         Shape::ShortRdns,
         Shape::ShortPairs,
         Shape::LongRdns,
+        Shape::Repeats,
         Shape::Extensions,
         Shape::ShortExtensions,
     ] {
@@ -2202,6 +2213,9 @@ fn held_memory_figures() {
         (1, 8_000_000, Filling::Issuer(Shape::ShortPairs)),
         (3, 8_000_000, Filling::Issuer(Shape::ShortPairs)),
         (3, 8_000_000, Filling::Issuer(Shape::LongRdns)),
+        (62, ROOM, Filling::Issuer(Shape::Repeats)),
+        (1, 8_000_000, Filling::Issuer(Shape::Repeats)),
+        (3, 8_000_000, Filling::Issuer(Shape::Repeats)),
         (3, 8_000_000, Filling::Extension),
         // The names of an extension (LIMIT-T054): of one CRL, as reading each
         // is over before the next. A list that doubles its room holds the most
@@ -2250,6 +2264,7 @@ fn held_memory_figures() {
         Shape::ShortRdns,
         Shape::ShortPairs,
         Shape::LongRdns,
+        Shape::Repeats,
     ] {
         for megabytes in [20, 32, 48, 127] {
             inputs.push((

@@ -79,7 +79,7 @@ impl TryFrom<Vec<AttributeTypeAndValue>> for RelativeDistinguishedName {
     type Error = Error;
 
     fn try_from(attributes: Vec<AttributeTypeAndValue>) -> Result<Self, Error> {
-        SetOfVec::try_from(attributes).map(Self)
+        Self::of(attributes)
     }
 }
 
@@ -260,7 +260,8 @@ fn read<T: for<'a> Decode<'a> + Encode>(der: &[u8]) -> Result<Vec<u8>, Error> {
 /// PATH-033 (ALG-T009): what x509-cert reads the model reads and writes alike,
 /// and what x509-cert refuses it refuses for the same reason,
 /// but for an OID: it refuses a padded one x509-cert reads, and reads a valid
-/// one x509-cert refuses. Over each certificate and CRL fixture, and over two
+/// one x509-cert refuses; and for an RDN that repeats an attribute, which it
+/// reads (PATH-048). Over each certificate and CRL fixture, and over two
 /// of them with each octet changed and cut at each octet.
 #[test]
 fn the_model_reads_what_x509_cert_reads() {
@@ -283,6 +284,7 @@ fn the_model_reads_what_x509_cert_reads() {
         pairs.into_iter().fold(false, |any, (model, x509_cert)| {
             match (&model, &x509_cert) {
                 (Err(error), _) | (_, Err(error)) if malformed(error) => {}
+                (_, Err(error)) if error.kind() == ErrorKind::SetDuplicate => {}
                 _ => {
                     let kind = |error: Error| error.kind();
                     let (model, x509_cert) = (model.clone(), x509_cert.clone());

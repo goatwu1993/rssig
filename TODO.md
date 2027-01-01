@@ -219,9 +219,6 @@ that.
   PATH-033, PATH-034 and PATH-037 sit after Observed entries in tier 3. A reindex PR renumbers them,
   their cases, fixtures and tests; a reindex is the agent's call, decided and reported (AGENTS.md,
   "Ask the owner first"). Found in PR #319's review (round 4).
-- [ ] **PATH-T087** fix: Decide whether a name whose RDN repeats an attribute is read (owner decision: it accepts more).
-  rssig refuses such a certificate or CRL as it is decoded (PATH-048); OpenSSL and Bouncy Castle keep every member and
-  read it. TSA-006 refuses the same in a TSTInfo's `tsa` name. Recommended: read all three as both references do.
 - [ ] **PATH-T088** test: Pin a file whose first path, inside an email constraint, fails later.
   PR #478, from reading the code: that path is now chosen first, so its later failure rejects a file that another path
   would verify (PATH-009, PATH-022). No case shows it.

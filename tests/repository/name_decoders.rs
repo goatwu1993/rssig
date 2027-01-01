@@ -150,11 +150,11 @@ const LISTED: [(&str, &str); 34] = [
     ("set_order::judged_as", "<R as Decode<'_>>::from_der"),
     ("set_order::read_each", "<T as Decode<'_>>::decode::<R>"),
     (
-        "set_order::read_name",
-        "<ContextSpecific<Each<RelativeDistinguishedName>> as Decode<'_>>::decode::<R>",
+        "set_order::read_name_of",
+        "<ContextSpecific<Each<N>> as Decode<'_>>::decode::<R>",
     ),
     (
-        "set_order::read_name",
+        "set_order::read_name_of",
         "<GeneralName as Decode<'_>>::decode::<R>",
     ),
     (
