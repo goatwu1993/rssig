@@ -72,7 +72,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-045](#path-045-a-unique-identifier-in-a-certificate-or-root-is-read-and-ignored) | A unique identifier in a certificate or root is read and ignored | Decided | acceptance |
 | [PATH-046](#path-046-a-signer-that-asserts-keycertsign-and-is-not-a-ca-verifies) | A signer that asserts keyCertSign and is not a CA verifies | Decided | acceptance |
 | [PATH-047](#path-047-a-subjectaltnames-criticality-is-not-judged-nor-its-dnsname-text-without-a-constraint) | A subjectAltName's criticality is not judged, nor its dNSName text without a constraint | Decided | acceptance |
-| [PATH-048](#path-048-a-certificate-or-crl-with-an-rdn-that-repeats-an-attribute-is-refused) | A certificate or CRL with an RDN that repeats an attribute is refused | Observed | acceptance |
+| [PATH-048](#path-048-a-certificate-or-crl-with-an-rdn-that-repeats-an-attribute-is-read) | A certificate or CRL with an RDN that repeats an attribute is read | Decided | acceptance |
 | [PATH-049](#path-049-a-certificate-with-a-stray-field-after-its-key-is-refused) | A certificate with a stray field after its key is refused | Decided | acceptance |
 | [PATH-050](#path-050-a-path-certificate-with-an-empty-issuer-name-fails-the-path) | A path certificate with an empty issuer name fails the path | Decided | acceptance |
 | [PATH-051](#path-051-a-certificate-or-crl-with-a-visiblestring-in-its-issuer-or-subject-is-refused) | A certificate or CRL with a VisibleString in its issuer or subject is refused | Decided | acceptance |
@@ -1439,27 +1439,35 @@ address's is, fails the path.
 - **Unit tests:** `a_dns_name_with_an_underscore_or_an_address_is_read_under_a_constraint`
   in `engine/src/trust/rssig_path/tests.rs`.
 
-### PATH-048: A certificate or CRL with an RDN that repeats an attribute is refused
+### PATH-048: A certificate or CRL with an RDN that repeats an attribute is read
 
 A certificate whose issuer or subject, or a CRL whose issuer, holds an RDN with
 the same attribute twice, its type and its value the same octet for octet, is
-refused as it is decoded, whatever the order of the RDN's attributes. Two values
-of one type are no repeat.
+read, and every member is kept. So is a token's TSTInfo `tsa` name (TSA-006) and
+an issuer of its signing certificate attribute (TSA-011). A name that holds the
+attribute once is another name (PATH-037, CRL-041). In a name of a certificate's
+extension a repeat does not decode (PATH-013).
 
-- **Status:** Observed
-- **Decided by:** —
+- **Status:** Decided
+- **Decided by:** owner, PR #594 (2027-01-01, PATH-T087, in the Claude
+  conversation, "Read certificate, CRL, token names (Recommended)")
 - **Pins:** acceptance
 - **Sources:**
-  - `der` 0.7.10, which x509-cert decodes a name with, refuses a SET OF with two
-    equal members (`src/asn1/set_of.rs`, `ErrorKind::SetDuplicate`).
-  - rssig rejects more than both references, which keep every member: OpenSSL
-    3a3f1356 pushes each one it reads (`crypto/asn1/tasn_dec.c:662-692`), and
-    Bouncy Castle e03fee0b makes the set of all it reads
-    (`ASN1InputStream.java:215-216`, `DLSet.java:70-96`).
-  - Written argument: reading such a name accepts more, so it is the owner's to
-    decide. TSA-006 has the same refusal for a TSTInfo `tsa` name.
+  - Both references keep every member: OpenSSL 3a3f1356 pushes each one it reads
+    (`crypto/asn1/tasn_dec.c:662-692`) and compares them all
+    (`crypto/x509/x_name.c:316-401`); Bouncy Castle e03fee0b makes the set of
+    all it reads (`ASN1InputStream.java:215-216`, `DLSet.java:70-96`) and compares
+    RDNs of one size member by member (`IETFUtils.java:646-670`).
+  - RFC 5280 section 4.1.2.4 asks of an RDN only `SET SIZE (1..MAX)`. X.501 and
+    X.690 were not read.
+  - Until then `der` 0.7.10 decided, whose SET OF refuses two equal members
+    (`src/asn1/set_of.rs`, `ErrorKind::SetDuplicate`), as it does in an extension.
 - **Unit tests:** `what_is_put_in_order_decodes_as_what_was_written` in
-  `engine/src/tests/set_order.rs`.
+  `engine/src/tests/set_order.rs`;
+  `a_tsa_name_that_repeats_an_attribute_matches_such_a_subject` in
+  `engine/src/tests/timestamp_structure.rs`;
+  `an_issuer_that_repeats_an_attribute_names_such_a_certificate` in
+  `engine/src/tests/signing_certificates.rs`.
 
 ### PATH-049: A certificate with a stray field after its key is refused
 
@@ -3281,7 +3289,8 @@ CRL-060), and a key or signature of such an algorithm verifies nothing.
   - Written argument: one boundary, `oid::certificate_from_der` and
     `oid::crl_from_der`, so that no certificate or CRL is decoded without the
     check; a source scan pins that nothing else decodes one. Its types differ
-    from x509-cert's in the OID alone, so that no other reading moves.
+    from x509-cert's in the OID and in an RDN that repeats an attribute
+    (PATH-048), so that no other reading moves.
 - **Note:** The OIDs inside the value of a certificate's extension but for a policy's, a TSTInfo
   `tsa` name or an ESSCertID's issuer are still read with x509-cert's types, where
   they are used, and so is a CRL's authorityKeyIdentifier; a CRL can go unused for
@@ -3295,7 +3304,7 @@ CRL-060), and a key or signature of such an algorithm verifies nothing.
 - **Unit tests:**
   `a_certificate_oid_is_read_exactly_or_refused_at_every_position`,
   `a_crl_oid_is_read_exactly_or_refused_at_every_position`,
-  `a_repeat_of_an_oid_const_oid_refuses_is_a_repeat` (an attribute; an
+  `a_repeat_of_an_oid_const_oid_refuses_is_read` (an attribute; an
   extension in `a_repeat_of_any_extension_is_found_and_reported_first`,
   `engine/src/trust/extensions/tests.rs`),
   `every_fixture_certificate_and_crl_that_decodes_is_read_except_the_padded_ones`,
@@ -3704,7 +3713,7 @@ UTF8String) are now accepted, as PKITS expects
     OpenSSL's canonical form (`crypto/x509/x_name.c:316-372`), so to OpenSSL a
     name holding one is the name without it; to rssig it is an RDN, so such a
     name matches only a name with the same empty RDNs: rssig rejects more, on a
-    path as above. An RDN that repeats an attribute is refused: PATH-048.
+    path as above. An RDN that repeats an attribute keeps each, as OpenSSL's does: PATH-048.
 - **Unit tests:** `names_that_do_not_encode_are_not_the_same`,
   `a_certificate_whose_names_differ_only_in_ascii_case_is_self_issued` and
   `crl_008_compares_issuer_names_as_crl_041_matches_them`

@@ -19,10 +19,12 @@ enum Order {
     Reversed,
     /// Neither, as a sort may find a reversed run at once.
     Shuffled,
+    /// One member again and again (PATH-048).
+    Alike,
 }
 
-/// `count` attributes in one RDN, none alike, of 9 octets each: the fewest that
-/// decode, a type of three octets and an empty value.
+/// `count` attributes in one RDN, none alike but in `Order::Alike`, of 9 octets
+/// each: a type of three octets and an empty value.
 fn wide_rdn(count: usize, order: Order) -> Vec<u8> {
     let attribute = |n: usize| {
         let n = match order {
@@ -30,6 +32,7 @@ fn wide_rdn(count: usize, order: Order) -> Vec<u8> {
             Order::Reversed => count - 1 - n,
             // A prime over every count, so each member comes once.
             Order::Shuffled => n * 7_368_787 % count,
+            Order::Alike => 0,
         };
         // Each octet of the type is an arc or two of its own, so that these
         // are in DER order as `n` is.
@@ -44,8 +47,9 @@ fn wide_rdn(count: usize, order: Order) -> Vec<u8> {
     tlv(0x31, &(0..count).flat_map(attribute).collect::<Vec<_>>())
 }
 
-/// An RDN of `count` attributes of 9 to 69 octets, none alike, whose order by
-/// length, which DER's is, is another than their contents' order.
+/// An RDN of `count` attributes of 9 to 69 octets, whose order by length, which
+/// DER's is, is another than their contents' order. None are alike but in
+/// `Order::Alike`, whose are of the middle length.
 fn mixed_rdn(count: usize, order: Order) -> Vec<u8> {
     let attribute = |n: usize| {
         let kind = [
@@ -61,6 +65,7 @@ fn mixed_rdn(count: usize, order: Order) -> Vec<u8> {
     match order {
         Order::Der => {}
         Order::Reversed => attributes.reverse(),
+        Order::Alike => attributes = vec![attributes[count / 2].clone(); count],
         Order::Shuffled => {
             attributes = (0..count)
                 .map(|n| attributes[n * 7_368_787 % count].clone())
@@ -456,22 +461,31 @@ fn what_is_put_in_order_decodes_as_what_was_written() {
         }
     }
     assert!(committed > 100, "{committed}");
-    // A repeat is refused in a certificate and in a CRL, in order or not.
+    // A repeat is read in a certificate and in a CRL, in order or not, and each
+    // attribute written back in DER order (PATH-048).
     for attributes in orders(&inputs[3]) {
         let rdn = attributes.concat();
-        let repeated = Some(::der::ErrorKind::SetDuplicate);
+        let in_order = {
+            let mut attributes = attributes.to_vec();
+            attributes.sort();
+            name_of(&attributes.concat())
+        };
+        let written =
+            |name: &crate::x509_model::Name| crate::universal_string::name_der(name).unwrap();
         // The issuer alone, and the subject alone.
         for field in [3, 5] {
             let certificate = with_fields(publisher(), |tbs| tbs[field] = name_of(&rdn));
-            let certificate = crate::oid::certificate_from_der(&certificate);
-            let kind = certificate.err().and_then(|error| match error {
-                crate::parse::CertificateError::Der(error) => Some(error.kind()),
-                crate::parse::CertificateError::Limit(_) => None,
-            });
-            assert_eq!(kind, repeated, "field {field}");
+            let certificate = crate::oid::certificate_from_der(&certificate).unwrap();
+            let tbs = &certificate.tbs_certificate;
+            let name = if field == 3 {
+                &tbs.issuer
+            } else {
+                &tbs.subject
+            };
+            assert_eq!(written(name), in_order, "field {field}");
         }
-        let crl = crate::oid::crl_from_der(&places()[1].2(&rdn));
-        assert_eq!(crl.err().map(|error| error.kind()), repeated);
+        let crl = crate::oid::crl_from_der(&places()[1].2(&rdn)).unwrap();
+        assert_eq!(written(&crl.tbs_cert_list.issuer), in_order);
     }
     // Beside a UniversalString, which is re-tagged in the same copy: the name
     // is read, and written again as it was but for its order.
@@ -922,11 +936,20 @@ fn set_order_figures() {
             tm(NOW - 100).to_der().unwrap(),
             tlv(0xa0, &name),
         ]);
-        let token = token_signer_info(&tsa, &info, vec![], vec![]);
         let der = tsa.cert.to_der().unwrap();
         let der = rewritten(&der, &tsa.root_key, |tbs| {
-            extend(tbs, [0x55, 0x1d, 0x11], &tlv(0x30, &name));
+            match order {
+                // No extension is read whose name repeats an attribute.
+                // A subject costs a path more, so compare the time with that of
+                // another order put here, not with the other rows.
+                Order::Alike => tbs[5] = wide_name(count, order),
+                _ => extend(tbs, [0x55, 0x1d, 0x11], &tlv(0x30, &name)),
+            }
         });
+        // The token names that certificate (TSA-011).
+        let named = seq(&[tlv(4, &crypto::Hash::Sha256.digest(&der))]);
+        let named = attr(cms::SIGNING_CERTIFICATE_V2, seq(&[seq(&[named])]));
+        let token = signer_info(&tsa, &info, Some(cms::TST_INFO), vec![named], vec![]);
         let token = signed_data_parts(
             &[sha256_alg()],
             seq(&[oid(cms::TST_INFO), tlv(0xa0, &tlv(4, &info))]),
@@ -1038,8 +1061,12 @@ fn set_order_figures() {
                     root: id.root.clone(),
                 };
                 // The SignerInfo spells the issuer in DER order (CMS-003).
+                let spelled = match order {
+                    Order::Alike => order,
+                    _ => Order::Der,
+                };
                 named.cert.tbs_certificate.issuer =
-                    crate::x509_model::Name::from_der(&wide_name(count, Order::Der)).unwrap();
+                    crate::x509_model::Name::from_der(&wide_name(count, spelled)).unwrap();
                 of_pe(
                     &pe_signed(&named, &[signer, ca], vec![]),
                     Some(&trust()),
@@ -1132,7 +1159,7 @@ fn set_order_figures() {
             CERTIFICATE,
             &|count, order| stamped(count, order, false),
         ),
-        ("the same, integrity only", 24_000, &|count, order| {
+        ("a token's tsa, integrity only", 24_000, &|count, order| {
             stamped(count, order, true)
         }),
         (
@@ -1209,13 +1236,23 @@ fn set_order_figures() {
         | "a CRL's widest issuing point" => {
             "good; CRL is scoped to a distribution point that the certificate does not list"
         }
-        "a CRL's authority key's issuer" => {
-            "good; unsupported or malformed CRL: the CRL's extensions are malformed"
-        }
+        "a CRL's authority key's issuer" => "good; good",
         _ => "good",
     };
     // Each in a process of its own, for its peak memory.
-    const ORDERS: [Order; 3] = [Order::Der, Order::Reversed, Order::Shuffled];
+    const ORDERS: [Order; 4] = [Order::Der, Order::Reversed, Order::Shuffled, Order::Alike];
+    // What holds the name in an extension, or reads it by `der`'s own SET OF,
+    // refuses a repeat (PATH-048).
+    let refuses_alike = |what: &str| {
+        let held = [
+            "issuing point",
+            "a signer's",
+            "key's",
+            "cRLIssuer",
+            "relative",
+        ];
+        what.contains("SetOfVec") || held.iter().any(|held| what.contains(held))
+    };
     if let Some(row) = given_row() {
         let (what, count, read) = rows[row / ORDERS.len()];
         let order = ORDERS[row % ORDERS.len()];
@@ -1231,10 +1268,48 @@ fn set_order_figures() {
     }
     let rows: Vec<_> = rows
         .iter()
-        .flat_map(|(what, ..)| ORDERS.map(|order| format!("{what}, {order:?}")))
+        .flat_map(|(what, ..)| ORDERS.map(|order| (*what, order)))
         .enumerate()
+        .filter(|(_, (what, order))| *order != Order::Alike || !refuses_alike(what))
+        .map(|(row, (what, order))| (row, format!("{what}, {order:?}")))
         .collect();
     each_row("tests::set_order::set_order_figures", &rows);
+}
+
+/// PATH-048, PATH-013: a name that repeats an attribute fails the path when a
+/// certificate's extension holds it, where the same name of two attributes that
+/// differ does not.
+#[test]
+fn an_extension_whose_name_repeats_an_attribute_fails_the_path() {
+    let id = identity();
+    let (publisher, root) = (id.cert.to_der().unwrap(), id.root.to_der().unwrap());
+    let subject_names = |name| seq(&[name]);
+    let constraints = |name| seq(&[tlv(0xa1, &seq(&[name]))]);
+    let points = |name| seq(&[seq(&[dp_full_name(&[name])])]);
+    let authority = |name: Vec<u8>| seq(&[tlv(0xa1, &name), vec![0x82, 1, 1]]);
+    type Holding<'a> = &'a dyn Fn(Vec<u8>) -> Vec<u8>;
+    let extensions: [(u8, Holding<'_>); 4] = [
+        (0x11, &subject_names),
+        (0x1e, &constraints),
+        (0x1f, &points),
+        (0x23, &authority),
+    ];
+    for (id_of, value) in extensions {
+        let judged = |order| {
+            let value = value(wide_directory(2, order));
+            let signer = rewritten(&publisher, &id.root_key, |tbs| {
+                extend(tbs, [0x55, 0x1d, id_of], &value);
+            });
+            let file = pe_holding(&[signer, root.clone()], vec![]);
+            said(verify_pe(&file, &opts(Some(&trust()), false)))
+        };
+        assert_eq!(judged(Order::Der), "good", "{id_of:#x}");
+        let repeated = judged(Order::Alike);
+        assert!(
+            repeated.contains("does not decode"),
+            "{id_of:#x}: {repeated}"
+        );
+    }
 }
 
 /// Two spare certificates of the issuers the widest rows of

@@ -354,6 +354,27 @@ fn a_signing_certificate_v2_names_its_digest_algorithm() {
     assert!(v1.unwrap().contains("signingCertificate is malformed"));
 }
 
+/// PATH-048: an ID's issuer that repeats an attribute names a certificate whose
+/// issuer does too, and none whose issuer holds it once; nor the other way.
+#[test]
+fn an_issuer_that_repeats_an_attribute_names_such_a_certificate() {
+    use crate::verify::timestamp::{fuzz_certificate, fuzz_signing_certificate};
+    let attribute = seq(&[oid(&[85, 4, 3]), tlv(0x0c, b"x")]);
+    let name = |count| seq(&[tlv(0x31, &attribute.repeat(count))]);
+    for held in [1, 2] {
+        let cert = fuzz_certificate(&name(held), &[]).unwrap();
+        let digest = Hash::Sha256.digest(cert.der());
+        for listed in [1, 2] {
+            let issuer = directory(&name(listed));
+            let serial = cert.tbs_certificate.serial_number.to_der().unwrap();
+            let value = seq(&[seq(&[id(&digest, &issuer_serial(&[issuer], &serial))])]);
+            // By the first attribute's SHA-1 it names none.
+            let named = fuzz_signing_certificate(&[name(held), value].concat());
+            assert_eq!(named, Some([false, held == listed]), "{held} {listed}");
+        }
+    }
+}
+
 #[test]
 fn the_fuzz_input_of_a_signing_certificate_reaches_the_comparison() {
     // What the `match_signing_certificate` target runs: a Name, then the value.

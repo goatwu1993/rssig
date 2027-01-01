@@ -352,8 +352,8 @@ them:
 an x400Address must be DER at every depth; a dNSName, rfc822Name or URI must be
 IA5; an ediPartyName's DirectoryString has no BMPString or UniversalString; an
 OID (an otherName's type-id, a registeredID) has at most 39 bytes and no arc
-above 2^32-1 (so a `2.25.<UUID>` OID fails); and an RDN cannot repeat an
-attribute. The unit tests pin these; the list is not exhaustive.
+above 2^32-1 (so a `2.25.<UUID>` OID fails); and, in the subjectAltName alone,
+an RDN cannot repeat an attribute (PATH-048). The unit tests pin these; the list is not exhaustive.
 
 A name that matches nothing is `invalid_timestamp` at `timestamp`, reported as
 [TSA-008](#tsa-008-a-tsa-name-mismatch-reports-the-name-and-the-certificate-after-the-token-verifies)
@@ -379,7 +379,9 @@ built, so integrity-only mode checks it too.
   (2026-12-25, Claude conversation, PATH-T069, "Refuse it (Recommended)"): so
   does a subjectAltName searched that has one, as PATH-013 refuses it;
   owner, PR #597 (2027-01-01, Claude conversation, PATH-T012, "Read it
-  everywhere (Recommended)"): an x400Address is read in both
+  everywhere (Recommended)"): an x400Address is read in both; owner,
+  PR #594 (2027-01-01, Claude conversation, PATH-T087, "Read certificate, CRL,
+  token names (Recommended)"): an RDN of the `tsa` name may repeat an attribute
 - **Pins:** acceptance
 - **Sources:**
   - RFC 3161 section 2.4.2 ([rfc/rfc3161.txt](rfc/rfc3161.txt), lines

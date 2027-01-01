@@ -1268,6 +1268,16 @@ from `from_der`. A CRL a source returns does not load (`ErrorCode::InvalidCrl`
 among the retrieval failures), and a certificate that another CRL would clear is
 then `revocation_unknown`.
 
+#### A name that repeats an attribute is read
+
+A certificate, a CRL or a timestamp token with a name that holds one attribute
+twice in an RDN is read and judged
+([PATH-048](path.md#path-048-a-certificate-or-crl-with-an-rdn-that-repeats-an-attribute-is-read)).
+It was refused as malformed (`ErrorCode::MalformedCms`,
+`ErrorCode::InvalidTimestamp`, `DecodeError`, a configuration error of a
+`TrustStore`), so a file can now verify, and a CRL a source returns can now
+decide. A reported name lists the attribute as often as the name holds it.
+
 #### A certificate or CRL may hold any DER OID, and is no longer an `x509_cert` one
 
 A certificate or CRL with an algorithm, a name attribute's type or an extension
