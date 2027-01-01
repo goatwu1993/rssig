@@ -1174,9 +1174,6 @@ that.
 - [ ] **BUILD-T011** build: Install `thumbv7em-none-eabi` in CI's `package` job.
   Without it `make package-check` skips the packaged engine's no_std builds there (BUILD-T010); the job's
   `dtolnay/rust-toolchain` step needs `targets: thumbv7em-none-eabi`.
-- [ ] **BUILD-T082** build: Fail `make pr-check` when a commit holds a conflict marker.
-  With `<<<<<<<` and `>>>>>>>` left in `docs/crl.md` by a rebase, `make pr-check` and the `repository` and
-  `spec` tests passed. Found in the rebase of CRL-T067.
 
 ### LIB
 

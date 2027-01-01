@@ -179,6 +179,7 @@ It runs on the committed head, after the amend. Its tests are in
 | the message and the description | a code block is not closed; a count of tests, cases or fixtures (one word may stand between, and a singular noun counts only after `1`; numbers in digits only) has no command in backticks on its line (`make`, `cargo`, `git`, `gh`, `bash`, `sh`, `grep`, `rg`, `python3` or a script's path); a field of the message over five lines is not a list |
 | the changelog | the commit adds a line, which release-please alone does (`a_changelog_line_without_a_release_fails`) |
 | the lists that only shrink | `tests/repository/task-documents.txt`, `task-entries.txt` or `task-entry-widths.txt` has a line added or raised (`a_list_that_only_shrinks_has_not_grown`) |
+| the text files of the commit | a line is a conflict marker of git, `=======` alone included (`a_conflict_marker_left_in_the_commit_fails`) |
 | the description | it is missing, is not [the form](../.claude/skills/pr-maintenance/SKILL.md), or is over [a limit](harness.md#size-limits); once out of draft, it has an open question, an item not shown, or a path the commit leaves alone (`shown: after merge, <task ID or check>` passes) |
 | the pull request | its title is not the subject |
 

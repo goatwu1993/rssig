@@ -13,6 +13,7 @@
 #     field over five lines that is no list;
 #   - the changelog: a line more, which release-please alone writes;
 #   - the lists that only shrink: a name more, or a higher number;
+#   - the text files: a line that git writes at a conflict;
 #   - the pull request: a title that is not the subject; a description that is
 #     not the form (`tests/repository/forms.rs`) or has a count with no
 #     command; out of draft, one with an open question, an item not shown or
@@ -130,6 +131,15 @@ for list in tests/repository/task-documents.txt tests/repository/task-entries.tx
     [ -z "$grown" ] || fail "$list only shrinks, and has $grown added or raised"
   fi
 done
+
+# A conflict marker, in any text file of the commit: one on main is a defect
+# too. `=======` alone is what a conflict half cleaned leaves.
+marker='^(<{7}|>{7}|[|]{7})([[:space:]]|$)|^={7}[[:space:]]*$'
+if marked="$(git grep --no-color --no-column -nIE -e "$marker" HEAD --)"; then
+  fail "a conflict marker is left in the commit: $(sed -E 's/^HEAD:(.*:[0-9]+):[<>|=]{7}.*$/\1/' <<<"$marked" | paste -sd ' ' -)"
+elif [ $? -ne 1 ]; then
+  not_checked "the conflict markers: git could not search the commit"
+fi
 
 hashed="$(grep -n '^#' <<<"$message" || true)"
 [ -z "$hashed" ] || fail "a message line starts with \`#\`: $(head -n 1 <<<"$hashed")"
