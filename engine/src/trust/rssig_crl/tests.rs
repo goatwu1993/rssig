@@ -255,7 +255,8 @@ fn a_stand_in_that_does_not_encode_is_not_judged() {
 
 /// CRL-016: only a CRL refused as delta or indirect is read again, and its
 /// issuingDistributionPoint is held to its fields' order (CRL-067) and its
-/// extensions to one each (CRL-060) as in the first reading.
+/// extensions to one each (CRL-060) as in the first reading, and each
+/// invalidityDate to a GeneralizedTime (CRL-071).
 #[test]
 fn the_entries_of_a_delta_or_indirect_crl_are_read_if_nothing_else_is_wrong() {
     let delta = ce(27, Some(&[0xff]), &[0x02, 0x01, 0x01]);
@@ -281,6 +282,19 @@ fn the_entries_of_a_delta_or_indirect_crl_are_read_if_nothing_else_is_wrong() {
             read_again,
             "{reading:?}"
         );
+    }
+    // Nor one with an entry whose invalidityDate is a UTCTime (CRL-071).
+    for (date, read_again) in [
+        (&b"\x18\x0f20250101000000Z"[..], true),
+        (b"\x17\x0d250101000000Z", false),
+    ] {
+        let mut dated = with_entry_extensions(&[&ce(24, None, date)]);
+        dated.extensions = extended(&[CRL_NUMBER, &delta]).extensions;
+        let bytes = dated.der();
+        let crl = crate::oid::crl_from_der(&bytes).unwrap();
+        let reading = read(&crl, &bytes);
+        assert_eq!(reading, CrlReading::Rejected(CrlDefect::DeltaCrl));
+        assert_eq!(entries_are_read(&crl, &bytes, &reading), read_again);
     }
     // One dated before 1970 too (CRL-071), which webpki's rules refuse.
     let mut early = extended(&[CRL_NUMBER, &delta]);
@@ -1192,6 +1206,16 @@ fn each_rule_reads_as_webpki_reads_it() {
             "an invalidityDate before 1970",
             with_entry_extensions(&[&ce(24, None, b"\x18\x0f19691231235959Z")]).der(),
             admitted.clone(),
+        ),
+        (
+            "an invalidityDate that is a UTCTime (CRL-071; webpki admits it)",
+            with_entry_extensions(&[&ce(24, None, b"\x17\x0d250101000000Z")]).der(),
+            malformed("BadDerTime"),
+        ),
+        (
+            "an invalidityDate that is a UTCTime before 1970",
+            with_entry_extensions(&[&ce(24, None, b"\x17\x0d691231235959Z")]).der(),
+            malformed("BadDerTime"),
         ),
         (
             "an invalidityDate in February's 30th",

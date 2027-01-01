@@ -174,7 +174,8 @@ extension, including a cRLNumber that rssig's CRL reader would admit, makes it u
 Bouncy Castle also rejects a critical authorityKeyIdentifier (CRL-056). A
 CRL entry may mark reasonCode and invalidityDate critical, which OpenSSL
 rejects
-([CRL-072](crl.md#crl-072-a-crl-whose-entry-marks-a-reasoncode-or-invaliditydate-critical-is-usable)). A listing whose every entry for the certificate has reasonCode
+([CRL-072](crl.md#crl-072-a-crl-whose-entry-marks-a-reasoncode-or-invaliditydate-critical-is-usable)). An invalidityDate that is a UTCTime makes the CRL
+unusable ([CRL-071](crl.md#crl-071-a-crls-dates-are-read-in-any-year)). A listing whose every entry for the certificate has reasonCode
 removeFromCRL makes the certificate's revocation status good only in a usable
 CRL that alone decides and has no critical entry extension, although RFC 5280
 section 5.3.1 allows that reason only in a delta CRL. Beside another usable CRL

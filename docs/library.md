@@ -1168,6 +1168,15 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A CRL with an invalidityDate that is a UTCTime is refused
+
+A CRL with one in any entry was used and is now `ErrorCode::InvalidCrl` with
+`details.reason` `unsupported_or_malformed` and `details.failure` `bad_der_time`
+([CRL-071](crl.md#crl-071-a-crls-dates-are-read-in-any-year)). A certificate it lists
+is no longer revoked by it for good: with retrieval a newer CRL may decide. Nor does
+it keep a removeFromCRL listing in another CRL from releasing a certificate
+([CRL-016](crl.md#crl-016-a-listing-counts-only-from-a-current-crl-and-the-newest-decides)).
+
 #### A security catalog verifies by its own signature
 
 A security catalog (`.cat`) was `ErrorCode::UnsupportedFormat` with

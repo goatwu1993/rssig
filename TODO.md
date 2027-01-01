@@ -374,9 +374,6 @@ that.
 - [ ] **CRL-T153** fix: Decide whether a role-only partition decides alone (owner decision).
   OpenSSL and Bouncy Castle use a CRL scoped by onlyContainsUserCerts or onlyContainsCACerts alone for a certificate of
   that role; rssig's reader refuses it as webpki does (CRL-056, "Sources"). Using it accepts more: ask first.
-- [ ] **CRL-T167** fix: Decide whether a UTCTime invalidityDate or a `critical FALSE` bars a CRL (owner decision).
-  rssig uses both. OpenSSL refuses the first, Bouncy Castle a FALSE written out on a CRL extension (CRL-056, "Sources").
-  Refusing one can accept more: with `--fetch-crls` a newer CRL may decide (CRL-016, CRL-052). The first is CRL-071's.
 - [ ] **CRL-T168** fix: Decide whether a CRL past three rules of the RFC 5280 profile is usable (owner decision).
   A version above v2, a cRLNumber negative or over 20 octets, an undefined reasonCode: OpenSSL and Bouncy Castle use
   each, rssig refuses it as webpki does (CRL-056, "Sources"). Using one accepts more.

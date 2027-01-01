@@ -542,7 +542,9 @@
         "crl-003-fetch-unsupported-algorithm-of-another-key-asks-the-source",
         "crl-003-fetch-unsupported-algorithm-of-its-own-key-asks-nothing",
         "crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown",
-        "crl-072-critical-reason-code-of-the-signer-revokes-and-asks-no-source"
+        "crl-072-critical-reason-code-of-the-signer-revokes-and-asks-no-source",
+        "crl-075-written-out-false-listing-the-signer-revokes-and-asks-no-source",
+        "crl-071-utctime-invalidity-date-of-the-signer-asks-the-source"
       ]
     },
     {
@@ -823,13 +825,18 @@
         "path-049-bad-signer-with-a-stray-field",
         "crl-072-critical-reason-code-of-another-certificate",
         "crl-072-critical-invalidity-date-of-another-certificate",
+        "crl-075-written-out-false-on-a-crl-extension",
+        "crl-071-utctime-invalidity-date-of-another-certificate-refused",
         "crl-072-critical-reason-code-of-the-signer-revokes-and-asks-no-source",
+        "crl-075-written-out-false-listing-the-signer-revokes-and-asks-no-source",
+        "crl-071-utctime-invalidity-date-of-the-signer-asks-the-source",
         "crl-016-delta-crl-removing-the-signer-beside-a-full-crl",
         "crl-016-indirect-entry-of-another-ca-beside-a-full-crl",
         "crl-003-fetch-unsupported-algorithm-of-another-key-asks-the-source",
         "crl-003-fetch-unsupported-algorithm-of-its-own-key-asks-nothing",
         "crl-003-unsupported-algorithm-of-another-key-alone-is-unknown",
-        "crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown"
+        "crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown",
+        "crl-071-utctime-invalidity-date-beside-a-remove-from-crl-listing-releases"
       ]
     },
     {
@@ -9199,12 +9206,17 @@
         "crl-056-crl-without-extensions-refused",
         "crl-072-critical-reason-code-of-another-certificate",
         "crl-072-critical-invalidity-date-of-another-certificate",
+        "crl-075-written-out-false-on-a-crl-extension",
+        "crl-071-utctime-invalidity-date-of-another-certificate-refused",
         "crl-072-critical-reason-code-of-the-signer-revokes-and-asks-no-source",
+        "crl-075-written-out-false-listing-the-signer-revokes-and-asks-no-source",
+        "crl-071-utctime-invalidity-date-of-the-signer-asks-the-source",
         "crl-016-delta-crl-removing-the-signer-beside-a-full-crl",
         "crl-016-indirect-entry-of-another-ca-beside-a-full-crl",
         "crl-003-fetch-unsupported-algorithm-of-another-key-asks-the-source",
         "crl-003-fetch-unsupported-algorithm-of-its-own-key-asks-nothing",
-        "crl-003-unsupported-algorithm-of-another-key-alone-is-unknown"
+        "crl-003-unsupported-algorithm-of-another-key-alone-is-unknown",
+        "crl-071-utctime-invalidity-date-beside-a-remove-from-crl-listing-releases"
       ]
     },
     {
@@ -19233,7 +19245,8 @@
         "crl-016-remove-from-crl-listing-alone-releases",
         "crl-016-remove-from-crl-listing-beside-revoking-crl-revokes",
         "crl-016-remove-from-crl-listing-beside-good-crl-revokes",
-        "crl-016-remove-from-crl-listing-beside-an-older-crl-without-next-update-revokes"
+        "crl-016-remove-from-crl-listing-beside-an-older-crl-without-next-update-revokes",
+        "crl-071-utctime-invalidity-date-beside-a-remove-from-crl-listing-releases"
       ]
     },
     {
@@ -26496,6 +26509,51 @@
       "license": "Apache-2.0",
       "cases": [
         "crl-072-critical-reason-code-of-the-signer-revokes-and-asks-no-source"
+      ]
+    },
+    {
+      "file": "crl-root-utctime-invalidity-date.crl",
+      "sha256": "6d6262e2c35f3be5389848bd755c06a1e18031374cccfb4fa9d07fe6dd64efef",
+      "bytes": 235,
+      "description": "CRL-071: a current CRL of root.der that lists serial 99 alone, its invalidityDate a UTCTime. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-071-utctime-invalidity-date-of-another-certificate-refused",
+        "crl-071-utctime-invalidity-date-beside-a-remove-from-crl-listing-releases"
+      ]
+    },
+    {
+      "file": "crl-root-utctime-invalidity-date-of-the-signer.crl",
+      "sha256": "ac52bc0e55920ef1577d8d8eb603e09a43d1a874b9ebe73e9413f376e66fb9e8",
+      "bytes": 234,
+      "description": "CRL-071: a current CRL of root.der, older than good.crl, that lists good-crl-discovery.exe's signer alone, its invalidityDate a UTCTime. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-071-utctime-invalidity-date-of-the-signer-asks-the-source"
+      ]
+    },
+    {
+      "file": "crl-root-written-out-false.crl",
+      "sha256": "d3be0fa68f8d9c9c1c0842dc814d1d795038d91de796511118aab2d52b18574d",
+      "bytes": 187,
+      "description": "CRL-075: a current CRL of root.der that lists nothing, `critical FALSE` written out on its cRLNumber. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-075-written-out-false-on-a-crl-extension"
+      ]
+    },
+    {
+      "file": "crl-root-written-out-false-listing-the-signer.crl",
+      "sha256": "06534e0424bae6cb7182dbfbdd6236e39645be3d7c420a7051b2b35eaeae086d",
+      "bytes": 212,
+      "description": "CRL-075: a current CRL of root.der, older than good.crl, that lists good-crl-discovery.exe's signer alone, `critical FALSE` written out on its cRLNumber. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-075-written-out-false-listing-the-signer-revokes-and-asks-no-source"
       ]
     },
     {

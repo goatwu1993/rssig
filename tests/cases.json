@@ -87302,6 +87302,189 @@
       }
     },
     {
+      "id": "crl-071-utctime-invalidity-date-of-another-certificate-refused",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-071",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-utctime-invalidity-date.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "unsupported_or_malformed",
+                  "failure": "bad_der_time"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-071-utctime-invalidity-date-of-the-signer-asks-the-source",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-071",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "good.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-utctime-invalidity-date-of-the-signer.crl",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        },
+        "crl_requests": [
+          "http://crl.example.invalid/test.crl"
+        ]
+      }
+    },
+    {
+      "id": "crl-071-utctime-invalidity-date-beside-a-remove-from-crl-listing-releases",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-071",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-remove-from-crl.crl",
+        "--crl",
+        "fixtures/crl-root-utctime-invalidity-date.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-075-written-out-false-on-a-crl-extension",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-075",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-written-out-false.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-075-written-out-false-listing-the-signer-revokes-and-asks-no-source",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-075",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "good.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-written-out-false-listing-the-signer.crl",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
       "id": "crl-006-role-partition-crl-revocation-beside-full-crl-revokes",
       "input": "good-countersignature.exe",
       "decision": "CRL-006",
