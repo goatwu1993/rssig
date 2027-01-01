@@ -2553,6 +2553,53 @@ fn a_root_valid_before_1970_is_a_root() {
     assert_eq!(output.exit_code, 0, "{}", output.json);
 }
 
+/// CRL-071: a CRL is read with a date before 1970 and judged by it: issued then,
+/// or listing another certificate then, it still clears the signer; past its
+/// nextUpdate it has expired; and a listing revokes whichever of its dates is
+/// from then. An error gives the date.
+#[test]
+fn a_crl_dated_before_1970_is_judged_by_its_dates() {
+    for (crl, code) in [
+        ("issued", None),
+        ("revoked-other", None),
+        ("next-update", Some("crl_expired")),
+        ("revoked-leaf", Some("certificate_revoked")),
+        ("revoked-leaf-invalid", Some("certificate_revoked")),
+    ] {
+        let output = run_fixture(
+            "good-path-basic.exe",
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                "fixtures/path-root.der",
+                "--crl",
+                "fixtures/path-root.crl",
+                "--crl",
+                &format!("fixtures/crl-issuer-{crl}-before-1970.crl"),
+                "--time",
+                "1800000000",
+            ],
+        );
+        let exit = u8::from(code.is_some());
+        assert_eq!(output.exit_code, exit, "{crl}: {}", output.json);
+        let error = &output.json["results"][0]["error"];
+        assert_eq!(error["code"].as_str(), code, "{crl}: {error}");
+        let details = &error["details"];
+        match crl {
+            "next-update" => {
+                assert_eq!(details["crl"]["this_update"], -631_152_000, "{error}");
+                assert_eq!(details["crl"]["next_update"], -1, "{error}");
+            }
+            "revoked-leaf" => {
+                let entry = &details["crl_entries"][0];
+                assert_eq!(entry["revocation_time"], -631_152_000, "{error}");
+            }
+            _ => {}
+        }
+    }
+}
+
 /// PATH-045 (PATH-T052): a unique identifier with a bit set among its unused
 /// bits is not DER, and the signer that carries it is not read.
 #[test]

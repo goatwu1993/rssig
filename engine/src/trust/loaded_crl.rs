@@ -10,6 +10,7 @@ use super::revocation::SignedAt;
 use super::rssig_crl;
 use crate::crypto::ALGORITHMS;
 use crate::domain::NamedCrl;
+use crate::early_time::{self, CrlDates};
 use crate::report::DecodedCertificate;
 use crate::set_order;
 use ::der::oid::AssociatedOid;
@@ -54,7 +55,10 @@ pub(super) struct FailureListing {
 /// What a [`LoadedCrl`] holds.
 pub(super) struct CrlContent {
     pub(super) bytes: Vec<u8>,
+    /// Its dates may be stand-ins: `dates` and `entries_at` have them.
     pub(super) tbs: x509_cert::crl::TbsCertList,
+    /// Its thisUpdate and nextUpdate (CRL-071).
+    pub(super) dates: CrlDates,
     /// The original tbsCertList bytes, never a re-encoding.
     pub(super) signed: Vec<u8>,
     pub(super) algorithm: ::der::asn1::ObjectIdentifier,
@@ -201,10 +205,14 @@ struct EntryIndex {
     /// order: an entry without one takes that of the last before it
     /// (RFC 5280, section 5.3.3).
     naming_issuer: Vec<usize>,
+    /// The position of each entry whose revocationDate is before 1970, in
+    /// order (CRL-071).
+    early: Vec<usize>,
 }
 
 impl EntryIndex {
-    fn of(entries: &[RevokedCert]) -> Self {
+    /// The index of `entries`, those of the CRL `der`.
+    fn of(entries: &[RevokedCert], der: &[u8]) -> Self {
         #[cfg(test)]
         counts::add(&counts::CRL_ENTRIES_INDEXED, entries.len());
         let mut by_serial: Vec<usize> = (0..entries.len()).collect();
@@ -215,6 +223,7 @@ impl EntryIndex {
         });
         let mut index = Self {
             by_serial,
+            early: early_time::early_entries(der),
             critical_extension: false,
             critical_beside_issuer: false,
             naming_issuer: Vec::new(),
@@ -265,12 +274,13 @@ struct DatedListing {
 }
 
 impl DatedListing {
-    /// What `entries`, in a CRL issued at `issued`, say; `None` when there is
-    /// none, or one revokes whatever the signing time.
-    fn of<'a>(entries: impl Iterator<Item = &'a RevokedCert>, issued: u64) -> Option<Self> {
+    /// What `entries`, each with its revocationDate, in a CRL issued at
+    /// `issued`, say; `None` when there is none, or one revokes whatever the
+    /// signing time.
+    fn of<'a>(entries: impl Iterator<Item = (&'a RevokedCert, i64)>, issued: i64) -> Option<Self> {
         let mut read: Option<Self> = None;
-        for entry in entries {
-            let entry = DiscountedEntry::read(entry, issued)?;
+        for (entry, revoked_at) in entries {
+            let entry = DiscountedEntry::read(entry, revoked_at, issued)?;
             let reason = crate::domain::DatedRevocationReason::of(entry.reason)?;
             let held = read.get_or_insert(Self {
                 first: entry,
@@ -437,7 +447,13 @@ impl CrlContent {
     /// `rssig_crl::read` judges and drops, so it is the object of the
     /// CRL's own bytes.
     pub(super) fn object(&self, der: Arc<[u8]>) -> crate::x509::Crl {
-        crate::x509::Crl::of(der, &self.tbs, &self.algorithm, self.sha256().into())
+        crate::x509::Crl::of(
+            der,
+            &self.tbs,
+            self.dates,
+            &self.algorithm,
+            self.sha256().into(),
+        )
     }
 
     /// The CRL as a failure names it (CRL-065): its digest, issuer and dates, bounded
@@ -452,7 +468,8 @@ impl CrlContent {
             // so that this cannot panic.
             let issuer = crate::der::tbs_issuer(&self.bytes, 0x02, 1);
             NamedCrl::of(
-                &self.tbs,
+                &self.tbs.issuer,
+                self.dates,
                 self.sha256().into(),
                 issuer.unwrap_or(self.issuer.der()),
             )
@@ -465,7 +482,8 @@ impl CrlContent {
         let entries = self.tbs.revoked_certificates.as_deref().unwrap_or_default();
         (
             entries,
-            self.entries.get_or_init(|| EntryIndex::of(entries)),
+            self.entries
+                .get_or_init(|| EntryIndex::of(entries, &self.bytes)),
         )
     }
 
@@ -489,17 +507,25 @@ impl CrlContent {
 
     /// The entry at `place` in the index and every later one of its serial,
     /// in the CRL's order: all the CRL holds for the serial when `place` is
-    /// one [`Self::place_of`] gave.
-    fn entries_at(&self, place: usize) -> impl Iterator<Item = &RevokedCert> {
+    /// one [`Self::place_of`] gave. Each has its revocationDate beside it.
+    fn entries_at(&self, place: usize) -> impl Iterator<Item = (&RevokedCert, i64)> {
         let (entries, index) = self.indexed_entries();
         let mut listed = index
             .by_serial
             .iter()
             .skip(place)
-            .map(|&at| &entries[at])
+            .map(|&at| {
+                let early = index.early.binary_search(&at).is_ok();
+                (
+                    &entries[at],
+                    early_time::revocation_date(&entries[at], early),
+                )
+            })
             .peekable();
-        let serial = listed.peek().map(|entry| entry.serial_number.as_bytes());
-        listed.take_while(move |entry| Some(Self::serial_of(entry)) == serial)
+        let serial = listed
+            .peek()
+            .map(|(entry, _)| entry.serial_number.as_bytes());
+        listed.take_while(move |(entry, _)| Some(Self::serial_of(entry)) == serial)
     }
 
     /// How many entries [`Self::entries_at`] gives for `place` past the first
@@ -540,7 +566,7 @@ impl CrlContent {
     fn entries_for(&self, serial: &[u8]) -> impl Iterator<Item = &RevokedCert> {
         self.place_of(serial)
             .into_iter()
-            .flat_map(|place| self.entries_at(place))
+            .flat_map(|place| self.entries_at(place).map(|(entry, _)| entry))
     }
 
     /// Whether the CRL holds an entry for `serial`.
@@ -555,11 +581,12 @@ impl CrlContent {
         if let Some(listing) = self.listings.borrow().get(&place) {
             return Some(*listing);
         }
-        let issued = self.tbs.this_update.to_unix_duration().as_secs();
         let listing = Listing {
-            releases: self.entries_at(place).all(removed_from_crl),
+            releases: self
+                .entries_at(place)
+                .all(|(entry, _)| removed_from_crl(entry)),
             apart: self.entries_read && self.none_revokes_its_own(place),
-            dated: DatedListing::of(self.entries_at(place), issued),
+            dated: DatedListing::of(self.entries_at(place), self.dates.this_update),
         };
         self.listings.borrow_mut().insert(place, listing);
         Some(listing)
@@ -755,6 +782,7 @@ impl LoadedCrl {
             .map(|tbs| tbs.full.to_vec())
             .context("CRL lacks tbsCertList")?;
         let tbs = crl.tbs_cert_list;
+        let dates = early_time::crl_dates(&tbs, bytes);
         let issuer = CanonicalName::new(
             crate::universal_string::name_der(&tbs.issuer).map_err(crate::compat_error)?,
         );
@@ -821,6 +849,7 @@ impl LoadedCrl {
             authority_key,
             authority_cert,
             tbs,
+            dates,
             entries: OnceCell::new(),
             listings: Default::default(),
             sha256: OnceCell::new(),
@@ -1239,10 +1268,12 @@ pub(super) fn listed_after_signing(
 }
 
 impl DiscountedEntry {
-    /// `entry`, of a CRL issued at `issued`, as TIME-015 reads it: its dates
+    /// `entry`, revoked at `revoked_at`, of a CRL issued at `issued`, as
+    /// TIME-015 reads it: its dates
     /// and its reasonCode, whichever that is. `None` for an entry that
-    /// revokes whatever the signing time, as it cannot be read so.
-    fn read(entry: &RevokedCert, issued: u64) -> Option<Self> {
+    /// revokes whatever the signing time, as it cannot be read so, or has a
+    /// date before 1970, which is after no signing time (CRL-071).
+    fn read(entry: &RevokedCert, revoked_at: i64, issued: i64) -> Option<Self> {
         let mut reason = None;
         let mut invalid_at = None;
         for extension in entry.crl_entry_extensions.iter().flatten() {
@@ -1261,13 +1292,14 @@ impl DiscountedEntry {
                 if invalid_at.is_some() {
                     return None;
                 }
+                // `der` reads none before 1970.
                 let time =
                     ::der::asn1::GeneralizedTime::from_der(extension.extn_value.as_bytes()).ok()?;
                 invalid_at = Some(time.to_unix_duration().as_secs());
             }
         }
         let reason = reason?;
-        let revoked_at = entry.revocation_date.to_unix_duration().as_secs();
+        let (revoked_at, issued) = (u64::try_from(revoked_at).ok()?, u64::try_from(issued).ok()?);
         // A CRL cannot attest a revocation it dates after its own issue: such
         // an entry is inconsistent, so it revokes.
         if revoked_at > issued || invalid_at.is_some_and(|invalid| invalid > issued) {

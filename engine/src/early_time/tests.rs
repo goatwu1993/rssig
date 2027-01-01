@@ -130,3 +130,79 @@ fn a_malformed_date_before_1970_does_not_decode() {
         assert_eq!(read((0x17, "300101000000Z"), (tag, text)), None, "{text}");
     }
 }
+
+/// A CRL of these dates, whose entries list the serials from 1 on.
+fn crl(this: (u8, &str), next: Option<(u8, &str)>, revoked: &[(u8, &str)]) -> Vec<u8> {
+    let time = |(tag, text): (u8, &str)| tlv(tag, text.as_bytes());
+    let algorithm = seq(&[tlv(6, &[0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 2])]);
+    let entries: Vec<_> = (1u8..)
+        .zip(revoked)
+        .map(|(serial, &date)| seq(&[tlv(2, &[serial]), time(date)]))
+        .collect();
+    let tbs = seq(&[
+        tlv(2, &[1]),
+        algorithm.clone(),
+        crate::trust::path_forge::name("issuer"),
+        time(this),
+        next.map(time).unwrap_or_default(),
+        seq(&entries),
+    ]);
+    seq(&[tbs, algorithm, tlv(3, &[0, 0])])
+}
+
+/// CRL-071: each date of a CRL is told by its own octets, in either form,
+/// beside the date that stands in for it, with a nextUpdate and without.
+#[test]
+fn a_crls_date_before_1970_is_read_to_its_second() {
+    let (early, late) = ((0x17, "691231235959Z"), (0x17, "491231235959Z"));
+    let (long, far) = ((0x18, "19691231235959Z"), (0x18, "39691231235959Z"));
+    let value = |date| match date {
+        _ if date == early || date == long => -1,
+        _ if date == late => UTC_DAYS * DAY - 1,
+        _ => GENERALIZED_DAYS * DAY - 1,
+    };
+    let all = [early, late, long, far];
+    for this in all {
+        for next in all.map(Some).into_iter().chain([None]) {
+            let der = crl(this, next, &all);
+            let tbs = crate::oid::crl_from_der(&der).unwrap().tbs_cert_list;
+            let dates = crl_dates(&tbs, &der);
+            assert_eq!(dates.this_update, value(this));
+            assert_eq!(dates.next_update, next.map(value));
+            assert_eq!(early_entries(&der), [0, 2]);
+            let entries = tbs.revoked_certificates.unwrap();
+            for (at, (entry, date)) in entries.iter().zip(all).enumerate() {
+                let early = at % 2 == 0;
+                assert_eq!(revocation_date(entry, early), value(date));
+            }
+        }
+    }
+    // One that is no date is refused, wherever it stands.
+    let bad = (0x17, "501301000000Z");
+    for der in [
+        crl(bad, Some(late), &all),
+        crl(early, Some(bad), &all),
+        crl(early, Some(late), &[early, bad]),
+    ] {
+        assert!(crate::oid::crl_from_der(&der).is_err());
+    }
+}
+
+/// CRL-071: a CRL is current from its thisUpdate to before its nextUpdate.
+#[test]
+fn a_crl_is_current_between_its_dates() {
+    for (this_update, next_update, current) in [
+        (-1, None, true),
+        (5, None, true),
+        (6, None, false),
+        (-1, Some(6), true),
+        (-1, Some(5), false),
+        (-2, Some(-1), false),
+    ] {
+        let dates = CrlDates {
+            this_update,
+            next_update,
+        };
+        assert_eq!(dates.current(5), current, "{this_update} {next_update:?}");
+    }
+}

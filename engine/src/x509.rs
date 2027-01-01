@@ -212,8 +212,7 @@ struct HeldCrl {
     der: Arc<[u8]>,
     sha256: String,
     issuer: x509_cert::name::Name,
-    this_update: u64,
-    next_update: Option<u64>,
+    dates: crate::early_time::CrlDates,
     signature_algorithm: ::der::asn1::ObjectIdentifier,
     extensions: Vec<x509_cert::ext::Extension>,
 }
@@ -235,19 +234,22 @@ impl Crl {
     pub(crate) fn shared(der: Arc<[u8]>) -> ::der::Result<Self> {
         let crl = crate::oid::crl_from_der(&der)?;
         let sha256 = hex(&Hash::Sha256.digest(&der));
+        let dates = crate::early_time::crl_dates(&crl.tbs_cert_list, &der);
         Ok(Self::of(
             der,
             &crl.tbs_cert_list,
+            dates,
             &crl.signature_algorithm.oid,
             sha256,
         ))
     }
 
-    /// The object of a CRL already decoded from `der`, whose SHA-256 is
-    /// `sha256`, in hex: nothing is decoded or hashed again.
+    /// The object of a CRL already decoded from `der`, of `dates`, whose SHA-256
+    /// is `sha256`, in hex: nothing is decoded or hashed again.
     pub(crate) fn of(
         der: Arc<[u8]>,
         tbs: &x509_cert::crl::TbsCertList,
+        dates: crate::early_time::CrlDates,
         signature_algorithm: &::der::asn1::ObjectIdentifier,
         sha256: String,
     ) -> Self {
@@ -255,10 +257,7 @@ impl Crl {
             der,
             sha256,
             issuer: tbs.issuer.clone(),
-            this_update: tbs.this_update.to_unix_duration().as_secs(),
-            next_update: tbs
-                .next_update
-                .map(|time| time.to_unix_duration().as_secs()),
+            dates,
             signature_algorithm: *signature_algorithm,
             extensions: tbs.crl_extensions.clone().unwrap_or_default(),
         }))
@@ -285,15 +284,16 @@ impl Crl {
         DistinguishedName::parse(&self.0.issuer)
     }
 
-    /// thisUpdate, in seconds since the Unix epoch.
-    pub fn this_update(&self) -> u64 {
-        self.0.this_update
+    /// thisUpdate, in seconds since the Unix epoch, negative before 1970
+    /// (CRL-071).
+    pub fn this_update(&self) -> i64 {
+        self.0.dates.this_update
     }
 
-    /// nextUpdate, in seconds since the Unix epoch; `None` for a CRL
-    /// without one.
-    pub fn next_update(&self) -> Option<u64> {
-        self.0.next_update
+    /// nextUpdate, as [`this_update`](Self::this_update) gives thisUpdate;
+    /// `None` for a CRL without one.
+    pub fn next_update(&self) -> Option<i64> {
+        self.0.dates.next_update
     }
 
     /// The algorithm the CRL is signed with.

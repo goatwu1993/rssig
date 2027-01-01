@@ -1627,9 +1627,44 @@ fn listed_after_signing_reads_every_reason_and_both_dates() {
                 invalid_at: Some(AT - 60),
             }),
         ),
+        // The last date the CRL can attest: that of its own issue.
+        (
+            AT - 50,
+            Some(DiscountedEntry {
+                revoked_at: AT - 60,
+                reason: 4,
+                invalid_at: Some(AT - 50),
+            }),
+        ),
+        (AT - 49, None),
     ] {
         let crl = listing(AT - 50, AT - 60, vec![reason(4), invalid_at(invalid)]);
         assert_eq!(read(&crl, AT - 61), expected, "invalidityDate {invalid}");
+    }
+    // CRL-071: a date before 1970 is after no signing time, and its stand-in
+    // is not read for it.
+    for (revoked, extensions) in [
+        (b"500101000000Z", vec![reason(4)]),
+        (
+            b"300101000000Z",
+            vec![
+                reason(4),
+                crl_extension("2.5.29.24", false, b"\x18\x0f19691231235959Z"),
+            ],
+        ),
+    ] {
+        let mut der = listing(2_000_000_000, 1_893_456_000, extensions)
+            .bytes
+            .clone();
+        let date = der
+            .windows(13)
+            .position(|at| at == b"300101000000Z")
+            .unwrap();
+        let dated = LoadedCrl::load(&der).unwrap();
+        // With the later date alone it is read as dated after.
+        assert_eq!(read(&dated, AT).is_some(), revoked[0] == b'5');
+        der[date..date + 13].copy_from_slice(revoked);
+        assert_eq!(read(&LoadedCrl::load(&der).unwrap(), AT), None);
     }
     // A reasonCode of another shape is not read as superseded.
     let long = crl_extension("2.5.29.21", false, &[0x0a, 2, 0, 4]);
@@ -2284,7 +2319,7 @@ fn refused_bodies_are_bounded_per_issuer_and_then_always_count() {
     assert!(note_refused_in(&mut markers, body(b"b", 1)));
     // It counts against any deciding CRL while it is current.
     let counts = store.refused().iter().find(|r| r.issuer == b"a").unwrap();
-    assert!(counts.could_count(u64::MAX - 1, 5));
+    assert!(counts.could_count(i64::MAX - 1, 5));
 }
 
 /// CRL-061: one marker stands for each block that shares its times; it goes

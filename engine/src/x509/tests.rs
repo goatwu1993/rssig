@@ -275,7 +275,7 @@ fn a_crl_object_holds_the_header_the_engine_decodes() {
         };
         let object = object.unwrap_or_else(|error| panic!("{}: {error:#}", path.display()));
         let tbs = &decoded.tbs_cert_list;
-        let seconds = |time: x509_cert::time::Time| time.to_unix_duration().as_secs();
+        let dates = crate::early_time::crl_dates(tbs, &der);
         assert_eq!(
             serde_json::json!({
                 "sha256": object.sha256(),
@@ -288,8 +288,8 @@ fn a_crl_object_holds_the_header_the_engine_decodes() {
             serde_json::json!({
                 "sha256": hex(&Hash::Sha256.digest(&der)),
                 "issuer": DistinguishedName::parse(&tbs.issuer),
-                "this_update": seconds(tbs.this_update),
-                "next_update": tbs.next_update.map(seconds),
+                "this_update": dates.this_update,
+                "next_update": dates.next_update,
                 "signature_algorithm": OidReport::new(&decoded.signature_algorithm.oid),
                 "extensions":
                     report::extensions(tbs.crl_extensions.as_deref().unwrap_or_default()),

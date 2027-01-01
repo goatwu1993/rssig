@@ -247,7 +247,7 @@ and [errors](library.md#an-error-names-a-crl-by-four-fields-and-gives-its-certif
     in MSIX/AppX (PATH-007);
   - a CA certificate as signer (PATH-003);
   - unique identifiers (PATH-045);
-  - validity before 1970 (PATH-020);
+  - validity before 1970 (PATH-020), and a CRL dated before 1970 (CRL-071);
   - names inside an email, URI or directory name constraint (PATH-022);
   - a self-issued intermediate under a path length (PATH-004) or a name
     constraint (PATH-005);

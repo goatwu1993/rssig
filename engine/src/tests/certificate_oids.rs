@@ -619,6 +619,35 @@ fn a_validity_is_read_only_here() {
     assert!(scanned > 400_000, "only {scanned} bytes scanned");
 }
 
+/// A CRL's date as x509-cert decodes it may be a stand-in too (CRL-071), so no
+/// production code but `early_time` turns one into seconds. The other sites that
+/// turn a decoded time into them, each with how often: a CMS attribute's and a
+/// token's time; an invalidityDate and the times of a CRL that did not load,
+/// where one before 1970 does not decode.
+#[test]
+fn a_crls_dates_are_read_only_here() {
+    const OTHERS: [(&str, usize); 3] = [
+        ("src/parse/nested.rs", 3),
+        ("src/trust/loaded_crl.rs", 1),
+        ("src/trust/loading.rs", 2),
+    ];
+    let mut found = Vec::new();
+    for (path, text) in generated_fixtures::rust_sources() {
+        if path.starts_with("tests/") || path.contains("/tests") || path == "src/early_time.rs" {
+            continue;
+        }
+        let production = production_part(&text);
+        let reads = production.matches("to_unix_duration").count()
+            + production.matches("to_date_time").count();
+        if reads > 0 {
+            found.push((path.clone(), reads));
+        }
+    }
+    found.sort();
+    let found: Vec<_> = found.iter().map(|(path, n)| (path.as_str(), *n)).collect();
+    assert_eq!(found, OTHERS, "use early_time");
+}
+
 /// `source` in one line, with no blank but around `as`, so that a call reads
 /// alike however it is laid out.
 fn unspaced(source: &str) -> String {

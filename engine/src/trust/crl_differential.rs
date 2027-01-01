@@ -11,7 +11,7 @@
 //! a reading. rssig's reader is authoritative; the second reading changes
 //! nothing.
 //!
-//! Four differences are deliberate and typed, predicted differences
+//! Five differences are deliberate and typed, predicted differences
 //! (`PredictedDifference`): where rssig reports a reading webpki cannot
 //! give, the differential predicts exactly what webpki reports for the same
 //! octets and panics on anything else.
@@ -80,6 +80,14 @@ const DIFFERENCE: &str = "CRL-T093 CRL differential: webpki differs from rssig's
 /// Panic unless webpki reads `der` as rssig's reader did (`first`).
 pub(super) fn compare(der: &[u8], first: &CrlReading) {
     let second = webpki_crl::verdict(der);
+    // webpki reads no date before 1970 (CRL-071). The CRL is compared all the
+    // same with the stand-in of each (`crate::early_time`), which no rule of
+    // either reader tells from it.
+    if let Some(later) = crate::early_time::crl_from_1970(der) {
+        let difference = PredictedDifference::EarlyDate;
+        check_predicted(der, first, difference, &difference.predicted(der), &second);
+        return compare(&later, first);
+    }
     // webpki reads no CRL whose point is named relative to its issuer
     // (CRL-056). The rest of the CRL is compared all the same: webpki reads
     // the same octets with the name a fullName's, one tag apart.
@@ -151,6 +159,13 @@ pub(super) enum PredictedDifference {
     /// CRL with the name's tag a fullName's (`rssig_crl::named_in_full`),
     /// which webpki reads too and is compared as any CRL is.
     IssuerRelativePoint,
+    /// CRL-071: a date of the CRL or of an entry is before 1970, which rssig
+    /// reads and webpki refuses. Predicted: webpki reads the octets as rssig's
+    /// reader does without that rule (`rssig_crl::webpki_reading`), and rssig
+    /// reads them as it does the same CRL with a later year in each such date
+    /// (`early_time::crl_from_1970`), which webpki reads too and is compared as
+    /// any CRL is.
+    EarlyDate,
 }
 
 impl PredictedDifference {
@@ -165,6 +180,9 @@ impl PredictedDifference {
             Self::IssuerRelativePoint => super::rssig_crl::reading(
                 &super::rssig_crl::named_in_full(der).expect("the CRL names a relative point"),
             ),
+            Self::EarlyDate => super::rssig_crl::reading(
+                &crate::early_time::crl_from_1970(der).expect("the CRL has a date before 1970"),
+            ),
         }
     }
 
@@ -172,7 +190,7 @@ impl PredictedDifference {
     fn predicted(self, der: &[u8]) -> CrlReading {
         match self {
             Self::StandInDoesNotEncode => super::rssig_crl::reading(der),
-            Self::RepeatedExtension | Self::MisorderedPointField => {
+            Self::RepeatedExtension | Self::MisorderedPointField | Self::EarlyDate => {
                 super::rssig_crl::webpki_reading(der)
             }
             Self::IssuerRelativePoint => CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
@@ -180,9 +198,10 @@ impl PredictedDifference {
     }
 
     /// Whether webpki must reject the octets: with a stand-in copy that does
-    /// not encode, it has no copy of its own to admit.
+    /// not encode, it has no copy of its own to admit, and it reads no date
+    /// before 1970.
     fn webpki_rejects(self) -> bool {
-        self == Self::StandInDoesNotEncode
+        matches!(self, Self::StandInDoesNotEncode | Self::EarlyDate)
     }
 }
 

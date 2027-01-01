@@ -6,6 +6,7 @@ use super::{
     CanonicalName, TrustLoadError, TrustLoadErrorCode as Code, TrustLoadErrorKind as Kind,
     TrustStore,
 };
+use crate::early_time::is_after;
 use crate::parse::CertificateError;
 use alloc::{collections::BTreeMap, format, rc::Rc, sync::Arc, vec, vec::Vec};
 use anyhow::ensure;
@@ -153,7 +154,9 @@ pub(crate) struct RefusedCrl {
     /// The issuer Name as the body wrote it, or with its lengths in DER's
     /// minimal form (a block gives both when they differ).
     pub(crate) issuer: Vec<u8>,
-    /// Seconds since the epoch; `None` when it does not read.
+    /// Seconds since the epoch; `None` when it does not read, as none before
+    /// 1970 does here (CRL-071): a body that did not load is given no date that
+    /// would keep it from counting.
     pub(crate) this_update: Option<u64>,
     /// `None` when the body has none or it does not read.
     pub(crate) next_update: Option<u64>,
@@ -172,8 +175,9 @@ impl RefusedCrl {
     /// its issuer whose deciding CRL, of the issuer's own key, has `decided` as
     /// thisUpdate at `now`, as a listing in a loaded CRL would (CRL-016): the body is current, and no
     /// older than the deciding CRL. A time that does not read counts.
-    pub(crate) fn could_count(&self, decided: u64, now: u64) -> bool {
-        self.this_update.is_none_or(|t| t <= now && t >= decided)
+    pub(crate) fn could_count(&self, decided: i64, now: u64) -> bool {
+        self.this_update
+            .is_none_or(|t| t <= now && !is_after(decided, t))
             && self.next_update.is_none_or(|n| n > now)
     }
 }
@@ -194,7 +198,7 @@ impl RefusedCrls<'_> {
     /// Whether a listing in a body that claims `issuer`, as CRL-041 compares
     /// names, could count beside a deciding CRL of the issuer's own key of `decided`
     /// ([`RefusedCrl::could_count`]).
-    pub(super) fn could_count(&self, issuer: &CanonicalName, decided: u64, now: u64) -> bool {
+    pub(super) fn could_count(&self, issuer: &CanonicalName, decided: i64, now: u64) -> bool {
         let mut bodies = self.bodies.iter();
         bodies.any(|body| body.could_count(decided, now) && self.claims(body, issuer))
     }
@@ -863,6 +867,29 @@ mod tests {
                     blocks: Some(vec![crate::crypto::Hash::Sha256.digest(PADDED)]),
                 }]
             );
+            // CRL-071: a date before 1970 is not read here, so it blocks as the
+            // newest and as one that has not expired.
+            // In DER and in lengths that are not (the lenient reader) alike.
+            let mut early = PADDED.to_vec();
+            let list = &good.tbs_cert_list;
+            for time in [Some(list.this_update), list.next_update] {
+                let written = time.unwrap().to_der().unwrap();
+                let at = early
+                    .windows(written.len())
+                    .position(|at| at == written)
+                    .unwrap();
+                early[at + 2..at + 6].copy_from_slice(match written[0] {
+                    0x17 => b"5001",
+                    _ => b"1950",
+                });
+            }
+            let body = crate::der::take(&mut &early[..]).unwrap().body;
+            let indefinite = [&[0x30, 0x80], body, &[0, 0]].concat();
+            for early in [early, indefinite] {
+                let [read] = refused_crls(&early, &|_| false).try_into().unwrap();
+                assert_eq!((read.this_update, read.next_update), (None, None));
+                assert!(read.could_count(i64::MAX - 1, 5));
+            }
             // A CRL that loads has an envelope too: the caller asks only after
             // the loader refused the body.
             assert_eq!(refused_crls(GOOD, &|_| false).len(), 1);
@@ -1217,7 +1244,7 @@ mod tests {
                 };
                 assert_eq!((read.this_update, read.next_update), (None, next));
                 assert_eq!(read.issuer, name);
-                assert!(read.could_count(u64::MAX - 1, 5));
+                assert!(read.could_count(i64::MAX - 1, 5));
             }
         }
 

@@ -1350,6 +1350,14 @@ or root with one was refused as malformed (`ErrorCode::MalformedCms`,
 `parse::CertificateChoice::x509()` cannot hold such a date and has another in its
 place ([CertificateChoices](#certificatechoices)).
 
+#### A CRL's dates are signed, and may be before 1970
+
+`this_update` and `next_update` of `domain::NamedCrl`, `revocation_time` of
+`domain::RevokedCertificateReport`, and `this_update()` and `next_update()` of
+`x509::Crl` were `u64` and are `i64`: a date before 1970 is negative. A CRL with
+one did not load, or was `ErrorCode::InvalidCrl`, and is now read and judged by it
+([CRL-071](crl.md#crl-071-a-crls-dates-are-read-in-any-year)).
+
 #### An RDP `signscope` may name `EnableRdsAadAuth` and `RedirectWebAuthn`
 
 A file whose `signscope` names either was `ErrorCode::UnsupportedRdpScope`. It

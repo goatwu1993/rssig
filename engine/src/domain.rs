@@ -1208,8 +1208,9 @@ pub struct FailureExtensionReport {
 #[non_exhaustive]
 pub struct RevokedCertificateReport {
     pub serial_number: String,
-    /// The entry's revocationDate, in seconds since the Unix epoch.
-    pub revocation_time: u64,
+    /// The entry's revocationDate, in seconds since the Unix epoch, negative
+    /// before 1970 (CRL-071).
+    pub revocation_time: i64,
     /// The entry's first three extensions, in its order: as many as RFC 5280
     /// and RFC 3280 define for an entry of a CRL rssig reads (reasonCode,
     /// invalidityDate, holdInstructionCode).
@@ -1238,11 +1239,12 @@ pub struct NamedCrl {
     /// SHA-256 of those octets, when `issuer` is left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_sha256: Option<String>,
-    /// thisUpdate, in seconds since the Unix epoch.
-    pub this_update: u64,
+    /// thisUpdate, in seconds since the Unix epoch, negative before 1970
+    /// (CRL-071).
+    pub this_update: i64,
     /// nextUpdate, likewise; left out for a CRL without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub next_update: Option<u64>,
+    pub next_update: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -2262,8 +2262,9 @@ const UNITS: [Unit; 3] = [
     Unit {
         files: "rssig_crl.rs",
         tests: true,
-        // The reader re-encodes the CRL and its stand-in copy.
-        crate_paths: &["universal_string::crl_der"],
+        // The reader re-encodes the CRL and its stand-in copy, and compares the
+        // first with the octets its decoding read (CRL-071).
+        crate_paths: &["early_time::put_crl_stand_ins", "universal_string::crl_der"],
         trust_names: &["crl_reading", "rssig_path"],
         externals: &["alloc", "der", "x509_cert"],
     },

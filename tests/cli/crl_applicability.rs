@@ -2900,14 +2900,14 @@ fn crl_065_every_format_lists_the_crls_once_by_digest_and_header() {
             let fixture = fixture_crl(name).tbs_cert_list;
             assert_eq!(
                 crl.this_update(),
-                fixture.this_update.to_unix_duration().as_secs(),
+                fixture.this_update.to_unix_duration().as_secs() as i64,
                 "{input}"
             );
             assert_eq!(
                 crl.next_update(),
                 fixture
                     .next_update
-                    .map(|time| time.to_unix_duration().as_secs()),
+                    .map(|time| time.to_unix_duration().as_secs() as i64),
                 "{input}"
             );
             assert!(!crl.issuer().display.is_empty(), "{input}");

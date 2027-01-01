@@ -92,6 +92,7 @@ holds for the entries numbered when it was set.
 | [CRL-068](#crl-068-a-crl-whose-signer-is-revoked-is-reported-as-such) | A CRL whose signer is revoked is reported as such | Issuer keys | Observed | diagnostics |
 | [CRL-069](#crl-069-a-crl-without-nextupdate-that-decides-a-status-is-named-in-a-warning) | A CRL without nextUpdate that decides a status is named in a warning | Reporting | Observed | diagnostics |
 | [CRL-070](#crl-070-points-left-once-a-requests-byte-allowance-is-spent-are-recorded-as-not-tried) | Points left once a request's byte allowance is spent are recorded as not tried | Retrieval | Observed | diagnostics |
+| [CRL-071](#crl-071-a-crls-dates-are-read-in-any-year) | A CRL's dates are read in any year | Choosing CRLs | Decided | acceptance |
 
 ## Tier 1: fail-open and privacy
 
@@ -845,13 +846,13 @@ Which `url` and `final_url` a retrieval failure or artifact records when it name
 
 ### CRL-056: A CRL is usable only if rssig's CRL reader admits it
 
-Apart from rssig's own CRL rules (its signature, issuer, scope, time and entries, and CRL-052), a CRL is usable only if rssig's CRL reader (`engine/src/trust/rssig_crl.rs`) admits it; a CRL without nextUpdate is read as a byte-identical re-encoding with a stand-in nextUpdate, and one that does not re-encode to its own bytes, or whose stand-in copy does not encode (der 0.7 encodes at most 2^28 - 1 octets; no verification reaches this, CRL-057), is not judged and is unusable (CRL-057). The reader admits exactly the CRLs webpki 0.103.16's `BorrowedCertRevocationList::from_der` and `to_owned` admit, every entry read, its departures from RFC 5280 included, except a CRL or entry that repeats an extension (CRL-060) and an issuingDistributionPoint whose fields are out of order or repeated (CRL-067), which it rejects, and an issuingDistributionPoint that names its point relative to the CRL's issuer, which it admits: the DER webpki reads (one-octet tags, shortest lengths of at most four octets, values under 65,535 octets except the CRL, its tbsCertList and its list of entries, which may be up to 2^32 - 2), version v2 only, the signature AlgorithmIdentifier equal inside and outside, thisUpdate and nextUpdate read as a certificate's times are, crlExtensions present with at least one extension; a cRLNumber, if present (CRL-063), that is a nonnegative INTEGER of at most 20 octets, no deltaCRLIndicator, one issuingDistributionPoint at most, which must name a point, by a fullName or by a nameRelativeToCRLIssuer that holds something (so a role-only partition, an issuingDistributionPoint naming no point, is unusable alone, whatever it lists; CRL-006 says what its listing does beside a full CRL), and set neither onlySomeReasons, indirectCRL nor onlyContainsAttributeCerts (only its first SEQUENCE read), and no other critical extension, authorityKeyIdentifier and cRLNumber excepted; in each entry an INTEGER serial, a revocationDate, a reasonCode RFC 5280 defines and an invalidityDate at most once each, no certificateIssuer and no other critical extension.
+Apart from rssig's own CRL rules (its signature, issuer, scope, time and entries, and CRL-052), a CRL is usable only if rssig's CRL reader (`engine/src/trust/rssig_crl.rs`) admits it; a CRL without nextUpdate is read as a byte-identical re-encoding with a stand-in nextUpdate, and one that does not re-encode to its own bytes (a date before 1970 compared by its stand-in, CRL-071), or whose stand-in copy does not encode (der 0.7 encodes at most 2^28 - 1 octets; no verification reaches this, CRL-057), is not judged and is unusable (CRL-057). The reader admits exactly the CRLs webpki 0.103.16's `BorrowedCertRevocationList::from_der` and `to_owned` admit, every entry read, its departures from RFC 5280 included, except a CRL or entry that repeats an extension (CRL-060) and an issuingDistributionPoint whose fields are out of order or repeated (CRL-067), which it rejects, and an issuingDistributionPoint that names its point relative to the CRL's issuer and a date before 1970 (CRL-071), which it admits: the DER webpki reads (one-octet tags, shortest lengths of at most four octets, values under 65,535 octets except the CRL, its tbsCertList and its list of entries, which may be up to 2^32 - 2), version v2 only, the signature AlgorithmIdentifier equal inside and outside, thisUpdate and nextUpdate read as a certificate's times are, crlExtensions present with at least one extension; a cRLNumber, if present (CRL-063), that is a nonnegative INTEGER of at most 20 octets, no deltaCRLIndicator, one issuingDistributionPoint at most, which must name a point, by a fullName or by a nameRelativeToCRLIssuer that holds something (so a role-only partition, an issuingDistributionPoint naming no point, is unusable alone, whatever it lists; CRL-006 says what its listing does beside a full CRL), and set neither onlySomeReasons, indirectCRL nor onlyContainsAttributeCerts (only its first SEQUENCE read), and no other critical extension, authorityKeyIdentifier and cRLNumber excepted; in each entry an INTEGER serial, a revocationDate, a reasonCode RFC 5280 defines and an invalidityDate at most once each, no certificateIssuer and no other critical extension.
 
 - **Status:** Observed
 - **Decided by:** —
 - **Pins:** acceptance
 - **Sources:**
-  - webpki 0.103.16 src/crl/types.rs:327-453 (`BorrowedCertRevocationList::from_der`), :249-269 (`to_owned`, every entry read), :271-313 (CRL extensions), :473-567 (`IssuingDistributionPoint::from_der`), :730-829 (entries and their extensions), :874-906 (reasonCode: one ENUMERATED octet, the values); src/der.rs (lengths and limits, `nonnegative_integer`, `bit_string_flags`), src/x509.rs (`Extension::from_der`, `set_extension_once`, `remember_extension`), src/time.rs (`UnixTime::from_der`), src/signed_data.rs:119-137 (`SignedData::from_der`). rssig's reader was matched against it (CRL-T093): a test-only differential reads every CRL a test, the x509-limbo run and the NIST PKITS run read with both and panics on any difference but the predicted differences (CRL-T094, CRL-057; CRL-060; CRL-067; a point named relative to the issuer), and the `compare_crls` fuzz target does the same on raw octets.
+  - webpki 0.103.16 src/crl/types.rs:327-453 (`BorrowedCertRevocationList::from_der`), :249-269 (`to_owned`, every entry read), :271-313 (CRL extensions), :473-567 (`IssuingDistributionPoint::from_der`), :730-829 (entries and their extensions), :874-906 (reasonCode: one ENUMERATED octet, the values); src/der.rs (lengths and limits, `nonnegative_integer`, `bit_string_flags`), src/x509.rs (`Extension::from_der`, `set_extension_once`, `remember_extension`), src/time.rs (`UnixTime::from_der`), src/signed_data.rs:119-137 (`SignedData::from_der`). rssig's reader was matched against it (CRL-T093): a test-only differential reads every CRL a test, the x509-limbo run and the NIST PKITS run read with both and panics on any difference but the predicted differences (CRL-T094, CRL-057; CRL-060; CRL-067; CRL-071; a point named relative to the issuer), and the `compare_crls` fuzz target does the same on raw octets.
   - A point named relative to the CRL's issuer: webpki refuses it (src/crl/types.rs, `IssuingDistributionPoint::from_der`, `UnsupportedCrlIssuingDistributionPoint`); RFC 5280 allows it: section 5.2.5 gives the field the syntax of the one in cRLDistributionPoints, and section 4.2.1.13 says of that one "it contains either a SEQUENCE of general names or a single value, nameRelativeToCRLIssuer", and OpenSSL 3a3f1356 (crypto/x509/x_crl.c:382, `setup_idp`) and Bouncy Castle e03fee0b (PKIXCRLValidator.java:87-104) expand it and use the CRL. The owner chose to use it (PR #375, 2026-12-23, CRL-T132, in the Claude conversation, "Use the list (Recommended)"), recorded as decided in CRL-010, which says how it is matched.
   - A role-only partition: webpki refuses it (src/crl/types.rs:559-564, `UnsupportedCrlIssuingDistributionPoint`), and rssig rejects more than the references, which use it alone for a certificate of its role: OpenSSL crypto/x509/x509_vfy.c:2032-2033 (`idp_check_dp`) and :2152-2160, :2197-2199 (`crl_crldp_check`), Bouncy Castle core/src/main/java/org/bouncycastle/asn1/x509/PKIXCRLValidator.java:72-75 (`checkDistributionPointName`) and :209-222 (`checkOnlyContains`).
   - RFC 5280 sections 5.1, 5.2 and 5.3: the profile the reader's rules come from, where webpki follows it; its departures are listed in the Note.
@@ -1084,3 +1085,36 @@ A response a byte short of the allowance has not spent it: the point carries the
 - **Sources:**
   - Written argument: a source that works URL by URL has no room left to ask for the next point (`fetch_each` stops there), so "returned nothing" would blame the source for a limit of rssig's. No listed point disappears from the report (CRL-034's written argument). The references keep no list of failed points.
 - **Unit tests:** `points_left_when_the_byte_allowance_is_spent_are_not_tried` in `engine/src/retrieval.rs` (several points left).
+
+### CRL-071: A CRL's dates are read in any year
+
+A CRL's thisUpdate, nextUpdate, revocationDate and invalidityDate are read in the
+forms and years of [PATH-020](path.md#path-020-validity-times-are-read-in-whole-seconds-in-any-year),
+before 1970 too, and the CRL is judged by the date it has: one issued before 1970
+is current until its nextUpdate, and one whose nextUpdate is before 1970 has
+expired. A result gives such a date as a negative number. A listing with a date
+before 1970 revokes as any other, and TIME-015 and TIME-017 never discount it:
+no signature is that old. The times of a body that does not load (CRL-061) are
+still not read before 1970, so it counts as newest and can only withhold a status.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #375 (2026-12-23, Claude conversation, "Read the
+  date": "Revocation-list dates use the same reader.")
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 sections 5.1.2.4 to 5.1.2.6 and 5.3.2: UTCTime through 2049, and
+    GeneralizedTime, with no earliest year.
+  - OpenSSL 3a3f1356 `crypto/x509/x509_vfy.c:1555-1589`
+    (`ossl_x509_check_crl_time`) compares both dates whatever their year.
+  - Bouncy Castle e03fee0b
+    `prov/src/main/java/org/bouncycastle/jce/provider/PKIXCRLUtil.java:42-47`
+    compares them as `Date`, which holds earlier years.
+  - webpki 0.103.16 `src/time.rs` (`UnixTime::from_der`) refuses them: a
+    [predicted difference](testing.md#crl-differential).
+- **Unit tests:** `a_crls_date_before_1970_is_read_to_its_second`,
+  `a_crl_is_current_between_its_dates` (`engine/src/early_time/tests.rs`),
+  `a_crls_dates_are_read_only_here` (`engine/src/tests/certificate_oids.rs`),
+  `listed_after_signing_reads_every_reason_and_both_dates`
+  (`engine/src/trust/revocation/tests.rs`),
+  `refused_crls_read_the_envelope_of_a_body_that_does_not_load`
+  (`engine/src/trust/loading.rs`).

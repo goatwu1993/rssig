@@ -50,8 +50,9 @@ use alloc::{
     vec::Vec,
 };
 use anyhow::Result;
+pub(super) use cert::Reading;
 pub(crate) use cert::{Anchor, AnchorFields};
-use cert::{Cert, Reading, Remembered};
+use cert::{Cert, Remembered};
 use core::cell::{OnceCell, RefCell};
 use core::time::Duration;
 pub(crate) use error::PathError;
@@ -68,8 +69,13 @@ use reader::{
 };
 use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm, UnixTime};
 
-/// The first year webpki 0.103.16 reads (`time.rs`, `UnixTime::from_der`),
-/// and a CRL's times may name.
+/// The first year webpki 0.103.16 reads (`time.rs`, `UnixTime::from_der`).
+#[cfg(any(
+    test,
+    feature = "crl-differential",
+    feature = "path-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
 pub(super) const FROM_1970: i64 = 1970;
 
 /// At most this many signature checks in one search; one more ends it with
@@ -1798,9 +1804,8 @@ fn check_usage(
 
 /// A UTCTime or GeneralizedTime as seconds since the epoch: `YYMMDDHHMMSSZ`
 /// (years 1950 to 2049) or `YYYYMMDDHHMMSSZ`, no fraction or offset, in no
-/// year before `first_year`, for a certificate's validity
-/// (`Reading::first_year`) and a CRL's times (`rssig_crl.rs`, `FROM_1970`,
-/// as webpki `time.rs`, `UnixTime::from_der`). A tag or
+/// year before `first_year` (`Reading::first_year`), for a certificate's
+/// validity and a CRL's times. A tag or
 /// length that does not read, or octets after the `Z`, is
 /// `TrailingData(Time)`; any other defect is `BadDerTime`.
 pub(super) fn read_time(

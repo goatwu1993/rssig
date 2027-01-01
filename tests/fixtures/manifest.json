@@ -12587,6 +12587,11 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "crl-071-good-this-update-before-1970",
+        "crl-071-good-other-revoked-before-1970",
+        "crl-071-bad-next-update-before-1970",
+        "crl-071-bad-revocation-date-before-1970",
+        "crl-071-bad-invalidity-date-before-1970",
         "path-020-good-root-before-1970",
         "crl-053-same-key-root-with-name-spelled-otherwise-forbids-crls",
         "crl-018-supplied-root-crl-without-crl-sign-asks-nothing",
@@ -14228,6 +14233,86 @@
       ]
     },
     {
+      "file": "crl-issuer-issued-before-1970.crl",
+      "sha256": "bf0a234028b490fd0f9b923075a9246ec4022aba6ca9a45693caaad521b02582",
+      "bytes": 180,
+      "description": "CRL-071: a CRL of the PATH-T001 issuer (key 41), correctly signed, with its thisUpdate the UTCTime 500101000000Z and its nextUpdate still to come. Expected outcome under path-root.der: good-path-basic.exe verifies.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-071-good-this-update-before-1970"
+      ]
+    },
+    {
+      "file": "crl-issuer-next-update-before-1970.crl",
+      "sha256": "93fd185568a81337b1095215f3ebb421ca12994b0c0a0156d76adb6a91b88ddd",
+      "bytes": 179,
+      "description": "CRL-071: a CRL of the PATH-T001 issuer (key 41), correctly signed, with its thisUpdate the UTCTime 500101000000Z and its nextUpdate the GeneralizedTime 19691231235959Z. Expected outcome under path-root.der: crl_expired.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-071-bad-next-update-before-1970"
+      ]
+    },
+    {
+      "file": "crl-issuer-revoked-leaf-before-1970.crl",
+      "sha256": "582c1de8146fb3b030a80a49bc91d4274cb6917341f14e092e9de367c5a647ee",
+      "bytes": 205,
+      "description": "CRL-071: a CRL of the PATH-T001 issuer (key 41), correctly signed, with one entry, the signer's, whose revocationDate is the UTCTime 500101000000Z. Expected outcome under path-root.der: certificate_revoked.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-071-bad-revocation-date-before-1970"
+      ]
+    },
+    {
+      "file": "crl-issuer-revoked-leaf-invalid-before-1970.crl",
+      "sha256": "75dae2f4dd50ecf9ab4e7fc473dfb91fd2012c21a2a2078f0ea3ab1319e75d93",
+      "bytes": 235,
+      "description": "CRL-071: a CRL of the PATH-T001 issuer (key 41), correctly signed, with one entry, the signer's, with an invalidityDate of 19691231235959Z. Expected outcome under path-root.der: certificate_revoked.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-071-bad-invalidity-date-before-1970"
+      ]
+    },
+    {
+      "file": "crl-issuer-revoked-other-before-1970.crl",
+      "sha256": "2b113b4f585fd38b7e9a49c66b8f8ac47ebf93fdf19d26af96fdf43f3ee9c0c0",
+      "bytes": 233,
+      "description": "CRL-071: a CRL of the PATH-T001 issuer (key 41), correctly signed, with one entry, of another certificate than the signer, whose revocationDate is before 1970. Expected outcome under path-root.der: good-path-basic.exe verifies.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-071-good-other-revoked-before-1970"
+      ]
+    },
+    {
       "file": "good-path-before-1970.exe",
       "sha256": "3d8b1e310fd02c3bcd0f267ef0bebf145b7a0c60447dba3f4549d1aea59a004e",
       "bytes": 2200,
@@ -14688,6 +14773,11 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "crl-071-good-this-update-before-1970",
+        "crl-071-good-other-revoked-before-1970",
+        "crl-071-bad-next-update-before-1970",
+        "crl-071-bad-revocation-date-before-1970",
+        "crl-071-bad-invalidity-date-before-1970",
         "path-020-good-validity-before-1970",
         "path-020-bad-revoked-signer-valid-before-1970",
         "path-020-bad-leaf-ended-before-1970",
@@ -14929,6 +15019,11 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "crl-071-good-this-update-before-1970",
+        "crl-071-good-other-revoked-before-1970",
+        "crl-071-bad-next-update-before-1970",
+        "crl-071-bad-revocation-date-before-1970",
+        "crl-071-bad-invalidity-date-before-1970",
         "path-020-good-validity-before-1970",
         "path-020-bad-revoked-signer-valid-before-1970",
         "path-020-bad-leaf-ended-before-1970",

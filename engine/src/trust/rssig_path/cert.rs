@@ -154,7 +154,7 @@ pub(crate) enum Reading {
 impl Reading {
     /// The first year a certificate's validity may name (PATH-020): any a
     /// GeneralizedTime writes, or webpki's 1970.
-    pub(super) fn first_year(self) -> i64 {
+    pub(in crate::trust) fn first_year(self) -> i64 {
         match self {
             Self::Rssig => 0,
             #[cfg(any(

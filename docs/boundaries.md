@@ -277,8 +277,7 @@ A path's issuer is found by its subject name as OpenSSL compares names:
 ASCII case and ASCII white space folded, string types compared as text, a SET
 OF in any order; a non-ASCII letter in another case is another name, where RFC
 5280 section 7.1 would fold it
-([PATH-037](path.md#path-037-an-issuer-is-found-by-its-name-as-openssl-compares-names)). A CRL is not read when
-a date in it is before 1970 (CRL-T159). A certificate or CRL is not read when an OID in its
+([PATH-037](path.md#path-037-an-issuer-is-found-by-its-name-as-openssl-compares-names)). A certificate or CRL is not read when an OID in its
 algorithms, names or extension ids is no DER OID (a padded arc:
 [PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets)),
 nor, until ALG-T009, when it holds a valid OID its decoder refuses (fewer than three or

@@ -326,3 +326,32 @@ fn a_serial_listed_twice_is_judged_by_both_entries_in_order() {
         assert_eq!(times, [first.0, second.0]);
     }
 }
+
+/// CRL-071: of two entries out of serial order, the one dated before 1970 has
+/// its own date, and the other, which holds the year that stands in for it,
+/// keeps that.
+#[test]
+fn an_entrys_date_before_1970_is_its_own_whatever_the_order() {
+    use ::der::Encode;
+    let mut crl = crate::oid::crl_from_der(include_bytes!(
+        "../../../../../tests/fixtures/crl-issuer-revoked-other-before-1970.crl"
+    ))
+    .unwrap();
+    let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+    entries.push(entries[0].clone());
+    for (entry, serial) in entries.iter_mut().zip([9, 5]) {
+        entry.serial_number = x509_cert::serial_number::SerialNumber::new(&[serial]).unwrap();
+    }
+    let mut der = crl.to_der().unwrap();
+    let first = der
+        .windows(13)
+        .position(|at| at == b"300101000000Z")
+        .unwrap();
+    der[first] = b'5';
+    let crl = LoadedCrl::load(&der).unwrap();
+    for (serial, date) in [(9, -631_152_000), (5, 1_893_456_000)] {
+        let place = crl.place_of(&[serial]).unwrap();
+        let dates: Vec<i64> = crl.entries_at(place).map(|(_, date)| date).collect();
+        assert_eq!(dates, [date], "serial {serial}");
+    }
+}
