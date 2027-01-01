@@ -573,10 +573,8 @@ crl-010-seventeen-relative-points-partition-before-full-crl-unusable invalid_crl
 crl-010-seventeen-relative-points-partition-beside-full-crl-unusable invalid_crl revocation accept CRL-010
 crl-010-seventeen-relative-points-partition-unusable invalid_crl revocation accept CRL-010
 crl-010-seventeen-relative-points-x400-address-partition-beside-full-crl-unusable invalid_crl revocation accept CRL-010
-crl-012-bad-crl-not-yet-valid crl_not_yet_valid revocation accept CRL-T154
-crl-012-msi-bad-crl-not-yet-valid crl_not_yet_valid revocation accept CRL-T154
-crl-012-next-update-exact crl_expired accept revocation CRL-T154
-crl-012-this-update-one-second-ahead crl_not_yet_valid revocation accept CRL-T154
+crl-012-bad-crl-not-yet-valid crl_not_yet_valid revocation accept CRL-073
+crl-012-msi-bad-crl-not-yet-valid crl_not_yet_valid revocation accept CRL-073
 crl-013-partition-with-a-name-not-utf8-decides-nothing invalid_crl revocation accept CRL-013
 crl-016-competing-crls-revoked-first-revoked certificate_revoked revocation accept CRL-016
 crl-016-indirect-entry-of-its-own-ca-beside-good-crl-revokes certificate_revoked revocation accept CRL-016
@@ -585,9 +583,9 @@ crl-016-no-next-update-crl-revocation-beside-older-crl-revokes certificate_revok
 crl-016-remove-from-crl-listing-beside-a-critical-entry-revokes certificate_revoked revocation accept CRL-016
 crl-016-revoked-issuer-before-good-root-crl certificate_revoked revocation accept CRL-016
 crl-018-forged-local-asks-nothing invalid_crl_signature revocation accept CRL-018
-crl-031-cross-revoked-path-beside-path-with-not-yet-valid-crl-names-it certificate_revoked revocation accept CRL-T154
-crl-036-not-yet-valid-local-asks-provider crl_not_yet_valid revocation accept CRL-T154
-crl-036-not-yet-valid-local-source-abort-is-marked crl_not_yet_valid revocation accept CRL-T154
+crl-031-cross-revoked-path-beside-path-with-not-yet-valid-crl-names-it certificate_revoked revocation accept CRL-073
+crl-036-not-yet-valid-local-asks-provider crl_not_yet_valid revocation accept CRL-073
+crl-036-not-yet-valid-local-source-abort-is-marked crl_not_yet_valid revocation accept CRL-073
 crl-041-a-crl-naming-the-issuer-in-another-non-ascii-case-matches-nothing revocation_unknown revocation accept CRL-041
 crl-041-a-crl-naming-the-issuer-with-a-non-ascii-space-matches-nothing revocation_unknown revocation accept CRL-041
 crl-053-same-anchor-root-without-crl-sign-forbids-crls invalid_key_usage revocation accept CRL-053
@@ -595,7 +593,7 @@ crl-053-same-anchor-root-without-crl-sign-forbids-crls-in-either-order invalid_k
 crl-053-same-key-root-with-name-spelled-otherwise-forbids-crls invalid_key_usage accept revocation CRL-053
 crl-053-same-key-root-with-other-name-constraints-forbids-crls invalid_key_usage revocation accept CRL-053
 crl-056-root-entry-critical-extension-crl-unsupported invalid_crl revocation accept CRL-056
-crl-059-not-yet-valid-crls-name-the-smallest crl_not_yet_valid revocation accept CRL-T154
+crl-059-not-yet-valid-crls-name-the-smallest crl_not_yet_valid revocation accept CRL-073
 crl-060-root-repeated-aki-crl-unusable invalid_crl accept revocation CRL-060
 crl-060-root-repeated-extension-crl-unusable invalid_crl accept revocation CRL-060
 crl-061-a-body-on-the-first-of-two-paths-does-not-let-the-second-clear-a-damaged-root revocation_unknown path accept PATH-013 CRL-061
@@ -606,6 +604,8 @@ crl-061-a-crl-with-unused-base64-bits-set-beside-a-good-crl-leaves-status-unknow
 crl-061-an-outer-length-padded-body-beside-a-good-crl-leaves-status-unknown revocation_unknown accept revocation CRL-061
 crl-061-refused-const-oid-body-beside-a-good-crl-leaves-status-unknown revocation_unknown revocation accept CRL-061
 crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown revocation_unknown revocation accept CRL-061
+crl-073-next-update-exact crl_expired accept revocation CRL-073
+crl-073-this-update-one-second-ahead crl_not_yet_valid revocation accept CRL-073
 limit-004-depth-9-is-malformed malformed_cms accept signature LIMIT-004
 limit-004-msi-nested-depth-is-malformed malformed_cms accept signature LIMIT-004
 limit-013-a-long-tsa-name-is-given-by-its-length-and-digest invalid_timestamp signature accept TSA-006
@@ -695,7 +695,7 @@ path-028-bad-leaf-repeated-policy certificate_chain_invalid path accept PATH-028
 path-028-bad-tsa-ca-critical-repeated-policy certificate_chain_invalid path accept PATH-028
 path-029-bad-node-cap-exceeded certificate_chain_invalid path accept PATH-029
 path-030-bad-node-cap-exceeded-message certificate_chain_invalid path accept PATH-029
-path-031-certificates-with-replaceable-crl-hold-the-input-bytes crl_not_yet_valid revocation accept CRL-T154
+path-031-certificates-with-replaceable-crl-hold-the-input-bytes crl_not_yet_valid revocation accept CRL-073
 path-032-an-intermediate-held-twice-canonical-copy-first-fails certificate_chain_invalid path accept PATH-032
 path-034-embedded-universal-string-of-a-partial-character-is-refused-integrity-only malformed_cms signature accept PATH-034
 path-038-bad-ca-empty-point certificate_chain_invalid path accept PATH-038

@@ -386,9 +386,6 @@ that.
 - [ ] **CRL-T170** fix: Decide whether a CRL holding a value of 65,535 octets or more is usable (owner decision).
   The reader takes webpki's bound for every value but the CRL, its tbsCertList and its list of entries. RFC 5280 has
   none, and OpenSSL and Bouncy Castle use such a CRL (CRL-056, "Sources"). Using it accepts more.
-- [ ] **CRL-T154** docs: State the CRL rules that cases pin and no entry states.
-  When a CRL with a nextUpdate is current, its boundaries included (`crl-012-next-update-exact` and three beside it),
-  and that a named partition excluding the certificate's role leaves it unknown (`crl-013-dp-ca-scope-excludes-signer`).
 - [ ] **CRL-T155** test: Give the retrieval fuzz target a source that names the URL a body came from.
   `fetched_from` in `engine/src/retrieval.rs` screens a URL a source names beside the point. `verify_retrieval` names
   none, and no other target reaches it. Found by the review of BUILD-T050 (PR #473).
