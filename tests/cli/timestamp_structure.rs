@@ -357,6 +357,33 @@ fn tsa_good_san() {
     expect_tsa_name_match("tsa-good-san.exe");
 }
 
+/// TSA-006: a name after 16,384 others in the subjectAltName is found.
+#[test]
+fn tsa_good_san_many() {
+    expect_tsa_name_match("tsa-good-san-many.exe");
+}
+
+/// TSA-008: a subjectAltName that does not decode is named as PATH-013 names
+/// one on a path, though the name before its malformed one would match.
+#[test]
+fn tsa_san_malformed() {
+    for mode in [TRUSTED, INTEGRITY] {
+        let output = run_fixture("tsa-san-malformed.exe", mode);
+        assert_eq!(output.exit_code, 1);
+        let error = &output.json["results"][0]["error"];
+        assert_eq!(error["code"], "invalid_timestamp");
+        assert_eq!(error["stage"], "timestamp");
+        let details = &error["details"];
+        assert_eq!(details["reason"], "malformed_extension");
+        assert_eq!(details["extension"], "2.5.29.17");
+        assert_eq!(details["certificate"]["subject"], "CN=rssig test TSA");
+        assert_eq!(
+            details["certificate"]["sha256"],
+            details["certificate_sha256"]
+        );
+    }
+}
+
 #[test]
 fn tsa_extensions() {
     let output = run_fixture("tsa-extensions.exe", TRUSTED);

@@ -91,7 +91,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T086` | TEST-T085 test: Run `make references` on the cases of a catalog, and list each difference |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T075` | DOC-T074 docs: Close the gaps the cold-start audit before 0.5.0 found (owner decision) |
+| `DOC` | `DOC-T076` | DOC-T075 docs: Move what changed after 0.4.0 out of the section From 0.3 to 0.4 |
 | `BUILD` | `BUILD-T083` | BUILD-T082 build: Fail `make pr-check` when a commit holds a conflict marker |
 
 ## P0 — Verification correctness and bounded work
@@ -923,20 +923,9 @@ that.
 
 ### TSA
 
-- [ ] **TSA-T006** fix: Read a TSA subjectAltName of any number of names for the tsa name
-  check (owner decision). The DER reader's 16,384-element cap
-  (`AlternativeNames::of`) rejects a larger well-formed one: drop it,
-  and report PATH-013's `malformed_extension` details for one that does not
-  decode, which TSA-006's check now reports as a bare `invalid_timestamp`
-  (found in PR #153). The fix moves `match_tsa_name`'s oversized edge seed,
-  whose rejection its seed tests pin, to a match. Lifting the cap accepts more,
-  so it is asked first.
-- [ ] **TSA-T007** test: Pin a malformed tsa field and TSA subjectAltName in
-  the portable spec. Only unit tests pin TSA-006's rejection of a `tsa`
-  field that is not one GeneralName and of an undecodable subjectAltName
-  before a matching one; add fixtures, cases and CLI tests asserting
-  `invalid_timestamp` at `timestamp` without `details.reason` (found in
-  PR #153).
+- [ ] **TSA-T007** test: Pin a malformed tsa field in the portable spec.
+  Only unit tests pin TSA-006's rejection of a `tsa` field that is not one GeneralName;
+  add a fixture, a case and a CLI test that it has no `details.reason` (found in PR #153).
 - [ ] **TSA-T016** feat: Report the digest algorithms of a timestamp.
   A signature's `timestamp` and the library's `Timestamp` name neither the
   messageImprint's digest nor its signer's, so a result does not show that
@@ -1089,6 +1078,9 @@ that.
 - [ ] **DOC-T074** docs: Close the gaps the cold-start audit before 0.5.0 found (owner decision: what merges).
   Old milestone lines, the freeze and the last steps of a release, how a merge reaches the coordinator, and more; the
   list is in [doc-t074.md](docs/tasks/doc-t074.md).
+- [ ] **DOC-T075** docs: Move what changed after 0.4.0 out of the section From 0.3 to 0.4.
+  docs/compatibility.md lists there what main accepts or refuses since v0.4.0 (CRL-006, CRL-071, CRL-076, CRL-077,
+  PATH-051, an x400Address); it belongs to BUILD-T078's section From 0.4 to 0.5 (found in the review of PR #606).
 - [ ] **DOC-T036** docs: Close the coordinator's gaps that the cold-start audit of PR #349 found.
   In-flight and stopped sessions, the release gate, merge reports and what may run together; the list is in
   [doc-t036.md](docs/tasks/doc-t036.md).

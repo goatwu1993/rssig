@@ -346,9 +346,7 @@ so it matches a subject written as a UTF8String of the same text, and refuses
 a directoryName holding a BMPString or UTF8String value that is no Unicode
 text, as OpenSSL refuses the TSTInfo and as the subjectAltName decoder does
 ([PATH-040](path.md#path-040-a-name-holding-a-bmpstring-or-utf8string-that-is-no-unicode-text-refuses-what-holds-it)). This
-decoding is stricter than OpenSSL's in ways that only reject more (and a
-subjectAltName of more than 16,384 entries fails the token, TSA-T006), among
-them:
+decoding is stricter than OpenSSL's in ways that only reject more, among them:
 an x400Address must be DER at every depth; a dNSName, rfc822Name or URI must be
 IA5; an ediPartyName's DirectoryString has no BMPString or UniversalString; an
 OID (an otherName's type-id, a registeredID) has no arc of 2^128 or more
@@ -384,7 +382,10 @@ built, so integrity-only mode checks it too.
   token names (Recommended)"): an RDN of the `tsa` name may repeat an attribute;
   owner, PR #580 (2027-01-01, in the Claude conversation, "Merge, then ALG-T018
   (Recommended)"): a name's OID may be any DER OID (PATH-033), where one that
-  const-oid refuses failed the token
+  const-oid refuses failed the token;
+  owner, PR #606 (2027-01-02, Claude conversation, TSA-T006, "Read any number
+  (Recommended)"): a subjectAltName is searched however many names it has, as
+  OpenSSL does, where more than 16,384 failed the token
 - **Pins:** acceptance
 - **Sources:**
   - RFC 3161 section 2.4.2 ([rfc/rfc3161.txt](rfc/rfc3161.txt), lines
@@ -557,10 +558,12 @@ is `invalid_timestamp` at `timestamp` with `details.reason`
 [LIMIT-013](limit.md#limit-013-an-error-gives-a-long-value-of-the-file-by-its-length-and-sha-256) says) and
 `details.certificate` the TSA certificate, by its subject and SHA-256
 ([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)).
-A malformed `tsa`
-field, or a subjectAltName that does not decode, is `invalid_timestamp`
-without that reason and without naming the extension or certificate
-(TSA-T006 tracks reporting PATH-013's details). OpenSSL rejects such a
+A malformed `tsa` field is `invalid_timestamp` without `details.reason`. A
+subjectAltName that had to be searched and does not decode is
+`invalid_timestamp` at `timestamp` with the details
+[PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path)
+gives (`reason` `malformed_extension`, `extension`, `certificate_sha256`) and
+`details.certificate`. OpenSSL rejects such a
 token too, but differently by chain: it marks a certificate whose
 subjectAltName does not decode invalid (`EXFLAG_INVALID`,
 `crypto/x509/v3_purp.c:807-809` and `:896-899`), which can fail the TSA's path

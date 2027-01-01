@@ -407,8 +407,7 @@ impl Asked {
     }
 
     /// A TSA's certificate under the root, with about `octets` octets of these
-    /// names, then those `tokens` tokens ask for. A subjectAltName holds as
-    /// many names as are read of one.
+    /// names, then those `tokens` tokens ask for.
     fn authority(self, octets: usize, tokens: usize) -> Vec<u8> {
         let mut names: Vec<Vec<u8>> = match self {
             Self::LongName => vec![tlv(0xa4, &compared(b'a', octets))],
@@ -423,10 +422,8 @@ impl Asked {
         let mut cert = Cert::leaf("authority", 1, "R", 3);
         cert.serial = vec![2, 1, 9];
         let extensions = cert.extensions.as_mut().unwrap();
-        for names in names.chunks(der::MAX_CHILDREN) {
-            let value = tlv(0x30, &names.concat());
-            extensions.push(forge::extension(&forge::id_ce(17), false, &value));
-        }
+        let value = tlv(0x30, &names.concat());
+        extensions.push(forge::extension(&forge::id_ce(17), false, &value));
         cert.der()
     }
 }
@@ -537,7 +534,6 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         "InvalidTimestamp",
         "TSTInfo tsa does not name the TSA certificate",
     );
-    let many = own("InvalidTimestamp", "too many DER elements");
     let nameless = own(
         "CertificateChainInvalid",
         "certificate extension 2.5.29.31 has a distribution point with neither a \
@@ -664,14 +660,14 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         "a TSA of Names, its tsa field another, integrity only",
         31 * MB,
         15,
-        &many,
+        &mismatch,
         integrity(token(Names, Stamp::TokenOfDns)),
     );
     row(
         "a TSA of Names, its tsa field another, integrity only",
         100 * MB,
         15,
-        &many,
+        &mismatch,
         integrity(token(Names, Stamp::TokenOfDns)),
     );
     row(
