@@ -37,7 +37,7 @@ with nothing around it. For each case:
 | --- | --- | --- |
 | `trusted_certs` | Each loaded with `TrustStore::add_roots`; a root that does not load rejects the case (`trust_load:<code>`). A configured root is a key (PATH-011). | Each that `anchor_from_trusted_cert` takes is an anchor; none is a rejection, as in limbo's own rustls harness. |
 | `untrusted_intermediates` | Untrusted candidates, in any order, as a signature's embedded certificates are. | The same. |
-| `peer_certificate` | The signer: PATH-013, PATH-014 and PATH-006 checks, the required EKU listed explicitly (serverAuth and clientAuth take no signer without one; PATH-007 accepts one only for code signing, on a chain free of EKUs), digitalSignature when KeyUsage is present (PATH-008), then the path. | `EndEntityCert::verify_for_usage`. |
+| `peer_certificate` | The signer: PATH-013, PATH-014, PATH-006 and PATH-050 checks, the required EKU listed explicitly (serverAuth and clientAuth take no signer without one; PATH-007 accepts one only for code signing, on a chain free of EKUs), digitalSignature when KeyUsage is present (PATH-008), then the path. | `EndEntityCert::verify_for_usage`. |
 | Usage (`validation_kind`) | serverAuth for `SERVER`, one of the usages RDP accepts; clientAuth for `CLIENT`, which no format asks for. rssig's path checks read no usage, so this changes only the signer's EKU and the path builder's EKU check of the path (`check_usage`, PATH-007). Code signing would reject every leaf that lists TLS usages, and would accept a leaf without an EKU on a chain where nothing carries one (PATH-007). | `KeyUsage::server_auth()` or `client_auth()`. |
 | `validation_time` | The validation time in whole seconds (a fraction is dropped); a case without one is judged at 2026-11-17T00:00:00Z, the day of the pinned corpus commit. No signing time or timestamp, so no lifetime-signing rule applies. | The same time. |
 | `crls` | Each loaded with `TrustStore::add_crl`; revocation is checked exactly when the case has a CRL. Without one rssig is asked with revocation off: with it on, every case would be `revocation_unknown`. | With CRLs: the whole chain, unknown status denied, CRL expiry enforced, as limbo's rustls harness asks. |
@@ -126,7 +126,7 @@ fail-open case.
 | `rfc5280::ski::critical-ski` | 2 | PATH-011: the critical SKI is the root's. |
 | `rfc5280::ski::root-missing-ski` | 2 | PATH-011. |
 | `rfc5280::validity::expired-root` | 2 | PATH-011: a root's expiry is not checked (`path-011-good-root-expired`). |
-| `rfc5280::ca-empty-subject` | 2 | PATH-011: the CA with an empty subject is the root, the only CA on the path. |
+| `rfc5280::ca-empty-subject` | 1 | Fixed as [PATH-050](path.md#path-050-a-path-certificate-with-an-empty-issuer-name-fails-the-path) (PATH-T084): the root's subject is empty, and so the signer's issuer name. |
 | `rfc5280::unknown-critical-extension-root` | 2 | PATH-011, and PATH-006 covers the signer and intermediates only. |
 | `rfc5280::root-missing-basic-constraints` | 2 | PATH-011: a root's BasicConstraints is not checked. |
 | `rfc5280::root-non-critical-basic-constraints` | 2 | PATH-011. |
@@ -178,11 +178,11 @@ fail-open case.
 | `webpki::ee-basicconstraints-ca` | 6 | [PATH-003](path.md#path-003-intermediates-must-be-cas-and-a-signer-may-be-one): a CA may sign, as in OpenSSL's default and Bouncy Castle. |
 | `webpki::eku::ee-anyeku` | 2 | [PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-or-a-chain-free-of-ekus) and [RDP-003](rdp-decisions.md#rdp-003-an-rdp-signer-lists-code-signing-server-authentication-or-rdp-signing): the signer lists the usage, and anyExtendedKeyUsage beside it changes nothing. |
 
-The class-1 cases are correct rejects now: two since the 2026-11-29 run, and
+The class-1 cases are correct rejects now: two since the 2026-11-29 run,
 four of this run's list since PATH-T033, which decided its name
-constraint rows (PATH-023). The other 52 of this run's 56
-remain, and PATH-T083 (2026-12-31) added `webpki::ee-basicconstraints-ca`, so 53
-cases are fail-open: 34 in class 2, 18 in class 3 and one in class 6. Six in
+constraint rows (PATH-023), and `rfc5280::ca-empty-subject` since PATH-T084. The other 51 of this run's 56
+remain, and PATH-T083 (2026-12-31) added `webpki::ee-basicconstraints-ca`, so 52
+cases are fail-open: 33 in class 2, 18 in class 3 and one in class 6. Six in
 class 2 were fixed by PATH-T032 or PATH-T033 until PATH-T083, by the owner's
 answer, accepted them as the references do; nine
 were class 4 until a task decided them: `rfc5280::serial::zero` as PATH-017,

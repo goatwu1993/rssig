@@ -215,6 +215,9 @@ A leaf or intermediate whose cRLDistributionPoints holds a point with
 neither a distributionPoint nor a cRLIssuer that names something, which RFC
 5280 forbids and OpenSSL rejects, also fails the path
 ([PATH-038](path.md#path-038-a-distribution-point-with-neither-a-name-nor-a-crl-issuer-fails-the-path)).
+A leaf or intermediate whose issuer name is empty fails the path, as Bouncy Castle
+refuses it and OpenSSL's default does not
+([PATH-050](path.md#path-050-a-path-certificate-with-an-empty-issuer-name-fails-the-path)).
 A certificate whose cRLDistributionPoints lists more than 16 points with a
 nameRelativeToCRLIssuer fails its revocation check when a CRL of its issuer
 with an issuingDistributionPoint asks for the name of one, as in OpenSSL; a

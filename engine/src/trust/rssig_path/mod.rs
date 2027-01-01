@@ -1934,7 +1934,7 @@ fn ranked(rejection: &PathRejection) -> PathError {
         PathRejection::AnchorWithoutRoot
         | PathRejection::LacksCertSign(..)
         | PathRejection::UndecodableRoot => PathError::UnknownIssuer,
-        PathRejection::ExtensionDefect(..) => PathError::IntermediateExtensions,
+        PathRejection::CertificateDefect(..) => PathError::IntermediateExtensions,
         PathRejection::IssuedAfterSigning {
             certificate,
             at: time,

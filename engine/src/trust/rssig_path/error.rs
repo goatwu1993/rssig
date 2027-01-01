@@ -147,7 +147,7 @@ pub(crate) enum PathError {
         UnsupportedSignatureAlgorithmForPublicKeyContext,
     ),
     /// rssig's check rejected an intermediate's extensions (PATH-013,
-    /// PATH-014, PATH-006). Ranked as webpki ranks the sentinel error rssig
+    /// PATH-014, PATH-006) or its issuer name (PATH-050). Ranked as webpki ranks the sentinel error rssig
     /// hands it for that rejection (`MALFORMED_INTERMEDIATE` in
     /// `webpki_path.rs`), and reported as `UnknownIssuer`, as that sentinel
     /// is; `path_error` reports the rejection itself.

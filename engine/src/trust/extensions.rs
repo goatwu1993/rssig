@@ -1,5 +1,6 @@
 //! What a certificate's extensions fail a path for (PATH-006, PATH-013,
-//! PATH-014; a configured root's: PATH-013 alone), whether it carries an extKeyUsage (PATH-007), and how such a
+//! PATH-014; a configured root's: PATH-013 alone), or its issuer name
+//! (PATH-050), whether it carries an extKeyUsage (PATH-007), and how such a
 //! defect is reported.
 #[cfg(test)]
 use super::counts;
@@ -14,9 +15,9 @@ use x509_cert::{
     ext::pkix::{AuthorityKeyIdentifier, SubjectKeyIdentifier},
 };
 
-/// What makes a path certificate's extensions fail the path.
+/// What a path certificate holds that fails the path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ExtensionDefect {
+pub(super) enum CertificateDefect {
     /// PATH-014: the extension occurs more than once.
     Repeated(::der::asn1::ObjectIdentifier),
     /// PATH-013: the extension's value does not decode, with the words of
@@ -26,18 +27,29 @@ pub(super) enum ExtensionDefect {
     Malformed(::der::asn1::ObjectIdentifier, &'static str),
     /// PATH-006: the extension is critical and rssig does not process it.
     UnknownCritical(::der::asn1::ObjectIdentifier),
+    /// PATH-050: the issuer name holds no attribute.
+    EmptyIssuer,
 }
 
-/// The defect `cert`'s extensions fail a path for: a repeat (PATH-014) is
-/// reported before a value that does not decode (PATH-013), and that before
-/// a critical extension rssig does not process (PATH-006).
-pub(super) fn extension_defect(cert: &Certificate) -> Option<ExtensionDefect> {
+/// The defect `cert` fails a path for: a repeated extension (PATH-014) is
+/// reported before a value that does not decode (PATH-013), that before a
+/// critical extension rssig does not process (PATH-006), and an empty issuer
+/// name last (PATH-050).
+pub(super) fn certificate_defect(cert: &Certificate) -> Option<CertificateDefect> {
     repeated_extension(cert)
-        .map(ExtensionDefect::Repeated)
+        .map(CertificateDefect::Repeated)
         .or_else(|| {
-            malformed_extension(cert).map(|(oid, words)| ExtensionDefect::Malformed(oid, words))
+            malformed_extension(cert).map(|(oid, words)| CertificateDefect::Malformed(oid, words))
         })
-        .or_else(|| unknown_critical_extension(cert).map(ExtensionDefect::UnknownCritical))
+        .or_else(|| unknown_critical_extension(cert).map(CertificateDefect::UnknownCritical))
+        .or_else(|| has_empty_issuer(cert).then_some(CertificateDefect::EmptyIssuer))
+}
+
+/// PATH-050: whether `cert`'s issuer name holds no attribute: no RDN, or
+/// none but empty ones, as OpenSSL counts a name's entries.
+fn has_empty_issuer(cert: &Certificate) -> bool {
+    let issuer = &cert.tbs_certificate.issuer;
+    issuer.0.iter().all(|rdn| rdn.0.is_empty())
 }
 
 /// PATH-006: the extensions a path certificate may mark critical, the ones
@@ -263,14 +275,14 @@ pub(crate) fn check_judged(id: u8, value: &[u8]) -> Option<Option<&'static str>>
     Some(whole)
 }
 
-/// The failure of PATH-013, PATH-014 or PATH-006 for `cert`, whose
-/// extensions have `defect`.
-pub(super) fn extension_defect_error(
+/// The failure of PATH-013, PATH-014, PATH-006 or PATH-050 for `cert`, which
+/// has `defect`.
+pub(super) fn certificate_defect_error(
     cert: &DecodedCertificate,
-    defect: ExtensionDefect,
+    defect: CertificateDefect,
 ) -> VerificationError {
     let (oid, reason, message) = match defect {
-        ExtensionDefect::Repeated(oid) => (
+        CertificateDefect::Repeated(oid) => (
             crate::oid::dotted(&oid),
             "repeated_extension",
             format!(
@@ -278,12 +290,12 @@ pub(super) fn extension_defect_error(
                 crate::oid::dotted(&oid)
             ),
         ),
-        ExtensionDefect::Malformed(oid, words) => (
+        CertificateDefect::Malformed(oid, words) => (
             crate::oid::dotted(&oid),
             "malformed_extension",
             format!("certificate extension {} {words}", crate::oid::dotted(&oid)),
         ),
-        ExtensionDefect::UnknownCritical(oid) => (
+        CertificateDefect::UnknownCritical(oid) => (
             crate::oid::dotted(&oid),
             "unknown_critical_extension",
             format!(
@@ -291,6 +303,17 @@ pub(super) fn extension_defect_error(
                 crate::oid::dotted(&oid)
             ),
         ),
+        CertificateDefect::EmptyIssuer => {
+            return with_certificate(
+                VerificationError::new(
+                    ErrorCode::CertificateChainInvalid,
+                    Stage::CertificateChain,
+                    "certificate issuer name is empty",
+                )
+                .detail("reason", "empty_issuer_name"),
+                cert,
+            );
+        }
     };
     let error = VerificationError::new(
         ErrorCode::CertificateChainInvalid,
@@ -310,13 +333,18 @@ pub(super) fn with_extension_defect(
     reason: &str,
     oid: &str,
 ) -> VerificationError {
-    error
-        .detail("reason", reason)
-        .detail("extension", oid)
-        .detail(
-            "certificate_sha256",
-            crate::domain::hex(&crate::crypto::Hash::Sha256.digest(cert.der())),
-        )
+    with_certificate(
+        error.detail("reason", reason).detail("extension", oid),
+        cert,
+    )
+}
+
+/// `error` with the `certificate_sha256` of `cert`.
+fn with_certificate(error: VerificationError, cert: &DecodedCertificate) -> VerificationError {
+    error.detail(
+        "certificate_sha256",
+        crate::domain::hex(&crate::crypto::Hash::Sha256.digest(cert.der())),
+    )
 }
 
 /// For each configured root, by index, a configured root of its key that

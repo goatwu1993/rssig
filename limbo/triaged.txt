@@ -14,7 +14,6 @@ rfc5280::nc::permitted-dns-match-noncritical 2
 rfc5280::ski::critical-ski 2
 rfc5280::ski::root-missing-ski 2
 rfc5280::validity::expired-root 2
-rfc5280::ca-empty-subject 2
 rfc5280::unknown-critical-extension-root 2
 rfc5280::root-missing-basic-constraints 2
 rfc5280::root-non-critical-basic-constraints 2

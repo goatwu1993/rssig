@@ -40,7 +40,7 @@ use crate::set_order::extension;
 use super::{
     CanonicalName, DecodedCertificate,
     alternative_names::AlternativeNames,
-    extensions::{ExtensionDefect, extension_defect, has_extension},
+    extensions::{CertificateDefect, certificate_defect, has_extension},
     issuer_key::{IssuerIdentity, issuer_identity},
     loaded_crl::{
         CrlScope, IssuingPoint, LoadedCrl, PointName, ScopeNames, comparable, point_names,
@@ -180,7 +180,7 @@ pub(crate) struct CertificateScope {
     alternatives: OnceCell<Option<ScopeNames>>,
     /// [`Self::plain`].
     plain: OnceCell<bool>,
-    defect: OnceCell<Option<ExtensionDefect>>,
+    defect: OnceCell<Option<CertificateDefect>>,
     /// What each CRL with an issuingDistributionPoint it was judged by says
     /// of the certificate.
     answers: RefCell<Answers>,
@@ -553,9 +553,9 @@ impl CertificateScope {
         self.points(cert).relative_count
     }
 
-    /// [`extension_defect`] of the certificate.
-    pub(super) fn defect(&self, cert: &DecodedCertificate) -> Option<ExtensionDefect> {
-        *self.defect.get_or_init(|| extension_defect(cert))
+    /// [`certificate_defect`] of the certificate.
+    pub(super) fn defect(&self, cert: &DecodedCertificate) -> Option<CertificateDefect> {
+        *self.defect.get_or_init(|| certificate_defect(cert))
     }
 
     fn points(&self, cert: &DecodedCertificate) -> &ListedPoints {

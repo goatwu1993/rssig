@@ -88507,40 +88507,6 @@
       }
     },
     {
-      "id": "path-037-issuer-without-a-name",
-      "input": "difference-leaf-without-an-issuer-name.exe",
-      "decision": "PATH-037",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root-without-a-name.der",
-        "--no-revocation",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 0,
-        "json": {
-          "ok": true,
-          "results": [
-            {
-              "ok": true,
-              "signatures": [
-                {
-                  "verified": true
-                }
-              ],
-              "policy": {
-                "trust": "roots",
-                "revocation": "none"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
       "id": "path-038-good-leaf-point-with-only-a-crl-issuer",
       "input": "good-path-leaf-crldp-crl-issuer-only.exe",
       "decision": "PATH-038",
@@ -100851,6 +100817,156 @@
               "error": {
                 "code": "malformed_cms",
                 "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-050-bad-leaf-without-an-issuer-name",
+      "input": "difference-leaf-without-an-issuer-name.exe",
+      "decision": "PATH-050",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-without-a-name.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "empty_issuer_name",
+                  "certificate_sha256": "83fb261d7699119f9e368e107e0d0750a2502eeda6c6014d30dfaa8d3c2c38eb",
+                  "certificate": {
+                    "sha256": "83fb261d7699119f9e368e107e0d0750a2502eeda6c6014d30dfaa8d3c2c38eb"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-050-good-integrity-only-leaf-without-an-issuer-name",
+      "input": "difference-leaf-without-an-issuer-name.exe",
+      "decision": "PATH-050",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-050-bad-ca-without-an-issuer-name",
+      "input": "bad-ca-without-an-issuer-name.exe",
+      "decision": "PATH-050",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-without-a-name.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "empty_issuer_name",
+                  "certificate_sha256": "5acead46b43bf4c71fa5e38843bdf0491560ed8b2b084da7ddcf99f1786f7105",
+                  "certificate": {
+                    "sha256": "6a8218a7bfbe4df4646ee3c57111d74df4f46dc30f4f0a72e1c5e9197be8d33c"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-050-good-ca-without-an-issuer-name-first",
+      "input": "good-ca-without-an-issuer-name-first.exe",
+      "decision": "PATH-050",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-without-a-name.der",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "path": [
+                    {
+                      "sha256": "6a8218a7bfbe4df4646ee3c57111d74df4f46dc30f4f0a72e1c5e9197be8d33c"
+                    },
+                    {
+                      "sha256": "49ecc5c68e15efbcaf1be87e6b2e58aee4bc52eb2d52ab416da6669c53514757"
+                    },
+                    {
+                      "subject": "CN=rssig test root"
+                    }
+                  ]
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
               }
             }
           ]

@@ -275,8 +275,9 @@ fn verify_trust(
 ) -> Result<crate::trust::Trusted> {
     use x509_cert::ext::pkix::ExtendedKeyUsage;
     // Without a configured root every format reports `untrusted_root` before
-    // judging the signer (PATH-001, PATH-013, PATH-014, PATH-006): ask `verify` once, as the
-    // other formats do, before the EKU is read (RDP-T005).
+    // judging the signer (PATH-001, PATH-013, PATH-014, PATH-006, PATH-050):
+    // ask `verify` once, as the other formats do, before the EKU is read
+    // (RDP-T005).
     if store.root_count() == 0 {
         return store.verify(
             crate::trust::ChainRequest {
@@ -292,8 +293,8 @@ fn verify_trust(
             budget,
         );
     }
-    // PATH-013, PATH-014 and PATH-006 for the signer before its EKU is read,
-    // as `verify` makes them for every other format.
+    // PATH-013, PATH-014, PATH-006 and PATH-050 for the signer before its EKU
+    // is read, as `verify` makes them for every other format.
     store.check_signer(leaf)?;
     let usage = leaf
         .tbs_certificate

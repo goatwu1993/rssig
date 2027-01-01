@@ -82,7 +82,7 @@ pub(crate) use cache::TrustCache;
 pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
 #[cfg(all(test, feature = "verify"))]
 pub(crate) use extensions::subject_alt_name_decodes;
-use extensions::{ExtensionDefect, extension_defect_error, with_extension_defect};
+use extensions::{CertificateDefect, certificate_defect_error, with_extension_defect};
 pub(crate) use listed_points::CertificateScope;
 #[cfg(test)]
 pub(crate) use loaded_crl::mark_crl_number_critical;
@@ -359,9 +359,10 @@ impl TrustStore {
         self.roots.iter().map(|v| v.as_ref().len()).sum::<usize>()
             + self.crls.iter().map(|crl| crl.len()).sum::<usize>()
     }
-    /// PATH-013, PATH-014 and PATH-006 for the signer, which is on every
-    /// path: a signer that repeats an extension, whose extension does not
-    /// decode, or that has a critical extension rssig does not process, fails
+    /// PATH-013, PATH-014, PATH-006 and PATH-050 for the signer, which is on
+    /// every path: a signer that repeats an extension, whose extension does not
+    /// decode, that has a critical extension rssig does not process, or whose
+    /// issuer name is empty, fails
     /// before any path is built. A format that reads the signer's extensions
     /// before `verify` calls this first. Without a configured root it reports
     /// `untrusted_root`, as `verify` does, so that comes first for every
@@ -373,7 +374,7 @@ impl TrustStore {
         let Some(defect) = leaf.scope().defect(leaf) else {
             return Ok(());
         };
-        Err(extension_defect_error(leaf, defect).about(leaf).into())
+        Err(certificate_defect_error(leaf, defect).about(leaf).into())
     }
     /// Build and validate the signer's chain to a configured root, checking
     /// revocation per certificate on each candidate path when requested.

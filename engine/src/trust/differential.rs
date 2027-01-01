@@ -1365,9 +1365,9 @@ fn verdict(code: u8, certificate: Option<&DecodedCertificate>) -> Result<(), Pat
         code => Err(match (code, certificate()) {
             (_, None) => PathRejection::Unreadable,
             (3, Some(certificate)) => PathRejection::LacksCertSign(certificate),
-            (6, Some(certificate)) => PathRejection::ExtensionDefect(
+            (6, Some(certificate)) => PathRejection::CertificateDefect(
                 certificate,
-                super::ExtensionDefect::Repeated(::der::asn1::ObjectIdentifier::new_unwrap(
+                super::CertificateDefect::Repeated(::der::asn1::ObjectIdentifier::new_unwrap(
                     "2.5.29.15",
                 )),
             ),

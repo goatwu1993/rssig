@@ -523,7 +523,7 @@ pub(super) fn write(out: &mut Generated) {
         &signer_extensions(),
     );
     out.put("cms-signer-stray-field.exe", pe_of(&made, &[]));
-    // PATH-T084: a root without a name, and so a signer without an issuer's.
+    // PATH-050: a root without a name, and so a signer without an issuer's.
     let nameless_key = key(INTERMEDIATE_KEYS);
     let empty = seq(&[]);
     let nameless = certificate(
@@ -541,6 +541,20 @@ pub(super) fn write(out: &mut Generated) {
         "difference-leaf-without-an-issuer-name.exe",
         pe_of(&signer((&empty, &nameless_key), &[]), &[]),
     );
+    // PATH-050, PATH-009: an intermediate of that root, alone and beside one of
+    // its name and key that the test root issued.
+    let (unnamed, ca_key) = intermediate(1, (&empty, &nameless_key), &[]);
+    let (named, _) = intermediate(1, root, &[]);
+    let leaf = signer((&unnamed.subject, &ca_key), &[]);
+    for (name, others) in [
+        ("bad-ca-without-an-issuer-name.exe", &[&unnamed][..]),
+        (
+            "good-ca-without-an-issuer-name-first.exe",
+            &[&unnamed, &named],
+        ),
+    ] {
+        out.put(name, pe_of(&leaf, others));
+    }
 
     // One form in an intermediate, and what the signer needs to meet it.
     let uri = |value: &str| extension(SUBJECT_ALT_NAME, false, seq(&[uri_general_name(value)]));

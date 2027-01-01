@@ -95,7 +95,7 @@ certificates and CRLs the test lists:
 | Layer | What runs | Inputs |
 | --- | --- | --- |
 | The builders | `harness::compare_paths_reported` (features `chain-harness` and `path-differential`, in [`engine/src/harness.rs`](../engine/src/harness.rs)): rssig's builder and webpki on the files as given, not re-encoded, each path they build passed without rssig's check. What both report is recorded; any difference panics. | The end entity as the signer, the test's other certificates as candidates in the table's order, the trust anchor as the one configured root. No CRL. Usage codeSigning, which no PKITS certificate restricts. |
-| The trust step | `harness::verify_chain_without_signer_usage`: the trust step every format runs on a signer after its signature verifies (`TrustStore::verify`), with revocation off. The signer's extension checks (PATH-006, PATH-013, PATH-014), digitalSignature when it has a keyUsage (PATH-008), the path search by both builders under the differential, and rssig's check of each candidate path (keyCertSign in each CA, PATH-008, and the rest of `PathEvaluator::check`). | The same, with the trust anchor loaded by `TrustStore::add_roots`. |
+| The trust step | `harness::verify_chain_without_signer_usage`: the trust step every format runs on a signer after its signature verifies (`TrustStore::verify`), with revocation off. The signer's extension and issuer name checks (PATH-006, PATH-013, PATH-014, PATH-050), digitalSignature when it has a keyUsage (PATH-008), the path search by both builders under the differential, and rssig's check of each candidate path (keyCertSign in each CA, PATH-008, and the rest of `PathEvaluator::check`). | The same, with the trust anchor loaded by `TrustStore::add_roots`. |
 | The trust step with CRLs | The same call with revocation on: rssig's revocation check of every certificate on each candidate path. **This is rssig's verdict on the test.** | The same, and each CRL the test lists loaded with `TrustStore::add_crl`. |
 
 One rule is not asked. PKITS end entities carry no extended key usage, and
@@ -278,7 +278,7 @@ signer, which is compared as a reading), or when a trust step rejected the path
 after a search and none was compared. Whether
 a trust step searched is read from its rejection, not from the
 differential's counts: only a file that does not load or decode, a check of
-the signer alone, and a signer neither builder reads come before the search (an extension defect is taken for the signer's); and
+the signer alone, and a signer neither builder reads come before the search (a certificate defect is taken for the signer's); and
 a signer the differential compared must be followed by a compared search. A
 search that reads a certificate with a critical policy extension, which
 webpki rejects by design, is compared with the differential's prediction
