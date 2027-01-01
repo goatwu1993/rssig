@@ -1933,7 +1933,7 @@ fn ranked(rejection: &PathRejection) -> PathError {
         PathRejection::Unreadable => PathError::BadDer,
         PathRejection::AnchorWithoutRoot
         | PathRejection::LacksCertSign(..)
-        | PathRejection::UndecodableRoot => PathError::UnknownIssuer,
+        | PathRejection::DefectiveRoot => PathError::UnknownIssuer,
         PathRejection::CertificateDefect(..) => PathError::IntermediateExtensions,
         PathRejection::IssuedAfterSigning {
             certificate,

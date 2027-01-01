@@ -2847,6 +2847,17 @@ fn generate(out: &mut Files) {
         sign(&mut damaged, &other_key);
         write_cert(out, &format!("other-root-undecodable-{label}"), &damaged);
     }
+    // PATH-014 with PATH-011 (PATH-T085): each root with its
+    // subjectKeyIdentifier twice, the second a copy of the first.
+    for (label, clean, signer) in [
+        ("root", &root, &root_key),
+        ("other-root", &other, &other_key),
+    ] {
+        let mut repeating = clean.clone();
+        repeat_extension(&mut repeating, "2.5.29.14");
+        sign(&mut repeating, signer);
+        write_cert(out, &format!("{label}-repeated-ski"), &repeating);
+    }
     for (label, cert, issuer, issuer_key) in [
         ("leaf", &leaf, "issuer", &ca_key),
         ("ca", &ca, "root", &root_key),
@@ -4619,6 +4630,14 @@ fn the_repeated_extension_cases_rest_on_one_repeat_in_one_certificate() {
         assert_eq!(repeats(changed), [oid], "{name}");
         assert!(repeats(other).is_empty(), "{name}");
     }
+    // A root repeats one extension and is otherwise the clean one.
+    for label in ["root", "other-root"] {
+        let mut root = committed_certificate(&format!("path-{label}-repeated-ski.der"));
+        assert_eq!(repeats(&root), ["2.5.29.14"]);
+        root.tbs_certificate.extensions.as_mut().unwrap().pop();
+        let clean = committed_certificate(&format!("path-{label}.der"));
+        assert_eq!(root.tbs_certificate, clean.tbs_certificate);
+    }
     // The candidate offered first repeats; the second is the committed issuer.
     let first = embedded("good-path-ca-repeated-first.exe", &root);
     assert_eq!(repeats(&first), ["2.5.29.14"]);
@@ -5662,6 +5681,20 @@ fn a_source_is_asked_past_every_damaged_root_unless_the_first_was_judged_before(
             }
         }
     }
+    // PATH-014, PATH-T076: that the first root also repeats an extension,
+    // and is reported for it, does not let the search go on.
+    for constrained in &constrained {
+        let mut repeating = <Certificate as ::der::Decode>::from_der(constrained).unwrap();
+        repeat_extension(&mut repeating, "2.5.29.14");
+        let (result, asked) = verify(
+            &[&repeating.to_der().unwrap(), &root],
+            &["path-issuer.crl", "crl-path-other-root-revoked-cross.crl"],
+            Answers(&["path-root.crl"], 0),
+        );
+        assert_eq!(asked, 0);
+        let error = result.unwrap_err();
+        assert_eq!(error.details()["reason"], "repeated_extension");
+    }
     // Only that first verification goes on: one answer completes both paths,
     // and the first, which ends at the damaged root, still fails the file.
     let both = Answers(&["path-other-root.crl", "path-root.crl"], 0);
@@ -5789,15 +5822,22 @@ fn a_root_passed_over_is_reported_over_a_search_limit() {
     }
 }
 
-/// PATH-013: every format reports the root the same way, a timestamp's chain
+/// PATH-013, PATH-014: every format reports the root the same way, a timestamp's chain
 /// and an RDP signer of several usages included, and `any` sets the failure
 /// aside as the signature's own (POLICY-001): the nested signature is tried.
 #[test]
-fn a_root_that_does_not_decode_fails_a_timestamp_an_rdp_signer_and_any() {
+fn a_root_that_does_not_decode_or_repeats_fails_a_timestamp_an_rdp_signer_and_any() {
+    for (root, reason) in [
+        ("crl-root-malformed-ski.der", "malformed_extension"),
+        ("root-repeated-extension.der", "repeated_extension"),
+    ] {
+        every_format_fails_under(root, reason);
+    }
+}
+
+fn every_format_fails_under(root: &str, reason: &str) {
     let mut store = crate::TrustStore::default();
-    store
-        .add_roots(&committed("crl-root-malformed-ski.der"))
-        .unwrap();
+    store.add_roots(&committed(root)).unwrap();
     let mut options = verify::VerifyOptions::trusted_with_revocation(
         &store,
         NOW,
@@ -5825,12 +5865,12 @@ fn a_root_that_does_not_decode_fails_a_timestamp_an_rdp_signer_and_any() {
             crate::domain::Stage::CertificateChain,
             "{name}"
         );
-        assert_eq!(error.details()["reason"], "malformed_extension", "{name}");
+        assert_eq!(error.details()["reason"], reason, "{name}");
         assert_eq!(error.details()["required_eku"], usage, "{name}");
     }
     options.signatures = crate::SignaturePolicy::Any;
     let error = verify::verify_pe(&committed("bad-nested-signature.exe"), &options).unwrap_err();
-    assert_eq!(error.error().details()["reason"], "malformed_extension");
+    assert_eq!(error.error().details()["reason"], reason);
     let outcomes = error.signatures();
     assert_eq!(outcomes.len(), 2);
     // Both signatures are valid but for the root, which each path ends at.
@@ -5839,7 +5879,7 @@ fn a_root_that_does_not_decode_fails_a_timestamp_an_rdp_signer_and_any() {
     assert_eq!(outcomes.len(), 2);
     for outcome in outcomes {
         let error = outcome.result().unwrap_err();
-        assert_eq!(error.details()["reason"], "malformed_extension");
+        assert_eq!(error.details()["reason"], reason);
     }
 }
 

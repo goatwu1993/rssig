@@ -1177,6 +1177,21 @@ is no longer revoked by it for good: with retrieval a newer CRL may decide. Nor 
 it keep a removeFromCRL listing in another CRL from releasing a certificate
 ([CRL-016](crl.md#crl-016-a-listing-counts-only-from-a-current-crl-and-the-newest-decides)).
 
+#### A configured root that repeats an extension fails the path
+
+A path that ends at a configured root fails when that root, or another root of
+the store with its subject and key, carries two extensions with one OID
+([PATH-014](path.md#path-014-a-path-certificate-that-repeats-an-extension-fails-the-path);
+PATH-T085). It verified before. The failure is
+`ErrorCode::CertificateChainInvalid` at `Stage::CertificateChain`, its `details`
+those of a root whose extension does not decode, with `reason`
+`repeated_extension`. Remove that root from the store, or replace it with one
+that carries each extension once. Which roots load does not change. Under
+`SignaturePolicy::Any` a signature whose timestamp's path ends at such a root is
+set aside before its own path work, so a file that only that work took past the
+verification budget can now verify by another signature. A refused file leaves
+its report room, and an open CRL source, to a later one.
+
 #### A security catalog verifies by its own signature
 
 A security catalog (`.cat`) was `ErrorCode::UnsupportedFormat` with

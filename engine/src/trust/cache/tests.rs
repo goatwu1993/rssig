@@ -75,7 +75,7 @@ fn many_searches_beside_a_long_crl_verify() {
     assert_eq!(verified(&store(&[GOOD_CRL, &long]), &Budget::default()), 32);
 }
 
-/// PATH-013 for a configured root: the roots of the key a path ends at are
+/// PATH-013 and PATH-014 for a configured root: the roots of the key a path ends at are
 /// decoded once for the verification's 64 searches, and no other root is.
 #[test]
 fn many_searches_read_the_copies_of_a_root_once_and_no_other_root() {
@@ -298,7 +298,7 @@ fn a_store_is_send_and_sync() {
     assert::<TrustStore>();
 }
 
-/// PATH-013: what is kept of a root is that root's and is given again, and a copy is read as
+/// PATH-013, PATH-014: what is kept of a root is that root's and is given again, and a copy is read as
 /// itself, whether each root is decoded alone or a search had all decoded.
 #[test]
 fn a_damaged_copy_is_found_for_each_root_it_stands_beside() {
@@ -317,7 +317,7 @@ fn a_damaged_copy_is_found_for_each_root_it_stands_beside() {
             if all_decoded {
                 roots.decoded().unwrap();
             }
-            let found = |index: &usize| roots.undecodable(*index).unwrap().is_some();
+            let found = |index: &usize| roots.defective(*index).unwrap().is_some();
             counts::root_copies_read();
             let answers = order.iter().map(found).collect();
             // Each root once: one reading answers for a root and its copies.
@@ -327,6 +327,11 @@ fn a_damaged_copy_is_found_for_each_root_it_stands_beside() {
         // root.der is of another key.
         assert_eq!(
             found(&store(damaged), &[1, 0, 2, 1]),
+            [true, false, true, true]
+        );
+        let repeating = include_bytes!("../../../../tests/fixtures/path-root-repeated-ski.der");
+        assert_eq!(
+            found(&store(repeating), &[1, 0, 2, 1]),
             [true, false, true, true]
         );
         let other = include_bytes!("../../../../tests/fixtures/crl-root-malformed-ski.der");

@@ -89328,14 +89328,280 @@
       }
     },
     {
-      "id": "path-011-good-root-repeats-an-unfamiliar-extension",
+      "id": "path-014-bad-root-repeated-unfamiliar",
       "input": "good-difference-ca-critical-eku.exe",
-      "decision": "PATH-011",
+      "decision": "PATH-014",
       "command": [
         "verify",
         "--no-system-roots",
         "--roots",
         "fixtures/root-repeated-extension.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "repeated_extension",
+                  "extension": "1.2.3.4.5",
+                  "certificate_sha256": "494dd41b7b3cb9f0788995dc950047a5ff2793bb7b3b8ee170f70a71ab8bc683"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-014-bad-root-repeated-ski",
+      "decision": "PATH-014",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-repeated-ski.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "repeated_extension",
+                  "extension": "2.5.29.14",
+                  "certificate_sha256": "83993bb2c90f63ca27d13b6e36438188032c35addc5076821ec65d146617bb13"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-014-bad-root-repeated-ski-beside-a-clean-copy",
+      "decision": "PATH-014",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-repeated-ski.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "repeated_extension",
+                  "extension": "2.5.29.14",
+                  "certificate_sha256": "83993bb2c90f63ca27d13b6e36438188032c35addc5076821ec65d146617bb13"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-014-bad-root-repeated-ski-before-a-clean-copy",
+      "decision": "PATH-014",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-repeated-ski.der",
+        "--roots",
+        "fixtures/path-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "repeated_extension",
+                  "extension": "2.5.29.14",
+                  "certificate_sha256": "83993bb2c90f63ca27d13b6e36438188032c35addc5076821ec65d146617bb13"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-014-bad-root-repeated-ski-with-a-path-to-another-root",
+      "decision": "PATH-014",
+      "input": "good-path-cross-last.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-repeated-ski.der",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "repeated_extension",
+                  "extension": "2.5.29.14",
+                  "certificate_sha256": "83993bb2c90f63ca27d13b6e36438188032c35addc5076821ec65d146617bb13"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-014-good-fetch-completes-a-path-beside-a-revoked-one-to-a-root-that-repeats-ski",
+      "decision": "PATH-014",
+      "input": "good-path-cross-first.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea": "path-root.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-other-root-repeated-ski.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-path-other-root-revoked-cross.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "crl_retrieval": {
+                "artifacts": [
+                  {
+                    "certificate_sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                  }
+                ]
+              },
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "path-014-bad-root-repeated-ski-fetch-asks-nothing",
+      "decision": "PATH-014",
+      "input": "good-path-basic.exe",
+      "crl_responses": {},
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-repeated-ski.der",
+        "--fetch-crls",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "repeated_extension",
+                  "extension": "2.5.29.14",
+                  "certificate_sha256": "83993bb2c90f63ca27d13b6e36438188032c35addc5076821ec65d146617bb13"
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "path-014-good-root-of-another-key-repeats-ski",
+      "input": "good-path-basic.exe",
+      "decision": "PATH-014",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-other-root-repeated-ski.der",
+        "--roots",
+        "fixtures/path-root.der",
         "--no-revocation",
         "--time",
         "1800000000"

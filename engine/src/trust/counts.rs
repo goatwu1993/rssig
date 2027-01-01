@@ -16,7 +16,7 @@ std::thread_local! {
     /// permissions, the roots of an extKeyUsage's key, their subjects.
     pub(super) static ROOT_READINGS: Cell<usize> = const { Cell::new(0) };
     /// Configured roots of the key a path ends at, read to judge their
-    /// extensions (PATH-013).
+    /// extensions (PATH-013, PATH-014).
     pub(super) static ROOT_COPIES_READ: Cell<usize> = const { Cell::new(0) };
     /// CRL signatures checked under an issuer key (LIMIT-T038).
     pub(super) static CRL_CHECKS: Cell<usize> = const { Cell::new(0) };
@@ -107,7 +107,7 @@ pub(super) fn root_readings() -> usize {
     ROOT_READINGS.with(Cell::take)
 }
 /// The configured roots read to judge the extensions of the root a path
-/// ends at since the last call, which it resets (PATH-013).
+/// ends at since the last call, which it resets (PATH-013, PATH-014).
 pub(super) fn root_copies_read() -> usize {
     ROOT_COPIES_READ.with(Cell::take)
 }

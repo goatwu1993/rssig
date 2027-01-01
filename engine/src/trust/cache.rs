@@ -17,7 +17,7 @@
 //! is never asked for again.
 use super::{
     Builder, DecodedCertificate, PathBuilder,
-    extensions::{roots_with_eku, undecodable_extension},
+    extensions::{CertificateDefect, root_defect, roots_with_eku},
     issuer_key::RootCrlSign,
     listed_points::Numbers,
     loaded_crl::{LoadedCrl, crl_issuer, subject_name},
@@ -87,7 +87,7 @@ impl core::fmt::Debug for TrustCache {
 impl TrustCache {
     /// Run `verify`, the verification without revocation made before the
     /// first request (CRL-011). Its result only allows the requests or stops
-    /// the run, so its searches go on past a path that ends at an undecodable
+    /// the run, so its searches go on past a path that ends at a defective
     /// root: another path may be the one a CRL completes (CRL-017).
     #[cfg(feature = "retrieval")]
     pub(crate) fn before_requests<T>(&self, verify: impl FnOnce() -> T) -> T {
@@ -368,13 +368,13 @@ pub(super) struct ReadRoots {
     subjects: OnceCell<Vec<NameDigest>>,
     /// The certificate of each root a path has ended at, by index.
     objects: RefCell<BTreeMap<usize, crate::x509::Certificate>>,
-    /// [`ReadRoots::undecodable`] of each root a path has ended at and of its
+    /// [`ReadRoots::defective`] of each root a path has ended at and of its
     /// copies, by index.
-    undecodable: RefCell<BTreeMap<usize, Option<UndecodableRoot>>>,
+    defective: RefCell<BTreeMap<usize, Option<DefectiveRoot>>>,
 }
 
-/// A configured root and its extension that does not decode (PATH-013).
-pub(super) type UndecodableRoot = (DecodedCertificate, ::der::asn1::ObjectIdentifier);
+/// A configured root and the defect that fails its paths ([`root_defect`]).
+pub(super) type DefectiveRoot = (DecodedCertificate, CertificateDefect);
 
 impl ReadRoots {
     fn new(key: Arc<Vec<CertificateDer<'static>>>) -> Self {
@@ -386,7 +386,7 @@ impl ReadRoots {
             with_eku: OnceCell::new(),
             subjects: OnceCell::new(),
             objects: RefCell::default(),
-            undecodable: RefCell::default(),
+            defective: RefCell::default(),
         }
     }
 
@@ -455,7 +455,7 @@ impl ReadRoots {
     /// that ends at it shares the object (LIMIT-T039), whose digest is made
     /// once. The root is decoded alone: a search without revocation, of a
     /// signer with an extKeyUsage ([`ReadRoots::with_eku`]), decodes no
-    /// other but those of its key ([`ReadRoots::undecodable`]).
+    /// other but those of its key ([`ReadRoots::defective`]).
     pub(super) fn object(&self, index: usize) -> Result<Option<crate::x509::Certificate>> {
         let Some(root) = self.key.get(index) else {
             return Ok(None);
@@ -468,14 +468,14 @@ impl ReadRoots {
         Ok(Some(object))
     }
 
-    /// PATH-013 for the configured root `index`, which a path ends at: the
-    /// first configured root of its subject and key, itself among them, with
-    /// an extension that does not decode. Subjects compare as CRL-053
+    /// PATH-013 and PATH-014 for the configured root `index`, which a path
+    /// ends at: the first configured root of its subject and key, itself
+    /// among them, with an extension that is there twice or does not decode. Subjects compare as CRL-053
     /// compares those of an anchor's roots, and keys as encoded, whatever the
     /// roots' name constraints. Only the roots of that key are decoded, and one
     /// reading of them answers for every root of the subject and key.
-    pub(super) fn undecodable(&self, index: usize) -> Result<Option<UndecodableRoot>> {
-        if let Some(read) = self.undecodable.borrow().get(&index) {
+    pub(super) fn defective(&self, index: usize) -> Result<Option<DefectiveRoot>> {
+        if let Some(read) = self.defective.borrow().get(&index) {
             return Ok(read.clone());
         }
         let anchors = self.anchors()?;
@@ -488,7 +488,7 @@ impl ReadRoots {
             None => DecodedCertificate::decode(&self.key[at]).map_err(crate::compat_error),
         };
         let ended_at = root(index)?;
-        let mut found: Option<UndecodableRoot> = None;
+        let mut found: Option<DefectiveRoot> = None;
         let mut copies = Vec::new();
         for (at, other) in anchors.iter().enumerate() {
             if !other.same_key(anchor) {
@@ -512,12 +512,12 @@ impl ReadRoots {
             };
             copies.push(at);
             if found.is_none()
-                && let Some(extension) = undecodable_extension(&copy)
+                && let Some(defect) = root_defect(&copy)
             {
-                found = Some((copy, extension));
+                found = Some((copy, defect));
             }
         }
-        let mut kept = self.undecodable.borrow_mut();
+        let mut kept = self.defective.borrow_mut();
         for at in copies {
             kept.insert(at, found.clone());
         }

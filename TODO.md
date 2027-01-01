@@ -191,9 +191,6 @@ that.
   and the path SCT fixtures are described as a good signer plus one critical
   extension; add tests like `the_repeated_eku_rdp_signer_differs_only_by_the_appended_copy`
   that strip it and compare with the pair (found in PR #124).
-- [ ] **PATH-T085** fix: Decide whether a configured root that repeats an extension fails its paths (owner decision).
-  OpenSSL and Bouncy Castle refuse one (PATH-014); rssig accepts it but for the six extensions its builder keeps.
-  It changes PATH-011, and a refused root can let another path verify: ask first (PATH-T055's review).
 - [ ] **PATH-T037** fix: Decide whether a configured root's extendedKeyUsage restricts the usages its chain accepts (owner decision).
   PATH-011 reads only whether a configured root carries an EKU (for
   PATH-007's rule for a signer without one, PATH-T054), not what it lists, so
