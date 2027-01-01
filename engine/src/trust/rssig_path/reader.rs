@@ -9,9 +9,8 @@
 //! - a tag is one octet; the high-tag-number form is refused;
 //! - a length is the short form or the long form in one to four octets, in
 //!   its shortest form; the indefinite form is refused;
-//! - no value may be `SIZE_LIMIT` octets or longer, except where a reader
-//!   names a larger limit ([`Reader::expect_limited`]), as webpki does for a
-//!   CRL and its list of entries.
+//! - no value may be `SIZE_LIMIT` octets or longer, except in a CRL, whose
+//!   reader names a larger limit ([`Reader::with_limit`], CRL-076).
 //!
 //! A structure read with [`nested`] reports its own error for a header that
 //! does not read, a tag that is not the one expected, or a value with
@@ -20,7 +19,7 @@
 //! CRL reader names its own structures.
 use super::error::PathError;
 
-/// A value of this many octets or more is refused, whatever holds it: webpki
+/// A certificate's value of this many octets or more is refused: webpki
 /// 0.103.16 reads every certificate with this limit (`der.rs`,
 /// `TWO_BYTE_DER_SIZE`, and `read_tag_and_get_value_limited`, which refuses a
 /// length `>= size_limit`), so a certificate is at most 65,534 octets of
@@ -47,11 +46,23 @@ pub(in crate::trust) const CONTEXT_3: u8 = 0xa3;
 pub(in crate::trust) struct Reader<'a> {
     input: &'a [u8],
     at: usize,
+    /// A value of this many octets or more is refused, here and in what
+    /// [`nested`] reads.
+    limit: usize,
 }
 
 impl<'a> Reader<'a> {
     pub(in crate::trust) fn new(input: &'a [u8]) -> Self {
-        Self { input, at: 0 }
+        Self::with_limit(input, SIZE_LIMIT)
+    }
+
+    /// A reader that refuses a value of `limit` octets or longer.
+    pub(in crate::trust) fn with_limit(input: &'a [u8], limit: usize) -> Self {
+        Self {
+            input,
+            at: 0,
+            limit,
+        }
     }
 
     pub(in crate::trust) fn at_end(&self) -> bool {
@@ -91,7 +102,7 @@ impl<'a> Reader<'a> {
     /// One tag-length-value: the tag and the value. Every defect is
     /// `BadDer`.
     pub(in crate::trust) fn tlv(&mut self) -> Result<(u8, &'a [u8]), PathError> {
-        self.tlv_limited(SIZE_LIMIT)
+        self.tlv_limited(self.limit)
     }
 
     /// [`Reader::tlv`], refusing a value of `limit` octets or longer
@@ -135,7 +146,7 @@ impl<'a> Reader<'a> {
 
     /// The value of the next element, which must have `tag`.
     pub(in crate::trust) fn expect(&mut self, tag: u8) -> Result<&'a [u8], PathError> {
-        self.expect_limited(tag, SIZE_LIMIT)
+        self.expect_limited(tag, self.limit)
     }
 
     /// [`Reader::expect`], refusing a value of `limit` octets or longer
@@ -170,7 +181,15 @@ pub(in crate::trust) fn read_all<'a, T, E>(
     incomplete: E,
     read: impl FnOnce(&mut Reader<'a>) -> Result<T, E>,
 ) -> Result<T, E> {
-    let mut reader = Reader::new(input);
+    read_whole(Reader::new(input), incomplete, read)
+}
+
+/// [`read_all`] of what `reader` holds, with its limit.
+pub(in crate::trust) fn read_whole<'a, T, E>(
+    mut reader: Reader<'a>,
+    incomplete: E,
+    read: impl FnOnce(&mut Reader<'a>) -> Result<T, E>,
+) -> Result<T, E> {
     let value = read(&mut reader)?;
     if reader.at_end() {
         Ok(value)
@@ -201,7 +220,7 @@ pub(in crate::trust) fn nested<'a, T, E>(
     read: impl FnOnce(&mut Reader<'a>) -> Result<T, E>,
 ) -> Result<T, E> {
     match reader.expect(tag) {
-        Ok(value) => read_all(value, error, read),
+        Ok(value) => read_whole(Reader::with_limit(value, reader.limit), error, read),
         Err(_) => Err(error),
     }
 }

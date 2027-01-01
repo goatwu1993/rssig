@@ -2500,6 +2500,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
     (
         "crl_differential.rs",
         &[
+            "rssig_crl::has_long_value",
             "rssig_crl::named_in_full",
             "rssig_crl::read",
             "rssig_crl::reading",
@@ -2510,6 +2511,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
     (
         "crosscheck.rs",
         &[
+            "rssig_crl::has_long_value",
             "rssig_crl::named_in_full",
             "rssig_crl::webpki_reading",
             // PATH-T036: webpki's error for the names of a path rssig accepts.
@@ -2568,7 +2570,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
 /// test-only module needs is declared behind a cfg that only tests and
 /// the test-only features meet, so a product build cannot name it.
 #[cfg(feature = "std")]
-const REACHED: [(&str, &str, bool); 26] = [
+const REACHED: [(&str, &str, bool); 27] = [
     // The builder and the reader themselves.
     ("rssig_path::PathError", "rssig_path/mod.rs", true),
     ("rssig_path::Rssig", "rssig_path/mod.rs", true),
@@ -2576,6 +2578,7 @@ const REACHED: [(&str, &str, bool); 26] = [
     ("rssig_crl::reading", "rssig_crl.rs", true),
     ("rssig_crl::verdict", "rssig_crl.rs", true),
     // Only the test-only modules read what these give.
+    ("rssig_crl::has_long_value", "rssig_crl.rs", false),
     ("rssig_crl::named_in_full", "rssig_crl.rs", false),
     ("rssig_crl::webpki_reading", "rssig_crl.rs", false),
     ("rssig_path::Prediction", "rssig_path/mod.rs", false),

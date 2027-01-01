@@ -151,6 +151,9 @@ pub struct RevocationCrosscheckCounts {
     /// Certificates decided by a CRL with a date before 1970 (CRL-071), which
     /// webpki cannot parse, read by webpki exactly as predicted.
     pub early_crl_date: usize,
+    /// Certificates decided by a CRL with a value longer than webpki takes
+    /// (CRL-076), read by webpki exactly as predicted.
+    pub long_crl_value: usize,
     /// Certificates decided by a CRL whose issuer matches theirs only under
     /// CRL-041's comparison, where webpki found no CRL, as
     /// predicted.

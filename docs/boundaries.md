@@ -120,7 +120,7 @@ signature-verified; JSON must report this explicitly, and does: the catalog's
 CRLs are supplied as local PEM/DER files, checked for signature, authority,
 freshness, and revocation across the chain. Which CRLs are usable apart from those
 checks is decided by rssig's own CRL reader, which admits exactly the CRLs
-webpki 0.103.16 does, but for the three rules below, its departures from RFC 5280
+webpki 0.103.16 does, but for the rules below, its departures from RFC 5280
 included: v2 only, with
 crlExtensions; no delta CRL, indirect CRL, reason-partitioned or
 attribute-certificate issuingDistributionPoint, or one that names no
@@ -141,13 +141,16 @@ and in an issuerAltName; in a certificate's cRLDistributionPoints it fails the
 path (PATH-013, PATH-T012, PATH-T050). A malformed issuingDistributionPoint is
 not read, and what its CRL lists does not count
 ([CRL-013](crl.md#crl-013-a-revocation-in-a-crl-that-does-not-cover-the-certificate-does-not-count)).
-Three rules are rssig's own: a CRL, or an entry, that repeats an extension is
+These rules are rssig's own: a CRL, or an entry, that repeats an extension is
 unusable
 ([CRL-060](crl.md#crl-060-a-crl-that-repeats-an-extension-is-unusable)), and so
 is a CRL whose issuingDistributionPoint has a field out of order or repeated
 ([CRL-067](crl.md#crl-067-a-partition-whose-fields-are-out-of-order-or-repeated-is-unusable));
 and a partition that names its point relative to its issuer, which webpki
-refuses, is used (CRL-056, CRL-010).
+refuses, is used (CRL-056, CRL-010), as is a CRL with a date before 1970
+([CRL-071](crl.md#crl-071-a-crls-dates-are-read-in-any-year)) or a value of 65,535
+octets or more
+([CRL-076](crl.md#crl-076-a-crl-is-usable-however-long-a-value-in-it-is)).
 No product build compiles webpki (CRL-T093). A CRL's issuer matches a
 certificate's, and a TSTInfo `tsa` directoryName the TSA certificate's, by
 OpenSSL's name comparison, the one the path builder uses (PATH-037): string

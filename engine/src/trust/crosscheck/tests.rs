@@ -3844,3 +3844,59 @@ fn a_crl_dated_before_1970_is_a_predicted_difference() {
     let message = early(revoked).confirm(false).expect("it is caught");
     assert!(message.contains("lists as revoked"), "{message}");
 }
+
+/// CRL-076: a certificate decided by a CRL with a value longer than webpki takes
+/// is predicted, the rest of the path confirmed; one that lists the certificate
+/// is caught, and so is webpki reading the CRL otherwise.
+#[cfg(feature = "std")]
+#[test]
+fn a_crl_with_a_long_value_is_a_predicted_difference() {
+    use super::super::crl_reading::{CrlDefect, CrlReading};
+    let long = |signer: Crl| {
+        let mut case = chain(signer, current());
+        case.crls[0] = with_long_extension(&case.crls[0], &key(2));
+        case
+    };
+    let case = long(current());
+    assert_eq!(
+        counted(&case, false),
+        crate::RevocationCrosscheckCounts {
+            paths: 1,
+            confirmed: 1,
+            long_crl_value: 1,
+            ..Default::default()
+        }
+    );
+    for reading in [
+        CrlReading::Admitted,
+        CrlReading::Rejected(CrlDefect::DeltaCrl),
+    ] {
+        let message = webpki_crl::tests::with_planted(&case.crls[0].bytes, reading, || {
+            case.confirm(false).expect("the cross-check catches it")
+        });
+        assert!(message.contains("webpki read as"), "{message}");
+    }
+    let revoked = Crl {
+        revoked: vec![30],
+        ..current()
+    };
+    let message = long(revoked).confirm(false).expect("it is caught");
+    assert!(message.contains("lists as revoked"), "{message}");
+}
+
+/// `crl` with a noncritical extension of 65,535 octets, signed by `key`.
+#[cfg(feature = "std")]
+fn with_long_extension(crl: &LoadedCrl, key: &SigningKey) -> LoadedCrl {
+    let mut list = <x509_cert::crl::CertificateList as Decode>::from_der(&crl.bytes).unwrap();
+    list.tbs_cert_list
+        .crl_extensions
+        .get_or_insert_with(Vec::new)
+        .push(x509_cert::ext::Extension {
+            extn_id: ObjectIdentifier::new_unwrap("1.2.3.4.5"),
+            critical: false,
+            extn_value: OctetString::new([0; 65_535]).unwrap(),
+        });
+    let signature: Signature = key.sign(&list.tbs_cert_list.to_der().unwrap());
+    list.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+    LoadedCrl::load(&list.to_der().unwrap()).unwrap()
+}

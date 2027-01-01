@@ -18,8 +18,8 @@ facts:
   - fact: "a SignedData has at most 64 SignerInfos, a DER element 16,384 children, an opaque certificate choice 33 levels and 16,384 elements"
     source: CMS-010 and CMS-012
     reason: "neither reference counts them, but for levels: OpenSSL 30 calls, Bouncy Castle 64"
-  - fact: "a path certificate's and a CRL's values have at most 65,534 octets, and a CRL 2^32 - 2, webpki's figures"
-    source: PATH-016 and CRL-056
+  - fact: "a path certificate's values have at most 65,534 octets, webpki's figure; the owner lifted it for a CRL (CRL-076)"
+    source: PATH-016
     reason: "OpenSSL's figure for one object is `INT_MAX`, Bouncy Castle's the input's length"
 change:
   - PATH-024 and its cases, for the owner's five
@@ -30,6 +30,6 @@ done_when:
 ask:
   - "Whether an opaque certificate choice takes what is left of Bouncy Castle's 64 levels where it sits. Recommended: yes, stated in rssig's units."
   - "Whether 64 SignerInfos, 16,384 children and 16,384 elements stay as departures. Recommended: yes, unless a case shows a real file refused, since raising one accepts more."
-  - "Whether the two sizes stay webpki's. Recommended: yes; `INT_MAX` accepts more for a value and less for a CRL."
+  - "Whether a certificate's size stays webpki's. Recommended: yes; `INT_MAX` accepts more."
 waits_for: []
 ```

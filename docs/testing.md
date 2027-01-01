@@ -1147,18 +1147,18 @@ two readings are compared: admitted or rejected, the `CrlDefect`, and the
 report it gives (`details.reason` and message). A difference panics with a
 message that starts `CRL-T093 CRL differential: webpki differs from rssig's
 reader` and gives both readings and the CRL's octets in hexadecimal, whole,
-so it can be replayed. Nothing is skipped and there is no allowlist, the six
+so it can be replayed. Nothing is skipped and there is no allowlist, the seven
 predicted differences below aside; a CRL without
 nextUpdate that does not re-encode to its own bytes is not read by either
 reader (`Unjudged::NotCanonical`), so there is no reading to compare.
 
-Six differences are deliberate and typed, predicted differences
+Seven differences are deliberate and typed, predicted differences
 (`PredictedDifference`). The first (CRL-T094): a
 CRL without nextUpdate whose stand-in copy does not encode is
 `NotJudged(StandInDoesNotEncode)`, reported with its own message, where
 webpki has no copy to read. For it the differential predicts webpki's
 reading of the CRL's own octets: the rejection rssig's reader gives the
-same octets (`rssig_crl::reading`), usually `TrailingData(Time)` where
+same octets without its own rules (`rssig_crl::webpki_reading`), usually `TrailingData(Time)` where
 nextUpdate is missing, or an earlier field's defect such as
 `SignatureAlgorithmMismatch`. It panics on any other reading by either
 side; its panic gives the CRL's length, not its octets (every CRL `read`
@@ -1203,6 +1203,14 @@ other reading.
 The sixth (CRL-071, `UtcInvalidityDate`) is an entry whose invalidityDate is a
 UTCTime, which rssig's reader rejects as `bad_der_time` and webpki reads. It is
 predicted and checked as the second is.
+
+The seventh (CRL-076, `LongValue`) is a CRL with a value longer than webpki takes,
+which rssig's reader reads. webpki must refuse the CRL as the reader does with
+webpki's bound (`a_long_value_is_a_predicted_difference`). webpki has no reading
+of the rest of it, so there rssig's is held by the unit tests alone
+(`a_value_of_a_crl_may_be_of_any_length`). The fourth and fifth are looked for
+first, and the CRL made from either is compared as this one if its value is long; a
+relative point that webpki stops before, at a long value, is this one alone.
 
 `engine/src/trust/crl_differential/tests.rs` plants a difference in the
 reading, the defect, the name and between a reading and none, and in the
@@ -2307,6 +2315,9 @@ limit of signature checks there, whatever the difference
 - `EarlyCrlDate` (CRL-071): the chosen CRL has a nextUpdate and a date before
   1970, which webpki cannot parse. It is checked as `IssuerRelativePoint` is
   (`a_crl_dated_before_1970_is_a_predicted_difference`).
+- `LongCrlValue` (CRL-076): the chosen CRL has a nextUpdate and a value longer
+  than webpki takes, and is not counted as either of the two above. It is checked as they are
+  (`a_crl_with_a_long_value_is_a_predicted_difference`).
 - `IssuerEncoding` (CRL-041): the CRL's issuer matches the certificate's only
   by CRL-041's comparison (ASCII case, ASCII white space, string type), not
   in bytes. Handed that CRL alone, webpki must return

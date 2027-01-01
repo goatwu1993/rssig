@@ -11,7 +11,7 @@
 //! a reading. rssig's reader is authoritative; the second reading changes
 //! nothing.
 //!
-//! Six differences are deliberate and typed, predicted differences
+//! Seven differences are deliberate and typed, predicted differences
 //! (`PredictedDifference`): where rssig reports a reading webpki cannot
 //! give, the differential predicts exactly what webpki reports for the same
 //! octets and panics on anything else.
@@ -96,6 +96,12 @@ pub(super) fn compare(der: &[u8], first: &CrlReading) {
         check_predicted(der, first, difference, &difference.predicted(der), &second);
         return compare(&named, first);
     }
+    // webpki reads no CRL past a value longer than it takes (CRL-076), so
+    // nothing else of such a CRL is compared.
+    if super::rssig_crl::has_long_value(der) {
+        let difference = PredictedDifference::LongValue;
+        return check_predicted(der, first, difference, &difference.predicted(der), &second);
+    }
     // A repeated extension webpki reads past (CRL-060), an
     // issuingDistributionPoint field out of order (CRL-067) and an
     // invalidityDate that is a UTCTime (CRL-071) are the other
@@ -139,7 +145,8 @@ pub(super) enum PredictedDifference {
     /// message, where webpki has no copy to read (before CRL-T094 it was
     /// reported as one that does not re-encode). Predicted: webpki, which
     /// requires nextUpdate, rejects the CRL's own octets exactly as rssig's
-    /// reader does (`rssig_crl::reading`), and does not admit them.
+    /// reader does without rssig's own rules (`rssig_crl::webpki_reading`), and
+    /// does not admit them.
     StandInDoesNotEncode,
     /// CRL-060: a CRL or an entry repeats an extension, which rssig rejects
     /// as a repeated extension and webpki reads past, except for the
@@ -172,6 +179,11 @@ pub(super) enum PredictedDifference {
     /// a bad time and webpki reads. Predicted as for
     /// [`Self::RepeatedExtension`].
     UtcInvalidityDate,
+    /// CRL-076: a value of the CRL is longer than webpki takes, which rssig
+    /// reads. Predicted: webpki rejects the octets as rssig's reader does with
+    /// webpki's bound (`rssig_crl::webpki_reading`). rssig's reading is its
+    /// reader's own, as webpki has none of what follows the value.
+    LongValue,
 }
 
 impl PredictedDifference {
@@ -186,6 +198,7 @@ impl PredictedDifference {
             Self::UtcInvalidityDate => {
                 CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(Malformation::BadDerTime))
             }
+            Self::LongValue => super::rssig_crl::reading(der),
             Self::IssuerRelativePoint => super::rssig_crl::reading(
                 &super::rssig_crl::named_in_full(der).expect("the CRL names a relative point"),
             ),
@@ -198,20 +211,24 @@ impl PredictedDifference {
     /// What webpki is predicted to report for `der`.
     fn predicted(self, der: &[u8]) -> CrlReading {
         match self {
-            Self::StandInDoesNotEncode => super::rssig_crl::reading(der),
-            Self::RepeatedExtension
+            Self::StandInDoesNotEncode
+            | Self::RepeatedExtension
             | Self::MisorderedPointField
             | Self::EarlyDate
-            | Self::UtcInvalidityDate => super::rssig_crl::webpki_reading(der),
+            | Self::UtcInvalidityDate
+            | Self::LongValue => super::rssig_crl::webpki_reading(der),
             Self::IssuerRelativePoint => CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
         }
     }
 
     /// Whether webpki must reject the octets: with a stand-in copy that does
     /// not encode, it has no copy of its own to admit, and it reads no date
-    /// before 1970.
+    /// before 1970 and no long value.
     fn webpki_rejects(self) -> bool {
-        matches!(self, Self::StandInDoesNotEncode | Self::EarlyDate)
+        matches!(
+            self,
+            Self::StandInDoesNotEncode | Self::EarlyDate | Self::LongValue
+        )
     }
 }
 

@@ -504,3 +504,39 @@ fn a_date_before_1970_is_a_predicted_difference() {
         assert!(std::panic::catch_unwind(|| compare(der, &theirs)).is_err());
     }
 }
+
+/// CRL-076: a CRL with a value longer than webpki takes is read by rssig and
+/// refused by webpki, which the differential predicts. webpki admitting it or
+/// refusing it for another defect panics, and so does a reading by rssig that is
+/// not its reader's.
+#[test]
+fn a_long_value_is_a_predicted_difference() {
+    let difference = PredictedDifference::LongValue;
+    let malformed = CrlReading::Rejected(CrlDefect::MalformedExtensions);
+    let critical = CrlReading::Rejected(CrlDefect::UnknownCriticalExtension);
+    for (der, ours) in [
+        (
+            &include_bytes!("../../../../tests/fixtures/crl-issuer-long-extension.crl")[..],
+            CrlReading::Admitted,
+        ),
+        (
+            include_bytes!("../../../../tests/fixtures/crl-issuer-long-critical-extension.crl"),
+            critical,
+        ),
+    ] {
+        assert_eq!(super::super::rssig_crl::reading(der), ours);
+        assert_eq!(difference.ours(der), ours);
+        assert_eq!(difference.predicted(der), malformed);
+        compare(der, &ours);
+        for planted in [
+            CrlReading::Admitted,
+            CrlReading::Rejected(CrlDefect::DeltaCrl),
+        ] {
+            let caught = webpki_crl::tests::with_planted(der, planted, || {
+                std::panic::catch_unwind(|| compare(der, &ours))
+            });
+            assert!(caught.is_err());
+        }
+        assert!(std::panic::catch_unwind(|| compare(der, &malformed)).is_err());
+    }
+}

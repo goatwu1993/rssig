@@ -620,6 +620,19 @@ fn a_listing_that_revokes_nothing_of_the_issuer_does_not_count_beside_a_full_crl
             true,
         ),
         ("listed by a delta", vec![delta()], vec![(2, vec![])], true),
+        // CRL-076: not read to the end.
+        (
+            "removed by a delta with a long value",
+            vec![delta(), crl_extension("1.2.3.4", false, &[0; 65_535])],
+            vec![(2, removed())],
+            true,
+        ),
+        (
+            "another CA's, by an indirect CRL with a long value",
+            vec![indirect(), crl_extension("1.2.3.4", false, &[0; 65_535])],
+            vec![(2, other())],
+            true,
+        ),
         (
             "removed and listed by a delta",
             vec![delta()],
