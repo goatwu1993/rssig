@@ -95,8 +95,8 @@ scopes:
     description: MSIX/AppX packages and bundles
   cat:
     kind: format
-    index: null
-    description: Catalog files; no decision index yet
+    index: docs/cat-decisions.md
+    description: Security catalogs, and the files that verify through one
   p7s:
     kind: format
     index: null

@@ -431,7 +431,7 @@ The first that answers decides, and no other format is tried when its parser ref
 
 ### CLI-005: Input of no supported format is `unsupported_format`, and a security catalog is named
 
-Where CLI-004 finds no format, the error is `unsupported_format` at `input`, and no parser's error stands for a format the file never claimed. A security catalog is named in `details.recognized_format`: a DER SignedData whose content is a certificate trust list with the usage szOID_CATALOG_LIST. Only the headers up to that usage are read, so naming it says nothing of the rest. A trust list of another usage, trailing bytes and a BER length are not named. A catalog stays rejected (CAT-T001).
+Where CLI-004 finds no format, the error is `unsupported_format` at `input`, and no parser's error stands for a format the file never claimed. A security catalog is named in `details.recognized_format`: a DER SignedData whose content is a certificate trust list with the usage szOID_CATALOG_LIST. Only the headers up to that usage are read, so naming it says nothing of the rest. A trust list of another usage, trailing bytes and a BER length are not named. A catalog stays rejected (CAT-T003).
 
 - **Status:** Observed
 - **Decided by:** —

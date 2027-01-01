@@ -18,6 +18,8 @@ required BUILD-T077
 required BUILD-T079
 required BUILD-T080
 required CAT-T001
+required CAT-T003
+required CAT-T004
 required CMS-T015
 required CMS-T018
 required CRL-T066

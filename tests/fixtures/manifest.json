@@ -562,7 +562,7 @@
       "file": "unsupported-format-catalog.cat",
       "sha256": "c2ad4a2809e0b0978455e05831ddeeec88e878f698239107615faf83f82f512f",
       "bytes": 1128,
-      "description": "Synthetic security-catalog-shaped DER: ContentInfo SignedData whose eContentType is szOID_CTL, holding a minimal certificate trust list whose subjectUsage is szOID_CATALOG_LIST, with no members, signed by the test publisher key. Not a Microsoft or third-party catalog. rssig does not verify catalogs (CAT-T001); verify reports unsupported_format naming security_catalog.",
+      "description": "Synthetic security-catalog-shaped DER: ContentInfo SignedData whose eContentType is szOID_CTL, holding a minimal certificate trust list whose subjectUsage is szOID_CATALOG_LIST, with no members, signed by the test publisher key. Not a Microsoft or third-party catalog. rssig does not verify catalogs (CAT-T003); verify reports unsupported_format naming security_catalog.",
       "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_catalog_fixtures",
       "cases": [
         "cli-005-catalog",

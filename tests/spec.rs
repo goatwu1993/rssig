@@ -2437,8 +2437,9 @@ fn a_list_of_exceptions_holds_exactly_the_entries_that_need_it() {
 /// (POLICY-009), besides the format indexes, which `docs/decisions.md` lists.
 /// `CLI-` judges an input before its format is known alike in every mode; a
 /// command it refuses (exit 2) judges no file, as LIMIT-006's refusal
-/// judges none.
-const INTEGRITY_ONLY_INDEXES: &[&str] = &["CMS", "ALG", "TSA", "LIMIT", "CLI"];
+/// judges none. `CAT-` reads a catalog and compares a file with its members,
+/// which needs no path.
+const INTEGRITY_ONLY_INDEXES: &[&str] = &["CMS", "ALG", "TSA", "LIMIT", "CLI", "CAT"];
 
 /// The indexes whose entries integrity-only verification does not hold to
 /// running in this mode, each for the reason given. Every index
