@@ -3291,6 +3291,37 @@ fn a_crl_without_next_update_for_another_point_is_set_aside_if_admitted() {
     assert_eq!(unusable(&delta), (REPLACEABLE, "delta_crl".into()));
 }
 
+/// CRL-056: a CRL's authorityKeyIdentifier is read whatever its critical
+/// flag: a well-formed one leaves the CRL usable, a malformed one does not.
+#[test]
+fn a_critical_authority_key_identifier_is_judged_as_one_that_is_not() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    for critical in [false, true] {
+        let alone = |value: &[u8]| {
+            let crl = edited(REVOKING, |crl| {
+                crl.tbs_cert_list.next_update = Some(at(AT + 1000));
+                let extensions = crl
+                    .tbs_cert_list
+                    .crl_extensions
+                    .get_or_insert_with(Vec::new);
+                extensions.push(crl_extension("2.5.29.35", critical, value));
+            });
+            evaluated(&cert, true, &[crl])
+        };
+        // A keyIdentifier of one octet.
+        let well_formed = alone(&[0x30, 0x03, 0x80, 0x01, 0x01]);
+        assert!(
+            matches!(well_formed, Outcome::Revoked(_)),
+            "critical: {critical}"
+        );
+        assert_eq!(
+            unusable(&alone(&[0x04, 0x00])),
+            (REPLACEABLE, "malformed_authority_key_identifier".into()),
+            "critical: {critical}"
+        );
+    }
+}
+
 /// CRL-052: a CRL that marks its cRLNumber critical is unusable, though
 /// webpki accepts it: alone it is replaceable `unknown_critical_extension`
 /// whatever its nextUpdate, its listing does not revoke alone, it does

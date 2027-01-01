@@ -316,11 +316,6 @@ that.
   From CRL-T018.
 - [ ] **CRL-T059** test: Let a scripted answer name a URL outside the request, and pin CRL-055's handling of one in `tests/cases.json` with a named test. The runner fails a scripted `url` that is not a listed point (`specification_an_answer_with_a_problem_is_never_sent`), so only unit tests in `engine/src/retrieval.rs` pin it; a case needs an explicit marker that the URL is foreign on purpose.
 - [ ] **CRL-T064** test: Let a scripted body report a redirect target, and pin CRL-055's handling of one in `tests/cases.json` with a named test. A scripted body has no `final_url`, so only Rust tests (`a_body_naming_no_url_is_recorded_without_its_redirect_target` in `engine/src/retrieval.rs`, `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target` in `tests/cli/crl_fetch.rs`) pin that a body naming no `url` is recorded without one (from CRL-T058).
-- [ ] **CRL-T066** fix: Decide whether a CRL that marks its authorityKeyIdentifier critical is usable.
-  webpki and OpenSSL (`x_crl.c:303-306`) accept it; Bouncy Castle
-  (`X509CRLImpl.hasUnsupportedCriticalExtension`) rejects it as an unsupported
-  critical extension, and RFC 5280 section 5.2.1 requires it non-critical.
-  From CRL-T063, which left it out of CRL-052.
 - [ ] **CRL-T069** fix: Rank an unusable partition for another point below the certificate's own CRL failure.
   Such a partition (one with a feature webpki rejects, so its scope is not
   trusted) is reported as a replaceable `invalid_crl`, which outranks the
