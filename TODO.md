@@ -716,9 +716,6 @@ that.
 - [ ] **TEST-T083** test: Compare the logged run of a case with the plain one when the clock ticks between them.
   `tests/spec.rs` runs each case twice, and one with no fixed time writes the clock's second as `validation_time`.
   `cms-024-content-type-integrity-only` failed so in PR #558's coverage job: "a logger changed the stdout".
-- [ ] **TEST-T085** test: Run `make references` on the cases of a catalog, and list each difference.
-  `cat-003-no-members` has a good signature and is `malformed_cms`, so the run should report it, and
-  `references/differences.txt` has no line for it. Found in the review of CAT-T004.
 
 ### BUILD
 

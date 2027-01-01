@@ -184,10 +184,12 @@ pub fn summary(plan: &Plan, found: &[Difference]) -> String {
 }
 
 /// The lines of the list: each case's verdicts and what explains them, by
-/// the heading it stands under. A line that is none of these is a problem.
+/// the heading it stands under. A line that is none of these is a problem, as
+/// is one out of the order of the IDs, which a merge can leave.
 pub fn listed(list: &str) -> Result<BTreeMap<String, (Direction, String, String)>, String> {
     let mut found = BTreeMap::new();
     let mut under = None;
+    let mut before = "";
     for line in list
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
@@ -200,6 +202,7 @@ pub fn listed(list: &str) -> Result<BTreeMap<String, (Direction, String, String)
                 return Err(format!("the list has {line} out of order"));
             }
             under = Some(direction);
+            before = "";
             continue;
         }
         let fields: Vec<&str> = line.splitn(5, ' ').collect();
@@ -214,6 +217,10 @@ pub fn listed(list: &str) -> Result<BTreeMap<String, (Direction, String, String)
         {
             return Err(format!("the list has {id} twice"));
         }
+        if *id < before {
+            return Err(format!("the list has {id} after {before}"));
+        }
+        before = id;
     }
     Ok(found)
 }
@@ -320,6 +327,10 @@ mod tests {
                 "no difference any more: two",
             ),
             (list(&format!("{line}\n{line}")), "the list has one twice"),
+            (
+                list(&format!("two{}\n{line}", &line[3..])),
+                "the list has one after two",
+            ),
             (list("one accept accept path"), "not a line of the list: "),
             (line.to_owned(), "not a line of the list: "),
         ] {
