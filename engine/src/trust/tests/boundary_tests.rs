@@ -2509,6 +2509,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
             "rssig_crl::reading",
             "rssig_crl::verdict",
             "rssig_crl::webpki_reading",
+            "rssig_crl::without_role",
         ],
     ),
     (
@@ -2517,6 +2518,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
             "rssig_crl::has_long_value",
             "rssig_crl::named_in_full",
             "rssig_crl::webpki_reading",
+            "rssig_crl::without_role",
             // PATH-T036: webpki's error for the names of a path rssig accepts.
             "rssig_path::PathError",
             "rssig_path::has_predicted_difference",
@@ -2573,7 +2575,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
 /// test-only module needs is declared behind a cfg that only tests and
 /// the test-only features meet, so a product build cannot name it.
 #[cfg(feature = "std")]
-const REACHED: [(&str, &str, bool); 27] = [
+const REACHED: [(&str, &str, bool); 28] = [
     // The builder and the reader themselves.
     ("rssig_path::PathError", "rssig_path/mod.rs", true),
     ("rssig_path::Rssig", "rssig_path/mod.rs", true),
@@ -2584,6 +2586,7 @@ const REACHED: [(&str, &str, bool); 27] = [
     ("rssig_crl::has_long_value", "rssig_crl.rs", false),
     ("rssig_crl::named_in_full", "rssig_crl.rs", false),
     ("rssig_crl::webpki_reading", "rssig_crl.rs", false),
+    ("rssig_crl::without_role", "rssig_crl.rs", false),
     ("rssig_path::Prediction", "rssig_path/mod.rs", false),
     ("rssig_path::webpki_roots", "rssig_path/mod.rs", false),
     (

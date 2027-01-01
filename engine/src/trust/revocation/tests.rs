@@ -34,6 +34,7 @@ pub(in crate::trust) fn on_path(path: usize, sha: &str, outcome: Outcome) -> Cer
         sha256: sha.into(),
         certificate,
         outcome,
+        role_set_aside: false,
         reads_otherwise: false,
         named: None,
         by_another_key: Vec::new(),
@@ -1070,9 +1071,11 @@ fn a_crl_without_next_update_revokes_only_when_usable() {
         .unwrap()
         .push(extension("2.5.29.28", true, &idp(&[])));
     assert!(!revokes_without_next_update(&twice));
-    // A role-only issuingDistributionPoint, which webpki 0.103 rejects.
-    let role_only = with_crl_extension(extension("2.5.29.28", true, &[0x30, 3, 0x81, 1, 0xff]));
-    assert!(!admitted(&role_only));
+    // An issuingDistributionPoint without a point: one scoped by role is used
+    // (CRL-006), one whose flag is FALSE is not.
+    let unnamed = |flag| extension("2.5.29.28", true, &[0x30, 3, 0x81, 1, flag]);
+    assert!(admitted(&with_crl_extension(unnamed(0xff))));
+    assert!(!admitted(&with_crl_extension(unnamed(0))));
     // A non-critical unknown extension is ignorable.
     let tbs = with_crl_extension(extension("1.2.3.4", false, &[5, 0]));
     assert!(revokes_without_next_update(&tbs));
@@ -1287,6 +1290,32 @@ fn a_revocation_then_a_missing_crl_then_the_most_specific_failure_decides() {
         error.affected_certificate().unwrap().der(),
         affected().der()
     );
+}
+
+/// CRL-032: beside a CRL that a source can replace, a certificate whose CRL of
+/// another role was set aside is one without a CRL; beside one no source can
+/// replace, it is not. Of two failures of one rank the first is reported.
+#[test]
+fn a_role_set_aside_counts_as_no_crl_beside_a_replaceable_one() {
+    for (rank, code) in [
+        (REPLACEABLE, ErrorCode::RevocationUnknown),
+        (FORGED, ErrorCode::InvalidCrl),
+    ] {
+        let set_aside = CertificateEvidence {
+            role_set_aside: true,
+            ..evidence("c", Outcome::Missing(None))
+        };
+        let error = revocation_failure(&[
+            evidence("a", failed(rank, ErrorCode::InvalidCrl)),
+            evidence("b", failed(rank, ErrorCode::CrlNotYetValid)),
+            set_aside,
+        ])
+        .unwrap();
+        assert_eq!(error.code, code);
+        let unusable = error.details().get("unusable_crl");
+        let expected = (rank == REPLACEABLE).then(|| "invalid_crl".into());
+        assert_eq!(unusable.map(|crl| crl["code"].clone()), expected);
+    }
 }
 
 #[test]
@@ -2118,6 +2147,34 @@ fn a_refused_crl_makes_a_good_status_unknown_unless_a_newer_crl_decides() {
         evaluated_with(&cert, true, &[], &[body(Some(decided))]),
         Outcome::Missing(None)
     ));
+}
+
+/// CRL-032: a CRL of another role is the reason a certificate has none only
+/// where the issuer's own key signed no usable one; a body that leaves that
+/// one's status unknown is another.
+#[test]
+fn a_role_set_aside_is_no_reason_beside_a_usable_crl_of_the_issuers_own() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let load = |der: &[u8]| LoadedCrl::load(der).unwrap();
+    let good = || load(include_bytes!("../../../../tests/fixtures/good.crl"));
+    let of_cas = || {
+        load(include_bytes!(
+            "../../../../tests/fixtures/crl-root-idp-ca-certs.crl"
+        ))
+    };
+    let body = RefusedCrl {
+        issuer: good().tbs.issuer.to_der().unwrap(),
+        this_update: Some(AT),
+        next_update: Some(AT + 1000),
+        blocks: None,
+        joined: false,
+    };
+    for (crls, expected) in [(vec![of_cas()], true), (vec![good(), of_cas()], false)] {
+        let refused = std::slice::from_ref(&body);
+        let evidence = evidence_signed_at(&cert, true, &crls, refused, None);
+        assert!(matches!(evidence.outcome, Outcome::Missing(None)));
+        assert_eq!(evidence.role_set_aside, expected);
+    }
 }
 
 /// CRL-061: a body counts only while a loaded CRL's listing would (current

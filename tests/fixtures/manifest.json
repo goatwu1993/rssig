@@ -148,8 +148,8 @@
         "crl-012-root-unknown-noncritical-extension-crl-accepted",
         "crl-056-root-entry-critical-extension-crl-unsupported",
         "crl-057-root-delta-expired-crl-reports-feature",
-        "crl-056-root-idp-user-certs-crl-unsupported",
-        "crl-056-root-idp-ca-certs-crl-unsupported",
+        "crl-006-good-user-certs-crl",
+        "crl-006-bad-ca-certs-crl-for-a-signer",
         "crl-012-root-aki-issuer-serial-crl-name-matched",
         "crl-012-root-idp-named-point-crl-rejected",
         "crl-016-competing-crls-good-first-revoked",
@@ -164,8 +164,8 @@
         "crl-012-root-indirect-crl-unsupported-beside-good-crl",
         "crl-012-root-entry-critical-extension-crl-unsupported-beside-good-crl",
         "crl-012-root-delta-expired-crl-reports-feature-beside-good-crl",
-        "crl-012-root-idp-user-certs-crl-unsupported-beside-good-crl",
-        "crl-012-root-idp-ca-certs-crl-unsupported-beside-good-crl",
+        "crl-006-good-user-certs-crl-beside-a-full-crl",
+        "crl-006-good-ca-certs-crl-beside-a-full-crl",
         "crl-012-root-aki-issuer-serial-crl-name-matched-beside-good-crl",
         "crl-012-root-idp-named-point-crl-rejected-beside-good-crl",
         "crl-016-stale-crl-revocation-beside-fresh-crl-is-ignored",
@@ -187,11 +187,12 @@
         "crl-016-superseded-crl-revocation-beside-newer-crl-is-ignored",
         "crl-016-superseded-crl-revocation-alone-revokes",
         "crl-006-role-partition-crl-revocation-beside-full-crl-revokes",
-        "crl-056-role-partition-crl-revocation-alone-is-unsupported",
+        "crl-006-bad-user-certs-crl-revoked-signer",
         "cms-006-good-countersignature-without-content-type",
         "cms-006-good-countersignature-without-content-type-with-allowance",
         "policy-006-the-default-reports-no-countersignature-content-type-allowance",
-        "tsa-010-good-countersignature-signing-time"
+        "tsa-010-good-countersignature-signing-time",
+        "crl-006-good-user-certs-crl-supersedes-an-older-listing"
       ]
     },
     {
@@ -453,7 +454,13 @@
         "policy-007-trusted-pe",
         "policy-008-a-revoking-crl-decides-nothing-without-revocation",
         "policy-010-a-repeated-input-gets-the-same-result-integrity-only",
-        "path-051-a-root-whose-names-hold-a-visible-string-is-refused"
+        "path-051-a-root-whose-names-hold-a-visible-string-is-refused",
+        "crl-006-good-user-certs-crl-remove-from-crl-listing-alone",
+        "crl-006-bad-user-certs-crl-remove-from-crl-listing-beside-a-full-crl",
+        "crl-006-bad-user-certs-crl-beside-a-remove-from-crl-listing",
+        "crl-006-good-user-certs-crl-beside-a-delta-remove-from-crl-entry",
+        "crl-006-good-user-certs-crl-beside-an-indirect-entry-of-another-ca",
+        "crl-006-bad-crl-of-both-roles-covers-no-signer"
       ]
     },
     {
@@ -491,8 +498,6 @@
         "crl-012-root-unknown-noncritical-extension-crl-accepted",
         "crl-056-root-entry-critical-extension-crl-unsupported",
         "crl-057-root-delta-expired-crl-reports-feature",
-        "crl-056-root-idp-user-certs-crl-unsupported",
-        "crl-056-root-idp-ca-certs-crl-unsupported",
         "crl-012-root-aki-issuer-serial-crl-name-matched",
         "crl-012-root-idp-named-point-crl-rejected",
         "crl-016-competing-crls-good-first-revoked",
@@ -512,8 +517,8 @@
         "crl-012-root-indirect-crl-unsupported-beside-good-crl",
         "crl-012-root-entry-critical-extension-crl-unsupported-beside-good-crl",
         "crl-012-root-delta-expired-crl-reports-feature-beside-good-crl",
-        "crl-012-root-idp-user-certs-crl-unsupported-beside-good-crl",
-        "crl-012-root-idp-ca-certs-crl-unsupported-beside-good-crl",
+        "crl-006-good-user-certs-crl-beside-a-full-crl",
+        "crl-006-good-ca-certs-crl-beside-a-full-crl",
         "crl-012-root-aki-issuer-serial-crl-name-matched-beside-good-crl",
         "crl-012-root-idp-named-point-crl-rejected-beside-good-crl",
         "crl-016-stale-crl-revocation-beside-fresh-crl-is-ignored",
@@ -546,7 +551,9 @@
         "crl-072-critical-reason-code-of-the-signer-revokes-and-asks-no-source",
         "crl-075-written-out-false-listing-the-signer-revokes-and-asks-no-source",
         "crl-071-utctime-invalidity-date-of-the-signer-asks-the-source",
-        "path-051-a-crl-whose-issuer-holds-a-visible-string-is-refused"
+        "path-051-a-crl-whose-issuer-holds-a-visible-string-is-refused",
+        "crl-006-good-user-certs-crl-superseded-after-signing-beside-a-full-crl",
+        "crl-006-bad-user-certs-crl-remove-from-crl-listing-beside-a-full-crl"
       ]
     },
     {
@@ -863,8 +870,8 @@
         "crl-012-root-indirect-crl-unsupported-beside-good-crl",
         "crl-012-root-entry-critical-extension-crl-unsupported-beside-good-crl",
         "crl-012-root-delta-expired-crl-reports-feature-beside-good-crl",
-        "crl-012-root-idp-user-certs-crl-unsupported-beside-good-crl",
-        "crl-012-root-idp-ca-certs-crl-unsupported-beside-good-crl",
+        "crl-006-good-user-certs-crl-beside-a-full-crl",
+        "crl-006-good-ca-certs-crl-beside-a-full-crl",
         "crl-012-root-aki-issuer-serial-crl-name-matched-beside-good-crl",
         "crl-012-root-idp-named-point-crl-rejected-beside-good-crl",
         "crl-016-stale-crl-revocation-beside-fresh-crl-is-ignored",
@@ -886,7 +893,7 @@
         "crl-016-superseded-crl-revocation-beside-newer-crl-is-ignored",
         "crl-016-superseded-crl-revocation-alone-revokes",
         "crl-006-role-partition-crl-revocation-beside-full-crl-revokes",
-        "crl-056-role-partition-crl-revocation-alone-is-unsupported",
+        "crl-006-bad-user-certs-crl-revoked-signer",
         "crl-011-fetch-invalid-nested-signature-requests-nothing",
         "crl-020-not-yet-valid-local-refreshed-by-provider",
         "crl-036-not-yet-valid-local-asks-provider",
@@ -961,7 +968,19 @@
         "crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown",
         "crl-071-utctime-invalidity-date-beside-a-remove-from-crl-listing-releases",
         "path-051-a-chain-whose-names-hold-a-visible-string-is-refused",
-        "path-051-a-crl-whose-issuer-holds-a-visible-string-is-refused"
+        "path-051-a-crl-whose-issuer-holds-a-visible-string-is-refused",
+        "crl-006-good-user-certs-crl",
+        "crl-006-bad-ca-certs-crl-for-a-signer",
+        "crl-006-good-user-certs-crl-supersedes-an-older-listing",
+        "crl-006-good-user-certs-crl-superseded-after-signing",
+        "crl-006-good-user-certs-crl-superseded-after-signing-beside-a-full-crl",
+        "crl-006-good-user-certs-crl-tsa-superseded-after-gen-time",
+        "crl-006-good-user-certs-crl-remove-from-crl-listing-alone",
+        "crl-006-bad-user-certs-crl-remove-from-crl-listing-beside-a-full-crl",
+        "crl-006-bad-user-certs-crl-beside-a-remove-from-crl-listing",
+        "crl-006-good-user-certs-crl-beside-a-delta-remove-from-crl-entry",
+        "crl-006-good-user-certs-crl-beside-an-indirect-entry-of-another-ca",
+        "crl-006-bad-crl-of-both-roles-covers-no-signer"
       ]
     },
     {
@@ -12977,7 +12996,8 @@
         "crl-076-good-long-extension",
         "crl-076-good-long-extension-supersedes-an-older-listing",
         "crl-076-bad-long-extension-revoked-leaf",
-        "crl-076-bad-long-critical-extension"
+        "crl-076-bad-long-critical-extension",
+        "crl-006-good-ca-certs-crl-for-an-issuer"
       ]
     },
     {
@@ -13608,7 +13628,8 @@
         "path-022-bad-directory-name-excluded",
         "path-022-good-san-directory-name",
         "path-022-bad-san-directory-name-excluded",
-        "path-014-good-fetch-completes-a-path-beside-a-revoked-one-to-a-root-that-repeats-ski"
+        "path-014-good-fetch-completes-a-path-beside-a-revoked-one-to-a-root-that-repeats-ski",
+        "crl-006-good-ca-certs-crl-for-an-issuer"
       ]
     },
     {
@@ -15378,7 +15399,11 @@
         "crl-076-bad-long-extension-revoked-leaf",
         "crl-076-bad-long-critical-extension",
         "path-051-a-fetched-revoking-crl-with-a-visible-string-leaves-status-unknown",
-        "path-051-a-fetched-crl-with-a-visible-string-of-another-issuer-leaves-status-unknown"
+        "path-051-a-fetched-crl-with-a-visible-string-of-another-issuer-leaves-status-unknown",
+        "crl-006-good-user-certs-crl-for-a-signer-that-lists-a-point",
+        "crl-006-bad-user-certs-crl-for-a-signer-whose-point-has-reasons",
+        "crl-006-good-user-certs-crl-for-a-signer-whose-point-has-a-crl-issuer",
+        "crl-056-role-flag-false-without-a-point-unsupported"
       ]
     },
     {
@@ -15646,7 +15671,12 @@
         "crl-076-bad-long-extension-revoked-leaf",
         "crl-076-bad-long-critical-extension",
         "path-051-a-fetched-revoking-crl-with-a-visible-string-leaves-status-unknown",
-        "path-051-a-fetched-crl-with-a-visible-string-of-another-issuer-leaves-status-unknown"
+        "path-051-a-fetched-crl-with-a-visible-string-of-another-issuer-leaves-status-unknown",
+        "crl-006-good-user-certs-crl-for-a-signer-that-lists-a-point",
+        "crl-006-bad-user-certs-crl-for-a-signer-whose-point-has-reasons",
+        "crl-006-good-user-certs-crl-for-a-signer-whose-point-has-a-crl-issuer",
+        "crl-006-good-ca-certs-crl-for-an-issuer",
+        "crl-056-role-flag-false-without-a-point-unsupported"
       ]
     },
     {
@@ -18302,7 +18332,10 @@
         "time-003-expired-timestamped",
         "time-004-expired-timestamped-at-validation-time",
         "time-004-expired-timestamped-future",
-        "time-004-expired-timestamped-future-integrity-only"
+        "time-004-expired-timestamped-future-integrity-only",
+        "crl-006-good-user-certs-crl-superseded-after-signing",
+        "crl-006-good-user-certs-crl-superseded-after-signing-beside-a-full-crl",
+        "crl-006-good-user-certs-crl-tsa-superseded-after-gen-time"
       ]
     },
     {
@@ -18942,6 +18975,29 @@
       ]
     },
     {
+      "file": "time-root-idp-user-certs-tsa-superseded-after.crl",
+      "sha256": "2980b7d9ed197d4b2b093dea8ed0eb1392a16c267f6f59ec4f1683760a2ff38c",
+      "bytes": 240,
+      "description": "CRL-T153: As time-root-revoked-tsa-superseded-after.crl, scoped by onlyContainsUserCerts alone; its listing of the TSA is discounted (CRL-006, TIME-017). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-006-good-user-certs-crl-tsa-superseded-after-gen-time"
+      ]
+    },
+    {
+      "file": "time-root-idp-user-certs-leaf-superseded-after.crl",
+      "sha256": "dc4bfee12fdce28ce51f10173926c2cb6e13530d3c50ca8fd04ab6959e5ab43b",
+      "bytes": 241,
+      "description": "CRL-T153: As time-root-revoked-leaf-superseded-after.crl, scoped by onlyContainsUserCerts alone; its listing of the timestamped signer is discounted (CRL-006, TIME-015). Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-006-good-user-certs-crl-superseded-after-signing",
+        "crl-006-good-user-certs-crl-superseded-after-signing-beside-a-full-crl"
+      ]
+    },
+    {
       "file": "time-root-revoked-leaf-superseded-at-signing.crl",
       "sha256": "19be2d57bc5ade177591e888b7030291b00a90cc14977db3ca78fbcf2b871f48",
       "bytes": 223,
@@ -19475,7 +19531,8 @@
       "cases": [
         "crl-016-superseded-crl-revocation-beside-newer-crl-is-ignored",
         "crl-016-superseded-crl-revocation-alone-revokes",
-        "crl-052-superseded-crl-revocation-beside-newer-critical-crl-number-crl-revokes"
+        "crl-052-superseded-crl-revocation-beside-newer-critical-crl-number-crl-revokes",
+        "crl-006-good-user-certs-crl-supersedes-an-older-listing"
       ]
     },
     {
@@ -19488,7 +19545,8 @@
       "cases": [
         "crl-016-delta-remove-from-crl-entry-beside-good-crl-does-not-revoke",
         "crl-016-delta-remove-from-crl-entry-beside-revoking-crl-revokes",
-        "crl-016-delta-remove-from-crl-entry-alone-is-no-usable-crl"
+        "crl-016-delta-remove-from-crl-entry-alone-is-no-usable-crl",
+        "crl-006-good-user-certs-crl-beside-a-delta-remove-from-crl-entry"
       ]
     },
     {
@@ -19522,7 +19580,8 @@
       "license": "Apache-2.0",
       "cases": [
         "crl-016-indirect-entry-of-another-ca-beside-good-crl-does-not-revoke",
-        "crl-016-indirect-entry-of-another-ca-alone-is-no-usable-crl"
+        "crl-016-indirect-entry-of-another-ca-alone-is-no-usable-crl",
+        "crl-006-good-user-certs-crl-beside-an-indirect-entry-of-another-ca"
       ]
     },
     {
@@ -19548,7 +19607,8 @@
         "crl-016-remove-from-crl-listing-beside-revoking-crl-revokes",
         "crl-016-remove-from-crl-listing-beside-good-crl-revokes",
         "crl-016-remove-from-crl-listing-beside-an-older-crl-without-next-update-revokes",
-        "crl-071-utctime-invalidity-date-beside-a-remove-from-crl-listing-releases"
+        "crl-071-utctime-invalidity-date-beside-a-remove-from-crl-listing-releases",
+        "crl-006-bad-user-certs-crl-beside-a-remove-from-crl-listing"
       ]
     },
     {
@@ -19622,12 +19682,12 @@
       "file": "crl-root-idp-user-certs-revoked.crl",
       "sha256": "67bd57d7c7775f5bcd06d256e4b7eac5068304fa3aa8e7d7b64bd427d483485f",
       "bytes": 226,
-      "description": "CRL-T001: Correctly signed, fresh CRL from the test root with an issuingDistributionPoint of onlyContainsUserCerts TRUE and no distributionPoint, revoking serial 2, the test signer. In scope for an end entity in OpenSSL and Bouncy Castle, so its listing counts beside a full CRL; alone webpki cannot use it. Deterministic public test keys.",
+      "description": "CRL-T001: Correctly signed, fresh CRL from the test root with an issuingDistributionPoint of onlyContainsUserCerts TRUE and no distributionPoint, revoking serial 2, the test signer. In scope for an end entity in OpenSSL and Bouncy Castle, so its listing counts, alone (CRL-006) and beside a full CRL. Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
         "crl-006-role-partition-crl-revocation-beside-full-crl-revokes",
-        "crl-056-role-partition-crl-revocation-alone-is-unsupported"
+        "crl-006-bad-user-certs-crl-revoked-signer"
       ]
     },
     {
@@ -20470,24 +20530,51 @@
       "file": "crl-root-idp-user-certs.crl",
       "sha256": "6394862da5aebe44a300e21967529a48c6fc5e308cd72e01e29c1f1cfafbe3e3",
       "bytes": 201,
-      "description": "CRL-T001: Correctly signed, fresh CRL from the test root carrying an issuingDistributionPoint with onlyContainsUserCerts TRUE and no distributionPoint; unsupported by webpki 0.103, so it must fail closed. Deterministic public test keys.",
+      "description": "CRL-T001: Correctly signed, fresh CRL from the test root carrying an issuingDistributionPoint with onlyContainsUserCerts TRUE and no distributionPoint; it covers end entities (CRL-006). Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-056-root-idp-user-certs-crl-unsupported",
-        "crl-012-root-idp-user-certs-crl-unsupported-beside-good-crl"
+        "crl-006-good-user-certs-crl",
+        "crl-006-good-user-certs-crl-beside-a-full-crl",
+        "crl-006-good-user-certs-crl-supersedes-an-older-listing",
+        "crl-006-bad-user-certs-crl-beside-a-remove-from-crl-listing",
+        "crl-006-good-user-certs-crl-beside-a-delta-remove-from-crl-entry",
+        "crl-006-good-user-certs-crl-beside-an-indirect-entry-of-another-ca"
+      ]
+    },
+    {
+      "file": "crl-root-idp-user-certs-remove-from-crl.crl",
+      "sha256": "ab3f4e18f49caae4e62db2775bae244d27f415f49abc0aab4405c4e7a44348dc",
+      "bytes": 240,
+      "description": "CRL-T153: As crl-root-remove-from-crl.crl, which lists the test signer with reasonCode removeFromCRL, scoped by onlyContainsUserCerts alone; alone it releases the signer (CRL-006, CRL-016). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-006-good-user-certs-crl-remove-from-crl-listing-alone",
+        "crl-006-bad-user-certs-crl-remove-from-crl-listing-beside-a-full-crl"
+      ]
+    },
+    {
+      "file": "crl-root-idp-both-roles.crl",
+      "sha256": "e10d4e47d1491a4299c0f57a5af9fde20ca56282e15dcd1236295366e6ba456a",
+      "bytes": 204,
+      "description": "CRL-T153: As crl-root-idp-user-certs.crl, with onlyContainsCACerts TRUE too: no certificate has both roles, so it covers none (CRL-006). Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-006-bad-crl-of-both-roles-covers-no-signer"
       ]
     },
     {
       "file": "crl-root-idp-ca-certs.crl",
       "sha256": "de65fe111bfce855326508021d1c63fa282009470a7e325d844c8c0bed83ce2c",
       "bytes": 200,
-      "description": "CRL-T001: Correctly signed, fresh CRL from the test root carrying an issuingDistributionPoint with onlyContainsCACerts TRUE and no distributionPoint; unsupported by webpki 0.103, so it must fail closed. Deterministic public test keys.",
+      "description": "CRL-T001: Correctly signed, fresh CRL from the test root carrying an issuingDistributionPoint with onlyContainsCACerts TRUE and no distributionPoint; it covers CA certificates (CRL-006). Deterministic public test keys.",
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-056-root-idp-ca-certs-crl-unsupported",
-        "crl-012-root-idp-ca-certs-crl-unsupported-beside-good-crl"
+        "crl-006-bad-ca-certs-crl-for-a-signer",
+        "crl-006-good-ca-certs-crl-beside-a-full-crl"
       ]
     },
     {
@@ -20669,7 +20756,9 @@
         "crl-013-partition-with-a-name-not-utf8-listing-alone-is-no-revocation",
         "crl-013-partition-with-a-name-not-utf8-listing-does-not-count",
         "path-051-a-fetched-revoking-crl-with-a-visible-string-leaves-status-unknown",
-        "path-051-a-fetched-crl-with-a-visible-string-of-another-issuer-leaves-status-unknown"
+        "path-051-a-fetched-crl-with-a-visible-string-of-another-issuer-leaves-status-unknown",
+        "crl-006-good-user-certs-crl-for-a-signer-that-lists-a-point",
+        "crl-056-role-flag-false-without-a-point-unsupported"
       ]
     },
     {
@@ -21223,7 +21312,8 @@
         "crl-010-dp-reasons-point-unknown",
         "crl-066-full-crl-clears-a-reasons-point",
         "crl-026-fetch-reasons-point-denied",
-        "crl-010-partition-listing-for-a-reasons-point-revokes"
+        "crl-010-partition-listing-for-a-reasons-point-revokes",
+        "crl-006-bad-user-certs-crl-for-a-signer-whose-point-has-reasons"
       ]
     },
     {
@@ -21435,7 +21525,25 @@
       "file": "crl-issuer-idp-role-only.crl",
       "sha256": "8d988ebfa258dcb3dfc0844b464b323c190823524b16091d54ed4339291b1cc6",
       "bytes": 198,
-      "description": "CRL-T132: As path-issuer.crl, with a critical issuingDistributionPoint that holds onlyContainsUserCerts and names no distribution point, which the CRL reader rejects (CRL-056). Deterministic public test keys.",
+      "description": "CRL-T132: As path-issuer.crl, with a critical issuingDistributionPoint that holds onlyContainsUserCerts and names no distribution point, so it covers end entities (CRL-006). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-006-good-user-certs-crl-for-a-signer-that-lists-a-point",
+        "crl-006-bad-user-certs-crl-for-a-signer-whose-point-has-reasons",
+        "crl-006-good-user-certs-crl-for-a-signer-whose-point-has-a-crl-issuer"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-role-false.crl",
+      "sha256": "2fd3b5f149ebac0e4facd96e427c7fc6882798e27f62cb7a2f6830132e037245",
+      "bytes": 198,
+      "description": "CRL-T153: As crl-issuer-idp-role-only.crl, with onlyContainsUserCerts FALSE, so it names neither a distribution point nor a role and the CRL reader rejects it (CRL-056). Deterministic public test keys.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -21445,7 +21553,8 @@
       },
       "cases": [
         "crl-020-fetch-unusable-scope-supplied-crl-refreshed",
-        "crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer"
+        "crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer",
+        "crl-056-role-flag-false-without-a-point-unsupported"
       ]
     },
     {
@@ -21485,6 +21594,22 @@
         "crl-033-fetch-ca-user-scope-idp-fetches-listed-point",
         "crl-033-fetch-ca-ca-scope-idp-not-fetched",
         "crl-027-cross-unusable-crl-decides-beside-path-failing-key-usage"
+      ]
+    },
+    {
+      "file": "crl-path-root-idp-ca-alone.crl",
+      "sha256": "dd2e5aa6ec8f3b37f3d2e91c142d859f4cd4246c24282f9c0ffbfc90f8cd2b23",
+      "bytes": 196,
+      "description": "CRL-T153: Correctly signed, fresh, empty CRL from the PATH-T001 root whose critical issuingDistributionPoint holds onlyContainsCACerts TRUE and names no distribution point, so it covers CA certificates (CRL-006). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-006-good-ca-certs-crl-for-an-issuer"
       ]
     },
     {
@@ -24131,7 +24256,8 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-010-partition-listing-for-a-point-whose-crl-issuer-is-the-issuer-revokes"
+        "crl-010-partition-listing-for-a-point-whose-crl-issuer-is-the-issuer-revokes",
+        "crl-006-good-user-certs-crl-for-a-signer-whose-point-has-a-crl-issuer"
       ]
     },
     {

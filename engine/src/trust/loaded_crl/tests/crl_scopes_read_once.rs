@@ -387,15 +387,15 @@ fn a_point_that_cannot_be_read_is_reported_alike_every_time() {
     assert_eq!(
         reasons,
         [
-            ("good", 11),
+            ("good", 13),
             ("invalid_crl distribution_point_scope -", 25),
             ("invalid_crl indirect_crl -", 1),
-            ("invalid_crl issuing_distribution_point -", 8),
+            ("invalid_crl issuing_distribution_point -", 4),
             ("invalid_crl malformed_extensions -", 4),
             ("invalid_crl revocation_reasons_partitioning -", 1),
             ("invalid_crl unsupported_or_malformed bad_der", 1),
             ("invalid_crl unsupported_or_malformed trailing_data", 3),
-            ("revocation_unknown - -", 10),
+            ("revocation_unknown - -", 12),
         ]
     );
 }

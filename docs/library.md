@@ -1177,6 +1177,26 @@ Nothing changes for a caller that does not ask for it. New names: `ErrorCode::Fi
 `Digests::file`; `catalog`, a `ListingCatalog`, on `Answer`, `RejectedAnswer` and
 `FileFailure`; and `catalog()` of `Verification` and `Rejection`.
 
+#### A CRL scoped by role that names no distribution point is used
+
+A CRL whose issuingDistributionPoint has only onlyContainsUserCerts or
+onlyContainsCACerts TRUE was, alone, `invalid_crl` at `revocation` with
+`details.reason` `issuing_distribution_point`. It now decides for a certificate of
+that role ([CRL-006](crl.md#crl-006-a-role-only-partition-counts-for-its-role)): a file
+can verify by it, or fail with what it lists (`certificate_revoked`), and with
+retrieval no source is asked for what it covers. As the newest usable CRL it decides
+over an older one that lists the certificate. An entry in it that a full CRL may hold
+without failing the file no longer fails it: superseded and the like after the
+timestamp, reported as the warning `revoked_after_signing`, and removeFromCRL. Beside
+it a delta CRL's removeFromCRL and an indirect CRL's entry of another CA do not count,
+and another CRL's removeFromCRL at least as new, which released the certificate alone,
+now fails the file as `certificate_revoked`
+([CRL-016](crl.md#crl-016-a-listing-counts-only-from-a-current-crl-and-the-newest-decides)).
+On a CA key rollover, such a CRL that names no key can be the one chosen, and the path
+is then `certificate_chain_invalid` (`ambiguous_issuer_keys`, CRL-008). For a
+certificate of the other role, or whose points for it all carry reasons, the error is
+`revocation_unknown`, or that of a CRL on the path that no source can replace. No API changes.
+
 #### A CRL with an invalidityDate that is a UTCTime is refused
 
 A CRL with one in any entry was used and is now `ErrorCode::InvalidCrl` with
@@ -1926,7 +1946,7 @@ another CRL at least as new (CRL-016), and is then `certificate_revoked`. On a
 CA key rollover, such a CRL that names no key in an authorityKeyIdentifier can
 be the one chosen, and the path is then `certificate_chain_invalid`
 (`ambiguous_issuer_keys`, CRL-008).
-`issuing_distribution_point` still names a CRL whose issuingDistributionPoint names no point, and its message now says so,
+`issuing_distribution_point` still names a CRL whose issuingDistributionPoint names no point (and, since CRL-T153, no role), and its message now says so,
 or one whose issuingDistributionPoint cannot be read, a malformed relative name
 included.
 No API changes.

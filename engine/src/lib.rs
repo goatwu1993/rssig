@@ -149,6 +149,10 @@ pub struct RevocationCrosscheckCounts {
     /// issuer (CRL-056), which webpki cannot parse, read by webpki exactly as
     /// predicted, its scope proved apart (CRL-010).
     pub issuer_relative_point: usize,
+    /// Certificates decided by a CRL that names no point and is scoped by its
+    /// role flag alone (CRL-006), which webpki cannot parse, read by webpki
+    /// exactly as predicted, its scope proved apart.
+    pub role_without_point: usize,
     /// Certificates decided by a CRL with a date before 1970 (CRL-071), which
     /// webpki cannot parse, read by webpki exactly as predicted.
     pub early_crl_date: usize,

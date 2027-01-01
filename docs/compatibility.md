@@ -249,6 +249,7 @@ and [errors](library.md#an-error-names-a-crl-by-four-fields-and-gives-its-certif
   - unique identifiers (PATH-045);
   - validity before 1970 (PATH-020), and a CRL dated before 1970 (CRL-071);
   - a CRL with a value of 65,535 octets or more (CRL-076);
+  - a CRL scoped by role that names no distribution point (CRL-006);
   - names inside an email, URI or directory name constraint (PATH-022);
   - a self-issued intermediate under a path length (PATH-004) or a name
     constraint (PATH-005);

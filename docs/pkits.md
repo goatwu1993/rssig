@@ -139,7 +139,7 @@ PKITS makes some results depend on what the application can process. rssig
 processes certificate policies (PATH-027, since PATH-T039) and every name constraint form the suite tests
 (PATH-022), but no delta CRL,
 and no reason-partitioned,
-indirect, role-only (standing alone) or attribute certificate CRL. It matches
+indirect or attribute certificate CRL. It matches
 every distribution point name RFC 5280 matches (CRL-T126, and CRL-T132 for an
 issuingDistributionPoint that names its point relative to the issuer, and
 CRL-T130 for a name x509-cert does not decode), so one it did not match would be
@@ -175,10 +175,11 @@ harness's own reading:
   that need only that (4.14.1 to 4.14.9) keep their result; of those, 4.14.5
   to 4.14.9 name their point relative to the issuer in the CRL's
   issuingDistributionPoint (CRL-T132). Every other row of 4.14
-  but 4.14.10 needs a reason-partitioned, indirect, role-only or attribute
+  but 4.14.10 to 4.14.13 needs a reason-partitioned, indirect or attribute
   certificate CRL (checked on the certificates and CRLs), so each is invalid
   for rssig, its status undetermined. 4.14.10 has a complete CRL without an
-  issuingDistributionPoint and keeps its result.
+  issuingDistributionPoint and 4.14.11 to 4.14.13 one scoped by role alone
+  (CRL-006), and they keep their result.
 - **Delta CRLs (4.15).** "Applications that can not process the
   deltaCRLIndicator extension should reject the path in the first test since
   the CRL issued by the intermediate CA includes a critical extension that the
@@ -313,7 +314,10 @@ PR #521's head (PATH-T082), which accepts 4.13.34 and 4.13.36, rejections that
 agreed only for want of the capability, and of the run of 2026-12-31 on PR #539's
 head (PATH-T083), where a CA may sign: 4.6.6, 4.6.8, 4.6.10, 4.6.12, 4.6.14,
 4.8.6.1 to 4.8.8, 4.14.11 and 4.14.13 moved to agree, and 4.12.10 got another
-rejection, and of that on PR #570's head (CRL-T076), which moved 4.15.7 to agree. (The
+rejection, and of that on PR #570's head (CRL-T076), which moved 4.15.7 to agree, and of the
+run of 2027-01-01 on PR #595's head (CRL-T153), where a CRL scoped by role alone
+decides: 4.14.13 is accepted, and it, 4.14.11 and 4.14.12 no longer agree only for
+want of the capability. (The
 triage of 2026-12-03 judged every row against PKITS's result for an
 application that processes policies, delta CRLs, every name form and every
 distribution point and CRL form, which is not rssig: it counted four
@@ -329,7 +333,7 @@ reason.)
 | Rows of the table | 249 |
 | Judged for rssig against PKITS's results | 206 |
 | rssig agrees with PKITS | 192 |
-| of them, only because rssig lacks a capability | 26 |
+| of them, only because rssig lacks a capability | 23 |
 | rssig fail-open | 0 |
 | rssig fail-closed | 3 |
 | rssig rejects for another reason than PKITS names | 11 |
@@ -363,8 +367,8 @@ reason.)
 | Total | 249 | 206 | 192 | 0 | 3 | 11 | 9 | 34 | 0 |
 
 **The two builders never differ but where they must.** The path
-differential compared 276 accepted and 138 rejected searches and 745 signer
-readings over the 249 rows (the run of 2026-12-31, PATH-T083), judged or not, and skipped none. The 3 readings
+differential compared 277 accepted and 137 rejected searches and 745 signer
+readings over the 249 rows (the run of 2027-01-01, CRL-T153), judged or not, and skipped none. The 3 readings
 of the signer of 4.3.6, which webpki refuses for its unique identifiers (PATH-045), were predicted and have no search to compare. 324 searches
 were compared with a prediction (a predicted difference): those that read a
 certificate with a critical policy extension, which rssig processes
@@ -386,9 +390,10 @@ undone predicts. On every other search,
 of every file of the suite, as given and re-encoded, with and without
 rssig's check and its revocation verdicts, rssig's builder reads, searches,
 accepts and reports as webpki does.
-The CRL differential (CRL-T093) compared 575 admitted and 45 rejected CRL
-readings on 2026-12-30, with no difference but the predicted one of the CRLs
-that name their point relative to the issuer (CRL-056): rssig's CRL reader
+The CRL differential (CRL-T093) compared 578 admitted and 42 rejected CRL
+readings on 2027-01-01, with no difference but the predicted ones of the CRLs
+that name their point relative to the issuer (CRL-056) or scope by role alone
+(CRL-006): rssig's CRL reader
 reads every other CRL the rows' trust steps load (those whose issuer names a
 root or a supplied certificate) as webpki does.
 
@@ -398,13 +403,13 @@ root or a supplied certificate) as webpki does.
 adds a second item to 4.8.15 that the table does not have), and rssig's verdict
 agrees with it on each.
 
-**What the agreement is worth.** 26 of the 192 agreeing rows agree only
+**What the agreement is worth.** 23 of the 192 agreeing rows agree only
 because rssig lacks a capability and rejects or ignores what it cannot
-process, as PKITS requires of such an application: 25 of 4.14 (a
-reason-partitioned, indirect, role-only or attribute certificate CRL, each
+process, as PKITS requires of such an application: 22 of 4.14 (a
+reason-partitioned, indirect or attribute certificate CRL, each
 accepting only the rejections that form's absence produces) and 4.15.1 (a delta CRL as an
 unprocessed critical extension). They are no evidence for reason partitions, indirect CRLs or delta CRLs. The
-other 166 are the suite's core: signatures, validity, name chaining (by
+other 169 are the suite's core: signatures, validity, name chaining (by
 OpenSSL's name comparison since PATH-037), basicConstraints and path length, keyCertSign and cRLSign, DNS, email, URI and
 directory name constraints, unknown critical extensions, certificate policies (4.8 to 4.12,
 with rssig's fixed inputs; 34 more rows agree with the inputs their tests
@@ -412,7 +417,7 @@ set), revocation by a complete CRL of the path's issuer key (revoked,
 missing, stale, bad signature, unknown critical extension, wrong issuer) or
 of another certified key of the issuer (CRL-007, since CRL-T092),
 and partitions matched by a distribution point name (4.5.3, 4.14.1 to
-4.14.9, since CRL-T126 and CRL-T132).
+4.14.9, since CRL-T126 and CRL-T132) or by role alone (4.14.11 to 4.14.13, since CRL-T153).
 
 No row of 4.8, 4.10 and 4.12 judged with its inputs disagrees.
 

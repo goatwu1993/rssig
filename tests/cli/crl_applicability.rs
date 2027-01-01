@@ -293,8 +293,6 @@ fn crl_unsupported_crl_features_from_a_chain_issuer_are_typed() {
             "crl-root-entry-critical-extension.crl",
             "unknown_critical_extension",
         ),
-        ("crl-root-idp-user-certs.crl", "issuing_distribution_point"),
-        ("crl-root-idp-ca-certs.crl", "issuing_distribution_point"),
         ("crl-root-delta.crl", "delta_crl"),
         ("crl-root-delta-expired.crl", "delta_crl"),
         ("crl-root-indirect.crl", "indirect_crl"),
@@ -1463,9 +1461,14 @@ fn crl_a_revocation_in_a_role_partition_without_a_point_counts() {
     // (processCRLB2), so its listing counts beside the full good.crl.
     let output = run_with("crl-root-idp-user-certs-revoked.crl");
     revocation_failure(&output, "certificate_revoked", "Certificate revoked");
-    // Alone it cannot decide here: webpki does not support the form.
+    // Alone it decides, for its role (CRL-006).
     let output = run_alone("crl-root-idp-user-certs-revoked.crl");
-    revocation_failure(&output, "invalid_crl", "Invalid CRL");
+    revocation_failure(&output, "certificate_revoked", "Certificate revoked");
+    let output = run_alone("crl-root-idp-user-certs.crl");
+    expect_success(&output);
+    status_good(&output, "crl-root-idp-user-certs.crl");
+    let output = run_alone("crl-root-idp-ca-certs.crl");
+    revocation_failure(&output, "revocation_unknown", "Revocation status unknown");
 }
 
 #[test]

@@ -808,6 +808,12 @@ fn crls() -> Vec<(&'static str, Vec<u8>)> {
     for (name, entries) in revoked_after_signing_crls() {
         crls.push((name, listings(&root.root, &root.root_key, entries)));
     }
+    for (name, entry) in role_only_listings() {
+        crls.push((
+            name,
+            listings_scoped(&root.root, &root.root_key, vec![entry], true),
+        ));
+    }
     // TIME-017 (TSA-T013): a root CRL that lists nothing, and the CRLs of the
     // TSA intermediate of `tsa-intermediate-not-after-fraction-rollover`,
     // listing nothing or its TSA one second after the token's genTime.
@@ -1086,6 +1092,22 @@ fn listed_twice_listings() -> Vec<(&'static str, Vec<Listing>)> {
     ]
 }
 
+/// CRL-T153: root CRLs scoped by onlyContainsUserCerts alone (CRL-006), each
+/// with the entry of its namesake without a scope.
+fn role_only_listings() -> [(&'static str, Listing); 2] {
+    let after = STAMPED_AT + 1;
+    [
+        (
+            "time-root-idp-user-certs-leaf-superseded-after.crl",
+            Listing::reason(LEAF_SERIAL, after, 4),
+        ),
+        (
+            "time-root-idp-user-certs-tsa-superseded-after.crl",
+            Listing::reason(TSA_SERIAL, after, 4),
+        ),
+    ]
+}
+
 /// The root CRLs that list a certificate dated against its file's signing
 /// time (TIME-015, TIME-017): those of `revoked_after_signing_listings`, one
 /// entry each, then those of `listed_twice_listings`.
@@ -1105,6 +1127,16 @@ fn listing(issuer: &Certificate, key: &SigningKey, entry: Option<Listing>) -> Ve
 /// A CRL of `issuer`, signed with `key`, current at `NOW`, listing `entries`
 /// in order (none: no revokedCertificates).
 fn listings(issuer: &Certificate, key: &SigningKey, entries: Vec<Listing>) -> Vec<u8> {
+    listings_scoped(issuer, key, entries, false)
+}
+
+/// As [`listings`]; `user_certs` scopes the CRL by onlyContainsUserCerts alone.
+fn listings_scoped(
+    issuer: &Certificate,
+    key: &SigningKey,
+    entries: Vec<Listing>,
+    user_certs: bool,
+) -> Vec<u8> {
     use crate::x509_model::{CertificateList, RevokedCert, TbsCertList};
     use x509_cert::Version;
     let extension = |id: &str, value: Vec<u8>| crate::x509_model::Extension {
@@ -1142,11 +1174,15 @@ fn listings(issuer: &Certificate, key: &SigningKey, entries: Vec<Listing>) -> Ve
                     })
                     .collect()
             }),
-            crl_extensions: Some(vec![crate::x509_model::Extension {
-                extn_id: ObjectIdentifier::new_unwrap("2.5.29.20").into(),
-                critical: false,
-                extn_value: ::der::asn1::OctetString::new([2, 1, 1]).unwrap(),
-            }]),
+            crl_extensions: Some(
+                [extension("2.5.29.20", vec![2, 1, 1])]
+                    .into_iter()
+                    .chain(user_certs.then(|| crate::x509_model::Extension {
+                        critical: true,
+                        ..extension("2.5.29.28", vec![0x30, 3, 0x81, 1, 0xff])
+                    }))
+                    .collect(),
+            ),
         };
         let sig: Signature = key.sign(&tbs.to_der().unwrap());
         CertificateList {

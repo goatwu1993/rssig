@@ -604,7 +604,7 @@ impl CertificateScope {
     }
 
     /// Whether `crl`, whose scope reads and is not for the certificate, is
-    /// known not to be: by its role, or as each name of its point and of the
+    /// known not to be: it names a point, and is not for it by its role, or as each name of its point and of the
     /// certificate's issuer, points and issuerAltName is one OpenSSL finds
     /// equal only when it matches here ([`PointName::plain`]).
     pub(super) fn known_apart(
@@ -625,6 +625,9 @@ impl CertificateScope {
                     && self.plain(cert)
                     && self.alternatives(cert).is_some_and(|names| names.plain)
             }
+            // Scoped by role alone (CRL-006): what it lists of another role
+            // is doubt enough (CRL-007).
+            IssuingPoint::Read { named: None, .. } => false,
             _ => true,
         }
     }
@@ -1127,11 +1130,11 @@ pub(super) fn names_issuer(
 ///   indirect CRL's, which Bouncy Castle and RFC 5280 6.3.3 (b)(1) ask to
 ///   assert indirectCRL; neither makes a CRL decide alone.
 ///
-/// `None` when the scope cannot be read: certificate points that cannot be
-/// read, or an issuingDistributionPoint that names no point, which the CRL
-/// reader rejects as unsupported (CRL-056). A certificate that lists
-/// no point is authoritatively covered by a CRL whose issuingDistributionPoint
-/// names no point, as before; the reader rejects such a CRL in any case.
+/// - one that names no point, whose role flag alone scopes it (CRL-006): yes,
+///   unless each point of the certificate that is for the CRL carries reasons,
+///   or is an issuer-relative one of more than [`MAX_RELATIVE_POINTS`].
+///
+/// `None` when the certificate's points cannot be read.
 fn authority_for(
     named: Option<&ScopeNames>,
     cert: &DecodedCertificate,
@@ -1144,17 +1147,12 @@ fn authority_for(
     if listed.unreadable {
         return None;
     }
-    let names = match (named, &listed.points) {
-        (Some(names), _) => names,
-        (None, None) => return Some(true),
-        _ => return None,
-    };
     // What is newly read decides only where OpenSSL finds no more of the names
     // equal than CRL-041 does ([`PointName::plain`]): else a point that
     // matches there alone may keep it from deciding. Names x509-cert decodes
     // are asked again with those OpenSSL finds equal ([`Reading::OpenSsl`]).
-    let plain = || names.plain && cert.scope().plain(cert);
-    if names.written && !plain() {
+    let plain = |names: &ScopeNames| names.plain && cert.scope().plain(cert);
+    if named.is_some_and(|names| names.written && !plain(names)) {
         return Some(false);
     }
     let points = listed.points.iter().flatten().zip(matching);
@@ -1164,12 +1162,22 @@ fn authority_for(
     // a CRL that no point of the certificate names (OpenSSL reaches
     // `idp_check_issuer` only when no point matched).
     if matched.peek().is_some() {
-        return Some(matched.any(|(point, _)| point.is_plain()));
+        return Some(matched.any(|(point, _)| match named {
+            Some(_) => point.is_plain(),
+            None => {
+                !point.has_reasons
+                    && (point.name != ListedName::Relative
+                        || listed.relative_count <= MAX_RELATIVE_POINTS)
+            }
+        }));
     }
+    let Some(names) = named else {
+        return Some(true);
+    };
     let openssl = reading == Reading::OpenSsl;
     let entry = |alternatives: &ScopeNames| {
         (alternatives.meets(names) || openssl && alternatives.openssl_meets(names))
-            && (!alternatives.written || plain())
+            && (!alternatives.written || plain(names))
     };
     // An issuerAltName that cannot be read fails closed: the CRL does not
     // decide on it.

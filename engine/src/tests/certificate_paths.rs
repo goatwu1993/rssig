@@ -354,9 +354,11 @@ fn scope_forms() -> Vec<(&'static str, Vec<u8>)> {
         // The second name of the `multi` signer's second point.
         ("second-point", seq(&[full_name(&[uri(MULTI_POINTS[2])])])),
         ("dns", seq(&[full_name(&[tlv(0x82, b"crl.invalid")])])),
-        // CRL-T132: onlyContainsUserCerts and no point, which the CRL reader
-        // rejects (CRL-056).
+        // CRL-T132: onlyContainsUserCerts and no point, which scopes the CRL
+        // by role (CRL-006); and the flag FALSE, which the CRL reader rejects
+        // (CRL-056).
         ("role-only", seq(&[tlv(0x81, &[0xff])])),
+        ("role-false", seq(&[tlv(0x81, &[0])])),
         ("relative", seq(&[relative_name()])),
         // The directoryName that `CN=sec10` relative to the issuer expands to
         // (RFC 5280 6.3.3), so it matches the `relative` signer.
@@ -629,13 +631,14 @@ fn issuer_directory_name() -> Vec<u8> {
     tlv(0xa4, &name("issuer").to_der().unwrap())
 }
 
-/// CRL-T001 PATH-T001 root CRLs naming `ISSUER_POINT` with a role scope, as (label,
-/// extension value). Each is `crl-path-root-idp-{label}.crl`.
+/// CRL-T001 PATH-T001 root CRLs naming `ISSUER_POINT` with a role scope, and one
+/// of the role alone (CRL-006), as (label, extension value). Each is `crl-path-root-idp-{label}.crl`.
 fn root_scope_forms() -> Vec<(&'static str, Vec<u8>)> {
     let point = full_name(&[uri(ISSUER_POINT)]);
     vec![
         ("ca", seq(&[point.clone(), tlv(0x82, &[0xff])])),
         ("user", seq(&[point, tlv(0x81, &[0xff])])),
+        ("ca-alone", seq(&[tlv(0x82, &[0xff])])),
     ]
 }
 

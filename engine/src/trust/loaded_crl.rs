@@ -340,6 +340,12 @@ pub(super) enum IssuingPoint {
 }
 
 impl CrlScope {
+    /// Whether an issuingDistributionPoint that names no point scopes the CRL,
+    /// as the reader admits one by its role (CRL-006).
+    pub(super) fn by_role_alone(&self) -> bool {
+        matches!(self.point, IssuingPoint::Read { named: None, .. })
+    }
+
     /// What the extensions of `tbs`, a CRL of `issuer`, say.
     pub(super) fn of(tbs: &crate::x509_model::TbsCertList, issuer: &CanonicalName) -> Self {
         let mut scope = Self {

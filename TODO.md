@@ -371,9 +371,6 @@ that.
   the report records a spelling that looks like the point but differs byte
   for byte. Record such a spelling as the point as listed, or screen it out
   (found in PR #141 review; predates CRL-T057).
-- [ ] **CRL-T153** fix: Decide whether a role-only partition decides alone (owner decision).
-  OpenSSL and Bouncy Castle use a CRL scoped by onlyContainsUserCerts or onlyContainsCACerts alone for a certificate of
-  that role; rssig's reader refuses it as webpki does (CRL-056, "Sources"). Using it accepts more: ask first.
 - [ ] **CRL-T168** fix: Decide whether a CRL past three rules of the RFC 5280 profile is usable (owner decision).
   A version above v2, a cRLNumber negative or over 20 octets, an undefined reasonCode: OpenSSL and Bouncy Castle use
   each, rssig refuses it as webpki does (CRL-056, "Sources"). Using one accepts more.

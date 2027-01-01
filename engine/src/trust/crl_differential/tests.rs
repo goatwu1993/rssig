@@ -352,6 +352,13 @@ fn a_utctime_invalidity_date_is_a_predicted_difference() {
     compare(&early, &super::super::rssig_crl::reading(&early));
 }
 
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_reading_that_is_not_the_predicted_differences_panics() {
+    let difference = PredictedDifference::UtcInvalidityDate;
+    expect_predicted(UTC_INVALIDITY, &CrlReading::Admitted, difference);
+}
+
 const RELATIVE: &[u8] = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-relative.crl");
 
 /// CRL-056: a CRL whose point is named relative to its issuer is read by rssig
@@ -431,6 +438,7 @@ fn an_unpredicted_reading_by_webpki_is_caught_where_a_crl_is_compared() {
     let other = CrlReading::Rejected(CrlDefect::DeltaCrl);
     let ordinary = admitted();
     let in_full = super::super::rssig_crl::named_in_full(RELATIVE).unwrap();
+    let without_role = super::super::rssig_crl::without_role(ROLE_ALONE).unwrap();
     let repeated = include_bytes!("../../../../tests/fixtures/crl-root-repeated-crl-number.crl");
     let misordered =
         include_bytes!("../../../../tests/fixtures/crl-issuer-idp-point-after-role.crl");
@@ -442,6 +450,8 @@ fn an_unpredicted_reading_by_webpki_is_caught_where_a_crl_is_compared() {
         (RELATIVE, &in_full, &other),
         (repeated, repeated, &other),
         (misordered, misordered, &other),
+        (ROLE_ALONE, ROLE_ALONE, &CrlReading::Admitted),
+        (ROLE_ALONE, &without_role, &other),
         (UTC_INVALIDITY, UTC_INVALIDITY, &other),
     ] {
         let ours = super::super::rssig_crl::reading(der);
@@ -456,12 +466,42 @@ fn an_unpredicted_reading_by_webpki_is_caught_where_a_crl_is_compared() {
     }
 }
 
-/// rssig admitting a CRL that names no point is no such difference.
+const ROLE_ALONE: &[u8] = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-role-only.crl");
+
+/// CRL-006: a CRL scoped by its role flag alone is read by rssig and refused by
+/// webpki, which the differential predicts; the rest of it is compared and
+/// counted.
+#[test]
+fn a_role_without_a_point_is_a_predicted_difference() {
+    let difference = PredictedDifference::RoleWithoutPoint;
+    let theirs = CrlReading::Rejected(CrlDefect::IssuingDistributionPoint);
+    assert_eq!(difference.ours(ROLE_ALONE), CrlReading::Admitted);
+    assert_eq!(difference.predicted(ROLE_ALONE), theirs);
+    #[cfg(feature = "std")]
+    let before = thread_counts();
+    compare(ROLE_ALONE, &CrlReading::Admitted);
+    #[cfg(feature = "std")]
+    assert_eq!(thread_counts().admitted, before.admitted + 1);
+}
+
+/// rssig refusing such a CRL as webpki does, as before CRL-T153, panics.
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_role_without_a_point_rssig_refuses_panics() {
+    compare(
+        ROLE_ALONE,
+        &CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
+    );
+}
+
+/// rssig admitting a CRL that names no point and has no role is no such
+/// difference.
 #[test]
 #[should_panic(expected = "CRL-T093 CRL differential")]
 fn a_planted_admission_of_a_crl_that_names_no_point_panics() {
-    let der = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-role-only.crl");
+    let der = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-role-false.crl");
     assert_eq!(super::super::rssig_crl::named_in_full(der), None);
+    assert_eq!(super::super::rssig_crl::without_role(der), None);
     compare(der, &CrlReading::Admitted);
 }
 

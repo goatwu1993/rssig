@@ -612,14 +612,17 @@ fn a_name_of_too_many_relative_points_is_asked_for_as_openssl_asks() {
 
 /// CRL-010: past a match with a point of some reasons, one of too many
 /// issuer-relative points that a partition names does not make it decide,
-/// as it would of sixteen; its listings count.
+/// as it would of sixteen; its listings count. Nor does it make a CRL scoped by
+/// its role alone decide (CRL-006).
 #[test]
 fn one_of_too_many_relative_points_never_decides() {
     let x = forge::name("X");
     let expanded = [&x[2..], &forge::name("sub")[2..]].concat();
     let sub = full_name(&[tlv(0xa4, &tlv(0x30, &expanded))]);
     let der = crl_under(&x, 2, vec![point(&tlv(0x30, &sub))], |_| {});
-    let crl = numbered(&der).unwrap();
+    let by_role = tlv(0x30, &[0x81, 1, 0xff]);
+    let by_role = crl_under(&x, 2, vec![point(&by_role)], |_| {});
+    let crls = [der, by_role].map(|der| numbered(&der).unwrap());
     for (count, decides) in [(15, true), (16, false)] {
         let mut points = vec![listed(&[sub.clone(), vec![0x81, 2, 6, 0x40]])];
         points.push(listed(&[relative("sub")]));
@@ -630,11 +633,13 @@ fn one_of_too_many_relative_points_never_decides() {
             covers: true,
             too_many: false,
         };
-        assert_eq!(
-            cert.scope().coverage(&cert, &crl, true).own,
-            coverage,
-            "{count}"
-        );
+        for (crl, scoped_by) in crls.iter().zip(["a point", "its role"]) {
+            assert_eq!(
+                cert.scope().coverage(&cert, crl, true).own,
+                coverage,
+                "{count}, by {scoped_by}"
+            );
+        }
     }
 }
 

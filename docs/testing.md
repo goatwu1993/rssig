@@ -1152,7 +1152,7 @@ predicted differences below aside; a CRL without
 nextUpdate that does not re-encode to its own bytes is not read by either
 reader (`Unjudged::NotCanonical`), so there is no reading to compare.
 
-Seven differences are deliberate and typed, predicted differences
+Eight differences are deliberate and typed, predicted differences
 (`PredictedDifference`). The first (CRL-T094): a
 CRL without nextUpdate whose stand-in copy does not encode is
 `NotJudged(StandInDoesNotEncode)`, reported with its own message, where
@@ -1190,8 +1190,7 @@ and webpki refuses. webpki must reject the CRL's octets as
 webpki reads the same octets with the name's tag made a fullName's
 (`rssig_crl::named_in_full`; neither reader looks at the names), and that
 reading must be rssig's of the CRL as it is, or one of the other differences;
-it is counted as any other. A CRL that names no point has no such form, so
-rssig admitting one panics.
+it is counted as any other. A CRL that names no point has no such form.
 
 The fifth (CRL-071, `EarlyDate`) is a CRL with a date before 1970, which
 rssig's reader reads and webpki refuses. webpki must refuse the CRL's octets for
@@ -1208,9 +1207,16 @@ The seventh (CRL-076, `LongValue`) is a CRL with a value longer than webpki take
 which rssig's reader reads. webpki must refuse the CRL as the reader does with
 webpki's bound (`a_long_value_is_a_predicted_difference`). webpki has no reading
 of the rest of it, so there rssig's is held by the unit tests alone
-(`a_value_of_a_crl_may_be_of_any_length`). The fourth and fifth are looked for
-first, and the CRL made from either is compared as this one if its value is long; a
+(`a_value_of_a_crl_may_be_of_any_length`). The fourth, fifth and eighth are looked
+for first, and the CRL made from any is compared as this one if its value is long; a
 relative point that webpki stops before, at a long value, is this one alone.
+
+The eighth (CRL-006, `RoleWithoutPoint`) is an issuingDistributionPoint that
+names no point and has a role flag that is TRUE, which rssig's reader reads and
+webpki refuses. It is checked as the fourth is, on the same octets with the
+extension's OID made authorityKeyIdentifier's (`rssig_crl::without_role`;
+neither reader looks into that one). rssig admitting a CRL with neither a point
+nor a role panics.
 
 `engine/src/trust/crl_differential/tests.rs` plants a difference in the
 reading, the defect, the name and between a reading and none, and in the
@@ -2312,6 +2318,9 @@ limit of signature checks there, whatever the difference
   parse. webpki must reject its octets as rssig's reader predicts, and is
   handed no CRL for that certificate, whose scope `scope_name_holds` proves
   (below), under a respelled issuer too.
+- `RoleWithoutPoint` (CRL-006): the chosen CRL has a nextUpdate and names no
+  point, its role flag alone scoping it, which webpki cannot parse. It is checked
+  as `IssuerRelativePoint` is.
 - `EarlyCrlDate` (CRL-071): the chosen CRL has a nextUpdate and a date before
   1970, which webpki cannot parse. It is checked as `IssuerRelativePoint` is
   (`a_crl_dated_before_1970_is_a_predicted_difference`).
@@ -2379,7 +2388,7 @@ webpki finds any partition authoritative for a certificate without
 cRLDistributionPoints, so the partition of a certificate that lists no point,
 the extension absent or its list empty, is proved by `scope_name_holds`
 (CRL-009, CRL-T136), whatever its predicted difference, after webpki's runs. So
-is the partition of any certificate that names its point relative to its issuer,
+is the partition of any certificate that names its point relative to its issuer or names none,
 with or without nextUpdate, since webpki judges none of them (CRL-T132).
 No partition is proved for one whose cRLDistributionPoints do not decode, and
 the run panics.

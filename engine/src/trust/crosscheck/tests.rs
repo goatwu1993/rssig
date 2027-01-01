@@ -3151,13 +3151,18 @@ fn with_scope(mut tbs: TbsCertList, value: Vec<u8>) -> TbsCertList {
     tbs
 }
 
-/// CRL-010: a partition by role alone names nothing, so no name proves it, even
-/// of a certificate its role covers.
+/// CRL-006 and CRL-010: where a point for some reasons comes first, one of the
+/// issuer-relative points proves a partition by role alone of sixteen, not of
+/// more.
 #[test]
-fn a_partition_without_a_name_is_proved_by_no_name() {
-    for flags in [USERS_ONLY, CAS_ONLY] {
-        let partition = with_scope(scoped(&[], self::name("CA")), tlv(0x30, flags));
-        assert!(!scope_name_holds(&partition, &signer_with(&[])));
+fn a_partition_by_role_is_not_proved_by_one_of_too_many_relative_points() {
+    let partition = with_scope(scoped(&[], self::name("CA")), tlv(0x30, USERS_ONLY));
+    let some_reasons = [tlv(0xa0, &tlv(0xa0, &uri("a.crl"))), vec![0x81, 2, 6, 0x40]].concat();
+    for (count, holds) in [(16, true), (17, false)] {
+        let mut points = tlv(0x30, &some_reasons);
+        points.extend(tlv(0x30, &relative_name("a")).repeat(count));
+        let signer = signer_with(&[("2.5.29.31", tlv(0x30, &points))]);
+        assert_eq!(scope_name_holds(&partition, &signer), holds, "{count}");
     }
 }
 
@@ -3178,6 +3183,75 @@ fn a_point_is_named_in_full_by_a_full_name_alone() {
         let partition = with_scope(scoped(&[], self::name("CA")), value);
         assert_eq!(names_point_in_full(&partition), in_full);
     }
+}
+
+/// CRL-006: a partition by role alone is proved by its role, and one without a
+/// role or a name by nothing.
+#[test]
+fn a_partition_without_a_name_is_proved_by_its_role() {
+    for (flags, holds) in [
+        (USERS_ONLY, true),
+        (CAS_ONLY, false),
+        (&[0x81, 1, 0][..], false),
+        (&[], false),
+    ] {
+        let partition = with_scope(scoped(&[], self::name("CA")), tlv(0x30, flags));
+        assert_eq!(
+            scope_name_holds(&partition, &signer_with(&[])),
+            holds,
+            "{flags:02x?}"
+        );
+    }
+}
+
+/// CRL-006: a certificate decided by a CRL scoped by its role alone is
+/// predicted, whether or not it lists a point, one of a cRLIssuer included; the
+/// CRL of a CA alike.
+#[cfg(feature = "std")]
+#[test]
+fn a_role_without_a_point_is_a_predicted_difference() {
+    let of = |flags: &[u8]| Crl {
+        scope: Some(tlv(0x30, flags)),
+        ..current()
+    };
+    let point = tlv(0xa0, &tlv(0xa0, &uri("mine.crl")));
+    let issuer = [
+        &point[..],
+        &tlv(0xa2, &tlv(0xa4, &name("CA").to_der().unwrap())),
+    ]
+    .concat();
+    for (at, case) in [
+        chain(of(USERS_ONLY), current()),
+        chain(current(), of(CAS_ONLY)),
+        listing_point(&point, of(USERS_ONLY)),
+        listing_point(&issuer, of(USERS_ONLY)),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let predicted = crate::RevocationCrosscheckCounts {
+            paths: 1,
+            confirmed: 1,
+            role_without_point: 1,
+            ..Default::default()
+        };
+        assert_eq!(counted(case, false), predicted, "case {at}");
+    }
+    // Its role leaves the certificate out, its only point carries reasons, or
+    // the CRL lists the certificate.
+    let reasons = [&point[..], &[0x81, 2, 6, 0x40]].concat();
+    let difference = Some(PredictedDifference::RoleWithoutPoint);
+    unproved(&chain(of(CAS_ONLY), current()), 0, difference);
+    unproved(&chain(current(), of(USERS_ONLY)), 1, difference);
+    unproved(&listing_point(&reasons, of(USERS_ONLY)), 0, difference);
+    let revoking = Crl {
+        revoked: vec![30],
+        ..of(USERS_ONLY)
+    };
+    let message = chain(revoking, current())
+        .confirm(false)
+        .expect("it is caught");
+    assert!(message.contains("lists as revoked"), "{message}");
 }
 
 /// CRL-T130: a relative name x509-cert does not decode expands under the CRL's
