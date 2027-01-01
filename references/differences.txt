@@ -74,9 +74,10 @@ crl-041-teletex-string-issuer-matches-a-utf8-subject accept accept revocation CR
 crl-041-universal-string-issuer-matches-a-utf8-subject accept accept revocation CRL-041
 crl-044-signed-crl-naming-another-serial-verifies accept revocation accept CRL-044
 crl-052-critical-authority-key-identifier-decides accept accept revocation CRL-052 CRL-T066
-crl-052-critical-reason-code-of-another-certificate accept revocation accept CRL-052 CRL-T067
 crl-066-full-crl-clears-a-reasons-point accept revocation accept CRL-066
 crl-069-the-crl-that-decides-for-a-crl-signer-is-named accept accept revocation CRL-007
+crl-072-critical-invalidity-date-of-another-certificate accept revocation accept CRL-072
+crl-072-critical-reason-code-of-another-certificate accept revocation accept CRL-072
 limit-004-depth-8-verifies accept accept signature LIMIT-004
 path-006-good-ca-critical-crldp accept accept path PATH-006
 path-006-good-ca-critical-eku accept accept path PATH-006
@@ -374,6 +375,7 @@ crl-061-refused-padded-body-beside-a-good-crl-leaves-status-unknown revocation_u
 crl-062-a-body-over-the-request-allowance-claiming-the-issuer-leaves-status-unknown revocation_unknown accept accept CRL-062
 crl-062-a-later-over-cap-body-claiming-the-issuer-beside-a-good-crl-leaves-status-unknown revocation_unknown accept accept CRL-062
 crl-062-an-over-cap-body-claiming-the-issuer-beside-a-good-crl-leaves-status-unknown revocation_unknown accept accept CRL-062
+crl-072-critical-reason-code-of-the-signer-revokes-and-asks-no-source certificate_revoked accept accept CRL-072
 limit-001-a-search-of-more-than-262144-issuers-is-refused certificate_chain_invalid accept accept LIMIT-001
 limit-002-64-fetched-beside-a-supplied-crl-are-not-loaded revocation_unknown accept accept LIMIT-002
 limit-002-65-fetched-crls-are-not-loaded revocation_unknown accept accept LIMIT-002

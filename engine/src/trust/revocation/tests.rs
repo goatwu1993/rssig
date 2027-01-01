@@ -1705,7 +1705,7 @@ fn listed_after_signing_reads_every_reason_and_both_dates() {
     // repeated reasonCode (keyCompromise, then superseded), a repeated
     // invalidityDate, a critical reasonCode, and another critical entry
     // extension each revoke, though the reader admits the critical
-    // reasonCode (CRL-T067).
+    // reasonCode (CRL-072).
     let read_with = |extensions: Vec<x509_cert::ext::Extension>| {
         read(&listing(AT - 50, AT - 60, extensions), AT - 61)
     };

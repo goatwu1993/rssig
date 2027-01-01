@@ -541,7 +541,8 @@
         "crl-016-indirect-entry-of-another-ca-beside-a-full-crl",
         "crl-003-fetch-unsupported-algorithm-of-another-key-asks-the-source",
         "crl-003-fetch-unsupported-algorithm-of-its-own-key-asks-nothing",
-        "crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown"
+        "crl-061-revoking-crl-whose-issuer-is-in-segments-leaves-status-unknown",
+        "crl-072-critical-reason-code-of-the-signer-revokes-and-asks-no-source"
       ]
     },
     {
@@ -820,7 +821,9 @@
         "path-033-bad-leaf-extension-oid-of-two-octets",
         "path-034-bad-leaf-universal-strings-in-one-rdn",
         "path-049-bad-signer-with-a-stray-field",
-        "crl-052-critical-reason-code-of-another-certificate",
+        "crl-072-critical-reason-code-of-another-certificate",
+        "crl-072-critical-invalidity-date-of-another-certificate",
+        "crl-072-critical-reason-code-of-the-signer-revokes-and-asks-no-source",
         "crl-016-delta-crl-removing-the-signer-beside-a-full-crl",
         "crl-016-indirect-entry-of-another-ca-beside-a-full-crl",
         "crl-003-fetch-unsupported-algorithm-of-another-key-asks-the-source",
@@ -9194,7 +9197,9 @@
         "crl-052-critical-authority-key-identifier-decides",
         "crl-056-v1-crl-refused",
         "crl-056-crl-without-extensions-refused",
-        "crl-052-critical-reason-code-of-another-certificate",
+        "crl-072-critical-reason-code-of-another-certificate",
+        "crl-072-critical-invalidity-date-of-another-certificate",
+        "crl-072-critical-reason-code-of-the-signer-revokes-and-asks-no-source",
         "crl-016-delta-crl-removing-the-signer-beside-a-full-crl",
         "crl-016-indirect-entry-of-another-ca-beside-a-full-crl",
         "crl-003-fetch-unsupported-algorithm-of-another-key-asks-the-source",
@@ -26464,11 +26469,33 @@
       "file": "crl-root-critical-reason-code.crl",
       "sha256": "0c9b12545f5d330fdcf0052bc4efeed58a3585bf9a44b7c1d74823d2e4a36a5f",
       "bytes": 225,
-      "description": "CRL-052: a current CRL of root.der that lists serial 99 alone, its reasonCode critical. Deterministic public test keys.",
+      "description": "CRL-072: a current CRL of root.der that lists serial 99 alone, its reasonCode critical. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-052-critical-reason-code-of-another-certificate"
+        "crl-072-critical-reason-code-of-another-certificate"
+      ]
+    },
+    {
+      "file": "crl-root-critical-invalidity-date.crl",
+      "sha256": "f5e8905da3f0e44ae1c8e6375573e5c5dd25dcb93b3e8d3d6f6ba96aa05a93c8",
+      "bytes": 241,
+      "description": "CRL-072: a current CRL of root.der that lists serial 99 alone, its invalidityDate critical. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-072-critical-invalidity-date-of-another-certificate"
+      ]
+    },
+    {
+      "file": "crl-root-critical-reason-code-of-the-signer.crl",
+      "sha256": "4b013ef852ad389699487b78696b3a11d5f2932eca1d812005a9bff9ef026543",
+      "bytes": 227,
+      "description": "CRL-072: a current CRL of root.der, older than good.crl, that lists good-crl-discovery.exe's signer alone, its reasonCode critical. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-072-critical-reason-code-of-the-signer-revokes-and-asks-no-source"
       ]
     },
     {

@@ -87097,9 +87097,9 @@
       }
     },
     {
-      "id": "crl-052-critical-reason-code-of-another-certificate",
+      "id": "crl-072-critical-reason-code-of-another-certificate",
       "input": "good-crl-discovery.exe",
-      "decision": "CRL-052",
+      "decision": "CRL-072",
       "command": [
         "verify",
         "--no-system-roots",
@@ -87129,6 +87129,76 @@
             }
           ]
         }
+      }
+    },
+    {
+      "id": "crl-072-critical-invalidity-date-of-another-certificate",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-072",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-critical-invalidity-date.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-072-critical-reason-code-of-the-signer-revokes-and-asks-no-source",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-072",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "good.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-critical-reason-code-of-the-signer.crl",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
       }
     },
     {

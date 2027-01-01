@@ -19,6 +19,7 @@ const SUBJECT_ALT_NAME: &[u8] = &[0x55, 0x1d, 17];
 const BASIC_CONSTRAINTS: &[u8] = &[0x55, 0x1d, 19];
 const CRL_NUMBER: &[u8] = &[0x55, 0x1d, 20];
 const REASON_CODE: &[u8] = &[0x55, 0x1d, 21];
+const INVALIDITY_DATE: &[u8] = &[0x55, 0x1d, 24];
 const DELTA_CRL_INDICATOR: &[u8] = &[0x55, 0x1d, 27];
 const ISSUING_DISTRIBUTION_POINT: &[u8] = &[0x55, 0x1d, 28];
 const NAME_CONSTRAINTS: &[u8] = &[0x55, 0x1d, 30];
@@ -374,6 +375,10 @@ fn entry(serial: &[u8], extensions: &[Vec<u8>]) -> Vec<u8> {
 fn reason(critical: bool, code: u8) -> Vec<u8> {
     extension(REASON_CODE, critical, tlv(0x0a, &[code]))
 }
+/// An invalidityDate, a GeneralizedTime in 2026.
+fn invalid_since(critical: bool) -> Vec<u8> {
+    extension(INVALIDITY_DATE, critical, tlv(0x18, b"20260101000000Z"))
+}
 
 /// `certificate` whose outer length is written in one octet more than DER's.
 fn length_padded(certificate: &[u8]) -> Vec<u8> {
@@ -692,10 +697,27 @@ pub(super) fn write(out: &mut Generated) {
                 ..clean.clone()
             },
         ),
+        // CRL-072.
         (
             "crl-root-critical-reason-code.crl",
             Crl {
                 entries: vec![entry(&[2, 1, 99], &[reason(true, 1)])],
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-critical-invalidity-date.crl",
+            Crl {
+                entries: vec![entry(&[2, 1, 99], &[invalid_since(true)])],
+                ..clean.clone()
+            },
+        ),
+        // Older than good.crl, which a source gives.
+        (
+            "crl-root-critical-reason-code-of-the-signer.crl",
+            Crl {
+                age: 500,
+                entries: vec![entry(&listed, &[reason(true, 1)])],
                 ..clean.clone()
             },
         ),
