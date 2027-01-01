@@ -76088,8 +76088,8 @@
       }
     },
     {
-      "id": "crl-013-dp-ca-scope-excludes-signer",
-      "decision": "CRL-013",
+      "id": "crl-074-dp-ca-scope-excludes-signer",
+      "decision": "CRL-074",
       "input": "crl-leaf-crl-dp.exe",
       "command": [
         "verify",
@@ -76167,8 +76167,8 @@
       }
     },
     {
-      "id": "crl-013-ca-crl-dp-user-scope-excludes-issuer",
-      "decision": "CRL-013",
+      "id": "crl-074-ca-crl-dp-user-scope-excludes-issuer",
+      "decision": "CRL-074",
       "input": "crl-ca-crl-dp.exe",
       "command": [
         "verify",
@@ -82350,8 +82350,8 @@
       }
     },
     {
-      "id": "crl-012-this-update-one-second-ahead",
-      "decision": "CRL-012",
+      "id": "crl-073-this-update-one-second-ahead",
+      "decision": "CRL-073",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -82387,8 +82387,8 @@
       }
     },
     {
-      "id": "crl-012-this-update-exact",
-      "decision": "CRL-012",
+      "id": "crl-073-this-update-exact",
+      "decision": "CRL-073",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -82427,8 +82427,8 @@
       }
     },
     {
-      "id": "crl-012-next-update-one-second-left",
-      "decision": "CRL-012",
+      "id": "crl-073-next-update-one-second-left",
+      "decision": "CRL-073",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -82467,8 +82467,8 @@
       }
     },
     {
-      "id": "crl-012-next-update-exact",
-      "decision": "CRL-012",
+      "id": "crl-073-next-update-exact",
+      "decision": "CRL-073",
       "input": "good-pe64.exe",
       "command": [
         "verify",

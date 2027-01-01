@@ -447,9 +447,9 @@
         "crl-013-dp-other-idp-revoked-unknown",
         "crl-010-dp-case-variant-idp-unknown",
         "crl-010-dp-user-scope-covers-signer",
-        "crl-013-dp-ca-scope-excludes-signer",
+        "crl-074-dp-ca-scope-excludes-signer",
         "crl-010-ca-crl-dp-ca-scope-covers-issuer",
-        "crl-013-ca-crl-dp-user-scope-excludes-issuer",
+        "crl-074-ca-crl-dp-user-scope-excludes-issuer",
         "crl-010-dp-idp-second-name-matches",
         "crl-010-dp-multi-second-point-matches",
         "crl-030-dp-multi-unlisted-point-unknown",
@@ -525,10 +525,10 @@
         "crl-015-root-without-key-usage-issues-crls",
         "crl-053-same-anchor-root-without-crl-sign-forbids-crls",
         "crl-053-same-anchor-root-without-crl-sign-forbids-crls-in-either-order",
-        "crl-012-this-update-one-second-ahead",
-        "crl-012-this-update-exact",
-        "crl-012-next-update-one-second-left",
-        "crl-012-next-update-exact",
+        "crl-073-this-update-one-second-ahead",
+        "crl-073-this-update-exact",
+        "crl-073-next-update-one-second-left",
+        "crl-073-next-update-exact",
         "crl-014-chain-crl-dp-full-crls",
         "crl-014-leaf-crl-dp-mixed-full-crl",
         "crl-014-leaf-crl-dp-https-full-crl",
@@ -1110,7 +1110,7 @@
         "crl-012-root-expired-crl-still-rejected",
         "crl-012-root-aki-crl-still-rejected",
         "crl-012-root-signed-other-aki-crl-still-rejected",
-        "crl-012-next-update-exact"
+        "crl-073-next-update-exact"
       ],
       "gap": ""
     },
@@ -1118,7 +1118,7 @@
       "cases": [
         "crl-012-bad-crl-not-yet-valid",
         "crl-012-msi-bad-crl-not-yet-valid",
-        "crl-012-this-update-one-second-ahead"
+        "crl-073-this-update-one-second-ahead"
       ],
       "gap": ""
     },
@@ -1138,8 +1138,8 @@
         "crl-030-dp-other-idp-unknown",
         "crl-010-dp-case-variant-idp-unknown",
         "crl-013-dp-other-idp-revoked-unknown",
-        "crl-013-dp-ca-scope-excludes-signer",
-        "crl-013-ca-crl-dp-user-scope-excludes-issuer",
+        "crl-074-dp-ca-scope-excludes-signer",
+        "crl-074-ca-crl-dp-user-scope-excludes-issuer",
         "crl-030-dp-multi-unlisted-point-unknown",
         "crl-010-dp-reasons-point-unknown",
         "crl-010-dp-crl-issuer-point-unknown",

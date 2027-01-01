@@ -94,6 +94,8 @@ holds for the entries numbered when it was set.
 | [CRL-070](#crl-070-points-left-once-a-requests-byte-allowance-is-spent-are-recorded-as-not-tried) | Points left once a request's byte allowance is spent are recorded as not tried | Retrieval | Observed | diagnostics |
 | [CRL-071](#crl-071-a-crls-dates-are-read-in-any-year) | A CRL's dates are read in any year | Choosing CRLs | Decided | acceptance |
 | [CRL-072](#crl-072-a-crl-whose-entry-marks-a-reasoncode-or-invaliditydate-critical-is-usable) | A CRL whose entry marks a reasonCode or invalidityDate critical is usable | Choosing CRLs | Observed | acceptance |
+| [CRL-073](#crl-073-a-crl-with-a-nextupdate-is-current-from-its-thisupdate-until-its-nextupdate) | A CRL with a nextUpdate is current from its thisUpdate until its nextUpdate | Choosing CRLs | Observed | acceptance |
+| [CRL-074](#crl-074-a-partition-that-excludes-a-certificates-role-never-clears-it) | A partition that excludes a certificate's role never clears it | Scope | Decided | acceptance |
 
 ## Tier 1: fail-open and privacy
 
@@ -1155,3 +1157,58 @@ helps the certificate: nothing in such a CRL is released (CRL-016) or discounted
   - On the certificate's own entry both thus refuse the CRL, and a newer one from a
     source could clear the certificate. rssig departs and rejects more: the mark
     takes nothing from the CA's statement that the certificate is revoked.
+
+### CRL-073: A CRL with a nextUpdate is current from its thisUpdate until its nextUpdate
+
+At the second of its thisUpdate a CRL is current; at the second of its nextUpdate
+it no longer is. Before the first it is `crl_not_yet_valid`, from the second on
+`crl_expired`, and unusable either way (CRL-012). One without nextUpdate is
+CRL-002's.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - The references disagree at each end, and rssig takes the stricter:
+
+    | Validation time | OpenSSL | Bouncy Castle | rssig |
+    |---|---|---|---|
+    | before thisUpdate | refuses | uses | refuses |
+    | at nextUpdate | uses | refuses | refuses |
+
+  - OpenSSL 3a3f1356 `crypto/x509/x509_vfy.c:1555-1587`
+    (`ossl_x509_check_crl_time`) refuses a time below lastUpdate or above
+    nextUpdate.
+  - Bouncy Castle e03fee0b
+    `prov/src/main/java/org/bouncycastle/jce/provider/PKIXCRLUtil.java:42-47`
+    keeps a CRL whose nextUpdate is after the validation time, and compares
+    thisUpdate with the certificate's notAfter alone.
+  - webpki 0.103.16 `src/crl/types.rs:155` has a CRL expired at its nextUpdate.
+  - RFC 5280 section 5.1.2.4: thisUpdate "indicates the issue date of this CRL",
+    so before it there is no such CRL. Section 5.1.2.5: the next CRL "will not be
+    issued any later than the indicated date", so at nextUpdate a newer one is
+    out. Section 6.3.3 (a)(1) replaces a cached CRL only after its
+    nextUpdate, where rssig rejects one second more, but takes a new CRL only
+    when "the current time is before the next update value", as rssig does.
+
+### CRL-074: A partition that excludes a certificate's role never clears it
+
+A partition that names a point and has onlyContainsCACerts does not cover an end
+entity, nor one with onlyContainsUserCerts a CA certificate, though it names the
+certificate's own point. A certificate that lists points and has no other CRL is
+then without one, as with a partition for another point (CRL-030):
+`revocation_unknown`. One that lists no points is CRL-009's, and a partition that
+names no point CRL-056's.
+
+- **Status:** Decided
+- **Decided by:** references agree (OpenSSL, Bouncy Castle)
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 6.3.3 (b)(2)(ii) and (iii): the two flags are checked against
+    the certificate's basic constraints.
+  - OpenSSL 3a3f1356 `crypto/x509/x509_vfy.c:2152-2161` (`crl_crldp_check`) gives
+    such a CRL no scope before it looks at a point, and `:2295` (`check_crl`) fails
+    it alone with X509_V_ERR_DIFFERENT_CRL_SCOPE.
+  - Bouncy Castle e03fee0b
+    `core/src/main/java/org/bouncycastle/asn1/x509/PKIXCRLValidator.java:209-222`
+    (`checkOnlyContains`) refuses it after the name matched.
