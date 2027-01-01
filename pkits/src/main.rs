@@ -207,13 +207,13 @@ const CAPABILITIES: &[(&str, bool, &str)] = &[
     // reject the path or provide a warning to the user that it is unable to
     // determine the status of the certificate." rssig matches a
     // distribution point by every name RFC 5280 matches (CRL-010, CRL-T126),
-    // one the CRL gives relative to its issuer included (CRL-T132), and uses
-    // no reason-partitioned, indirect, role-only (alone) or attribute
-    // certificate CRL (CRL-T006, CRL-056, CRL-013).
+    // one the CRL gives relative to its issuer included (CRL-T132), uses a CRL
+    // scoped by its role alone (CRL-006), and uses no reason-partitioned,
+    // indirect or attribute certificate CRL (CRL-T006, CRL-056, CRL-013).
     ("crl-distribution-point-names", true, "4.14"),
     ("reason-partitioned-crls", false, "4.14"),
     ("indirect-crls", false, "4.14"),
-    ("role-only-crls", false, "4.14"),
+    ("role-only-crls", true, "4.14"),
     ("attribute-certificate-crls", false, "4.14"),
     // Section 4.15: "Applications that can not process the
     // deltaCRLIndicator extension should reject the path in the first test
@@ -264,7 +264,8 @@ const CAPABILITY_REJECTIONS: &[(&str, &[&str])] = &[
         "indirect-crls",
         &["invalid_crl:indirect_crl", "revocation_unknown"],
     ),
-    // A role-only partition standing alone is unusable (CRL-056).
+    // rssig has had this capability since CRL-T153 (CRL-006), so no row lacks
+    // it; the entry stays for the capability table.
     (
         "role-only-crls",
         &["invalid_crl:issuing_distribution_point"],
@@ -1924,12 +1925,13 @@ fn crosscheck_since(
     };
     println!(
         "Revocation cross-check (CRL-T100): {} paths, {} certificates confirmed, {} predicted \
-         (no nextUpdate), {} predicted (relative point), {} predicted (CRL date before 1970), {} predicted (long CRL value), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} predicted (path length), {} predicted (CA signer), {} predicted (scope name), {} predicted (another key, CRL-007), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a certificate webpki cannot \
+         (no nextUpdate), {} predicted (relative point), {} predicted (role alone), {} predicted (CRL date before 1970), {} predicted (long CRL value), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} predicted (path length), {} predicted (CA signer), {} predicted (scope name), {} predicted (another key, CRL-007), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a certificate webpki cannot \
          read (PATH-020, PATH-027, PATH-045), {} ambiguous-key rejections webpki cannot show.",
         delta(|c| c.paths),
         delta(|c| c.confirmed),
         delta(|c| c.without_next_update),
         delta(|c| c.issuer_relative_point),
+        delta(|c| c.role_without_point),
         delta(|c| c.early_crl_date),
         delta(|c| c.long_crl_value),
         delta(|c| c.issuer_encoding),

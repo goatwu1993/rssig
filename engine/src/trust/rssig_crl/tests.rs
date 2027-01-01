@@ -130,6 +130,11 @@ fn each_reading_is_reachable() {
         (
             "role-only issuingDistributionPoint",
             with_crl_extension(extension("2.5.29.28", true, &[0x30, 3, 0x81, 1, 0xff])),
+            CrlReading::Admitted,
+        ),
+        (
+            "issuingDistributionPoint without a point or a role",
+            with_crl_extension(extension("2.5.29.28", true, &[0x30, 3, 0x81, 1, 0])),
             CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
         ),
         (
@@ -882,7 +887,7 @@ fn each_rule_reads_as_webpki_reads_it() {
         ),
         (
             "a role before no point",
-            point(&[&[0x82, 0x01, 0xff], &[0x81, 0x01, 0xff]]).der(),
+            point(&[&[0x82, 0x01, 0x00], &[0x81, 0x01, 0x00]]).der(),
             CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
         ),
         (
@@ -961,8 +966,8 @@ fn each_rule_reads_as_webpki_reads_it() {
             malformed("BadDer"),
         ),
         (
-            "no point",
-            point(&[&[0x81, 0x01, 0xff]]).der(),
+            "no point and no role",
+            point(&[&[0x81, 0x01, 0x00]]).der(),
             CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
         ),
         // CRL-056: a point named relative to the CRL's issuer is read, and
@@ -1259,6 +1264,31 @@ fn each_rule_reads_as_webpki_reads_it() {
     ];
     for (name, der, expected) in cases {
         assert_eq!(verdict(&der), expected, "{name}");
+    }
+}
+
+/// CRL-006 and CRL-076 in one CRL: webpki stops at a long extension before it
+/// reads the issuingDistributionPoint beside it, and at that one before it
+/// reads the entries. The differential compares both.
+#[test]
+fn a_role_alone_and_a_long_value_are_each_predicted() {
+    let role = ce(28, None, &tlv(0x30, &[0x81, 1, 0xff]));
+    let long = ce(46, None, &[0; SIZE_LIMIT]);
+    let beside = extended(&[CRL_NUMBER, &role, &long]);
+    let mut in_an_entry = extended(&[CRL_NUMBER, &role]);
+    in_an_entry.entries = with_entry_extensions(&[&long]).entries;
+    for (parts, role_first) in [(beside, false), (in_an_entry, true)] {
+        let der = parts.der();
+        assert_eq!(reading(&der), CrlReading::Admitted);
+        assert_eq!(
+            webpki_reading(&der),
+            crate::trust::webpki_crl::verdict(&der)
+        );
+        assert_eq!(has_long_value(&der), !role_first);
+        let without = without_role(&der);
+        assert_eq!(without.is_some(), role_first);
+        assert!(without.is_none_or(|without| has_long_value(&without)));
+        crate::trust::crl_differential::compare(&der, &CrlReading::Admitted);
     }
 }
 
@@ -1733,6 +1763,75 @@ fn webpki_refuses_a_point_relative_to_the_issuer() {
         ("no issuingDistributionPoint", Parts::new().der()),
     ] {
         assert_eq!(named_in_full(&der), None, "{name}");
+    }
+}
+
+/// CRL-006: an issuingDistributionPoint that names no point is read where a role
+/// flag is TRUE, and the rest of the CRL is then held to every rule; without
+/// one, or with a point that names nothing, it is refused. webpki refuses each,
+/// and only for one that is read is there a CRL without the extension, the same
+/// octets but for the last of its OID.
+#[test]
+fn a_role_without_a_point_is_read() {
+    let unnamed = CrlReading::Rejected(CrlDefect::IssuingDistributionPoint);
+    let misordered = CrlReading::Rejected(CrlDefect::MalformedExtensions);
+    let (user, ca): (&[u8], &[u8]) = (&[0x81, 1, 0xff], &[0x82, 1, 0xff]);
+    let mut after = point(&[user]);
+    after.after = vec![0x00];
+    let mut entry = point(&[user]);
+    entry.entries = with_entry_extensions(&[&ce(21, None, &[0x0a, 0x01, 0x07])]).entries;
+    for (name, der, ours) in [
+        ("users", point(&[user]).der(), CrlReading::Admitted),
+        ("CAs", point(&[ca]).der(), CrlReading::Admitted),
+        ("both", point(&[user, ca]).der(), CrlReading::Admitted),
+        (
+            "users, not CAs",
+            point(&[user, &[0x82, 1, 0]]).der(),
+            CrlReading::Admitted,
+        ),
+        ("out of order", point(&[ca, user]).der(), misordered.clone()),
+        ("repeated", point(&[user, &[0x81, 1, 0]]).der(), misordered),
+        (
+            "then octets after the CRL",
+            after.der(),
+            malformed("TrailingData(CertRevocationList)"),
+        ),
+        (
+            "then an undefined reasonCode",
+            entry.der(),
+            CrlReading::Rejected(CrlDefect::RevocationReason),
+        ),
+    ] {
+        assert_eq!(verdict(&der), ours, "{name}");
+        assert_eq!(webpki_reading(&der), unnamed, "{name}");
+        assert_eq!(crate::trust::webpki_crl::verdict(&der), unnamed, "{name}");
+        let without = without_role(&der).expect(name);
+        let changed: Vec<_> = (0..der.len())
+            .filter(|&at| der[at] != without[at])
+            .collect();
+        let [at] = changed[..] else {
+            panic!("{name}: {changed:?}");
+        };
+        assert_eq!(der[at - 2..=at], [0x55, 0x1d, 28], "{name}");
+        assert_eq!(without[at], 35, "{name}");
+    }
+    for (name, der) in [
+        ("nothing", point(&[]).der()),
+        ("FALSE", point(&[&[0x81, 1, 0], &[0x82, 1, 0]]).der()),
+        (
+            "a relative name of nothing",
+            point(&[&[0xa0, 2, 0xa1, 0], user]).der(),
+        ),
+    ] {
+        assert_eq!(verdict(&der), unnamed, "{name}");
+        assert_eq!(without_role(&der), None, "{name}");
+    }
+    for (name, der) in [
+        ("a fullName", point(&[FULL_NAME, user]).der()),
+        ("indirect", point(&[user, &[0x84, 1, 0xff]]).der()),
+        ("no issuingDistributionPoint", Parts::new().der()),
+    ] {
+        assert_eq!(without_role(&der), None, "{name}");
     }
 }
 

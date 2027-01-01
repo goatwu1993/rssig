@@ -3515,13 +3515,14 @@ fn cli_conforms_to_committed_json_specification() {
     };
     eprintln!(
         "CRL-T100 revocation cross-check over tests/cases.json: {} paths, {} certificates \
-         confirmed, {} predicted (no nextUpdate), {} predicted (relative point), {} predicted (CRL date before 1970), {} predicted (long CRL value), {} predicted (issuer encoding), {} predicted \
+         confirmed, {} predicted (no nextUpdate), {} predicted (relative point), {} predicted (role alone), {} predicted (CRL date before 1970), {} predicted (long CRL value), {} predicted (issuer encoding), {} predicted \
          (removeFromCRL), {} predicted (issuer name spelling), {} predicted (path length), {} predicted (CA signer), {} predicted (scope name), {} predicted (another key, CRL-007), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a \
          certificate webpki cannot read (PATH-020, PATH-027, PATH-045), {} ambiguous-key rejections webpki cannot show",
         crosscheck(|c| c.paths),
         crosscheck(|c| c.confirmed),
         crosscheck(|c| c.without_next_update),
         crosscheck(|c| c.issuer_relative_point),
+        crosscheck(|c| c.role_without_point),
         crosscheck(|c| c.early_crl_date),
         crosscheck(|c| c.long_crl_value),
         crosscheck(|c| c.issuer_encoding),
@@ -3540,6 +3541,8 @@ fn cli_conforms_to_committed_json_specification() {
             crosscheck(|c| c.confirmed) > 0
                 && crosscheck(|c| c.without_next_update) > 0
                 && crosscheck(|c| c.issuer_relative_point) > 0
+                // CRL-006: `crl-006-good-user-certs-crl`.
+                && crosscheck(|c| c.role_without_point) > 0
                 // CRL-071: `crl-071-good-this-update-before-1970`.
                 && crosscheck(|c| c.early_crl_date) > 0
                 // CRL-076: `crl-076-good-long-extension`.

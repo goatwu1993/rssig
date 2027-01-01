@@ -1778,6 +1778,7 @@ fn a_listing_of_the_issuers_own_that_does_not_count_is_not_cleared_by_another_ke
     };
     let for_users = |name: Vec<u8>| forge::seq(&[name, tlv(0x81, &[0xff])]);
     let for_cas = |name: Vec<u8>| forge::seq(&[name, tlv(0x82, &[0xff])]);
+    let both_roles = || forge::seq(&[tlv(0x81, &[0xff]), tlv(0x82, &[0xff])]);
     let unmatched = Err(ErrorCode::RevocationUnknown);
     // A CRL the reader rejects is not trusted to say what it is for.
     let unknown = Extension {
@@ -1799,6 +1800,9 @@ fn a_listing_of_the_issuers_own_that_does_not_count_is_not_cleared_by_another_ke
         (at_acme(0x0c), for_users(acme(0x13)), None, unmatched),
         // One for CAs alone is, whatever its names.
         (at_acme(0x0c), for_cas(acme(0x13)), None, Ok(())),
+        // One that names no point is not, by its role alone (CRL-006).
+        (here(), forge::seq(&[tlv(0x82, &[0xff])]), None, unmatched),
+        (here(), both_roles(), None, unmatched),
     ] {
         let judged = |listed: bool| {
             let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();
@@ -2796,6 +2800,7 @@ fn a_revoked_signers_crl_for_other_certificates_is_not_reported() {
     };
     let elsewhere = |key| scoped(&[point(b"http://b/")], key);
     let for_cas = |key| scoped(&[point(b"http://a/"), tlv(0x82, &[0xff])], key);
+    let role_alone = |key| scoped(&[tlv(0x82, &[0xff])], key);
     let expired = |key| {
         crl("X", key, |tbs| {
             tbs.this_update = at(AT - 500);
@@ -2820,6 +2825,19 @@ fn a_revoked_signers_crl_for_other_certificates_is_not_reported() {
         (
             pointed(),
             vec![for_cas(SIGNER)],
+            ErrorCode::RevocationUnknown,
+            None,
+        ),
+        // By its role alone (CRL-006), with or without a point.
+        (
+            pointed(),
+            vec![role_alone(SIGNER)],
+            ErrorCode::RevocationUnknown,
+            None,
+        ),
+        (
+            bare(),
+            vec![role_alone(SIGNER)],
             ErrorCode::RevocationUnknown,
             None,
         ),

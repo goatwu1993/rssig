@@ -182,6 +182,10 @@ pub(super) struct CertificateEvidence {
     pub(super) sha256: String,
     pub(super) certificate: DecodedCertificate,
     pub(super) outcome: Outcome,
+    /// Whether, with no usable CRL of the issuer's own, one scoped by role
+    /// alone was set aside, its own or a revoked signer's (CRL-006): no reason
+    /// to ask a source beside a stuck CRL (CRL-032).
+    pub(super) role_set_aside: bool,
     /// Whether a CRL says otherwise of the certificate where names are read as
     /// OpenSSL reads them ([`Reading::OpenSsl`]).
     pub(super) reads_otherwise: bool,
@@ -297,8 +301,8 @@ pub(super) enum Position {
 /// (`crl_akid_check`), so beside one another key's is looked for only where it
 /// can keep the certificate from being cleared. A listing under the issuer's
 /// own key counts beside a deciding CRL of another key however old it is. One
-/// in a CRL of its own that does not count so, unless the CRL is set aside as
-/// one for other certificates, one in a CRL that may be its own and whose
+/// in a CRL of its own that does not count so, unless the CRL names a point that
+/// makes it one for other certificates, one in a CRL that may be its own and whose
 /// signature algorithm is unsupported, and a body that did not load keep the
 /// certificate from being cleared there. So no other key clears a certificate
 /// its issuer lists.
@@ -345,6 +349,7 @@ pub(super) fn evaluate_crls(
     // Every usable CRL: the deciding one releases a removeFromCRL listing
     // only when no other is usable (CRL-016, CRL-T022).
     let mut usable_crls: Vec<usize> = Vec::new();
+    let mut role_set_aside = false;
     // Every listing that would count beside a usable CRL (current and
     // covering), with its CRL's thisUpdate: compared with the deciding CRL
     // once it is known, whatever the order of the CRLs. The newest usable CRL
@@ -366,7 +371,8 @@ pub(super) fn evaluate_crls(
     let mut blocking_listing = false;
     // Whether the serial is listed in a CRL of the issuer's own key where the
     // listing does not count (not current, or not known to cover the
-    // certificate), unless the CRL is set aside as one for other certificates,
+    // certificate), unless the CRL names a point that makes it one for other
+    // certificates (`known_apart`),
     // or in one that may be its own and whose algorithm is unsupported: no CRL
     // of another key clears the certificate beside it (CRL-007).
     let mut own_unread = false;
@@ -489,12 +495,18 @@ pub(super) fn evaluate_crls(
                 // Beside what such a CRL gets without a signer, below.
                 AnotherKey::Refused { revoked, no_status } => {
                     // Not for a CRL that is set aside for its scope whoever
-                    // signed it, as below (CRL-013).
+                    // signed it, as below (CRL-013, CRL-006).
+                    let by_role = crl.scope().by_role_alone();
                     let for_others = || {
                         let scope = cert.scope().coverage(cert, crl, end_entity).own;
-                        lists_points && crl.scope_trusted() && scope.authority == Some(false)
+                        (lists_points || by_role)
+                            && crl.scope_trusted()
+                            && scope.authority == Some(false)
                     };
-                    if revoked && !openssl_only && !for_others() {
+                    let signer_revoked = revoked && !openssl_only;
+                    if signer_revoked && for_others() {
+                        role_set_aside |= by_role;
+                    } else if signer_revoked {
                         fail(index, REPLACEABLE, &|| {
                             revocation_error(
                                 cert,
@@ -705,6 +717,7 @@ pub(super) fn evaluate_crls(
         // rejects is reported below: its scope is not trusted enough to
         // set it aside silently.
         if crl.scope_trusted() && authority == Some(false) {
+            role_set_aside |= crl.scope().by_role_alone();
             continue;
         }
         // Feature support is reported before freshness. Whatever the reader or
@@ -1095,6 +1108,7 @@ pub(super) fn evaluate_crls(
         sha256,
         certificate: cert.clone(),
         outcome,
+        role_set_aside: role_set_aside && own_usable.is_none() && !waits,
         reads_otherwise,
         named,
         by_another_key,
@@ -1525,7 +1539,6 @@ fn unknown_status(
     // Each certificate in full, so that a CRL source can be asked about it
     // whichever candidate path it was on.
     let gaps = gaps(outcomes);
-    let any_without = !gaps[0].is_empty();
     let named = |mut error: VerificationError| {
         error.ask_about(match asking {
             Asking::Gaps => gaps,
@@ -1542,6 +1555,12 @@ fn unknown_status(
         }
     }
     let unusable = best.map(|(_, error, crl)| reported(error, crl, crls));
+    // One whose CRL of its role alone was set aside does not open a stuck path
+    // to a source (CRL-032).
+    let stuck = best.is_some_and(|(rank, ..)| rank > REPLACEABLE);
+    let any_without = outcomes
+        .iter()
+        .any(|o| matches!(o.outcome, Outcome::Missing(None)) && !(stuck && o.role_set_aside));
     // A certificate with no CRL at all makes the result unknown, so that it
     // can be retrieved; the most specific unusable CRL is still reported
     // with it. Only when no certificate simply lacks one does that failure

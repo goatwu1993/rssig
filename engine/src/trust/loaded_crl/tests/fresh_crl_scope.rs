@@ -114,7 +114,7 @@ fn with_fields(
 
 fn matches(
     (point, fields): &(DistributionPoint, Vec<u8>),
-    scope: &[Name],
+    scope: Option<&[Name]>,
     cert: &Certificate,
     crl_issuer: &CanonicalName,
     reading: Reading,
@@ -141,7 +141,7 @@ fn matches(
     };
     point.distribution_point.as_ref().is_none_or(|name| {
         let names = Name::all(point_names(name, base.der()), fields, base.der());
-        any_of(scope, &names, reading)
+        scope.is_none_or(|scope| any_of(scope, &names, reading))
     })
 }
 
@@ -232,7 +232,7 @@ fn listing_in_scope(
     let crl_issuer = read_name(&tbs.issuer);
     with_fields(cert, points)
         .iter()
-        .any(|point| matches(point, &scope, cert, &crl_issuer, reading))
+        .any(|point| matches(point, Some(&scope), cert, &crl_issuer, reading))
         || names_issuer(&scope, cert, reading).unwrap_or(true)
 }
 
@@ -251,13 +251,9 @@ fn authority_for(
     }
     let listed = certificate_points(cert).ok()?;
     let listed = listed.map(|(_, points)| points.0);
-    let scope = match (scope, &listed) {
-        (Some(scope), _) => scope,
-        (None, None) => return Some(true),
-        _ => return None,
-    };
     let crl_issuer = read_name(&tbs.issuer);
-    let all_plain = scope.iter().all(|name| name.own.plain()) && plain_certificate(cert);
+    let names = scope.iter().flatten();
+    let all_plain = names.clone().all(|name| name.own.plain()) && plain_certificate(cert);
     let value = points(tbs).next()?.extn_value.as_bytes();
     if extension_value::<IssuingDistributionPoint>(value).is_err() && !all_plain {
         return Some(false);
@@ -265,15 +261,19 @@ fn authority_for(
     let listed = with_fields(cert, listed.unwrap_or_default());
     let matched: Vec<DistributionPoint> = listed
         .into_iter()
-        .filter(|point| matches(point, &scope, cert, &crl_issuer, reading))
+        .filter(|point| matches(point, scope.as_deref(), cert, &crl_issuer, reading))
         .map(|(point, _)| point)
         .collect();
     let plain = |p: &DistributionPoint| {
-        p.reasons.is_none() && p.crl_issuer.is_none() && p.distribution_point.is_some()
+        p.reasons.is_none()
+            && (scope.is_none() || p.crl_issuer.is_none() && p.distribution_point.is_some())
     };
     if !matched.is_empty() {
         return Some(matched.iter().any(plain));
     }
+    let Some(scope) = scope else {
+        return Some(true);
+    };
     let issuer = PointName::Directory(read_name(&cert.tbs_certificate.issuer));
     // An entry x509-cert does not decode.
     let undecoded = crate::set_order::extension::<IssuerAltName>(&cert.tbs_certificate).is_err();

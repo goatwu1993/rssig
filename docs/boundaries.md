@@ -123,8 +123,8 @@ checks is decided by rssig's own CRL reader, which admits exactly the CRLs
 webpki 0.103.16 does, but for the rules below, its departures from RFC 5280
 included: v2 only, with
 crlExtensions; no delta CRL, indirect CRL, reason-partitioned or
-attribute-certificate issuingDistributionPoint, or one that names no
-point; a reasonCode RFC 5280 defines; and no unprocessed critical extension
+attribute-certificate issuingDistributionPoint, or one that names neither
+a point nor a role; a reasonCode RFC 5280 defines; and no unprocessed critical extension
 ([CRL-056](crl.md#crl-056-a-crl-is-usable-only-if-rssigs-crl-reader-admits-it)).
 A partition's scope is matched as RFC 5280 section 6.3.3 matches it: by any
 name form, an issuer-relative name expanded, a point with reasons or with a
@@ -147,7 +147,9 @@ unusable
 is a CRL whose issuingDistributionPoint has a field out of order or repeated
 ([CRL-067](crl.md#crl-067-a-partition-whose-fields-are-out-of-order-or-repeated-is-unusable));
 and a partition that names its point relative to its issuer, which webpki
-refuses, is used (CRL-056, CRL-010), as is a CRL with a date before 1970
+refuses, is used (CRL-056, CRL-010), as is one that names no point and is scoped
+by role ([CRL-006](crl.md#crl-006-a-role-only-partition-counts-for-its-role)), and
+a CRL with a date before 1970
 ([CRL-071](crl.md#crl-071-a-crls-dates-are-read-in-any-year)) or a value of 65,535
 octets or more
 ([CRL-076](crl.md#crl-076-a-crl-is-usable-however-long-a-value-in-it-is)).

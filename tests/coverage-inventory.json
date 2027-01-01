@@ -512,8 +512,8 @@
         "crl-057-root-delta-expired-crl-reports-feature",
         "crl-015-ca-crl-sign",
         "crl-017-ca-crl-sign-fallback",
-        "crl-056-root-idp-user-certs-crl-unsupported",
-        "crl-056-root-idp-ca-certs-crl-unsupported",
+        "crl-006-good-user-certs-crl",
+        "crl-006-bad-ca-certs-crl-for-a-signer",
         "crl-012-root-aki-issuer-serial-crl-name-matched",
         "crl-015-root-without-crl-sign-is-not-a-crl-issuer",
         "crl-015-fetched-root-crl-without-crl-sign-is-not-used",
@@ -542,8 +542,8 @@
         "crl-012-root-indirect-crl-unsupported-beside-good-crl",
         "crl-012-root-entry-critical-extension-crl-unsupported-beside-good-crl",
         "crl-012-root-delta-expired-crl-reports-feature-beside-good-crl",
-        "crl-012-root-idp-user-certs-crl-unsupported-beside-good-crl",
-        "crl-012-root-idp-ca-certs-crl-unsupported-beside-good-crl",
+        "crl-006-good-user-certs-crl-beside-a-full-crl",
+        "crl-006-good-ca-certs-crl-beside-a-full-crl",
         "crl-012-root-aki-issuer-serial-crl-name-matched-beside-good-crl",
         "crl-012-root-idp-named-point-crl-rejected-beside-good-crl",
         "crl-016-stale-crl-revocation-beside-fresh-crl-is-ignored",
@@ -576,13 +576,22 @@
         "crl-016-superseded-crl-revocation-alone-revokes",
         "crl-034-fetch-by-certificate-answer-requests-no-listed-point",
         "crl-006-role-partition-crl-revocation-beside-full-crl-revokes",
-        "crl-056-role-partition-crl-revocation-alone-is-unsupported",
+        "crl-006-bad-user-certs-crl-revoked-signer",
         "crl-011-fetch-invalid-nested-signature-requests-nothing",
         "crl-007-self-issued-rollover-without-revocation-verifies",
         "crl-008-self-issued-rollover-with-both-crls-is-rejected",
         "crl-007-self-issued-rollover-with-key-identified-crls-verifies",
         "crl-007-self-issued-rollover-with-key-identified-crls-verifies-reversed",
-        "crl-007-self-issued-rollover-revoked-by-key-identified-crl-is-rejected"
+        "crl-007-self-issued-rollover-revoked-by-key-identified-crl-is-rejected",
+        "crl-006-good-user-certs-crl-superseded-after-signing",
+        "crl-006-good-user-certs-crl-superseded-after-signing-beside-a-full-crl",
+        "crl-006-good-user-certs-crl-tsa-superseded-after-gen-time",
+        "crl-006-good-user-certs-crl-remove-from-crl-listing-alone",
+        "crl-006-good-user-certs-crl-beside-a-delta-remove-from-crl-entry",
+        "crl-006-good-user-certs-crl-beside-an-indirect-entry-of-another-ca",
+        "crl-006-bad-user-certs-crl-remove-from-crl-listing-beside-a-full-crl",
+        "crl-006-bad-user-certs-crl-beside-a-remove-from-crl-listing",
+        "crl-006-bad-crl-of-both-roles-covers-no-signer"
       ]
     },
     {
@@ -1120,7 +1129,10 @@
         "crl-027-cross-revoked-path-beside-path-without-crl-names-it",
         "crl-027-fetch-revocation-stands-when-the-other-path-stays-without-crl",
         "crl-016-superseded-crl-revocation-alone-revokes",
-        "crl-006-role-partition-crl-revocation-beside-full-crl-revokes"
+        "crl-006-role-partition-crl-revocation-beside-full-crl-revokes",
+        "crl-006-bad-user-certs-crl-revoked-signer",
+        "crl-006-bad-user-certs-crl-remove-from-crl-listing-beside-a-full-crl",
+        "crl-006-bad-user-certs-crl-beside-a-remove-from-crl-listing"
       ],
       "gap": ""
     },
@@ -1168,7 +1180,10 @@
         "crl-010-dp-crl-issuer-point-unknown",
         "crl-030-fetch-other-idp-fetched-other-unknown",
         "crl-027-cross-expired-path-beside-path-without-crl-names-the-gap",
-        "crl-036-chain-unknown-names-missing-and-not-yet-valid-crl"
+        "crl-036-chain-unknown-names-missing-and-not-yet-valid-crl",
+        "crl-006-bad-ca-certs-crl-for-a-signer",
+        "crl-006-bad-user-certs-crl-for-a-signer-whose-point-has-reasons",
+        "crl-006-bad-crl-of-both-roles-covers-no-signer"
       ],
       "gap": ""
     },
@@ -1203,8 +1218,6 @@
         "crl-056-root-indirect-crl-unsupported",
         "crl-056-root-entry-critical-extension-crl-unsupported",
         "crl-057-root-delta-expired-crl-reports-feature",
-        "crl-056-root-idp-user-certs-crl-unsupported",
-        "crl-056-root-idp-ca-certs-crl-unsupported",
         "crl-012-root-idp-named-point-crl-rejected",
         "crl-009-partition-crl-no-listed-point",
         "crl-010-seventeen-relative-points-partition-unusable",
@@ -1215,10 +1228,10 @@
         "crl-009-fetch-no-listed-point-role-excluded-scope-rejected",
         "crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer",
         "crl-027-cross-unusable-crl-decides-beside-path-failing-key-usage",
-        "crl-056-role-partition-crl-revocation-alone-is-unsupported",
         "crl-036-malformed-aki-beside-expired-local-asks-provider",
         "crl-020-no-next-update-point-scope-crl-is-replaceable",
-        "crl-010-seventeen-relative-points-x400-address-partition-beside-full-crl-unusable"
+        "crl-010-seventeen-relative-points-x400-address-partition-beside-full-crl-unusable",
+        "crl-056-role-flag-false-without-a-point-unsupported"
       ],
       "gap": ""
     },

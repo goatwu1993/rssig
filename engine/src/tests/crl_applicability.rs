@@ -1102,8 +1102,8 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
             "crl-root-indirect.crl",
             crl_with_extension("2.5.29.28", true, &[0x30, 3, 0x84, 1, 0xff]),
         ),
-        // issuingDistributionPoint with only a scope flag and no distribution point:
-        // webpki 0.103 rejects it at load, so it fails closed.
+        // issuingDistributionPoint with only a scope flag and no distribution
+        // point, which covers that role (CRL-006).
         (
             "crl-root-idp-user-certs.crl",
             crl_with_extension("2.5.29.28", true, &[0x30, 3, 0x81, 1, 0xff]),
@@ -1111,6 +1111,29 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
         (
             "crl-root-idp-ca-certs.crl",
             crl_with_extension("2.5.29.28", true, &[0x30, 3, 0x82, 1, 0xff]),
+        ),
+        // Both flags TRUE: no certificate has both roles.
+        (
+            "crl-root-idp-both-roles.crl",
+            crl_with_extension("2.5.29.28", true, &[0x30, 6, 0x81, 1, 0xff, 0x82, 1, 0xff]),
+        ),
+        // CRL-T153: crl-root-remove-from-crl.crl with the user-certificate
+        // scope, which releases the signer as that one does.
+        (
+            "crl-root-idp-user-certs-remove-from-crl.crl",
+            crl_full(
+                root,
+                root_key,
+                NOW - 50,
+                Some(NOW + 1000),
+                None,
+                vec![crate::x509_model::Extension {
+                    extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28").into(),
+                    critical: true,
+                    extn_value: ::der::asn1::OctetString::new([0x30, 3, 0x81, 1, 0xff]).unwrap(),
+                }],
+                Some(vec![remove_from_crl(2)]),
+            ),
         ),
         // The user-certificate partition without a distribution point,
         // listing the test signer (serial 2): in scope for an end entity in

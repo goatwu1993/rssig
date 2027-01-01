@@ -310,6 +310,7 @@ fn a_failure_reports_a_crl_alike_in_a_first_and_a_later_search() {
     let json = |error: &VerificationError| serde_json::to_string(error).unwrap();
     let direct = ("good-pe64.exe", "root.der");
     let unknown = ("good-intermediate.exe", "root.der");
+    let listed = ("crl-leaf-crl-dp.exe", "path-root.der");
     let no_crl_sign = ("good-path-basic.exe", "crl-root-no-crl-sign.der");
     for ((pe, root), crls, code, reason) in [
         (direct, &["revoked.crl"][..], "certificate_revoked", None),
@@ -346,8 +347,8 @@ fn a_failure_reports_a_crl_alike_in_a_first_and_a_later_search() {
             Some("distribution_point_scope"),
         ),
         (
-            direct,
-            &["crl-root-idp-user-certs.crl"],
+            listed,
+            &["crl-issuer-idp-role-false.crl", "path-root.crl"],
             "invalid_crl",
             Some("issuing_distribution_point"),
         ),

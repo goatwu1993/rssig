@@ -75037,9 +75037,9 @@
       }
     },
     {
-      "id": "crl-056-root-idp-user-certs-crl-unsupported",
+      "id": "crl-006-good-user-certs-crl",
       "input": "good-countersignature.exe",
-      "decision": "CRL-056",
+      "decision": "CRL-006",
       "command": [
         "verify",
         "--no-system-roots",
@@ -75051,18 +75051,19 @@
         "1800000000"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "invalid_crl",
-                "stage": "revocation",
-                "details": {
-                  "reason": "issuing_distribution_point"
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
                 }
+              ],
+              "policy": {
+                "revocation": "crl"
               }
             }
           ]
@@ -75070,9 +75071,9 @@
       }
     },
     {
-      "id": "crl-056-root-idp-ca-certs-crl-unsupported",
+      "id": "crl-006-bad-ca-certs-crl-for-a-signer",
       "input": "good-countersignature.exe",
-      "decision": "CRL-056",
+      "decision": "CRL-006",
       "command": [
         "verify",
         "--no-system-roots",
@@ -75091,11 +75092,8 @@
             {
               "ok": false,
               "error": {
-                "code": "invalid_crl",
-                "stage": "revocation",
-                "details": {
-                  "reason": "issuing_distribution_point"
-                }
+                "code": "revocation_unknown",
+                "stage": "revocation"
               }
             }
           ]
@@ -83472,7 +83470,7 @@
         "--crl",
         "fixtures/path-root.crl",
         "--crl",
-        "fixtures/crl-issuer-idp-role-only.crl",
+        "fixtures/crl-issuer-idp-role-false.crl",
         "--fetch-crls"
       ],
       "expect": {
@@ -83521,7 +83519,7 @@
         "--crl",
         "fixtures/path-root.crl",
         "--crl",
-        "fixtures/crl-issuer-idp-role-only.crl",
+        "fixtures/crl-issuer-idp-role-false.crl",
         "--fetch-crls"
       ],
       "expect": {
@@ -86052,9 +86050,9 @@
       }
     },
     {
-      "id": "crl-012-root-idp-user-certs-crl-unsupported-beside-good-crl",
+      "id": "crl-006-good-user-certs-crl-beside-a-full-crl",
       "input": "good-countersignature.exe",
-      "decision": "CRL-012",
+      "decision": "CRL-006",
       "command": [
         "verify",
         "--no-system-roots",
@@ -86088,9 +86086,9 @@
       }
     },
     {
-      "id": "crl-012-root-idp-ca-certs-crl-unsupported-beside-good-crl",
+      "id": "crl-006-good-ca-certs-crl-beside-a-full-crl",
       "input": "good-countersignature.exe",
-      "decision": "CRL-012",
+      "decision": "CRL-006",
       "command": [
         "verify",
         "--no-system-roots",
@@ -87747,9 +87745,9 @@
       }
     },
     {
-      "id": "crl-056-role-partition-crl-revocation-alone-is-unsupported",
+      "id": "crl-006-bad-user-certs-crl-revoked-signer",
       "input": "good-countersignature.exe",
-      "decision": "CRL-056",
+      "decision": "CRL-006",
       "command": [
         "verify",
         "--no-system-roots",
@@ -87759,6 +87757,557 @@
         "1800000000",
         "--crl",
         "fixtures/crl-root-idp-user-certs-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-006-good-user-certs-crl-for-a-signer-that-lists-a-point",
+      "input": "crl-leaf-crl-dp.exe",
+      "decision": "CRL-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-role-only.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-006-bad-user-certs-crl-for-a-signer-whose-point-has-reasons",
+      "input": "crl-leaf-crl-dp-reasons.exe",
+      "decision": "CRL-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-role-only.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-006-good-user-certs-crl-for-a-signer-whose-point-has-a-crl-issuer",
+      "input": "crl-leaf-crl-dp-crl-issuer-self.exe",
+      "decision": "CRL-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-role-only.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-006-good-ca-certs-crl-for-an-issuer",
+      "input": "good-path-basic.exe",
+      "decision": "CRL-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-path-root-idp-ca-alone.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-006-good-user-certs-crl-supersedes-an-older-listing",
+      "input": "good-countersignature.exe",
+      "decision": "CRL-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-root-superseded-revoked.crl",
+        "--crl",
+        "fixtures/crl-root-idp-user-certs.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-006-good-user-certs-crl-superseded-after-signing",
+      "input": "time-expired-timestamped.exe",
+      "decision": "CRL-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-idp-user-certs-leaf-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "timestamp": {
+                    "signing_time": 1799995000
+                  },
+                  "time": {
+                    "at": 1799995000
+                  },
+                  "warnings": [
+                    {
+                      "code": "revoked_after_signing",
+                      "path": "signer",
+                      "revocation_time": 1799995001,
+                      "reason": "superseded"
+                    }
+                  ]
+                }
+              ],
+              "policy": {
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-006-good-user-certs-crl-superseded-after-signing-beside-a-full-crl",
+      "input": "time-expired-timestamped.exe",
+      "decision": "CRL-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/time-root-idp-user-certs-leaf-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "timestamp": {
+                    "signing_time": 1799995000
+                  },
+                  "time": {
+                    "at": 1799995000
+                  },
+                  "warnings": [
+                    {
+                      "code": "revoked_after_signing",
+                      "path": "signer",
+                      "revocation_time": 1799995001,
+                      "reason": "superseded"
+                    }
+                  ]
+                }
+              ],
+              "policy": {
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-006-good-user-certs-crl-tsa-superseded-after-gen-time",
+      "input": "time-expired-timestamped.exe",
+      "decision": "CRL-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/time-root-idp-user-certs-tsa-superseded-after.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "warnings": [
+                    {
+                      "code": "revoked_after_signing",
+                      "path": "timestamp",
+                      "revocation_time": 1799995001,
+                      "reason": "superseded"
+                    }
+                  ],
+                  "timestamp": {
+                    "signing_time": 1799995000
+                  }
+                }
+              ],
+              "policy": {
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-006-good-user-certs-crl-remove-from-crl-listing-alone",
+      "input": "good-pe64.exe",
+      "decision": "CRL-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-idp-user-certs-remove-from-crl.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-006-bad-user-certs-crl-remove-from-crl-listing-beside-a-full-crl",
+      "input": "good-pe64.exe",
+      "decision": "CRL-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-root-idp-user-certs-remove-from-crl.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-006-bad-user-certs-crl-beside-a-remove-from-crl-listing",
+      "input": "good-pe64.exe",
+      "decision": "CRL-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-idp-user-certs.crl",
+        "--crl",
+        "fixtures/crl-root-remove-from-crl.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-006-good-user-certs-crl-beside-a-delta-remove-from-crl-entry",
+      "input": "good-pe64.exe",
+      "decision": "CRL-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-idp-user-certs.crl",
+        "--crl",
+        "fixtures/crl-root-delta-remove-from-crl.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-006-good-user-certs-crl-beside-an-indirect-entry-of-another-ca",
+      "input": "good-pe64.exe",
+      "decision": "CRL-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-idp-user-certs.crl",
+        "--crl",
+        "fixtures/crl-root-indirect-signer-entry-of-another-ca.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-006-bad-crl-of-both-roles-covers-no-signer",
+      "input": "good-pe64.exe",
+      "decision": "CRL-006",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-idp-both-roles.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-056-role-flag-false-without-a-point-unsupported",
+      "input": "crl-leaf-crl-dp.exe",
+      "decision": "CRL-056",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-role-false.crl"
       ],
       "expect": {
         "exit_code": 1,

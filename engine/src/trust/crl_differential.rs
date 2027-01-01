@@ -11,7 +11,7 @@
 //! a reading. rssig's reader is authoritative; the second reading changes
 //! nothing.
 //!
-//! Seven differences are deliberate and typed, predicted differences
+//! Eight differences are deliberate and typed, predicted differences
 //! (`PredictedDifference`): where rssig reports a reading webpki cannot
 //! give, the differential predicts exactly what webpki reports for the same
 //! octets and panics on anything else.
@@ -96,6 +96,13 @@ pub(super) fn compare(der: &[u8], first: &CrlReading) {
         check_predicted(der, first, difference, &difference.predicted(der), &second);
         return compare(&named, first);
     }
+    // Nor one that names no point and is scoped by role (CRL-006). The rest of
+    // the CRL is compared with the extension made one neither reader looks into.
+    if let Some(without) = super::rssig_crl::without_role(der) {
+        let difference = PredictedDifference::RoleWithoutPoint;
+        check_predicted(der, first, difference, &difference.predicted(der), &second);
+        return compare(&without, first);
+    }
     // webpki reads no CRL past a value longer than it takes (CRL-076), so
     // nothing else of such a CRL is compared.
     if super::rssig_crl::has_long_value(der) {
@@ -168,6 +175,12 @@ pub(super) enum PredictedDifference {
     /// CRL with the name's tag a fullName's (`rssig_crl::named_in_full`),
     /// which webpki reads too and is compared as any CRL is.
     IssuerRelativePoint,
+    /// CRL-006: the issuingDistributionPoint names no point and has a role flag
+    /// that is TRUE, which rssig reads and webpki refuses. Predicted: webpki
+    /// rejects the octets as `issuing_distribution_point`, and reads the same
+    /// CRL without the extension (`rssig_crl::without_role`) as rssig reads
+    /// this one, which is compared as any CRL is.
+    RoleWithoutPoint,
     /// CRL-071: a date of the CRL or of an entry is before 1970, which rssig
     /// reads and webpki refuses. Predicted: webpki reads the octets as rssig's
     /// reader does without that rule (`rssig_crl::webpki_reading`), and rssig
@@ -202,6 +215,7 @@ impl PredictedDifference {
             Self::IssuerRelativePoint => super::rssig_crl::reading(
                 &super::rssig_crl::named_in_full(der).expect("the CRL names a relative point"),
             ),
+            Self::RoleWithoutPoint => super::rssig_crl::reading(der),
             Self::EarlyDate => super::rssig_crl::reading(
                 &crate::early_time::crl_from_1970(der).expect("the CRL has a date before 1970"),
             ),
@@ -217,7 +231,9 @@ impl PredictedDifference {
             | Self::EarlyDate
             | Self::UtcInvalidityDate
             | Self::LongValue => super::rssig_crl::webpki_reading(der),
-            Self::IssuerRelativePoint => CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
+            Self::IssuerRelativePoint | Self::RoleWithoutPoint => {
+                CrlReading::Rejected(CrlDefect::IssuingDistributionPoint)
+            }
         }
     }
 
@@ -235,7 +251,7 @@ impl PredictedDifference {
 /// Panic unless `first` (rssig's reading of `der`) is `difference`'s reading
 /// and webpki reads `der` exactly as predicted. A predicted difference is not
 /// counted in `counts` (the comparison `compare` makes of the CRL named in full
-/// is), and its panic gives the CRL's length, not its
+/// or without its role is), and its panic gives the CRL's length, not its
 /// octets: every CRL `read` hands here is at least 2^28 - 17 octets.
 pub(super) fn expect_predicted(der: &[u8], first: &CrlReading, difference: PredictedDifference) {
     check_predicted(

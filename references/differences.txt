@@ -10,6 +10,8 @@
 
 [rssig accepts, both refuse]
 cms-004-signer-held-twice-reports-the-smaller-encoding-reversed accept path path CMS-004
+crl-006-good-user-certs-crl-superseded-after-signing accept revocation revocation CRL-006 TIME-015
+crl-006-good-user-certs-crl-tsa-superseded-after-gen-time accept revocation revocation CRL-006 TIME-017
 limit-011-eight-crl-signers accept revocation revocation CRL-007
 time-015-affiliation-changed-after-signing-stays-valid accept revocation revocation TIME-015 TIME-007
 time-015-cessation-after-signing-stays-valid accept revocation revocation TIME-015 TIME-007
@@ -46,6 +48,8 @@ cms-008-good-rdp-attribute-order accept accept signature CMS-008
 cms-008-good-rfc3161-token-attribute-order accept accept signature CMS-008
 cms-008-good-rfc3161-token-attribute-order-integrity-only accept accept signature CMS-008
 cms-012-good-rfc3161-certificate-choice accept signature accept CMS-012
+crl-006-good-user-certs-crl-superseded-after-signing-beside-a-full-crl accept accept revocation CRL-006 TIME-015
+crl-006-good-user-certs-crl-supersedes-an-older-listing accept accept revocation CRL-006 CRL-016
 crl-007-good-crl-of-the-other-key-higher-on-the-path accept accept revocation CRL-007
 crl-007-good-separate-crl-signer accept accept revocation CRL-007
 crl-007-good-separate-crl-signer-named-by-issuer-and-serial accept accept revocation CRL-007
@@ -323,6 +327,8 @@ cms-023-bad-rdp-unsigned-signing-certificate invalid_signature accept accept CMS
 crl-005-aki-fields-0-1-2-2-crl-alone-is-rejected invalid_crl accept accept CRL-005
 crl-005-aki-fields-1-2-0-crl-alone-is-rejected invalid_crl accept accept CRL-005
 crl-005-malformed-aki-crl-revocation-beside-good-crl-revokes certificate_revoked accept accept CRL-005
+crl-006-bad-user-certs-crl-beside-a-remove-from-crl-listing certificate_revoked accept accept CRL-006 CRL-016
+crl-006-bad-user-certs-crl-remove-from-crl-listing-beside-a-full-crl certificate_revoked accept accept CRL-006 CRL-016
 crl-006-role-partition-crl-revocation-beside-full-crl-revokes certificate_revoked accept accept CRL-006
 crl-007-bad-listed-by-a-newer-crl-of-another-key certificate_revoked accept accept CRL-007
 crl-010-directory-name-partition-listing-beside-full-crl-revokes certificate_revoked accept accept CRL-010
@@ -347,7 +353,6 @@ crl-016-remove-from-crl-listing-beside-good-crl-revokes certificate_revoked acce
 crl-016-remove-from-crl-listing-beside-revoking-crl-revokes certificate_revoked accept accept CRL-016
 crl-016-revoked-issuer-after-good-root-crl certificate_revoked accept accept CRL-016
 crl-016-signer-listed-twice-remove-from-crl-first-revokes certificate_revoked accept accept CRL-016
-crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer invalid_crl accept accept CRL-056
 crl-036-malformed-aki-beside-expired-local-asks-provider invalid_crl accept accept CRL-005
 crl-037-fetch-public-http-check-denies-private-use-names revocation_unknown accept accept CRL-037
 crl-041-clean-crl-whose-issuer-only-openssl-finds-equal-decides-nothing revocation_unknown accept accept CRL-041
@@ -358,7 +363,6 @@ crl-049-a-body-past-the-retained-crl-cap-is-recorded-for-the-point-it-left revoc
 crl-049-an-over-cap-body-is-recorded-for-the-point-it-left revocation_unknown accept accept CRL-045
 crl-053-same-anchor-root-with-malformed-key-usage-forbids-crls invalid_key_usage accept accept CRL-053
 crl-056-crl-without-extensions-refused invalid_crl accept accept CRL-056 CRL-T137
-crl-056-root-idp-user-certs-crl-unsupported invalid_crl accept accept CRL-056 CRL-T153
 crl-056-root-indirect-crl-unsupported invalid_crl accept accept CRL-056
 crl-056-v1-crl-refused revocation_unknown accept accept CRL-056 CRL-T137
 crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected certificate_chain_invalid accept accept CRL-008
@@ -561,6 +565,7 @@ cms-026-a-content-type-without-the-option-reports-not-allowed invalid_timestamp 
 cms-026-an-rdp-countersignature-content-type-reports-not-allowed-under-the-option invalid_timestamp accept signature CMS-006
 crl-002-no-next-update-crl-before-this-update-is-not-yet-valid crl_not_yet_valid revocation accept CRL-002
 crl-003-fetch-unsupported-algorithm-of-its-own-key-asks-nothing invalid_crl revocation accept CRL-003
+crl-006-bad-user-certs-crl-for-a-signer-whose-point-has-reasons revocation_unknown revocation accept CRL-006
 crl-007-bad-crl-signed-by-the-certificates-own-key invalid_crl revocation accept CRL-007
 crl-007-bad-crl-signer-certified-by-the-certificates-own-key invalid_crl revocation accept CRL-007
 crl-007-bad-crl-signer-expired revocation_unknown accept revocation CRL-007
@@ -591,6 +596,7 @@ crl-016-remove-from-crl-listing-beside-a-critical-entry-revokes certificate_revo
 crl-016-revoked-issuer-before-good-root-crl certificate_revoked revocation accept CRL-016
 crl-018-forged-local-asks-nothing invalid_crl_signature revocation accept CRL-018
 crl-031-cross-revoked-path-beside-path-with-not-yet-valid-crl-names-it certificate_revoked revocation accept CRL-073
+crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer invalid_crl revocation accept CRL-056
 crl-036-not-yet-valid-local-asks-provider crl_not_yet_valid revocation accept CRL-073
 crl-036-not-yet-valid-local-source-abort-is-marked crl_not_yet_valid revocation accept CRL-073
 crl-041-a-crl-naming-the-issuer-in-another-non-ascii-case-matches-nothing revocation_unknown revocation accept CRL-041
@@ -599,6 +605,7 @@ crl-053-same-anchor-root-without-crl-sign-forbids-crls invalid_key_usage revocat
 crl-053-same-anchor-root-without-crl-sign-forbids-crls-in-either-order invalid_key_usage accept revocation CRL-053
 crl-053-same-key-root-with-name-spelled-otherwise-forbids-crls invalid_key_usage accept revocation CRL-053
 crl-053-same-key-root-with-other-name-constraints-forbids-crls invalid_key_usage revocation accept CRL-053
+crl-056-role-flag-false-without-a-point-unsupported invalid_crl revocation accept CRL-056
 crl-056-root-entry-critical-extension-crl-unsupported invalid_crl revocation accept CRL-056
 crl-059-not-yet-valid-crls-name-the-smallest crl_not_yet_valid revocation accept CRL-073
 crl-060-root-repeated-aki-crl-unusable invalid_crl accept revocation CRL-060

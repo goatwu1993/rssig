@@ -2697,38 +2697,125 @@ fn an_answer_about_a_stuck_paths_certificate_revokes_another_signature() {
 
 /// CRL-032: the only path is stuck on a forged CRL, and its CA has no CRL. The
 /// source is asked about that CA, and its answer completes the path only where
-/// it holds a good CRL in place of the forged one too.
+/// it holds a good CRL in place of the forged one too. Where the CA has a CRL
+/// scoped by role alone that does not decide for it, one for end-entity
+/// certificates or one that its point limits to some reasons, nothing is asked;
+/// where it has one for another point, the source is.
 #[test]
 fn an_answer_about_a_stuck_paths_certificate_can_replace_the_bad_crl() {
+    let bare = || Cert::ca("X", 20, "K", 10);
+    let pointed = || bare().with(some_reasons(0x0c));
+    let elsewhere = tlv(0xa0, &tlv(0xa0, &tlv(0x86, b"http://b/")));
+    // onlyContainsUserCerts, onlyContainsCACerts, and a distributionPoint.
+    for (ca, scope, asks) in [
+        (bare(), vec![0x81, 1, 0xff], false),
+        (pointed(), vec![0x82, 1, 0xff], false),
+        (pointed(), elsewhere, true),
+    ] {
+        asked_beside_a_forged_crl(ca.der(), &scope, asks);
+    }
+}
+
+/// Whether the source is asked about `ca`, which has no CRL, one scoped by
+/// `scope` (`asks_beside`), or that and one of another key.
+fn asked_beside_a_forged_crl(ca: Vec<u8>, scope: &[u8], asks_beside: bool) {
+    let [own, other] = [10, 11].map(|key| Cert::ca("K", key, "R", ROOT).der());
+    let signer = Cert::leaf("signer", 30, "X", 20).der();
+    let signs = Signs {
+        der: signer.clone(),
+        key: 30,
+    };
+    let file = pe_of(&authenticode(
+        &signs,
+        &[signer, ca.clone(), own, other],
+        &[],
+    ));
+    let mut forged = crl("X", 20, None);
+    *forged.last_mut().unwrap() ^= 1;
+    let scope_extension = crate::x509_model::Extension {
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28").into(),
+        critical: true,
+        extn_value: ::der::asn1::OctetString::new(tlv(0x30, scope)).unwrap(),
+    };
+    let scoped = crl_under(
+        &forge::name("K"),
+        10,
+        vec![naming(10), scope_extension],
+        |_| {},
+    );
+    let (of_ca, good) = (crl("K", 10, None), crl("X", 20, None));
+    for (held, asks) in [
+        (vec![], true),
+        (vec![scoped.clone()], asks_beside),
+        // Another key's CRL waits for the source's turn (CRL-033).
+        (vec![scoped, crl("K", 11, None)], true),
+    ] {
+        let mut store = TrustStore::default();
+        store
+            .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
+            .unwrap();
+        for crl in [crl("R", ROOT, None), forged.clone()]
+            .into_iter()
+            .chain(held)
+        {
+            store.add_crl(&crl).unwrap();
+        }
+        for (crls, result) in [
+            (vec![of_ca.clone()], Err(ErrorCode::InvalidCrlSignature)),
+            (vec![of_ca.clone(), good.clone()], Ok(())),
+        ] {
+            let source = OnlyFor {
+                certificate: ca.clone(),
+                crls,
+                asked: vec![],
+            };
+            let expected = if asks {
+                (result, vec![true])
+            } else {
+                (Err(ErrorCode::InvalidCrlSignature), vec![])
+            };
+            assert_eq!(
+                asked_for(&file, &store, All, source),
+                expected,
+                "{scope:02x?}"
+            );
+        }
+    }
+}
+
+/// CRL-032: as above, where the role-only CRL is signed by another key of the
+/// CA's issuer, whose certificate is revoked: the forged CRL is the failure, and
+/// no certificate is named as one without a CRL.
+#[test]
+fn a_revoked_signers_role_only_crl_leaves_a_stuck_path_its_failure() {
     let own = Cert::ca("K", 10, "R", ROOT).der();
+    let other = numbered(Cert::ca("K", 11, "R", ROOT), 11);
     let ca = Cert::ca("X", 20, "K", 10).der();
     let signer = Cert::leaf("signer", 30, "X", 20).der();
     let signs = Signs {
         der: signer.clone(),
         key: 30,
     };
-    let file = pe_of(&authenticode(&signs, &[signer, ca.clone(), own], &[]));
+    let file = pe_of(&authenticode(&signs, &[signer, ca, own, other], &[]));
+    let mut forged = crl("X", 20, None);
+    *forged.last_mut().unwrap() ^= 1;
+    let users = crate::x509_model::Extension {
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28").into(),
+        critical: true,
+        extn_value: ::der::asn1::OctetString::new([0x30, 3, 0x81, 1, 0xff]).unwrap(),
+    };
+    let of_users = crl_under(&forge::name("K"), 11, vec![naming(11), users], |_| {});
     let mut store = TrustStore::default();
     store
         .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
         .unwrap();
-    let mut forged = crl("X", 20, None);
-    *forged.last_mut().unwrap() ^= 1;
-    for held in [crl("R", ROOT, None), forged] {
-        store.add_crl(&held).unwrap();
+    for crl in [crl("R", ROOT, [11]), forged, of_users] {
+        store.add_crl(&crl).unwrap();
     }
-    let (of_ca, good) = (crl("K", 10, None), crl("X", 20, None));
-    for (crls, result) in [
-        (vec![of_ca.clone()], Err(ErrorCode::InvalidCrlSignature)),
-        (vec![of_ca, good], Ok(())),
-    ] {
-        let source = OnlyFor {
-            certificate: ca.clone(),
-            crls,
-            asked: vec![],
-        };
-        assert_eq!(asked_for(&file, &store, All, source), (result, vec![true]));
-    }
+    let rejection = crate::verify(&file, &opts(Some(&store), true)).unwrap_err();
+    let error = rejection.error();
+    assert_eq!(error.code, ErrorCode::InvalidCrlSignature);
+    assert!(!error.details().contains_key("certificates_without_crl"));
 }
 
 /// CRL-032: an RDP signer's first usage is stuck on a forged CRL, and the

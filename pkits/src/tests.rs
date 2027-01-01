@@ -2004,7 +2004,7 @@ fn a_status_rssig_cannot_determine_agrees_only_for_the_capability_the_row_lacks(
         .iter()
         .filter(|r| r.reason.as_deref() == Some("crl-unprocessable"))
         .collect();
-    assert_eq!(unprocessable.len(), 25);
+    assert_eq!(unprocessable.len(), 22);
     for row in unprocessable {
         let own = reason_keys("crl-unprocessable", row);
         assert!(!own.is_empty(), "{}", row.id);
