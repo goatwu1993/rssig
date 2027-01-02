@@ -7,6 +7,68 @@ user is in the [migration notes](docs/library.md#migration-notes) and
 [from one version to the next](docs/compatibility.md#from-one-version-to-the-next). The longer
 entries this file had until 2026-12-24 are in git: `git show 7a5aca1:CHANGELOG.md`.
 
+## [0.5.0](https://github.com/goatwu1993/rssig/compare/v0.4.0...v0.5.0) (2027-01-02)
+
+
+### Features
+
+* **cat:** CAT-T003 verify a security catalog's own signature ([0b160b2](https://github.com/goatwu1993/rssig/commit/0b160b2ee80b78a7a521b93207bd50176dfff313))
+* **cat:** CAT-T004 verify a file through the catalog `--catalog` names ([#583](https://github.com/goatwu1993/rssig/issues/583)) ([5f3d1ea](https://github.com/goatwu1993/rssig/commit/5f3d1ead469263cf04102181d72ff7922aa02dad))
+
+
+### Fixes
+
+* **alg:** ALG-T009 read the valid DER OIDs of a certificate or CRL that const-oid cannot hold ([#580](https://github.com/goatwu1993/rssig/issues/580)) ([f299707](https://github.com/goatwu1993/rssig/commit/f299707e32ffcd3042e47b3aea071351fb463547))
+* **alg:** ALG-T012 read RSA keys of up to 16384 bits and exponents of up to 64 ([#599](https://github.com/goatwu1993/rssig/issues/599)) ([5d79f64](https://github.com/goatwu1993/rssig/commit/5d79f64257e73085329a90dcc0146f01b2d39ec1))
+* **alg:** ALG-T018 read an OID const-oid cannot hold inside an extension's value ([#602](https://github.com/goatwu1993/rssig/issues/602)) ([df41b34](https://github.com/goatwu1993/rssig/commit/df41b348c93117bc18486bc2525e3311c0cf13a6))
+* **cms:** CMS-T015 match a signer's issuer name as OpenSSL compares names ([#574](https://github.com/goatwu1993/rssig/issues/574)) ([7afdc44](https://github.com/goatwu1993/rssig/commit/7afdc4417269cf04020948b8bbeadb79ca7ece97))
+* **cms:** CMS-T018 refuse a certificate with a stray field after its key ([#572](https://github.com/goatwu1993/rssig/issues/572)) ([72ddf9c](https://github.com/goatwu1993/rssig/commit/72ddf9cade24ba493797dd2686fe4cb0fe032f06))
+* **crl:** CRL-T066 keep using a CRL that marks its authorityKeyIdentifier critical ([#588](https://github.com/goatwu1993/rssig/issues/588)) ([d8f00eb](https://github.com/goatwu1993/rssig/commit/d8f00ebb0973aff054f2ae45eee16fa54f7059a7))
+* **crl:** CRL-T067 settle a critical reasonCode or invalidityDate on a CRL entry ([#587](https://github.com/goatwu1993/rssig/issues/587)) ([f02549c](https://github.com/goatwu1993/rssig/commit/f02549cf9a9ab8d81ecd98a377e647d5a705c806))
+* **crl:** CRL-T076 let neither a delta CRL's removeFromCRL entry nor another CA's indirect entry revoke beside a full CRL ([#570](https://github.com/goatwu1993/rssig/issues/570)) ([6f66e9a](https://github.com/goatwu1993/rssig/commit/6f66e9a1b21994d4a3a801d4d40873428333c9da))
+* **crl:** CRL-T077 set aside a CRL of an unsupported algorithm that names another key ([#573](https://github.com/goatwu1993/rssig/issues/573)) ([13a1710](https://github.com/goatwu1993/rssig/commit/13a17102bdaa0965ba428526cc88a2b50b917ee6))
+* **crl:** CRL-T105 pin that no CRL lists one extnID in two encodings ([#569](https://github.com/goatwu1993/rssig/issues/569)) ([bd4f39c](https://github.com/goatwu1993/rssig/commit/bd4f39cfd7bbb66180cdfb7ad9ac3236b1a8dbef))
+* **crl:** CRL-T122 read the envelope of a CRL whose issuer Name holds a constructed string ([#568](https://github.com/goatwu1993/rssig/issues/568)) ([54e5395](https://github.com/goatwu1993/rssig/commit/54e5395a2f432a6ad216c1dbaa12b87ba8238266))
+* **crl:** CRL-T137 use a v1 CRL and one without extensions ([#598](https://github.com/goatwu1993/rssig/issues/598)) ([f0db1af](https://github.com/goatwu1993/rssig/commit/f0db1af977a4e08c65db8bfba324c206b84c90da))
+* **crl:** CRL-T153 use a CRL scoped by role alone ([#595](https://github.com/goatwu1993/rssig/issues/595)) ([c406590](https://github.com/goatwu1993/rssig/commit/c4065901575b7fdfcb58f21c825bf18509354d18))
+* **crl:** CRL-T159 read a CRL whose dates are before 1970 ([#576](https://github.com/goatwu1993/rssig/issues/576)) ([cc80dbb](https://github.com/goatwu1993/rssig/commit/cc80dbbb0e2c626fb6efa59b6f015e42778f2211))
+* **crl:** CRL-T163 refuse a certificate or CRL with a VisibleString in its issuer or subject ([#592](https://github.com/goatwu1993/rssig/issues/592)) ([417d14f](https://github.com/goatwu1993/rssig/commit/417d14f4b2d60959e94a13ecc8997e4d1a714901))
+* **crl:** CRL-T166 judge every fetched body that does not load after the path search ([#581](https://github.com/goatwu1993/rssig/issues/581)) ([cbde6d9](https://github.com/goatwu1993/rssig/commit/cbde6d9ef5f1cf25d1af639f53b149fa974652c4))
+* **crl:** CRL-T167 refuse a CRL with a UTCTime invalidityDate, keep one with a written-out FALSE ([#589](https://github.com/goatwu1993/rssig/issues/589)) ([befe1c9](https://github.com/goatwu1993/rssig/commit/befe1c9f4fa51162a1ad5c549472b657185da369))
+* **crl:** CRL-T170 use a CRL whatever the length of a value in it ([#590](https://github.com/goatwu1993/rssig/issues/590)) ([8705c28](https://github.com/goatwu1993/rssig/commit/8705c28dc8f229a85cc5ba566118e9a57832e738))
+* **crl:** CRL-T172 use a CRL that lists a serial number over 21 octets ([#607](https://github.com/goatwu1993/rssig/issues/607)) ([5393b55](https://github.com/goatwu1993/rssig/commit/5393b559c7afeb25ee994753c66700ce9e13d464))
+* **crl:** CRL-T173 find an early invalidityDate before octets after its value ([#608](https://github.com/goatwu1993/rssig/issues/608)) ([7bd5301](https://github.com/goatwu1993/rssig/commit/7bd530102951ad5a1c3e25858411eafc666e32c4))
+* **path:** PATH-T012 read an x400Address in a certificate's GeneralNames ([#597](https://github.com/goatwu1993/rssig/issues/597)) ([bc09b98](https://github.com/goatwu1993/rssig/commit/bc09b98818adc20302cf2df68d9b1181af1d3c56))
+* **path:** PATH-T050 read a UniversalString in the names of extensions and in a multi-valued RDN ([#596](https://github.com/goatwu1993/rssig/issues/596)) ([ef2d00b](https://github.com/goatwu1993/rssig/commit/ef2d00b9d559ca3ac94af5452695e14808b143ed))
+* **path:** PATH-T084 refuse a certificate whose issuer name is empty ([#584](https://github.com/goatwu1993/rssig/issues/584)) ([802c453](https://github.com/goatwu1993/rssig/commit/802c45374f54aac7da347df70c862b238f3fe224))
+* **path:** PATH-T085 fail a path to a root that repeats an extension ([#593](https://github.com/goatwu1993/rssig/issues/593)) ([f5fd28c](https://github.com/goatwu1993/rssig/commit/f5fd28c9101ed0056aecb653190ed3f5ba434d5e))
+* **path:** PATH-T087 read a name whose RDN repeats an attribute ([#594](https://github.com/goatwu1993/rssig/issues/594)) ([adcef0b](https://github.com/goatwu1993/rssig/commit/adcef0b9f6210009cddd76316153ba73ca6120db))
+* **tsa:** TSA-T006 read a TSA subjectAltName of any number of names ([#606](https://github.com/goatwu1993/rssig/issues/606)) ([bb2332e](https://github.com/goatwu1993/rssig/commit/bb2332ebc844ee8e83a991c1262c93a3463b9af9))
+
+
+### Others
+
+* add a task for a quicker `make mutants` ([#577](https://github.com/goatwu1993/rssig/issues/577)) ([27c76b9](https://github.com/goatwu1993/rssig/commit/27c76b9cb82d4300de7fa07e970d5ed18379aa88))
+* **build:** BUILD-T019 run `make pkits` in CI ([#566](https://github.com/goatwu1993/rssig/issues/566)) ([c021534](https://github.com/goatwu1993/rssig/commit/c0215341063e8a0d9b01865a9c46b89d467c2d72))
+* **build:** BUILD-T077 fuzz and shrink four targets at a time ([#567](https://github.com/goatwu1993/rssig/issues/567)) ([f9d7cb8](https://github.com/goatwu1993/rssig/commit/f9d7cb86d743130334d7ff774b2824edce162f21))
+* **build:** BUILD-T078 write what a move from 0.4 to 0.5 asks and record the release's measurements ([#612](https://github.com/goatwu1993/rssig/issues/612)) ([0fae8c7](https://github.com/goatwu1993/rssig/commit/0fae8c77a0d0a2bebcb21ca690682e3c695b9ce6))
+* **build:** BUILD-T079 give a fuzz input twice the time where four targets share the machine ([#571](https://github.com/goatwu1993/rssig/issues/571)) ([60d3f9f](https://github.com/goatwu1993/rssig/commit/60d3f9fbadb73633a07c7fefd57a86169bc3ea1a))
+* **build:** BUILD-T080 count a fuzz target's time from the end of the loading of its corpus ([#575](https://github.com/goatwu1993/rssig/issues/575)) ([ee89f54](https://github.com/goatwu1993/rssig/commit/ee89f541ff3ef6449ec75d1b46e5ac1f3e5cb770))
+* **build:** BUILD-T081 try each mutant on the quick tests first in `make mutants` ([#578](https://github.com/goatwu1993/rssig/issues/578)) ([2d4f2fd](https://github.com/goatwu1993/rssig/commit/2d4f2fde5c269dad654dbb451f5f6660d95db391))
+* **build:** BUILD-T082 fail `make pr-check` when a commit holds a conflict marker ([#603](https://github.com/goatwu1993/rssig/issues/603)) ([dd7b774](https://github.com/goatwu1993/rssig/commit/dd7b774c688facbf6e55eb7ccb3a89b7be97f7de))
+* **cat:** CAT-T001 design catalog signature and membership verification ([#579](https://github.com/goatwu1993/rssig/issues/579)) ([84b95e6](https://github.com/goatwu1993/rssig/commit/84b95e6445ffd8f3e61000bea41a821221c94306))
+* **crl:** CRL-T096 compare CRL-056's reading rules with OpenSSL and Bouncy Castle ([#585](https://github.com/goatwu1993/rssig/issues/585)) ([85c02c5](https://github.com/goatwu1993/rssig/commit/85c02c5de23e6cc523850443420d091d3ba78cd6))
+* **crl:** CRL-T154 state the crl rules that cases pin and no entry states ([#591](https://github.com/goatwu1993/rssig/issues/591)) ([e6b6bf2](https://github.com/goatwu1993/rssig/commit/e6b6bf27e52c56712df572f6fbb27a86bec4fbbc))
+* **crl:** CRL-T165 pin two conditions of `evaluate_crls` ([#604](https://github.com/goatwu1993/rssig/issues/604)) ([2a562e8](https://github.com/goatwu1993/rssig/commit/2a562e8ae5868de2a9663df34675db2001196ea2))
+* **doc:** DOC-T074 close the gaps the cold-start audit before 0.5.0 found ([#605](https://github.com/goatwu1993/rssig/issues/605)) ([2253a4a](https://github.com/goatwu1993/rssig/commit/2253a4aa44ee55d98ca2ad430671a5761e218344))
+* **doc:** DOC-T075 move what changed after 0.4.0 out of the section From 0.3 to 0.4 ([#610](https://github.com/goatwu1993/rssig/issues/610)) ([e008af4](https://github.com/goatwu1993/rssig/commit/e008af42b58ba59de84495e620275123178c2c9e))
+* handle fuzz run 53201134778 ([#611](https://github.com/goatwu1993/rssig/issues/611)) ([f7aa918](https://github.com/goatwu1993/rssig/commit/f7aa918f0f21e670e58ee3c9eac5c07c8d2b99d9))
+* let what `--signatures any` leaves unread pass without asking ([#601](https://github.com/goatwu1993/rssig/issues/601)) ([7d8145a](https://github.com/goatwu1993/rssig/commit/7d8145ad39849ebd59221c182d4869faddfdcb53))
+* open the 0.5.0 milestone with the owner's four goals ([#563](https://github.com/goatwu1993/rssig/issues/563)) ([17641c3](https://github.com/goatwu1993/rssig/commit/17641c3519290c4c4e5a657723a295985d0696dd))
+* say in CRL-056 that PATH-050 refuses an empty issuer name ([#586](https://github.com/goatwu1993/rssig/issues/586)) ([222abbe](https://github.com/goatwu1993/rssig/commit/222abbefdf53b91093f5ac5784ec5ee5ef77f3ce))
+* **test:** TEST-T084 run OpenSSL and Bouncy Castle on what the cases hold ([#565](https://github.com/goatwu1993/rssig/issues/565)) ([9268dc3](https://github.com/goatwu1993/rssig/commit/9268dc3c1decbfd2805d9da4826ebc9a6a1ed4f8))
+* **test:** TEST-T085 run the references on the cases of a catalog ([#600](https://github.com/goatwu1993/rssig/issues/600)) ([1511c28](https://github.com/goatwu1993/rssig/commit/1511c28e9868d17b192ac0fc0d0bdc9cac033300))
+
 ## [0.4.0](https://github.com/goatwu1993/rssig/compare/v0.3.0...v0.4.0) (2026-12-31)
 
 
