@@ -2343,7 +2343,7 @@ more than one of them is counted once, in the order of `PredictedDifference::of`
   by CRL-041's comparison (ASCII case, ASCII white space, string type), not
   in bytes. Handed that CRL alone, webpki must return
   `UnknownRevocationStatus`.
-- `RemoveFromCrl` (CRL-016): a removeFromCRL listing releases the certificate,
+- `RemoveFromCrl` (CRL-086): a removeFromCRL listing releases the certificate,
   which webpki revokes. Handed that CRL alone, webpki must return
   `CertRevoked`; the other certificates of such a path are checked as on
   any path (TEST-T033).
@@ -2414,9 +2414,9 @@ listing is dated after the signing time for a reason that states no
 compromise, whatever its CRL's scope; every covering one is in a usable CRL;
 no CRL of the issuer's name that cannot be authenticated lists the
 certificate, but for another CA's (CRL-018); and no current refused body claims
-the issuer (CRL-061). A signer the chosen CRL releases (CRL-016) needs no
+the issuer (CRL-061). A signer the chosen CRL releases (CRL-086) needs no
 discount unless a CRL of other bytes counts against it, and neither does a listing
-that CRL-016 does not count beside a chosen CRL that omits the signer. That no other CRL is
+that CRL-087 does not count beside a chosen CRL that omits the signer. That no other CRL is
 usable beside a release is not checked, nor is any CRL rssig did not choose
 for any other certificate (CRL-T144).
 

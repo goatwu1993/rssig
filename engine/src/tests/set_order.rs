@@ -681,7 +681,7 @@ fn rdn_of(tag: u8, text: &[u8]) -> Vec<u8> {
     tlv(0x31, &seq(&[oid(&[0x55, 4, 3]), tlv(tag, text)]))
 }
 
-/// PATH-013, CRL-013, CRL-010 (PATH-T069): an extension that holds names is
+/// PATH-013, CRL-085, CRL-010 (PATH-T069): an extension that holds names is
 /// read only when each UTF8String and BMPString of them, at any place of a
 /// name, is Unicode text; each reader of one says so, with the octet of the
 /// first that is not. A CRL's authorityKeyIdentifier alone is read with one

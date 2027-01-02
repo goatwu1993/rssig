@@ -235,7 +235,7 @@ The minimum supported Rust version stays 1.89.
     not asked for a newer one (CRL-020): supply a current CRL, or none;
   - a certificate that only a delta CRL's `removeFromCRL` entry, or an indirect CRL's
     entry of another CA, lists, beside a full CRL of the issuer's own key that omits it
-    (CRL-016);
+    (CRL-087);
   - with `--fetch-crls`, a file beside a CRL of an unsupported algorithm that names
     another key: the source is now asked (CRL-003).
 
@@ -485,13 +485,13 @@ and [errors](library.md#an-error-names-a-crl-by-four-fields-and-gives-its-certif
   - a certificate listed by a CRL that 0.3 could not match or read (CRL-009,
     CRL-010), or by a CRL of the issuer's other key (CRL-007);
   - a CRL with its distribution point fields out of order (CRL-067) or a name
-    that is no Unicode text (CRL-013);
+    that is no Unicode text (CRL-085);
   - a certificate that only a CRL clears whose issuer differs by the case of a
     non-ASCII letter or by a non-ASCII space (CRL-041);
   - a key rollover whose CRLs name no key and whose issuers are spelled
     differently (CRL-008);
   - a certificate the issuer's own CRL lists only as `removeFromCRL`, beside a
-    CRL of the issuer's other key (CRL-016);
+    CRL of the issuer's other key (CRL-086);
   - a certificate of more than 16 distribution points relative to its issuer,
     where a partition CRL asks for one (CRL-081).
 - Limits:

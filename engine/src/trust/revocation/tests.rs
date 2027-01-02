@@ -315,7 +315,7 @@ fn a_revocations_entries_are_read_from_the_crl_it_names() {
     );
 }
 
-/// CRL-016 (CRL-T078): a usable CRL whose entries for the certificate are
+/// CRL-086 (CRL-T078): a usable CRL whose entries for the certificate are
 /// all removeFromCRL releases it when no other CRL is usable and no other
 /// listing counts, whatever the order of the CRLs; any revoking entry for
 /// the serial, another usable CRL, or a counting listing elsewhere keeps
@@ -557,7 +557,7 @@ fn listing_crl(
     )
 }
 
-/// CRL-016: an entry whose certificateIssuer is the CRL's issuer only as
+/// CRL-087: an entry whose certificateIssuer is the CRL's issuer only as
 /// OpenSSL compares names is its own CA's, and counts. X.680 has no underscore
 /// in a PrintableString.
 #[test]
@@ -582,7 +582,7 @@ fn an_entry_naming_its_crls_issuer_as_openssl_alone_compares_it_is_its_own() {
     }
 }
 
-/// CRL-016: beside a usable full CRL that leaves the certificate good, a delta
+/// CRL-087: beside a usable full CRL that leaves the certificate good, a delta
 /// CRL's removeFromCRL entry and an indirect CRL's entry of another CA do not
 /// revoke it, and every near miss does. Alone, no such CRL clears or revokes.
 #[test]
@@ -965,7 +965,7 @@ fn a_listing_that_revokes_nothing_of_the_issuer_does_not_count_beside_a_full_crl
     ));
 }
 
-/// CRL-016: the names of a certificateIssuer are read once for a serial,
+/// CRL-087: the names of a certificateIssuer are read once for a serial,
 /// however many of its entries they stand for.
 #[test]
 fn a_named_issuer_is_read_once_for_a_serial() {
@@ -4735,6 +4735,8 @@ fn a_path_needing_only_a_fresh_crl_is_completable() {
     assert!(completable_path(&[blocked]).is_none());
 }
 
+/// CRL-042: only a key identifier the issuer is known not to have shows that
+/// a CRL whose signature fails is another key's.
 #[test]
 fn only_a_differing_key_identifier_sets_a_failed_crl_aside() {
     let named = vec![1u8, 2];
@@ -5144,7 +5146,7 @@ fn an_older_listing_of_another_key_counts_for_a_timestamped_signer() {
     }
 }
 
-/// CRL-016 and CRL-007: the issuer's own CRL that lists the certificate only
+/// CRL-086 and CRL-007: the issuer's own CRL that lists the certificate only
 /// with removeFromCRL releases it when no other usable CRL stands beside it,
 /// another certified key's included, whatever that one's age and whether it
 /// lists the certificate.
@@ -5249,7 +5251,7 @@ fn of_another_keys_equally_new_crls_one_without_a_key_identifier_decides() {
     }
 }
 
-/// CRL-016: a delta CRL's removeFromCRL stops counting only beside a deciding
+/// CRL-087: a delta CRL's removeFromCRL stops counting only beside a deciding
 /// CRL of the issuer's own key, and only where it would count. Beside another
 /// key's (CRL-007) it revokes, whatever its age, and one that is expired or
 /// cannot be verified leaves the status unknown. One that is forged or cannot

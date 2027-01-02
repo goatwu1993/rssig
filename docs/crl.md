@@ -105,6 +105,9 @@ holds for the entries numbered when it was set.
 | [CRL-082](#crl-082-a-crl-that-names-the-issuer-or-point-only-as-openssl-compares-names-can-revoke-and-never-clears) | A CRL that names the issuer or point only as OpenSSL compares names can revoke and never clears | Scope | Decided | acceptance |
 | [CRL-083](#crl-083-what-a-body-claims-is-read-through-encodings-the-loader-refuses) | What a body claims is read through encodings the loader refuses | Retrieval | Decided | acceptance |
 | [CRL-084](#crl-084-a-body-that-did-not-load-lets-no-other-path-verify-the-file) | A body that did not load lets no other path verify the file | Retrieval | Decided | acceptance |
+| [CRL-085](#crl-085-which-issuingdistributionpoint-is-malformed) | Which issuingDistributionPoint is malformed | Scope | Decided | acceptance |
+| [CRL-086](#crl-086-a-removefromcrl-listing-releases-the-certificate-only-in-the-one-crl-that-decides) | A removeFromCRL listing releases the certificate only in the one CRL that decides | Choosing CRLs | Decided | acceptance |
+| [CRL-087](#crl-087-a-delta-crls-removefromcrl-and-another-cas-entry-do-not-count-beside-the-issuers-own-crl) | A delta CRL's removeFromCRL and another CA's entry do not count beside the issuer's own CRL | Choosing CRLs | Decided | acceptance |
 
 ## Tier 1: fail-open and privacy
 
@@ -123,7 +126,7 @@ A CRL that does not apply to the chain is excluded whatever its fault. When no s
 
 ### CRL-002: A CRL without nextUpdate is current
 
-A chain issuer's correctly signed, in-scope CRL that lacks nextUpdate claims no expiry, so from its thisUpdate on it is current at any validation time, as OpenSSL, BoringSSL and Bouncy Castle treat it, whether it is supplied (`--crl`) or retrieved. It is judged as a CRL whose nextUpdate is still to come: it clears a certificate it covers and does not list, its listing revokes alone and beside an older CRL, a removeFromCRL listing in it releases when it alone decides, beside it a newer CRL's removeFromCRL listing counts and revokes and an expired CRL's listing, newer or older, does not count, as beside any usable CRL (CRL-016), and as the newest usable CRL it decides over an older one, so it clears an older CRL's listing. Before its thisUpdate it is `crl_not_yet_valid`, as any CRL is. Its other defects decide exactly as they would with nextUpdate present (CRL-020), and a missing nextUpdate alone never makes it replaceable: with no other defect it is usable, so the status of a certificate it decides is known and no source is asked about it, however old the CRL is (CRL-033; one that another key of the issuer signed is another matter, CRL-080). The result then names it (CRL-069). A rejection names its CRL in `details.crl`, whose `next_update` is then left out.
+A chain issuer's correctly signed, in-scope CRL that lacks nextUpdate claims no expiry, so from its thisUpdate on it is current at any validation time, as OpenSSL, BoringSSL and Bouncy Castle treat it, whether it is supplied (`--crl`) or retrieved. It is judged as a CRL whose nextUpdate is still to come: it clears a certificate it covers and does not list, its listing revokes alone and beside an older CRL, a removeFromCRL listing in it releases when it alone decides, beside it a newer CRL's removeFromCRL listing counts and revokes and an expired CRL's listing, newer or older, does not count, as beside any usable CRL (CRL-016, CRL-086), and as the newest usable CRL it decides over an older one, so it clears an older CRL's listing. Before its thisUpdate it is `crl_not_yet_valid`, as any CRL is. Its other defects decide exactly as they would with nextUpdate present (CRL-020), and a missing nextUpdate alone never makes it replaceable: with no other defect it is usable, so the status of a certificate it decides is known and no source is asked about it, however old the CRL is (CRL-033; one that another key of the issuer signed is another matter, CRL-080). The result then names it (CRL-069). A rejection names its CRL in `details.crl`, whose `next_update` is then left out.
 
 - **Status:** Decided
 - **Decided by:** owner, PR #187 (2026-12-09, in the Claude conversation): follow the references. It replaces the earlier rule, a written argument stricter than the references (without a listing such a CRL was `invalid_crl`, `missing_next_update`, since RFC 5280 section 5.1.2.5 requires nextUpdate), and what the owner had kept of it in PR #143 (2026-12-01, CRL-T021: a newer CRL without nextUpdate did not clear a listing in an older usable CRL). That a source is not asked to replace such a CRL: owner, PR #64; owner, PR #143 (2026-12-01, CRL-T023), delegated to the references where OpenSSL and Bouncy Castle agree; kept by PR #187, since which the CRL is used and not reported.
@@ -168,10 +171,10 @@ An identifier whose fields are out of order or repeated is malformed only where 
 
 ### CRL-006: A role-only partition counts for its role
 
-An issuingDistributionPoint that names no point, with onlyContainsUserCerts or onlyContainsCACerts TRUE, scopes its CRL by role alone. For a certificate of that role the CRL decides, and supersedes an older one, as a full CRL does, with what TIME-015, TIME-017 and CRL-016 let pass. A certificate of the other role is without a CRL (`revocation_unknown`); both flags TRUE cover none. Where the certificate has points for the CRL and each carries reasons, or is one of too many relative ones, its listing counts but it does not decide (CRL-081). Without a TRUE flag it is unusable (CRL-056).
+An issuingDistributionPoint that names no point, with onlyContainsUserCerts or onlyContainsCACerts TRUE, scopes its CRL by role alone. For a certificate of that role the CRL decides, and supersedes an older one, as a full CRL does, with what TIME-015, TIME-017, CRL-086 and CRL-087 let pass. A certificate of the other role is without a CRL (`revocation_unknown`); both flags TRUE cover none. Where the certificate has points for the CRL and each carries reasons, or is one of too many relative ones, its listing counts but it does not decide (CRL-081). Without a TRUE flag it is unusable (CRL-056).
 
 - **Status:** Decided
-- **Decided by:** references agree (OpenSSL, Bouncy Castle) that its listing counts; owner, PR #595 (2027-01-01, CRL-T153, in the Claude conversation, "Use the CRL (Recommended)"): it decides alone, and may supersede an older full CRL; owner, PR #595 (2027-01-01, CRL-T153, in the Claude conversation, "Same as a full CRL (Recommended)"): what TIME-015, TIME-017 and CRL-016 let pass in or beside a full CRL passes in or beside this one
+- **Decided by:** references agree (OpenSSL, Bouncy Castle) that its listing counts; owner, PR #595 (2027-01-01, CRL-T153, in the Claude conversation, "Use the CRL (Recommended)"): it decides alone, and may supersede an older full CRL; owner, PR #595 (2027-01-01, CRL-T153, in the Claude conversation, "Same as a full CRL (Recommended)"): what TIME-015, TIME-017, CRL-086 and CRL-087 let pass in or beside a full CRL passes in or beside this one
 - **Pins:** acceptance
 - **Sources:**
   - OpenSSL crypto/x509/x509_vfy.c:2152-2160 and :2197-2199 (crl_crldp_check): role flags are checked first, and an issuingDistributionPoint with no distpoint is in scope for a certificate of that role.
@@ -249,34 +252,72 @@ is asked first. Where the chosen CRLs do not tell two issuers of one name apart
   `engine/src/trust/revocation/tests.rs`.
 ### CRL-008: A rollover path with CRLs that name no key is rejected
 
-With same-name CRLs that carry no authorityKeyIdentifier, the path is `certificate_chain_invalid` (`ambiguous_issuer_keys`) in either order. Two issuers on the path have one name when the certificates' issuer names match as CRL-041 matches a CRL to an issuer, since a CRL matched by name to the other issuer is what the rule guards against; that is every pair of names the path builder links (PATH-037, the same comparison), so neither a certificate nor a CRL escapes the rule by spelling an issuer in another ASCII case, ASCII white space or string type (a case of a self-issued rollover whose signer spells its issuer in another letter case, and one of a rollover whose two issuers' names differ in letter case, are rejected; with key-identified CRLs both verify under CRL-007).
+Where two issuers on a path have one name and different keys, and the CRL that
+decides for either does not name the key that signed it by key identifier, the
+path is `certificate_chain_invalid` (`ambiguous_issuer_keys`), in either order
+of the CRLs. But where a CRL of another key decides there, that CRL is not used,
+and the status is what it is without one (CRL-007). Where both name their key,
+each certificate gets its own (CRL-007); of equally new CRLs CRL-058 says which
+decides.
+
+The certificates' issuer names are one where CRL-041 matches a CRL's issuer to
+both, as it does every pair the path builder links (PATH-037): neither a
+certificate nor a CRL escapes the rule by spelling an issuer in another ASCII
+case, ASCII white space or string type. Two that differ in a non-ASCII letter's
+case or a non-ASCII space are two names, each decided by its own CRL.
 
 - **Status:** Decided
-- **Decided by:** owner, PR #60 (the references differ; BoringSSL is the tiebreaker and rejects, failing closed); owner, PR #143 (CRL-T035, 2026-12-01: compare the issuers' names canonically, as OpenSSL does and CRL-041 already does), carried out in PR #277 with CRL-041's comparison, which PATH-037 made necessary: before it the path builder linked only byte-equal names, so comparing bytes sufficed for a signer's issuer field; owner, 2026-12-15 (CRL-T127, "1 A", PR #293): CRL-041's comparison folds ASCII only, as OpenSSL's does.
+- **Decided by:** owner, PR #60 (the references differ; BoringSSL is the
+  tiebreaker and rejects, failing closed); owner, PR #143 (CRL-T035, 2026-12-01:
+  compare the issuers' names canonically, as OpenSSL does and CRL-041 already
+  does), carried out in PR #277; owner, 2026-12-15 (CRL-T127, "1 A", PR #293):
+  CRL-041's comparison folds ASCII only, as OpenSSL's does
 - **Pins:** acceptance
-- **Unit tests:** `crl_008_compares_issuer_names_as_crl_041_matches_them` in `engine/src/trust/path_check/tests/path_policies.rs`.
-- **Note:** CRL-041's comparison is OpenSSL's `X509_NAME_cmp`, which OpenSSL uses both to match CRLs and to compare the issuers' names, so the two answers of CRL-T035 (OpenSSL's, CRL-041's) are one. Two issuers whose names differ only in a non-ASCII letter's case (`Zoë CA`, `ZOË CA`) are two names: neither's CRL matches the other's certificate, so each is decided by its own CRL, as in OpenSSL and Bouncy Castle. From PR #277 until CRL-T127 CRL-041 folded Unicode case, so such issuers were one name here and the path was rejected; the owner's CRL-T127 answer accepted that change (`crl_008_compares_issuer_names_as_crl_041_matches_them`, and a case of a rollover whose issuers differ in a non-ASCII space, which has two issuers and verifies).
 - **Sources:**
-  - OpenSSL crypto/x509/x509_vfy.c:1801-1861 (get_crl_score), :1614-1626 (get_crl_sk keeps one best CRL for a name) and :2318-2321 (check_crl has no fallback after a signature failure); crypto/x509/v3_purp.c:1353-1354 (a CRL without an authorityKeyIdentifier matches any key). Run with OpenSSL 3a3f1356 and 3.0.13, `openssl verify -crl_check_all -attime 1800000000`: 'CRL signature failure' at depth 0 or 1 depending on CRL order. Rejects.
-  - BoringSSL crypto/x509/x509_vfy.cc:491-517, :666-694 and :753-761: the same logic. Rejects.
-  - Bouncy Castle prov/src/main/java/org/bouncycastle/jce/provider/RFC3280CertPathUtilities.java:1716-1719 (checkCRL skips a CRL that does not verify and tries the next). Accepts.
-  - webpki 0.103.16: check_crls takes the first authoritative CRL by issuer name and IDP only, then verifies it under the certificate's issuer key. Rejects.
-  - The references differ; the owner chose the tiebreaker (PR #60): the third reference, BoringSSL, rejects, and rejecting fails closed.
+  - OpenSSL `crypto/x509/x509_vfy.c:1614-1626` (`get_crl_sk`) keeps one CRL for
+    a name, and `:2318-2321` (`check_crl`) tries no other once its signature
+    fails. Rejects, as does BoringSSL (`crypto/x509/x509_vfy.cc:666-694`,
+    `:753-761`).
+  - Bouncy Castle `RFC3280CertPathUtilities.java:1716-1719` (`checkCRL`) skips a
+    CRL that does not verify and tries the next. Accepts: rssig rejects more.
+- **Unit tests:** `crl_008_compares_issuer_names_as_crl_041_matches_them` in
+  `engine/src/trust/path_check/tests/path_policies.rs`.
 
 ### CRL-009: A point-scoped CRL for a certificate that lists no points is rejected unless it names the issuer
 
-A CRL that names a distribution point (including a CA-only one) is `invalid_crl` (`distribution_point_scope`) for a certificate that lists no cRLDistributionPoints; it is not set aside. With a full CRL of the issuer present, the full CRL is used (one that another key of the issuer signed clears no certificate that this one lists, CRL-079). The exception is the point RFC 5280 assumes for a CRL that no point of the certificate lists: a partition whose role flags admit the certificate and whose fullName holds the certificate's issuer (compared as CRL-041 compares names) or an entry of its issuerAltName, or whose name relative to its issuer (CRL-010) expands to such an entry, covers the certificate and decides like a full CRL. For a certificate that lists points, the same partition's scope is CRL-010's.
+A CRL that names a distribution point, a CA-only one included, is `invalid_crl`
+(`distribution_point_scope`) for a certificate that lists no
+cRLDistributionPoints; it is not set aside. Beside a full CRL of the issuer the
+full CRL is used (one that another key of the issuer signed clears no
+certificate that this one lists, CRL-079).
+
+The exception is the point RFC 5280 assumes for a CRL that no point of the
+certificate lists. A partition covers the certificate, and decides like a full
+CRL, when its role flags admit the certificate and its fullName holds the
+certificate's issuer (compared as CRL-041 compares names) or an entry of its
+issuerAltName, or its name relative to its issuer (CRL-010) expands to such an
+entry. For a certificate that lists points, the same partition's scope is
+CRL-010's.
 
 - **Status:** Decided
-- **Decided by:** references agree (OpenSSL, Bouncy Castle) for a partition of another point or role; PR #48, confirmed in PR #60, where setting it aside was declined; owner, PR #281 (2026-12-15, CRL-T126, answer "3 B": OpenSSL's rule, so a partition named after the issuer or an issuerAltName entry decides, whether or not the certificate lists points); owner, PR #375 (2026-12-23, CRL-T132, "Use the list (Recommended)"): a partition that names its point relative to its issuer is used, so the answer "3 B" holds for it too
+- **Decided by:** references agree (OpenSSL, Bouncy Castle) for a partition of
+  another point or role; PR #48, confirmed in PR #60, where setting it aside was
+  declined; owner, PR #281 (2026-12-15, CRL-T126, answer "3 B": OpenSSL's rule,
+  so a partition named after the issuer or an issuerAltName entry decides,
+  whether or not the certificate lists points); owner, PR #375 (2026-12-23,
+  CRL-T132, "Use the list (Recommended)"): a partition that names its point
+  relative to its issuer is used, so the answer "3 B" holds for it too
 - **Pins:** acceptance
 - **Sources:**
-  - RFC 5280 section 6.3.3, last paragraph: "repeat the process above with any available CRLs not specified in a distribution point but issued by the certificate issuer. For the processing of such a CRL, assume a DP with both the reasons and the cRLIssuer fields omitted and a distribution point name of the certificate issuer. That is, the sequence of names in fullName is generated from the certificate issuer field as well as the certificate issuerAltName extension."
-  - OpenSSL crypto/x509/x_crl.c:358-361 sets IDP_ONLYCA; OpenSSL crypto/x509/x509_vfy.c:2157-2160 (crl_crldp_check) returns 0 for an end entity, and :2295 (check_crl) fails with X509_V_ERR_DIFFERENT_CRL_SCOPE.
-  - OpenSSL 3a3f1356 crypto/x509/x509_vfy.c:2190-2199 (crl_crldp_check) with :2107-2143 (`idp_check_issuer`): a CRL of the certificate's issuer whose issuingDistributionPoint names the issuer's name or an issuerAltName entry is in scope, for any certificate. Measured with OpenSSL 3a3f1356 built for the comparison (`openssl verify -crl_check_all`): `good-path-basic.exe` with `crl-issuer-idp-issuer-name.crl` alone verifies; OpenSSL 3.0.13, before `idp_check_issuer`, reports "different CRL scope".
-  - Bouncy Castle core PKIXCRLValidator.java:151-158 (checkDistributionPointName): the CRL is rejected with a distribution point name mismatch; RFC3280CertPathUtilities.java:1716-1729 reports the last such exception when no CRL is valid.
-  - Bouncy Castle e03fee0b prov/src/main/java/org/bouncycastle/jce/provider/RFC3280CertPathUtilities.java:1837-1860: once the certificate's points leave the status undetermined (always, for a certificate that lists none), the CRLs are tried with an assumed point named `directoryName` of the issuer, which such a partition matches.
-- **Note:** a departure, the owner's answer in CRL-T126: an issuerAltName-named partition decides as in OpenSSL, where Bouncy Castle's assumed point names the issuer only (accepts more than Bouncy Castle).
+  - RFC 5280 section 6.3.3, last paragraph: assume a point whose names are
+    "generated from the certificate issuer field as well as the certificate
+    issuerAltName extension".
+  - OpenSSL `crypto/x509/x509_vfy.c:2157-2160`, `:2190-2199`
+    (`crl_crldp_check`), `:2107-2143` (`idp_check_issuer`) and `:2295`
+    (`check_crl`): the same rule.
+  - Bouncy Castle `PKIXCRLValidator.java:151-158` refuses another point;
+    `RFC3280CertPathUtilities.java:1837-1860` assumes a point named after the
+    issuer alone: rssig accepts more, by an issuerAltName.
 
 ### CRL-010: A partition's scope matches every name RFC 5280 matches
 
@@ -384,17 +425,49 @@ An unusable CRL of the issuer is set aside when another CRL of that issuer is us
 
 ### CRL-013: A revocation in a CRL that does not cover the certificate does not count
 
-A partition for another point or role, or a CRL whose issuingDistributionPoint is malformed, is never read for the certificate's entries (beside a CRL that another key of the issuer signed, CRL-079 says what a listing in one whose scope is malformed does). One that x509-cert decodes is read, unless a directoryName or a nameRelativeToCRLIssuer in it is no Unicode text (PATH-040). One it does not decode is read too when OpenSSL reads it (CRL-010), unless it has one of these: octets after the extension's value, a tag or a length that is not DER, a BOOLEAN, INTEGER, ENUMERATED, BIT STRING, NULL or OBJECT IDENTIFIER whose contents are not DER, a UTCTime under 13 octets or a GeneralizedTime under 15, or a string that is no Unicode text (PATH-040), each at any depth of an x400Address, an otherName's value or an attribute's too; such a value that is an EXTERNAL, EMBEDDED PDV or CHARACTER STRING with more than five constructed elements in one another in it, which OpenSSL refuses; a field repeated or out of order (CRL-067), an onlySomeReasons of more than 16 bits, an rfc822Name, dNSName or URI with an octet over 0x7F, a PrintableString outside its character set in an ediPartyName, an x400Address of no field, or an RDN of no attribute. A Name over 1 MiB, which OpenSSL refuses, is unread there too. Nothing else about the contents is checked, as OpenSSL checks nothing else: a SET in any order, a time of another form, a REAL or a string with a character its type does not have is read, and so are the point's own fields with unused bits set or a FALSE written out. One malformed name leaves the whole point unread.
+A partition for another point or role, or a CRL whose issuingDistributionPoint
+is malformed (CRL-085), neither clears the certificate nor revokes it, whatever
+it lists. Other rules still ask whether it lists the certificate: CRL-079,
+beside a CRL that another key of the issuer signed, and TIME-015 and TIME-017,
+before they discount a listing in another CRL.
 
 - **Status:** Decided
-- **Decided by:** owner, PR #60 (chose to follow the libraries; the earlier cases that pinned a revocation from a CRL that does not cover the certificate now verify); owner, PR #375 (2026-12-23, CRL-T130, in the Claude conversation, "Read the names (Recommended)": "Compare such names as OpenSSL does. Accepts more: such a list alone can clear a certificate. Also rejects more: its revocations count."): a scope is unread only when it is malformed; owner, PR #490 (2026-12-25, PATH-T069, in the Claude conversation, "Treat as malformed (Recommended)": "ACCEPTS MORE: a certificate this CRL lists as revoked verifies when a clean CRL signed by the issuer's own key covers it. Rejects more: this CRL no longer clears anything."): so is a scope with a directoryName that is no Unicode text; owner, PR #490 (2026-12-25, PATH-T069, in the Claude conversation, "Accept them (Recommended)": "ACCEPTS MORE when the ignored CRL was all that blocked the file: (1) the issuer's newer CRL un-revokes the certificate; (2) over 16 relative distribution points (CRL scope only); (3) CA key rollover, newest CRL names no key; (4) another issuer key revoked it, then issued a newer clean CRL."): such a CRL that does not list the certificate blocks no file either; owner, PR #490 (2026-12-25, PATH-T069, in the Claude conversation, "Accept whole effect (Recommended)": "ACCEPTS MORE: such a CRL neither counts nor blocks, whoever signed it or the clean CRL, also for CRL signers, intermediates and fetched CRLs. Worst case: a CRL signer revokes a file, but the CRL vouching for that signer is unused, so the file verifies beside the issuer's older clean CRL."): nor does it anywhere else, for a scope, a CRL signer's certificate (PATH-013) or an issuerAltName (CRL-010) with such a name
+- **Decided by:** owner, PR #60 (chose to follow the libraries; the earlier
+  cases that pinned a revocation from a CRL that does not cover the certificate
+  now verify); owner, PR #490 (2026-12-25, PATH-T069, in the Claude
+  conversation, "Treat as malformed (Recommended)": "ACCEPTS MORE: a certificate
+  this CRL lists as revoked verifies when a clean CRL signed by the issuer's own
+  key covers it. Rejects more: this CRL no longer clears anything."): a scope
+  with a directoryName that is no Unicode text is malformed; owner, PR #490
+  (2026-12-25, PATH-T069, in the Claude conversation, "Accept them
+  (Recommended)": "ACCEPTS MORE when the ignored CRL was all that blocked the
+  file: (1) the issuer's newer CRL un-revokes the certificate; (2) over 16
+  relative distribution points (CRL scope only); (3) CA key rollover, newest CRL
+  names no key; (4) another issuer key revoked it, then issued a newer clean
+  CRL."): such a CRL that does not list the certificate blocks no file either;
+  owner, PR #490 (2026-12-25, PATH-T069, in the Claude conversation, "Accept
+  whole effect (Recommended)": "ACCEPTS MORE: such a CRL neither counts nor
+  blocks, whoever signed it or the clean CRL, also for CRL signers,
+  intermediates and fetched CRLs. Worst case: a CRL signer revokes a file, but
+  the CRL vouching for that signer is unused, so the file verifies beside the
+  issuer's older clean CRL."): nor does it anywhere else, for a scope, a CRL
+  signer's certificate (PATH-013) or an issuerAltName (CRL-010) with such a name
 - **Pins:** acceptance
 - **Sources:**
-  - OpenSSL crypto/x509/x509_vfy.c:2146-2198 (crl_crldp_check) and :1847-1853 (get_crl_score): a CRL whose issuingDistributionPoint does not match the certificate gets no CRL_SCORE_SCOPE and is not selected over a CRL that covers it.
-  - Bouncy Castle prov/src/main/java/org/bouncycastle/jce/provider/RFC3280CertPathUtilities.java:1678 (processCRLB2) with core PKIXCRLValidator.java:151-158 (checkDistributionPointName): a distribution point mismatch rejects the CRL before processCRLJ (:1703) reads entries.
-  - An issuingDistributionPoint that does not decode: OpenSSL 3a3f1356 crypto/x509/x_crl.c:252-257 (crl_cb) does not load the CRL, and Bouncy Castle e03fee0b RFC3280CertPathUtilities.java:112-119 (processCRLB2) throws "Issuing distribution point extension could not be decoded.", so checkCRL (:1716-1719) skips the CRL; neither reads its entries.
-- **Note:** a directoryName that is no Unicode text: OpenSSL 3a3f1356 does not load a CRL with one in a fullName (x_crl.c:252-257, through `x509_name_canon`, x_name.c:195-197); nor with a BMPString of odd length in a nameRelativeToCRLIssuer (crypto/asn1/tasn_dec.c:953-956); with another such name there it loads the CRL (`setup_idp`, x_crl.c:259-260) and matches it with no point that has a name, but with one that has only a cRLIssuer naming the CRL's issuer (`idp_check_dp`, x509_vfy.c:2032-2033), so there OpenSSL counts a listing that rssig does not: rssig accepts more. Bouncy Castle skips a CRL only for a BMPString of odd length (ASN1BMPString.java:101-105), so rssig accepts more than Bouncy Castle where such a CRL lists the certificate, and rejects more where it would clear it. x509-cert looks into neither an otherName's value nor an attribute's, so what is not DER in one leaves the point unread only beside a name x509-cert does not decode, and so does an RDN of no attribute. Of the forms OpenSSL reads and this rule calls malformed, the listing of a CRL that has one does not count where OpenSSL's may: the encoding breaks its own type, and RFC 5280 section 5.1 has a CRL in DER.
-- **Unit tests:** `a_malformed_name_leaves_the_value_unread`, `a_malformed_point_is_not_read`, `a_well_formed_name_is_read_beside_one_x509_cert_does_not_decode` in `engine/src/trust/written_names/tests.rs`; `a_relative_name_that_does_not_decode_decides_nothing` in `engine/src/trust/revocation/tests.rs`; `an_extension_with_a_name_that_is_no_unicode_text_is_not_read` in `engine/src/tests/set_order.rs`; `a_partition_of_a_name_that_is_no_unicode_text_keeps_no_file_from_verifying` and `a_crl_left_unused_for_a_name_neither_counts_nor_blocks` in `engine/src/trust/crl_signer/tests.rs`; `a_partition_left_unused_for_a_name_keeps_no_source_from_being_asked` in `engine/src/tests/crl_signer_retrieval.rs`.
+  - OpenSSL `crypto/x509/x509_vfy.c:1847-1853` (`get_crl_score`), `:2146-2198`
+    (`crl_crldp_check`): a CRL of another scope is not selected over one that
+    covers the certificate.
+  - Bouncy Castle `RFC3280CertPathUtilities.java:1678` (`processCRLB2`) rejects
+    it before `:1703` (`processCRLJ`) reads entries.
+  - A scope that does not decode: OpenSSL `crypto/x509/x_crl.c:252-257` does not
+    load the CRL, and Bouncy Castle (`:112-119`, `:1716-1719`) skips it.
+- **Unit tests:** `a_relative_name_that_does_not_decode_decides_nothing` in
+  `engine/src/trust/revocation/tests.rs`;
+  `a_partition_of_a_name_that_is_no_unicode_text_keeps_no_file_from_verifying`
+  and `a_crl_left_unused_for_a_name_neither_counts_nor_blocks` in
+  `engine/src/trust/crl_signer/tests.rs`;
+  `a_partition_left_unused_for_a_name_keeps_no_source_from_being_asked` in
+  `engine/src/tests/crl_signer_retrieval.rs`.
 
 ### CRL-014: A full CRL is in scope for any certificate
 
@@ -426,41 +499,79 @@ A CRL issuer whose KeyUsage extension is present and lacks cRLSign signs no usab
 
 ### CRL-016: A listing counts only from a current CRL, and the newest decides
 
-A revocation in an expired CRL beside a fresh CRL that omits the serial does not count, unless another key of the issuer signed the fresh one, which then does not clear the certificate (CRL-079); alone, the expired CRL is `crl_expired`. Among usable CRLs the newest lastUpdate decides (a CRL of the issuer's key on the path before one of another key, CRL-079), so a listing in an older, still-valid CRL does not count beside a newer one, and alone it revokes. Without a usable CRL a listing is no definite revocation: its CRL's defect is reported, and with retrieval a source's newer usable CRL may decide (CRL-020, CRL-052). A usable CRL whose every entry for the serial has reasonCode removeFromCRL (8), and none of whose entries carries a critical extension, releases the certificate (see the glossary), whose revocation status is then good, when it alone decides: no other CRL of the issuer, whichever of its keys signed it (CRL-007), is usable for the certificate, and no other CRL's listing counts beside it (a current, covering listing at least as new, CRL-005). Beside another usable CRL no newer than it, or one of any age that another key signed where the issuer's key on the path signed this one (CRL-079), listing the certificate or not, the removeFromCRL listing still counts and revokes, as any authenticated listing does (PR #60); any other newer usable CRL decides on its own, as above. An entry for another serial releases nothing, and a second entry for the serial that revokes counts. A critical extension on any entry of the CRL, the reasonCode itself or another serial's invalidityDate, keeps the listing revoking: OpenSSL 3a3f1356 crypto/x509/x_crl.c:198-201 flags a CRL with any critical entry extension but certificateIssuer (which no usable CRL has, below), and cert_crl (x509_vfy.c:2337-2339) then fails it before reading entries; Bouncy Castle checks only the matched entry, and rssig fails closed. Such a CRL is usable all the same (CRL-072). When the release does not apply, the error names the newest counting listing that revokes, else the newest counting listing (for a timestamped signer or a TSA ([TIME-017](time.md#time-017-a-tsa-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-stays-valid)), one TIME-015 would have discounted is named only when no other listing that counts revokes: [TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid)). A CRL without nextUpdate is current, so it is usable like any other here if rssig's reader admits it (CRL-056) and CRL-052 does not reject it (CRL-002): its listing counts, a newer one clears an older listing, and a released listing in it releases. On a timestamped file the timestamp authority's chain is checked first; a CRL that lists only the signer clears it, so the signer's listing is what is reported.
+Among usable CRLs the one with the newest thisUpdate decides, one of the
+issuer's key on the path before one of another key (CRL-079); of equally new
+ones, CRL-058 and CRL-059 say which. A listing revokes when its CRL is
+authenticated, current, covers the certificate and is at least as new as the
+deciding CRL; where another key's CRL decides, CRL-079 counts more. So:
 
-Two listings say nothing against the certificate, and do not count where the deciding CRL is signed by the issuer's own key and does not list it: one in a delta CRL whose every entry for the serial has reasonCode removeFromCRL, and one in an indirect CRL (indirectCRL TRUE) whose every entry for the serial is another CA's. An entry is of the CA its certificateIssuer names, else of the one the last entry before it with a certificateIssuer names, else of the CRL's issuer (RFC 5280 section 5.3.3); it is another CA's when those names hold no directoryName that is the CRL's issuer by CRL-041 or as OpenSSL compares names. In a CRL that is both, each entry may be either. The CRL must have no other defect but that its issuingDistributionPoint may name no point: a critical entry extension other than certificateIssuer, a certificateIssuer without indirectCRL TRUE, one on any entry that does not read or holds no directoryName, or anything else CRL-005, CRL-052 or CRL-056 finds, or a value as long as CRL-076 names, keeps the listing counting. So does a deciding CRL that lists the certificate itself (one that would release it, or whose listing TIME-015 would discount) or that another key signed (CRL-079). Such a CRL is still unusable: alone it is `invalid_crl` (`delta_crl`, `indirect_crl`). No usable CRL has an entry with a certificateIssuer, as the reader rejects each as indirect (CRL-056), so the entries of a usable CRL are all its issuer's.
+- one in an older CRL, still current, does not count beside a newer usable one
+  of the same key, and alone it revokes;
+- one in an expired CRL does not count beside a usable CRL, but a usable CRL
+  that another key of the issuer signed then does not clear the certificate
+  (CRL-079); alone, the expired CRL is `crl_expired`.
+
+Without a usable CRL a listing is no definite revocation: its CRL's defect is
+reported, and with retrieval a source's newer usable CRL may decide (CRL-020,
+CRL-052). A listing in a CRL without nextUpdate counts, and is cleared, as in
+any other (CRL-002).
+
+CRL-086 says which listing releases the certificate, CRL-087 which says nothing
+against it, and TIME-015 and TIME-017 which are discounted.
 
 - **Status:** Decided
-- **Decided by:** owner (delegated the call), PR #60. OpenSSL and Bouncy Castle agree that an expired CRL's listing does not count; that the newest decides among equally scored CRLs is OpenSSL's and BoringSSL's rule, Bouncy Castle depending on its set's order, so BoringSSL breaks the tie; among usable CRLs rssig takes the newest as the deciding CRL, and a listing counts from any authenticated, current, covering CRL at least as new (PR #60). The removeFromCRL release: owner, PR #143 / PR #150 (2026-12-01, in the Claude conversation: release a certificate listed as removeFromCRL in the only CRL, CRL-T078; keep rejecting removeFromCRL beside a usable CRL, CRL-T022). Beside another usable CRL rssig can depart from both references and reject more: each reads one CRL, OpenSSL the best-scored (get_crl_score: a CRL with a critical entry extension scores lower), the newest among equals and the first on a tie (get_crl_sk :1611-1626), and Bouncy Castle the first valid complete one in its set's order (checkCRL :1619 stops once a full CRL covers all reasons). Beside a CRL that does not list the certificate, with no critical entry extension in either, both would release; beside one that does, the result depends on score and age (OpenSSL) or order (Bouncy Castle). The owner kept the PR #60 rule. For a CRL without nextUpdate: references agree that its listing counts beside an older CRL, after a review of PR #60 found that the earlier rule, which never took such a CRL as current, failed open; owner, PR #64: references checked at the owner's request, for its listing alone and beside a newer CRL; owner, PR #130 (2026-12-01): a listing in a CRL that CRL-052 rejects is no definite revocation; owner, PR #187 (2026-12-09, CRL-002): such a CRL is current, so a newer one clears, a released listing releases, and on a timestamped file the signer's listing is reported.
-  The delta CRL's removeFromCRL and the other CA's entry: owner, 2026-12-01 (CRL-T006, PR #143: delegated to the references where OpenSSL and Bouncy Castle agree), CRL-T076. Decided without asking, each on the side that rejects more: the listing still counts beside a deciding CRL that lists the certificate or that another key signed, as the owner's answer is about a certificate a full CRL leaves good; a certificateIssuer in a CRL that does not say it is indirect, which OpenSSL refuses to load and Bouncy Castle ignores when it is not critical; and any other critical entry extension, as for a release.
+- **Decided by:** owner (delegated the call), PR #60: OpenSSL and Bouncy Castle
+  agree that an expired CRL's listing does not count; BoringSSL breaks the tie
+  on the newest deciding, which is OpenSSL's rule and not Bouncy Castle's; a
+  listing counts from any authenticated, current, covering CRL at least as new;
+  owner, PR #64: references checked at the owner's request, for the listing of a
+  CRL without nextUpdate, alone and beside a newer CRL; owner, PR #130
+  (2026-12-01): a listing in a CRL that CRL-052 rejects is no definite
+  revocation; owner, PR #187 (2026-12-09, CRL-002): a CRL without nextUpdate is
+  current, so a newer one clears, a released listing releases, and on a
+  timestamped file the signer's listing is reported
 - **Pins:** acceptance
 - **Sources:**
-  - A delta CRL's entry: OpenSSL 3a3f1356 crypto/x509/x509_vfy.c:1817 (get_crl_score) never takes a delta CRL as the full one, and :1510-1511 (check_cert_crl) skips the full CRL when the delta says removeFromCRL. Bouncy Castle e03fee0b reads a delta CRL only beside a complete one (prov/src/main/java/org/bouncycastle/jcajce/PKIXCRLStoreSelector.java:214) and clears a removeFromCRL status in step k (RFC3280CertPathUtilities.java:1706-1708).
-  - Another CA's entry: OpenSSL x509_vfy.c:1821 sets an indirect CRL aside unless extended CRL support is asked for, and then x_crl.c:495-517 (crl_revoked_issuer_match) and :550 (def_crl_lookup) pass over an entry whose certificateIssuer, its own or the last before it, has no directoryName equal to the certificate's issuer; x_crl.c:142-155 (crl_set_issuers) refuses a certificateIssuer without indirectCRL TRUE. Bouncy Castle CertPathValidatorUtilities.java:803-810 (getCertStatus) looks an indirect CRL's entry up by issuer and serial.
-  - OpenSSL crypto/x509/x509_vfy.c:1603-1633 (get_crl_sk): one best CRL is selected, the newer lastUpdate winning a tie; :2344 (cert_crl) reads entries from that CRL only. BoringSSL crypto/x509/x509_vfy.cc:666-694 (get_crl_sk) makes the same newest-CRL choice (:675-687).
-  - Bouncy Castle pkix/src/main/java/org/bouncycastle/pkix/jcajce/RFC3280CertPathUtilities.java:708 walks its CRL set in no fixed order and stops at the first listing or once all reasons are covered, so it may revoke from the older CRL.
-  - Bouncy Castle prov/src/main/java/org/bouncycastle/jce/provider/PKIXCRLUtil.java:42-49 (findCRLs): CRLs whose nextUpdate is not after the validation date are dropped before any entry is read.
-  - OpenSSL 3a3f1356 crypto/x509/x509_vfy.c:2345-2346 (cert_crl): "if (rev->reason == CRL_REASON_REMOVE_FROM_CRL) return 2;", and check_cert_crl (:1510-1514) fails only on a 0 return, so the certificate is not revoked.
-  - Bouncy Castle e03fee0b prov/src/main/java/org/bouncycastle/jce/provider/RFC3280CertPathUtilities.java:1706-1708 (checkCRL, step k): "if (certStatus.isRevoked() && certStatus.getReason() == CRLReason.removeFromCRL) { certStatus.setUnrevoked(); }"; its pkix RFC3280CertPathUtilities.java:794-797 does the same.
-  - RFC 5280 section 6.3.3 (k): "If (cert_status is removeFromCRL), then set cert_status to UNREVOKED."
-  - RFC 5280 section 5.3.1: "The removeFromCRL (8) reasonCode value may only appear in delta CRLs". rssig uses no delta CRL (CRL-T079), so the CRL that releases is always a complete CRL carrying the code where RFC 5280 does not allow it. rssig departs from section 5.3.1 as both references do: neither checks that the CRL is a delta before releasing (OpenSSL's cert_crl runs on the full CRL at check_cert_crl :1512; Bouncy Castle's step k follows processCRLJ on the complete CRL at :1703), and the owner chose to follow them. Rejecting such a CRL as malformed was not chosen.
-  - BoringSSL (crypto/x509/x509_vfy.cc:768-790, cert_crl) and webpki 0.103.16 revoke on any entry; OpenSSL and Bouncy Castle, which agree, are followed.
-  - Two entries for the serial (a CRL may list it twice, CRL-064): the release needs every entry to carry removeFromCRL, and a second entry that revokes counts. OpenSSL and Bouncy Castle read one entry: OpenSSL 3a3f1356 crypto/x509/x_crl.c:521-559 (def_crl_lookup) the first of the serial after `qsort` (crypto/stack/stack.c:527-534), whose order among equal serials C does not define, and Bouncy Castle e03fee0b X509CRLImpl.java:327-344 (getRevokedCertificate) the first in the CRL's order, so both release when the removeFromCRL entry comes first and revoke when it comes second (OpenSSL 3a3f1356 and 3.0.13 on glibc 2.39: `crl-root-signer-listed-twice-remove-from-crl-first.crl` OK, `-last.crl` revoked, `crl-root-signer-listed-twice-remove-from-crl.crl`, both entries removeFromCRL, OK). rssig departs from both and rejects more: decided without asking (AGENTS.md, "Ask the owner first", CRL-T091, PR #311), because the entries' order is not part of what the CRL states, so a CRL that lists the certificate as revoked in any entry is not read as releasing it. Before CRL-T091 this rule was in force and its sources said the references agreed on it; neither the rule nor any verdict changed.
-- **Unit tests:** `a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides`, `a_listing_that_revokes_nothing_of_the_issuer_does_not_count_beside_a_full_crl` and `a_named_issuer_is_read_once_for_a_serial` in `engine/src/trust/revocation/tests.rs`.
+  - OpenSSL `crypto/x509/x509_vfy.c:1603-1633` (`get_crl_sk`) selects one CRL,
+    of equal score the newest, and `:2344` (`cert_crl`) reads that one alone;
+    BoringSSL `crypto/x509/x509_vfy.cc:666-694` chooses alike.
+  - Bouncy Castle `PKIXCRLUtil.java:42-49` drops an expired CRL unread, and
+    `RFC3280CertPathUtilities.java:1619` stops, in no fixed order, at a listing
+    or once all reasons are covered.
 
 ### CRL-017: A path that verifies with its CRLs is accepted whatever another path does
 
-A candidate path that passes every check, with its CRLs, is accepted whatever another candidate path does or lacks, but for what is judged once the search has ended (CRL-008, CRL-082, CRL-084, LIMIT-011, PATH-013, PATH-014). For an RDP signer each usage is a candidate path: when one usage fails its path (`invalid_eku`) and another lacks only a CRL, supplying or fetching that CRL verifies the file.
+A candidate path that passes every check, with its CRLs, is accepted whatever
+another candidate path does or lacks. For an RDP signer each usage is a
+candidate path: when one usage fails its path (`invalid_eku`) and another lacks
+only a CRL, supplying or fetching that CRL verifies the file.
+
+What is judged once the search has ended is the exception (CRL-082, LIMIT-011).
+Some of it judges only the path a search accepts, after its revocation where
+that is checked, and its failure ends the search though another path would pass:
+
+- a configured root with an extension that does not decode (PATH-013) or is
+  there twice (PATH-014);
+- issuers whose CRLs cannot be told apart (CRL-008).
+
+A path before the accepted one that only a retrieved body that did not load
+turned down fails the file too (CRL-084).
+
+An RDP signer's next usage is a search of its own, and the check before the
+first request can go on past such a root (PATH-013).
 
 - **Status:** Decided
-- **Decided by:** Bouncy Castle followed (OpenSSL builds one chain and has no equivalent); for RDP usages, written argument (no reference has multi-EKU acceptance; `docs/rdp.md`)
+- **Decided by:** Bouncy Castle followed (OpenSSL builds one chain and has no
+  equivalent); for RDP usages, written argument (no reference has multi-EKU
+  acceptance; `docs/rdp.md`)
 - **Pins:** acceptance
 - **Sources:**
-  - Bouncy Castle prov/src/main/java/org/bouncycastle/jce/provider/PKIXCertPathBuilderSpi.java:135-270 (build): every candidate issuer is tried and a path that validates is returned; a failed candidate only sets certPathException (:268).
-  - OpenSSL crypto/x509/x509_vfy.c:3925 (build_chain) builds one chain and :1444-1537 (check_cert_crl) checks that chain only; it has no second path to fall back on, so Bouncy Castle is followed.
-  - No reference library has an equivalent: accepting an RDP signer under any one of several EKUs is an rssig RDP rule (docs/rdp.md). Written argument: the signer is acceptable under serverAuth and only lacks a CRL, so the missing CRL, which a source can supply, is the result rather than the other EKU's path failure.
-  - On main, retrieval ran after a preliminary pass without revocation, which succeeded through serverAuth, so the CRL was fetched and the file verified; the fetch case restores that.
-- **Note:** two checks judge only the path a search accepts, after its revocation where that is checked, and their failure ends that search though another path would pass: a configured root with an extension that does not decode (PATH-013) or is there twice (PATH-014) and issuers whose CRLs cannot be told apart (CRL-008). A path that only a retrieved body that did not load turned down ends it too (CRL-084). An RDP signer's next usage is a search of its own, and the check before the first request can go on past such a root (PATH-013).
+  - Bouncy Castle `PKIXCertPathBuilderSpi.java:135-270` (`build`) tries every
+    candidate issuer and returns a path that validates.
+  - OpenSSL `crypto/x509/x509_vfy.c:3925` (`build_chain`) builds one chain, and
+    `:1444-1537` (`check_cert_crl`) checks that one: rssig accepts more.
+  - Written argument for RDP: one acceptable EKU is enough ([rdp.md](rdp.md)),
+    so a usage that only lacks a CRL can still make the signer acceptable.
 
 ### CRL-018: A CRL with a bad signature is not refreshed
 
@@ -572,19 +683,39 @@ However a CRL could not be obtained, the code is `revocation_unknown`, with the 
 
 ### CRL-027: Which error a rejected chain reports
 
-A revocation is definite evidence and is reported over another path's failure that ranks below it (PATH-025); only a path that passes every other check and lacks CRLs can be completed, so its gap is named. With `--fetch-crls`, an unknown status that names nothing is followed by a check without revocation, which reports the path's own failure. Both results reject. A validity failure on another path ranks above a revocation and is reported instead, a lifetime-signing one too (TIME-011), but not a fractional expiry (TIME-014). For an RDP signer each usage is a candidate path: a revoked usage is reported over another usage's failure, whatever its rank, and names the certificates another usage only lacks a CRL for; when one usage fails its path (`invalid_eku`) and another only lacks a CRL, the missing CRL (`revocation_unknown`) is the result, because a source can supply it. LIMIT-010 (the stop of an RDP usage retry) may end the search before every usage is tried; the result is still the one this ranking gives over every usage.
+Of several paths that fail:
+
+- a revocation is reported over another path's failure that ranks below it
+  (PATH-025); a validity failure ranks above it and is reported instead, a
+  lifetime-signing one too (TIME-011), but not a fractional expiry (TIME-014);
+- a path that passes every other check and lacks CRLs has its gap named, since
+  only such a path can be completed.
+
+With `--fetch-crls`, an unknown status that names nothing is followed by a check
+without revocation, which reports the path's own failure.
+
+For an RDP signer each usage is a candidate path. A revoked usage is reported
+over another usage's failure, whatever its rank, and names the certificates
+another usage only lacks a CRL for. When one usage fails its path
+(`invalid_eku`) and another only lacks a CRL, the result is
+`revocation_unknown`. Where LIMIT-010 stops the retry early, the result is still
+the one this ranking gives over every usage.
 
 - **Status:** Decided
-- **Decided by:** written argument (`docs/crl-retrieval.md`); the `--fetch-crls` part changed at the owner's request in review of PR #60; for RDP usages, written argument (no reference has multi-EKU acceptance; `docs/rdp.md`); the reference to LIMIT's early stop added without asking in LIMIT-T007 (PR #119): it changes no result, only the work done (`docs/verification-budgets.md`); narrowed to the ranking without asking in CRL-T125 (PR #511): it said a revocation outranks every failure but TIME-011's
+- **Decided by:** written argument (`docs/crl-retrieval.md`); the `--fetch-crls`
+  part changed at the owner's request in review of PR #60; for RDP usages,
+  written argument (no reference has multi-EKU acceptance; `docs/rdp.md`); the
+  reference to LIMIT's early stop added without asking in LIMIT-T007 (PR #119);
+  narrowed to the ranking without asking in CRL-T125 (PR #511)
 - **Pins:** diagnostics
 - **Sources:**
-  - Bouncy Castle prov/src/main/java/org/bouncycastle/jce/provider/PKIXCertPathBuilderSpi.java:135-270 (build): every candidate issuer is tried and a path that validates is returned; a failed candidate only sets certPathException (:268).
-  - OpenSSL crypto/x509/x509_vfy.c:3925 (build_chain) builds one chain and :1444-1537 (check_cert_crl) checks that chain only; it has no second path to fall back on, so Bouncy Castle is followed.
-  - Written argument for a validity failure: PATH-025 keeps webpki's ranks, and both results reject. Reporting the revocation instead would, for an RDP signer, name every usage's gaps, so a source would be asked about more certificates and could complete a file rejected now.
-  - No reference reports which of several rejected paths decides; the order is the written argument in docs/crl-retrieval.md (only a path that passes every other check and lacks CRLs can be completed).
-  - No reference library has an equivalent: accepting an RDP signer under any one of several EKUs is an rssig RDP rule (docs/rdp.md). Written argument: the signer is acceptable under serverAuth and only lacks a CRL, so the missing CRL, which a source can supply, is the result rather than the other EKU's path failure.
-  - Written argument, as for candidate paths (a case whose signer's issuer is also cross-certified by another root: the path through the issuer's certificate from the PATH-T001 root, which that root's CRL revokes, beside the cross path, which fails key usage, reports `certificate_revoked`): a revocation is definite evidence and is reported over another usage's path failure (here invalid_eku for codeSigning). Both reject.
-- **Unit tests:** `a_revoked_usage_is_reported_and_names_another_usages_gaps` (`engine/src/rdp.rs`).
+  - No reference reports which of several rejected paths decides. Written
+    argument: a revocation is definite evidence, and a missing CRL is what a
+    source can supply.
+  - Written argument for a validity failure: PATH-025 keeps webpki's ranks.
+    Reporting the revocation would, for an RDP signer, name every usage's gaps,
+    so a source would be asked about more certificates and could complete a file
+    rejected now.
 
 ### CRL-029: A definite result keeps its code with `--fetch-crls`
 
@@ -783,30 +914,70 @@ name only OpenSSL finds equal is CRL-082's.
   in `engine/src/trust/names.rs`.
 ### CRL-042: An issuer without a usable key identifier cannot disprove another key's CRL
 
-A CRL whose issuer is spelled as the certificate's issuer, that the issuer's key did not sign and that no other certified key of the issuer that it names signed (CRL-007), is set aside as another issuer's only when its authorityKeyIdentifier names a key identifier and the issuer's certificate carries a parseable subjectKeyIdentifier that differs, or names another certificate (CRL-043); one spelled differently is CRL-041's. An issuer with no subjectKeyIdentifier, or a configured root whose subjectKeyIdentifier does not parse, cannot disprove the match: the CRL is forged (`invalid_crl_signature`), unless the key it names is another certified one that signed it (CRL-007). A self-issued intermediate without one, but for a copy of the root at the top of the path, fails the path before any CRL is judged (PATH-039), as any whose subjectKeyIdentifier does not parse does (PATH-013). Both outcomes reject.
+This judges a CRL whose issuer is spelled as the certificate's issuer (one
+spelled differently is CRL-041's), which neither the issuer's key signed nor
+another certified key that the CRL names (CRL-007). It is set aside as another
+issuer's only when its authorityKeyIdentifier:
+
+- names a key identifier, and the issuer's certificate carries a parseable
+  subjectKeyIdentifier that differs; or
+- names another certificate (CRL-043).
+
+An issuer with no subjectKeyIdentifier, or a configured root whose own does not
+parse, cannot disprove the match: the CRL is forged (`invalid_crl_signature`).
+Alone, a CRL set aside and a forged one both reject. Other issuers without a
+usable one fail the path before any CRL is judged: a self-issued intermediate
+that has none, but for a copy of the root at the top of the path (PATH-039), and
+any whose own does not parse (PATH-013).
 
 - **Status:** Decided
-- **Decided by:** owner, PR #79; owner, PR #375 (2026-12-23, CRL-T092, "Any certified signer"): a CRL that another certified key signed is that key's, whatever the issuer's certificate can disprove; narrowed to configured roots with PATH-013, PR #97, and, for a missing subjectKeyIdentifier, to self-issued intermediates with PATH-039, PR #539
+- **Decided by:** owner, PR #79: a CRL that cannot be shown to be another key's
+  and fails its signature is forged, the fail-closed reading; owner, PR #375
+  (2026-12-23, CRL-T092, "Any certified signer"): a CRL that another certified
+  key signed is that key's, whatever the issuer's certificate can disprove;
+  narrowed to configured roots with PATH-013, PR #97, and, for a missing
+  subjectKeyIdentifier, to self-issued intermediates with PATH-039, PR #539
 - **Pins:** diagnostics
 - **Sources:**
-  - OpenSSL `crypto/x509/v3_purp.c:1356-1358` (`X509_check_akid` compares key identifiers only when the issuer has one, so the check passes) and `crypto/x509/x509_vfy.c:2318-2321` (a signature that then fails is `CRL_SIGNATURE_FAILURE`); BoringSSL `v3_purp.cc:458-463`, `x509_vfy.cc:491-517` and `:753-761`. Both agree with rssig.
-  - Bouncy Castle `RFC3280CertPathUtilities.java:379-391` narrows candidate certificates by subjectKeyIdentifier and (`:1716-1719`) skips a CRL that fails to verify, then tries the next: it differs.
-  - A subjectKeyIdentifier that does not parse: OpenSSL (`v3_purp.c:771-773`) and BoringSSL (`v3_purp.cc:374-378`) mark the certificate invalid, which fails the path. So does rssig for a path certificate (PATH-013). A configured root's fails the path too, but only once the path's revocation, where it is checked, has passed, so here it reads as having none; with `--fetch-crls` the check before the first request, which has no revocation, can report it first (PATH-013, CRL-011).
-- **Unit tests:** `only_a_differing_key_identifier_sets_a_failed_crl_aside` in `engine/src/trust/revocation/tests.rs`.
-- **Note:** The owner kept rssig's rule, which OpenSSL and BoringSSL share: a CRL that cannot be shown to be another key's and fails its signature is forged, the fail-closed reading. Bouncy Castle's skip-and-try-the-next is looser: it tries other certificates for a CRL that names none, which rssig does not (CRL-007).
+  - OpenSSL `crypto/x509/v3_purp.c:1356-1358` (`X509_check_akid`) compares key
+    identifiers only when the issuer has one, and `x509_vfy.c:2318-2321` then
+    fails the signature; BoringSSL `v3_purp.cc:458-463`, `x509_vfy.cc:753-761`
+    too.
+  - Bouncy Castle `RFC3280CertPathUtilities.java:1716-1719` skips a CRL that
+    fails to verify and tries the next: it differs.
 
 ### CRL-043: A CRL naming another certificate by issuer and serial is set aside when its signature fails
 
-An authorityKeyIdentifier with authorityCertIssuer and authorityCertSerialNumber names the CRL signer's certificate. A CRL whose signature fails under the path's issuer key and whose authorityKeyIdentifier names no key identifier but another certificate (an issuer name, compared as in CRL-041, together with a serial that are not those of the issuer's certificate or of any configured root with the same key, name and constraints) is another certificate's CRL and is set aside, as one naming another key identifier is, unless that certificate is a certified signer of the issuer whose key signed it (CRL-007). RFC 5280 requires the two fields together, so an extension with only one names no certificate and is not judged; nor is one whose authorityCertIssuer holds no directoryName (only a URI or DNS name, say), which rssig cannot compare with a certificate's issuer. Such a CRL stays forged. A CRL that verifies under the path's issuer key is CRL-044's. The issuer name compares as CRL-041 compares names, as OpenSSL's `X509_check_akid` compares it (`crypto/x509/v3_purp.c:1381`; a mismatch drops the CRL, `crypto/x509/x509_vfy.c:1846-1848`), so an authorityCertIssuer that names the issuer's certificate only beyond ASCII (a non-ASCII space or a non-ASCII letter's case) names another certificate: such a CRL is set aside, not forged (a case pins that, supplied alone, it leaves revocation unknown), and with `--fetch-crls` a source may then be asked (CRL-018's case of the same CRL fetches and verifies). Before CRL-T127 the comparison folded Unicode, so such a CRL was forged (`invalid_crl_signature`).
+An authorityKeyIdentifier with authorityCertIssuer and authorityCertSerialNumber
+names the CRL signer's certificate. A CRL whose signature fails under the path's
+issuer key, and that names no key identifier but another certificate, is that
+certificate's and is set aside, as one naming another key identifier is
+(CRL-042), unless the certificate is a certified signer of the issuer whose key
+signed it (CRL-007). Another certificate is one whose issuer name, compared as
+in CRL-041, and serial are together not those of the issuer's certificate, nor
+of any configured root with the same key, name and constraints.
+
+An extension with only one of the two fields names no certificate, and one whose
+authorityCertIssuer holds no directoryName none that rssig can compare: such a
+CRL stays forged (`invalid_crl_signature`). One that verifies under the path's
+issuer key is CRL-044's.
 
 - **Status:** Decided
-- **Decided by:** owner, PR #79; owner, 2026-12-15 (CRL-T127, "5 A", in the Claude conversation, PR #293): the authorityCertIssuer compares by CRL-041's ASCII-only comparison
+- **Decided by:** owner, PR #79: the signature stays the authority, where
+  OpenSSL and BoringSSL would drop a CRL that verifies, and a CRL set aside this
+  way leaves no diagnostic, as one naming another key identifier leaves none;
+  owner, 2026-12-15 (CRL-T127, "5 A", in the Claude conversation, PR #293): the
+  authorityCertIssuer compares by CRL-041's ASCII-only comparison
 - **Pins:** diagnostics
 - **Sources:**
-  - RFC 5280 sections 4.2.1.1 and 5.2.1 ([rfc/rfc5280.txt](rfc/rfc5280.txt)): the extension "provides a means of identifying the public key corresponding to the private key used to sign a CRL", "based on either the key identifier ... or the issuer name and serial number", and "Conforming CRL issuers MUST use the key identifier method". It identifies a key, and one key can be certified more than once, so another serial alone does not show another key.
-  - OpenSSL `crypto/x509/v3_purp.c:1359-1383` compares the serial and the issuer name and returns `AKID_ISSUER_SERIAL_MISMATCH`, which excludes the CRL before its signature is read (`crypto/x509/x509_vfy.c:1846-1848`); BoringSSL `v3_purp.cc:464-484`, `x509_vfy.cc:652-656`. They exclude a CRL that would verify; rssig does not.
-  - Bouncy Castle `RFC3280CertPathUtilities.java:379-391` reads only the key identifier.
-- **Note:** Before this entry a CRL that failed under the issuer's key and named another serial or issuer was forged, and the result was `invalid_crl_signature`; now it is set aside and the certificate's status is unknown unless another CRL decides. Both reject. The owner kept the signature as the authority rather than follow OpenSSL and BoringSSL, which would drop a CRL that verifies; and kept no diagnostic for a CRL set aside this way, as none is left for one naming another key identifier.
+  - RFC 5280 sections 4.2.1.1 and 5.2.1 and appendix A.2: the two fields stand
+    together and identify a key. Written argument: a key can be certified more
+    than once, so another serial alone does not show another key.
+  - OpenSSL `crypto/x509/v3_purp.c:1359-1383` and `x509_vfy.c:1846-1848` exclude
+    the CRL before its signature is read, as BoringSSL does
+    (`v3_purp.cc:464-484`, `x509_vfy.cc:652-656`).
+  - Bouncy Castle `RFC3280CertPathUtilities.java:379-391` reads only the key
+    identifier.
 
 ### CRL-044: A CRL that verifies is used whatever its authorityKeyIdentifier names by issuer and serial
 
@@ -1008,29 +1179,62 @@ A CRL rssig's CRL reader rejects (CRL-056), where that rejection is what is repo
 
 ### CRL-058: Among equally new usable CRLs, one that does not name the issuer's key decides
 
-Usable CRLs of one issuer with the same thisUpdate are equally new, and which of them decides must not depend on the order they were loaded in (`--crl` arguments, or what a source returned). Among them, a CRL whose authorityKeyIdentifier does not name the issuer's key (it names none, or names a key this issuer cannot match) decides before one that does. On a self-issued rollover path this means that when any equally new usable CRL of either key names no key, the deciding CRL for that key does not name it and the path is `certificate_chain_invalid` (`ambiguous_issuer_keys`, CRL-008) in every order of the CRLs; it is accepted only when every equally new usable CRL of each key names that key, as in CRL-007's rollover cases with CRLs, where each key has one CRL and it names the key. A CRL that another key signed is told apart alike by whether it names, by key identifier, the key that signed it; where such a CRL decides on an ambiguous path, the status is instead what it is with no usable CRL (CRL-007). CRL-007 does not cover a key with an equally new CRL that does not name it; CRL-058 decides that case on the fail-closed side CRL-008 chose. Before, the first loaded decided, so the same CRLs verified in one order and were rejected in the other. The rule never accepts what any order rejected before; it rejects in both what one order accepted.
+Usable CRLs of one issuer with the same thisUpdate are equally new, and which
+decides does not depend on the order they were loaded in. Among them, a CRL
+whose authorityKeyIdentifier does not name the issuer's key (it names none, or
+one this issuer cannot match) decides before one that does. CRL-059 orders what
+is still tied.
+
+So a self-issued rollover path is accepted only when every equally new usable
+CRL of each key names that key; else it is `certificate_chain_invalid`
+(`ambiguous_issuer_keys`, CRL-008).
+
+A CRL that another key signed is told apart alike, by whether it names, by key
+identifier, the key that signed it. Where such a CRL decides on an ambiguous
+path, the status is what it is with no usable CRL (CRL-007).
 
 - **Status:** Observed
 - **Decided by:** —
 - **Pins:** acceptance
 - **Sources:**
-  - OpenSSL 3a3f1356 crypto/x509/x509_vfy.c:1801-1861 (get_crl_score), :1863-1919 (crl_akid_check, matching_crl_issuer_and_akid): a CRL that names the issuer's key and one that names none both get CRL_SCORE_AKID (X509_check_akid passes without an authorityKeyIdentifier), so they score alike; :1592-1650 (get_crl_sk, tie at :1614-1626): of equal score the newer lastUpdate wins and on equal lastUpdate the first in the list is kept. The list is ctx->crls in the order given and, only when none of them scores at least CRL_SCORE_VALID, the store's CRLs for the issuer name (x509_vfy.c:2220-2234, get_crl_delta; x509_lu.c:978-1010, X509_STORE_CTX_get1_crls); the store is sorted by x509_object_cmp (x509_lu.c:163-183), which compares CRLs by issuer name alone (x509_cmp.c:85-88, X509_CRL_cmp), so CRLs of one issuer sort as equals and their order is not defined by their content. OpenSSL has no content rule for the tie. Read, not run: for the cases that pin this entry, every CRL of one key verifies under it, and the CRL that names no key and the one that names the key score alike, so in both orders of those cases OpenSSL takes the first of each tie and accepts; with the unidentified CRL loaded before the root's identified one it picks a CRL that fails its signature check and rejects, as CRL-008 records.
-  - Bouncy Castle e03fee0b prov/src/main/java/org/bouncycastle/jce/provider/PKIXCRLUtil.java:22-46 (findCRLs gathers CRLs in a `HashSet`) and RFC3280CertPathUtilities.java:1617-1623 (checkCRL iterates it until a CRL covers every reason): the first in the set's iteration order decides. That order follows the hash of each CRL's encoding, so it is arbitrary and not a preference the library states; it accepts the cases that pin this entry, since a CRL that fails its signature check is skipped (:1716-1721, as CRL-008 records).
-  - Written argument: neither reference chooses by content, so rssig must choose, and chooses the fail-closed side CRL-008 chose for CRLs that name no key (PR #60, BoringSSL as the tiebreaker): a rollover path is accepted only when no equally new usable CRL leaves the key unidentified, so a CRL that does not name the key can never be hidden behind one that does by loading it second.
-- **Unit tests:** `the_tie_prefers_no_key_then_no_next_update_before_the_smaller_bytes` in `engine/src/trust/revocation/tests.rs`; two pairs of cases, each loading the CRLs in both orders, of a self-issued rollover where a CRL that names no key ties with one that names it, all four cases rejected as ambiguous (`certificate_chain_invalid`, `ambiguous_issuer_keys`): the second pair where the CRL that names no key (`path-rollover-padded.crl`) is the larger encoding, so a byte order alone fails them.
-- **Note:** decided without asking (AGENTS.md, "Ask the owner first", CRL-T101, a departure from references that reject less): the rule makes rssig reject in the order where it used to accept, and never the reverse, so no acceptance is loosened. For the pinned cases OpenSSL and Bouncy Castle accept in both orders (Sources), so rssig is stricter than both there, on CRL-008's fail-closed grounds, extended here: with a CRL that names no key beside the identified one, which CRL decides was the loader's choice, and an unidentified CRL must not be hidden behind an identified one. Choosing the CRL that names the key (OpenSSL's `CRL_SCORE_AKID` scoring would allow it) would have accepted in both orders; that loosens CRL-008's reading of "ambiguous" and was not taken without the owner. CRL-059 orders what CRL-058 leaves tied.
+  - Neither reference has a content rule for the tie: OpenSSL
+    `crypto/x509/x509_vfy.c:1614-1626` (`get_crl_sk`) keeps the first in its
+    list, and scores a CRL that names no key as one that names the issuer's
+    (`:1863-1919`); Bouncy Castle `PKIXCRLUtil.java:22-46` gathers CRLs in a
+    `HashSet`.
+  - Written argument: fail closed, as CRL-008 does. A CRL that names no key is
+    never hidden behind one that does by the order of loading. Both references
+    can accept such a path: rssig rejects more.
 
 ### CRL-059: Among equally new usable CRLs that agree on the issuer's key, the one without nextUpdate, then the smallest, decides
 
-When equally new usable CRLs (CRL-058) are alike in whether they name the issuer's key, the one without nextUpdate decides, and among those that remain the one whose DER encoding is the smallest byte string. This CRL is the one the warning `decided_without_next_update` names, in `crl_sha256` (CRL-069). Of equally new current, covering listings, the CRL a revocation error's `details.crl` names, and the one named when none of them revokes (every one a removeFromCRL listing beside another usable CRL), is the one with the smallest encoding alone, whatever its nextUpdate: listings are compared among CRLs that need not be usable, and the nextUpdate preference serves only the `decided_without_next_update` warning. A listing in the deciding CRL's own place is therefore named in every order of the CRLs. The error a certificate with no usable CRL reports (`details.crl` of `crl_expired`, `invalid_crl` and the like) names, of the CRLs whose failures rank equally (the rank that decides which failure is reported), the one with the smallest encoding alone, in every order of the CRLs (CRL-T102); the failure reported is that CRL's own, so when equally ranked CRLs fail for different reasons (`details.reason`, message and the failure's other details) those are the named CRL's, whatever the order. A higher ranked failure still decides before a smaller CRL.
+Of equally new usable CRLs that are alike in whether they name the issuer's key
+(CRL-058), the one without nextUpdate decides, and of those that remain the one
+whose DER encoding is the smallest byte string. The warning
+`decided_without_next_update` names it (CRL-069).
+
+An error names its CRL (`details.crl`) by the smallest encoding alone, whatever
+the nextUpdate and the order of the CRLs:
+
+- a revocation, of the equally new listings that count and revoke, or, where
+  none revokes (removeFromCRL listings that do not release, CRL-086), of those
+  that count;
+- a certificate with no usable CRL, of the CRLs whose failures rank equally. The
+  failure reported is that CRL's own, its reason, message and details included.
+  A higher ranked failure decides before a smaller CRL.
 
 - **Status:** Observed
 - **Decided by:** —
 - **Pins:** diagnostics
 - **Sources:**
-  - OpenSSL 3a3f1356 crypto/x509/x509_vfy.c:1614-1626 and Bouncy Castle e03fee0b RFC3280CertPathUtilities.java:1617-1623: as CRL-058, a tie is settled by list or set order, which is not a content rule; neither reference reports which CRL decided.
-  - Written argument: a CRL without nextUpdate is preferred because the warning exists to show where a result relied on a CRL that never expires (CRL-002); when an expiring CRL decides equally well, naming the one that never expires reports the reliance rather than hiding it. The byte order is arbitrary but total, so any two CRLs differ and the report never depends on load order. Which one is named does not change the status: the CRLs are equally new, and the revocation listings of all of them are counted in either case (CRL-016).
-- **Unit tests:** `equally_new_crls_are_chosen_by_content_not_by_order`, `the_tie_prefers_no_key_then_no_next_update_before_the_smaller_bytes` and `equally_new_remove_from_crl_listings_name_the_smallest`, `the_error_of_a_certificate_with_no_usable_crl_names_the_smallest` in `engine/src/trust/revocation/tests.rs`, `two_crls_are_compared_once_for_every_path_and_search` and `the_order_kept_of_two_crls_is_that_of_their_bytes` in `engine/src/trust/loaded_crl/tests/crl_scopes_read_once.rs`; cases, each in both orders, in which tied CRLs report the one without nextUpdate, once where it is the larger encoding (`crl-root-no-next-update-padded.crl` is larger than `good.crl`, so a byte order alone fails it), and one pair of cases for each rank of unusable CRL, in which the CRL with the smaller encoding is loaded first in one order and second in the other and is the one named: expired (`expired.crl`), not yet valid (`bad-crl-not-yet-valid.crl`), unusable (`crl-root-malformed-aki.crl`, its reason beside another reason of the rank), an unsupported signature (`crl-root-unsupported-signature-algorithm.crl`), an issuer without cRLSign (`path-root.crl`) and forged (`forged.crl`). `every_failure_rank_has_a_case_naming_the_smallest_crl_in_both_orders` in `engine/src/trust/revocation/tests.rs` fails when a rank constant is added, removed or moved without its pair (CRL-T107), and `crl_059_each_named_crl_of_a_rank_is_the_smaller_of_a_real_tie` in `tests/cli/crl_applicability.rs` when a case's pair, its named CRL or its tie stops holding (a fixture stops being the smaller one, or fails differently from its partner). The ranks share one code path (`fail` in `engine/src/trust/revocation.rs`); the certificate-points failure of `UNUSABLE` and the other failures of `REPLACEABLE` have no pair of their own, as the rank is what the path compares.
+  - OpenSSL and Bouncy Castle settle a tie by list or set order (CRL-058), and
+    neither reports which CRL decided.
+  - Written argument: the warning exists to show where a result relied on a CRL
+    that never expires (CRL-002), so the tie reports that reliance rather than
+    hides it. The byte order is arbitrary but total, so the report never depends
+    on the order of loading. The status does not change: the listings of all
+    equally new CRLs count either way (CRL-016).
+
 ### CRL-060: A CRL that repeats an extension is unusable
 
 A CRL whose `crlExtensions` list has two extensions with the same extnID, or one of whose entries has two entry extensions with the same extnID, is unusable, whatever the extension, its value and its critical flag: rssig's CRL reader (CRL-056) rejects it at the second occurrence, in the order it reads, as `invalid_crl` at `revocation` with `details.reason` `unsupported_or_malformed` and `details.failure` `repeated_extension` (CRL-057). The extnIDs are compared as the octets of their encoding, which compares them as OIDs: a CRL with an extnID in a non-shortest form, such as `55 1d 80 14` for 2.5.29.20, is refused when it is decoded, before the reader judges it (PATH-033), and a DER OID has one encoding. Here the reader rejects more than webpki 0.103.16 does, as it does for CRL-067 alone besides: webpki refuses a repeated issuingDistributionPoint, reasonCode or invalidityDate (CRL-056) and reads past a repeated cRLNumber, authorityKeyIdentifier or extension it does not know (rssig used the first authorityKeyIdentifier). Such a CRL is judged as any CRL the reader rejects (CRL-057): alone it is `invalid_crl`, which a source's CRL can replace (CRL-020), so a certificate such a CRL lists is no longer definitely revoked: with `--fetch-crls` a source's newer usable CRL that omits it decides and the file verifies, which it did not before; beside a usable CRL at least as old, its listing still counts (PR #60), as for any rejected CRL. A repeated authorityKeyIdentifier is still read, first occurrence only, to attribute the CRL before the reader's rejection is reported (CRL-T106).
@@ -1154,10 +1358,10 @@ A CRL whose crlExtensions hold no cRLNumber (2.5.29.20) is judged as any other C
 
 ### CRL-064: A CRL that lists one serial number more than once is usable
 
-A CRL whose revokedCertificates hold more than one entry for one serial number is judged as any other CRL: the repetition is no defect. A correctly signed, current CRL that covers the certificate and lists another serial twice is evidence of good status for a certificate it leaves out, and one that lists the certificate more than once is judged on its listing as any usable CRL is, so alone it revokes definitely, rather than as a replaceable `invalid_crl` (CRL-020), unless CRL-016 releases it or TIME-015 or TIME-017 keeps it valid. What the entries for one serial mean together is those entries' rule, not this one: each reads every entry for the serial, whatever their order (CRL-016 releases only when every entry carries removeFromCRL, TIME-015 and TIME-017 keep a certificate valid only when every entry qualifies), so entries that differ in reason or revocationDate are read on the side that revokes and reordering them changes nothing. An entry that names a certificate issuer (certificateIssuer, an indirect CRL's) is not read this way: rssig's CRL reader rejects any CRL that holds one (`indirect_crl`, CRL-056, CRL-057), so a serial repeated under two certificate issuers is never evidence of good status; how such a CRL's entries count beside a usable CRL is CRL-016's.
+A CRL whose revokedCertificates hold more than one entry for one serial number is judged as any other CRL: the repetition is no defect. A correctly signed, current CRL that covers the certificate and lists another serial twice is evidence of good status for a certificate it leaves out, and one that lists the certificate more than once is judged on its listing as any usable CRL is, so alone it revokes definitely, rather than as a replaceable `invalid_crl` (CRL-020), unless CRL-086 releases it or TIME-015 or TIME-017 keeps it valid. What the entries for one serial mean together is those entries' rule, not this one: each reads every entry for the serial, whatever their order (CRL-086 releases only when every entry carries removeFromCRL, TIME-015 and TIME-017 keep a certificate valid only when every entry qualifies), so entries that differ in reason or revocationDate are read on the side that revokes and reordering them changes nothing. An entry that names a certificate issuer (certificateIssuer, an indirect CRL's) is not read this way: rssig's CRL reader rejects any CRL that holds one (`indirect_crl`, CRL-056, CRL-057), so a serial repeated under two certificate issuers is never evidence of good status; how such a CRL's entries count beside a usable CRL is CRL-087's.
 
 - **Status:** Decided
-- **Decided by:** references agree (OpenSSL, Bouncy Castle; OpenSSL 3.0.13 run as a maintenance step), PR #311; webpki 0.103.16 agrees. The rule is the CRL's usability alone; reading every entry where entries differ is CRL-016's and TIME-015's, recorded there.
+- **Decided by:** references agree (OpenSSL, Bouncy Castle; OpenSSL 3.0.13 run as a maintenance step), PR #311; webpki 0.103.16 agrees. The rule is the CRL's usability alone; reading every entry where entries differ is CRL-086's and TIME-015's, recorded there.
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 section 5.1.2.6: "Otherwise, revoked certificates are listed by their serial numbers. Certificates revoked by the CA are uniquely identified by the certificate serial number." The sentence says what identifies a revoked certificate, and no requirement of the profile forbids listing it twice; section 6.3.3 (j), the processing a relying party performs, asks only whether "an entry is found that matches the certificate issuer and serial number". The CA/Browser Forum's TLS Baseline Requirements 2.3.2 (section 7.2.2, "revokedCertificates Component") set no such rule either.
@@ -1165,7 +1369,7 @@ A CRL whose revokedCertificates hold more than one entry for one serial number i
   - OpenSSL 3a3f1356 and 3.0.13 (glibc 2.39), `openssl verify -crl_check_all -attime 1800000000` of the test publisher certificate (from `good-countersignature.exe`) under `root.der`: with `crl-root-other-serial-listed-twice.crl`, OK; with `crl-root-signer-listed-twice.crl` and with `crl-root-signer-listed-twice-remove-from-crl-last.crl`, "error 23 at 0 depth lookup: certificate revoked"; with `crl-root-signer-listed-twice-remove-from-crl-first.crl`, OK, the removeFromCRL entry read first. On x509-limbo's `crl::structure::crl-duplicate-revoked-serial` (`-crl_check` and `-crl_check_all`, `-attime 1704067200`), OK.
   - Bouncy Castle bc-java e03fee0b prov/src/main/java/org/bouncycastle/jcajce/provider/asymmetric/x509/X509CRLImpl.java:327-344 (getRevokedCertificate) returns the first entry of the serial in the CRL's order, and prov/src/main/java/org/bouncycastle/jce/provider/CertPathValidatorUtilities.java:785-858 (getCertStatus, called by RFC3280CertPathUtilities.java:702-707, processCRLJ) reads that entry alone (an entry dated before the validation time takes effect whatever its reason, core/src/main/java/org/bouncycastle/asn1/x509/PKIXCRLValidator.java:344-352), and RFC3280CertPathUtilities.java:1706-1708 (checkCRL, step k) releases it when its reason is removeFromCRL; core/src/main/java/org/bouncycastle/asn1/x509/TBSCertList.java:278-286 enumerates the entries with no check for a repeat. Read, not run: it clears the signer with `crl-root-other-serial-listed-twice.crl`, releases it with `crl-root-signer-listed-twice-remove-from-crl-first.crl` and revokes it with the other two, as OpenSSL 3.0.13 did.
   - webpki 0.103.16 src/crl/types.rs:249-269 (`to_owned`) collects the entries into a map by serial, the last entry of a serial kept, and :315-324 (`find_serial`, borrowed) returns the first; src/crl/mod.rs:162-167 revokes on any entry, so a repeat changes nothing for it, and rssig's CRL reader, matched against it, admits the repeat as it does (CRL-056).
-  - Where entries for one serial differ, the references read one entry, chosen by an order that is not the CRL's statement (Bouncy Castle's the CRL's own order, OpenSSL's its sort's), so the same CRL releases or revokes by the order its CA wrote the entries in; rssig reads every entry, so it revokes whether the removeFromCRL entry comes first or last; CRL-016 records this as its departure from both for the removeFromCRL release, which both give when that entry comes first. TIME-015's and TIME-017's every-entry reading has no reference equivalent: neither reference discounts a listing by its date and reason.
+  - Where entries for one serial differ, the references read one entry, chosen by an order that is not the CRL's statement (Bouncy Castle's the CRL's own order, OpenSSL's its sort's), so the same CRL releases or revokes by the order its CA wrote the entries in; rssig reads every entry, so it revokes whether the removeFromCRL entry comes first or last; CRL-086 records this as its departure from both for the removeFromCRL release, which both give when that entry comes first. TIME-015's and TIME-017's every-entry reading has no reference equivalent: neither reference discounts a listing by its date and reason.
   - x509-limbo `crl::structure::crl-duplicate-revoked-serial` (corpus b12423782a88abead01141fa6582254e3eb49e74) expects such a CRL, listing another serial twice, to be rejected and cites a CA/Browser Forum issue ([triage](limbo.md#fail-open), class 2). rssig follows the references instead (decided without asking, CRL-T091, which keeps every verdict as it was): rejecting it would make every certificate of the issuer unverifiable for a repetition that states nothing new, and, as CRL-052 and CRL-060 do for their CRLs, would turn a definite revocation by such a CRL into a replaceable `invalid_crl`.
 - **Unit tests:** `crl_064_a_crl_that_lists_a_serial_twice_is_usable_and_reads_every_entry` in `tests/cli/crl_applicability.rs`; the row `one serial listed twice (CRL-064)` of `each_rule_reads_as_webpki_reads_it` in `engine/src/trust/rssig_crl/tests.rs`; `a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides` and `listed_after_signing_reads_every_reason_and_both_dates` in `engine/src/trust/revocation/tests.rs`, which read two entries for one serial; `time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice` in `tests/cli/validation_time.rs`, for TIME-015's and TIME-017's reading.
 
@@ -1189,22 +1393,33 @@ A result lists no CRL unless asked. Under `--include crls` (`Include::crls` in t
 
 ### CRL-066: A full CRL covers every revocation reason, whatever reasons the certificate's points carry
 
-A CRL without an issuingDistributionPoint (a full CRL) covers a certificate for every revocation reason: the reasons on the certificate's cRLDistributionPoints do not narrow it. A current, authenticated full CRL that does not list the certificate therefore clears it, `good` and not `revocation_unknown`, even when every point carries reasons that leave some out. CRL-014 puts a full CRL in scope whatever points the certificate lists; this entry says for which reasons it then counts. A partition matched only through a point with reasons covers no more than those and never decides alone, though its listing counts (CRL-010).
+A CRL without an issuingDistributionPoint (a full CRL) covers a certificate for
+every revocation reason: the reasons on the certificate's cRLDistributionPoints
+do not narrow it. A current, authenticated full CRL that does not list the
+certificate therefore clears it, even when every point carries reasons that
+leave some out. CRL-014 puts a full CRL in scope; this entry says for which
+reasons it then counts. A partition matched only through a point with reasons
+covers no more than those and never decides alone, though its listing counts
+(CRL-010).
 
 - **Status:** Observed
 - **Decided by:** —
 - **Pins:** acceptance
 - **Sources:**
-  - RFC 5280 section 5: "A full and complete CRL lists all unexpired certificates issued by a CA that have been revoked for any reason."
-  - RFC 5280 section 6.3.3 (d)(3) gives a CRL without onlySomeReasons, read for a point with reasons, only the point's reasons; the section's last paragraph (quoted in CRL-009) then reads the issuer's CRLs "not specified in a distribution point" under an assumed point without reasons. rssig counts a full CRL among them wherever it was published, since it names no point itself.
-  - Bouncy Castle e03fee0b prov/src/main/java/org/bouncycastle/jce/provider/RFC3280CertPathUtilities.java: `checkCRLs` reads each point (:1815), where `processCRLD` (:243-256, core PKIXCRLValidator.java:361-376 `intersectReasons`) takes the point's reasons for a full CRL; while some are left out it reads the CRLs again with an assumed point named after the issuer and without reasons (:1837-1860), which covers all; only reasons still left out are "Certificate status could not be determined" (:1892). pkix/src/main/java/org/bouncycastle/pkix/jcajce/X509RevocationChecker.java does the same (:798-868). Measured with the released 1.87, not the pinned commit, on generated certificates shaped as this entry's case and the Note's: both accept each unlisted one and revoke the listed one.
-  - OpenSSL 3a3f1356 crypto/x509: a CRL without an issuingDistributionPoint starts with every reason (x_crl.c:240), but `crl_crldp_check` keeps only those of the first point it takes (x509_vfy.c:2186); `check_cert_crl` asks for CRLs until every reason is covered (:1464), the same CRL adds none (`get_crl_score` :1853), so the next request finds no CRL and the result is X509_V_ERR_UNABLE_TO_GET_CRL (:1489). Measured with this commit and with 3.0.13 (`openssl verify -crl_check_all`, with and without `-extended_crl`): this entry's signer is "unable to get certificate CRL".
-- **Note:** a departure from OpenSSL, accepting more: with the full CRL alone, OpenSSL leaves the status open whenever the first point it takes carries some reasons only, even when a later point adds the rest or carries none, and accepts when that point carries no reasons or all of them (measured on generated certificates of each shape). rssig follows Bouncy Castle: the full CRL lists revocations for every reason, so what the point leaves out is not missing from the evidence. A certificate the full CRL lists is revoked by all three.
-- **Unit tests:** `crl_full_crl_covers_every_distribution_point_form` in `tests/cli/crl_applicability.rs`.
+  - RFC 5280 section 5: "A full and complete CRL lists all unexpired
+    certificates issued by a CA that have been revoked for any reason." Section
+    6.3.3 (d)(3) narrows a CRL to its point's reasons, but its last paragraph
+    (CRL-009) reads the issuer's other CRLs under an assumed point without
+    reasons. rssig counts a full CRL among them, since it names no point.
+  - Bouncy Castle `RFC3280CertPathUtilities.java:1837-1860` (`checkCRLs`) reads
+    the CRL again under that assumed point, which covers every reason: followed.
+  - OpenSSL `crypto/x509/x509_vfy.c:2186` (`crl_crldp_check`) keeps only the
+    reasons of the first point it takes, and `:1464-1489` then finds no CRL for
+    the rest (`X509_V_ERR_UNABLE_TO_GET_CRL`): rssig accepts more.
 
 ### CRL-067: A partition whose fields are out of order or repeated is unusable
 
-A CRL whose issuingDistributionPoint holds a field twice, or a field after one of a higher tag number, is unusable: rssig's CRL reader (CRL-056) rejects it as `invalid_crl` at `revocation` with `details.reason` `malformed_extensions`, after the reader's other rules for the extension, so a CRL another of them rejects keeps that reason (a repeated distributionPoint or onlySomeReasons is one). Such a CRL is judged as any CRL the reader rejects (CRL-057): alone it is `invalid_crl`, which a source's CRL can replace (CRL-020), and a listing in it still counts, beside a usable CRL at least as old, where its scope as x509-cert reads it covers the certificate (where x509-cert does not decode it, or a name in it, in a repeated field too, is no Unicode text, the point is malformed and no listing counts, CRL-013). The scope check of CRL-009 comes before the reader's rejection is reported, so a certificate that lists no point may be refused as `distribution_point_scope` instead. Where its point could not be read for a certificate that lists points, the report names `malformed_extensions` rather than `issuing_distribution_point`; and a partition set aside until now as one for another point or role is no longer set aside. What rested on such a CRL deciding goes with it, so some inputs a usable CRL rejected verify: with `--fetch-crls`, a source's newer usable CRL decides where such a CRL alone listed the signer; a removeFromCRL listing releases (CRL-016) where such a CRL, no newer, was the other usable one; and `ambiguous_issuer_keys` (CRL-008), judged on the CRLs that decide a found path, no longer arises from one. Only the extension's own fields are meant, not those inside a GeneralName.
+A CRL whose issuingDistributionPoint holds a field twice, or a field after one of a higher tag number, is unusable: rssig's CRL reader (CRL-056) rejects it as `invalid_crl` at `revocation` with `details.reason` `malformed_extensions`, after the reader's other rules for the extension, so a CRL another of them rejects keeps that reason (a repeated distributionPoint or onlySomeReasons is one). Such a CRL is judged as any CRL the reader rejects (CRL-057): alone it is `invalid_crl`, which a source's CRL can replace (CRL-020), and a listing in it still counts, beside a usable CRL at least as old, where its scope as x509-cert reads it covers the certificate (where x509-cert does not decode it, or a name in it, in a repeated field too, is no Unicode text, the point is malformed and no listing counts, CRL-013, CRL-085). The scope check of CRL-009 comes before the reader's rejection is reported, so a certificate that lists no point may be refused as `distribution_point_scope` instead. Where its point could not be read for a certificate that lists points, the report names `malformed_extensions` rather than `issuing_distribution_point`; and a partition set aside until now as one for another point or role is no longer set aside. What rested on such a CRL deciding goes with it, so some inputs a usable CRL rejected verify: with `--fetch-crls`, a source's newer usable CRL decides where such a CRL alone listed the signer; a removeFromCRL listing releases (CRL-086) where such a CRL, no newer, was the other usable one; and `ambiguous_issuer_keys` (CRL-008), judged on the CRLs that decide a found path, no longer arises from one. Only the extension's own fields are meant, not those inside a GeneralName.
 
 - **Status:** Decided
 - **Decided by:** owner, PR #365 (2026-12-23, in the Claude conversation, "why? if not authenticode need it, follow openssl and bc"); references agree
@@ -1219,16 +1434,33 @@ A CRL whose issuingDistributionPoint holds a field twice, or a field after one o
 
 ### CRL-068: A CRL whose signer is revoked is reported as such
 
-A CRL that another key of the certificate's issuer signed, whose certificate does not stand above the issuer on the path, is not used when that certificate, or one above it, is revoked and no path of its own that counts is good (CRL-007). Where nothing ranked above it decides, the certificate's failure is then `invalid_crl` at `revocation` with `details.reason` `crl_signer_revoked`, and not `revocation_unknown`, which would read as if no CRL had been supplied. It ranks with the failures a source's CRL can replace, so with `--fetch-crls` a source is asked as before (CRL-020). It never stands in for what the CRL gets without a signer: one that is forged (CRL-042) stays `invalid_crl_signature`, and one for other certificates stays set aside (CRL-013). A signer refused for any other reason (no path to the same root, expired, no status) leaves the CRL set aside and the status unknown: nothing shows that it was ever the issuer's. A signer whose search reached a limit, or that has no good path and one rejected for its policy tree (PATH-029), is LIMIT-011's.
+A CRL that another key of the certificate's issuer signed, whose certificate
+does not stand above the issuer on the path, is not used when that certificate,
+or one above it, is revoked and no path of its own that counts is good
+(CRL-007). Where nothing ranked above it decides, the certificate's failure is
+then `invalid_crl` at `revocation` with `details.reason` `crl_signer_revoked`.
+It ranks with the failures a source's CRL can replace, so with `--fetch-crls` a
+source is asked as before (CRL-020).
+
+It never stands in for what the CRL gets without a signer: a forged one
+(CRL-042) stays `invalid_crl_signature`, and one for other certificates stays
+set aside (CRL-013). A signer refused for any other reason (no path to the same
+root, expired, no status) leaves the CRL set aside and the status unknown:
+nothing shows that it was ever the issuer's. A signer whose search reached a
+limit, or that has no good path and one rejected for its policy tree (PATH-029),
+is LIMIT-011's.
 
 - **Status:** Observed
 - **Decided by:** —
 - **Pins:** diagnostics
 - **Sources:**
-  - NIST PKITS 4.4.21: the end entity's path fails because the certificate of the CRL-signing key is revoked.
-  - OpenSSL 3a3f1356 crypto/x509/x509_vfy.c:1927-1956 (`check_crl_path`) and :2298-2299 (`check_crl`): with extended CRL support the signer's own failure, `X509_V_ERR_CERT_REVOKED`, reaches the callback, and the CRL's is `X509_V_ERR_CRL_PATH_VALIDATION_ERROR`.
-  - Written argument: a revoked signer is a definite finding of the CRLs supplied, and telling the user that a status is unknown sends them looking for a CRL they gave.
-- **Unit tests:** `a_revoked_signer_is_reported_beside_what_the_crl_gets_without_one` in `engine/src/trust/revocation/tests.rs`; `a_crl_signer_revoked_on_one_path_and_unknown_on_another_is_reported_revoked` and `a_revoked_signers_crl_for_other_certificates_is_not_reported` in `engine/src/trust/crl_signer/tests.rs`.
+  - OpenSSL `crypto/x509/x509_vfy.c:1927-1956` (`check_crl_path`), `:2298-2299`
+    (`check_crl`): with extended CRL support the signer's
+    `X509_V_ERR_CERT_REVOKED` reaches the callback. NIST PKITS 4.4.21 has such a
+    file.
+  - Written argument: a revoked signer is a definite finding of the CRLs
+    supplied, and `revocation_unknown` would send the user looking for a CRL
+    they gave.
 
 ### CRL-069: A CRL without nextUpdate that decides a status is named in a warning
 
@@ -1302,7 +1534,7 @@ still not read before 1970, so it counts as newest and can only withhold a statu
 A CRL is usable though a reasonCode or an invalidityDate of any of its entries is
 marked critical. It clears a certificate it does not list, and its listing revokes
 as any usable CRL's does, so no source is asked for a newer one. The mark never
-helps the certificate: nothing in such a CRL is released (CRL-016) or discounted
+helps the certificate: nothing in such a CRL is released (CRL-086) or discounted
 (TIME-015, TIME-017). Any other critical entry extension makes the CRL unusable
 (CRL-056).
 
@@ -1412,7 +1644,7 @@ of 2^28 octets; what bounds the whole CRL holds
 clears, revokes and supersedes as any other, and every other rule of CRL-056
 holds, the 20 octets of a cRLNumber among them. A delta or an indirect CRL,
 unusable anyway, with a value of 65,535 octets or more beside its tbsCertList and
-list of entries keeps what it lists counting where CRL-016 would discount it
+list of entries keeps what it lists counting where CRL-087 would discount it
 (CRL-T171). A certificate keeps its own bound
 ([PATH-016](path.md#path-016-a-path-certificate-must-be-der-as-the-path-builder-reads-it)),
 and a serial number of at most 21 octets.
@@ -1427,7 +1659,7 @@ and a serial number of at most 21 octets.
     number (4.1.2.2: 20 octets).
   - OpenSSL 3a3f1356 `crypto/asn1/tasn_dec.c` bounds a value by what holds it,
     but for a name, of at most 1 MiB (`crypto/x509/x_name.c:24`, `:163`): rssig
-    departs, by the argument below, but for a directoryName it reads itself (CRL-013).
+    departs, by the argument below, but for a directoryName it reads itself (CRL-085).
   - Bouncy Castle e03fee0b
     `core/src/main/java/org/bouncycastle/asn1/StreamUtil.java:47-96`
     (`findLimit`) bounds it by the input's length.
@@ -1496,7 +1728,7 @@ signature algorithm that:
   not the issuer and has another key than the certificate the CRL is read for,
   whose key is not the configured root's;
 - lists it and is at least as new as the CRL that decides, or, listing it or
-  not, stands beside one that only releases it (CRL-016).
+  not, stands beside one that only releases it (CRL-086).
 
 Whether the named certificate signed that CRL does not matter.
 
@@ -1533,7 +1765,7 @@ Another certified key's CRL (CRL-007) is read as the issuer's own, but:
   Beside one it can only keep the certificate from clearing: by a current
   listing at least as new; by an older one, or one not current, where TIME-015
   says it stops a discount; and, listing it or not, by being current where the
-  deciding CRL only releases (CRL-016).
+  deciding CRL only releases (CRL-086).
 - Where it decides, a current, covering listing under the issuer's own key
   revokes however old. The certificate does not clear beside any other listing
   of that key, either, except in a CRL the reader admits that names a point,
@@ -1647,7 +1879,7 @@ certificate does not either. A full CRL alone asks for no name.
   - OpenSSL `crypto/x509/x509_vfy.c:34-38` (`MAX_DP_NAMES`), `:1407-1441`,
     `:2146-2200`. It asks before it checks a signature, so a forged partition
     fails there and not here. rssig also asks for CRLs OpenSSL drops earlier,
-    such as a delta CRL, and rejects more; not for one whose point CRL-013 calls
+    such as a delta CRL, and rejects more; not for one whose point CRL-085 calls
     malformed and OpenSSL reads, and accepts more.
   - Bouncy Castle `PKIXCRLValidator.java:118-137`: no cap.
 - **Unit tests:**
@@ -1832,3 +2064,134 @@ status it leaves unknown fails the file.
   `engine/src/tests/crl_signer_retrieval.rs`;
   `a_joined_claim_counts_in_the_last_verification_alone` in
   `engine/src/trust/revocation/tests.rs`.
+
+### CRL-085: Which issuingDistributionPoint is malformed
+
+A CRL whose issuingDistributionPoint is malformed covers no certificate
+(CRL-013). One x509-cert decodes is malformed only where a directoryName or
+nameRelativeToCRLIssuer in it is no Unicode text (PATH-040). Any other is read
+where OpenSSL reads it (CRL-010), but for:
+
+- octets after the value; a tag or length that is not DER; a BOOLEAN, INTEGER,
+  ENUMERATED, BIT STRING, NULL or OBJECT IDENTIFIER whose contents are not; a
+  UTCTime under 13 octets or GeneralizedTime under 15; a string that is no
+  Unicode text: also at any depth of an x400Address, an otherName's value or an
+  attribute's;
+- as either value, an EXTERNAL, EMBEDDED PDV or CHARACTER STRING with over five
+  constructed elements in one another;
+- a field repeated or out of order, or an onlySomeReasons over 16 bits;
+- an rfc822Name, dNSName or URI with an octet over 0x7F, an ediPartyName's
+  PrintableString outside its character set, an x400Address of no field, an RDN
+  of no attribute, a Name over 1 MiB.
+
+One malformed name leaves the point unread. Nothing else is checked: a SET's
+order, a time's form, a REAL, a string's characters, or the point's unused bits
+or written-out FALSE.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #375 (2026-12-23, CRL-T130, in the Claude
+  conversation, "Read the names (Recommended)": "Compare such names as OpenSSL
+  does. Accepts more: such a list alone can clear a certificate. Also rejects
+  more: its revocations count."): a scope is unread only when it is malformed; a
+  directoryName that is no Unicode text by the owner's answers in CRL-013
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 5.1: a CRL is DER. A reference that reads what is malformed
+    here can revoke or clear: rssig accepts or rejects more. Of names that are
+    no Unicode text, but for a BMPString of odd length, OpenSSL reads a relative
+    one (`crypto/x509/x_crl.c:252-260`) and Bouncy Castle any
+    (`ASN1BMPString.java:101-105`).
+- **Unit tests:** `a_malformed_name_leaves_the_value_unread`,
+  `a_malformed_point_is_not_read` and
+  `a_well_formed_name_is_read_beside_one_x509_cert_does_not_decode` in
+  `engine/src/trust/written_names/tests.rs`;
+  `an_extension_with_a_name_that_is_no_unicode_text_is_not_read` in
+  `engine/src/tests/set_order.rs`.
+
+### CRL-086: A removeFromCRL listing releases the certificate only in the one CRL that decides
+
+A usable CRL whose every entry for the serial has reasonCode removeFromCRL (8)
+releases the certificate, whose revocation status is then good, when:
+
+- no entry of the CRL, for any serial, carries a critical extension, the
+  reasonCode itself included (CRL-072);
+- no other CRL of the issuer, whichever of its keys signed it (CRL-007), is
+  usable for the certificate; and
+- no other CRL's listing counts beside it (CRL-005, CRL-016).
+
+Else the listing revokes as any other, unless a newer usable CRL decides
+(CRL-016); beside one that another key signed, where the issuer's key on the
+path signed this one, it revokes whatever their dates (CRL-079). The error names
+the newest counting listing that revokes, else the newest that counts; one
+TIME-015 or TIME-017 would have discounted only when no other revokes.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #143 / PR #150 (2026-12-01, in the Claude
+  conversation: release a certificate listed as removeFromCRL in the only CRL,
+  CRL-T078; keep rejecting removeFromCRL beside a usable CRL, CRL-T022), which
+  keeps the rule of PR #60; that a second entry for the serial that revokes
+  counts was decided without asking (CRL-T091, PR #311), since the entries'
+  order is not part of what the CRL states
+- **Pins:** acceptance
+- **Sources:**
+  - OpenSSL `crypto/x509/x509_vfy.c:2345-2346` (`cert_crl`), Bouncy Castle
+    `RFC3280CertPathUtilities.java:1706-1708` and RFC 5280 section 6.3.3 (k)
+    release. Section 5.3.1 allows the reason only in a delta CRL, which neither
+    reference checks.
+  - Each reads one CRL and one entry of it, so can release beside another CRL or
+    a revoking entry (OpenSSL `x509_vfy.c:1603-1633`, `x_crl.c:521-559`; Bouncy
+    Castle `RFC3280CertPathUtilities.java:1619`, `X509CRLImpl.java:327-344`):
+    rssig rejects more.
+  - A critical entry extension: OpenSSL `x_crl.c:198-201` and
+    `x509_vfy.c:2337-2339` fail the CRL; Bouncy Castle checks the matched entry
+    alone.
+- **Unit tests:**
+  `a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides` in
+  `engine/src/trust/revocation/tests.rs`.
+
+### CRL-087: A delta CRL's removeFromCRL and another CA's entry do not count beside the issuer's own CRL
+
+Where the deciding CRL is signed by the issuer's own key and does not list the
+certificate, two listings do not count: one in a delta CRL whose every entry for
+the serial has reasonCode removeFromCRL, and one in an indirect CRL (indirectCRL
+TRUE) whose every entry for it is another CA's. In a CRL that is both, each
+entry may be either.
+
+An entry is of the CA that its certificateIssuer names, else the last one before
+it, else of the CRL's issuer. It is another CA's when those names hold no
+directoryName that is the CRL's issuer by CRL-041 or as OpenSSL compares names.
+
+The listing counts all the same when the CRL has another defect, but for an
+issuingDistributionPoint that names no point:
+
+- a critical entry extension other than certificateIssuer;
+- a certificateIssuer without indirectCRL TRUE, or one on any entry that does
+  not read or holds no directoryName;
+- anything else CRL-005, CRL-052 or CRL-056 finds, or a value as long as CRL-076
+  names.
+
+Alone, a delta or an indirect CRL is `invalid_crl` (`delta_crl`,
+`indirect_crl`).
+
+- **Status:** Decided
+- **Decided by:** owner, 2026-12-01 (CRL-T006, PR #143: delegated to the
+  references where OpenSSL and Bouncy Castle agree), CRL-T076. Decided without
+  asking, each on the side that rejects more: the listing still counts beside a
+  deciding CRL that lists the certificate or that another key signed, as the
+  owner's answer is about a certificate a full CRL leaves good; a
+  certificateIssuer in a CRL that does not say it is indirect, which OpenSSL
+  refuses to load and Bouncy Castle ignores when it is not critical; and any
+  other critical entry extension, as for a release
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 5.3.3: whose an entry is.
+  - A delta CRL's: OpenSSL `crypto/x509/x509_vfy.c:1510-1511` skips the full CRL
+    when the delta says removeFromCRL; Bouncy Castle
+    `RFC3280CertPathUtilities.java:1706-1708` clears the status.
+  - Another CA's: OpenSSL `x509_vfy.c:1821` sets an indirect CRL aside,
+    `x_crl.c:495-517` passes over the entry and `:142-155` refuses one without
+    indirectCRL; Bouncy Castle `CertPathValidatorUtilities.java:803-810` looks
+    it up by issuer and serial.
+- **Unit tests:**
+  `a_listing_that_revokes_nothing_of_the_issuer_does_not_count_beside_a_full_crl`
+  in `engine/src/trust/revocation/tests.rs`.

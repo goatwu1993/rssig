@@ -252,7 +252,7 @@ fractional signing time compares as its whole second. An entry is read only
 for its revocationDate, one reasonCode and at most one invalidityDate, none
 of them critical; an entry with a repeated one, or with any other critical
 extension, revokes, and nothing in a CRL with a critical extension on any
-entry is discounted, as CRL-016 releases nothing from such a CRL. The listings are discounted only when every listing of the
+entry is discounted, as CRL-086 releases nothing from such a CRL. The listings are discounted only when every listing of the
 certificate that counts (in any current, covering, authenticated CRL, one that
 another certified key of the issuer signed included, [CRL-007](crl.md#crl-007-a-crl-may-be-signed-by-any-certified-key-of-the-certificates-issuer),
 whatever its age) qualifies and each such CRL is itself usable; then those

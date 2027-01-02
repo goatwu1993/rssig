@@ -939,7 +939,7 @@ path the `decided_without_next_update` entries before the
 `revoked_after_signing` ones, each kind in the order of the path's
 certificates, those with a `crl_signer_sha256` last of their kind. A failed signature has none, and a rejected file has the
 policy's two only. A listing that did not count and a release by
-removeFromCRL (CRL-016), a weak algorithm the policy permitted (ALG-001) and
+removeFromCRL (CRL-086), a weak algorithm the policy permitted (ALG-001) and
 nested signatures that were not examined are [log records](logging.md) and no
 warning (CLI-T022).
 
@@ -1173,7 +1173,7 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 A certificate that a delta CRL lists only as removeFromCRL, or an indirect CRL only in
 another CA's entry, was `ErrorCode::CertificateRevoked` beside a usable CRL that omits
 it. It is now good where the issuer's own key signed that CRL
-([CRL-016](crl.md#crl-016-a-listing-counts-only-from-a-current-crl-and-the-newest-decides)).
+([CRL-087](crl.md#crl-087-a-delta-crls-removefromcrl-and-another-cas-entry-do-not-count-beside-the-issuers-own-crl)).
 Alone, either CRL is `ErrorCode::InvalidCrl` as before. No API changes.
 
 #### A retrieved CRL whose issuer name holds a constructed string is held against its issuer
@@ -1226,7 +1226,8 @@ timestamp, reported as the warning `revoked_after_signing`, and removeFromCRL. B
 it a delta CRL's removeFromCRL and an indirect CRL's entry of another CA do not count,
 and another CRL's removeFromCRL at least as new, which released the certificate alone,
 now fails the file as `certificate_revoked`
-([CRL-016](crl.md#crl-016-a-listing-counts-only-from-a-current-crl-and-the-newest-decides)).
+([CRL-086](crl.md#crl-086-a-removefromcrl-listing-releases-the-certificate-only-in-the-one-crl-that-decides),
+[CRL-087](crl.md#crl-087-a-delta-crls-removefromcrl-and-another-cas-entry-do-not-count-beside-the-issuers-own-crl)).
 On a CA key rollover, such a CRL that names no key can be the one chosen, and the path
 is then `certificate_chain_invalid` (`ambiguous_issuer_keys`, CRL-008). For a
 certificate of the other role, or whose points for it all carry reasons, the error is
@@ -1267,7 +1268,7 @@ A CRL with one in any entry was used and is now `ErrorCode::InvalidCrl` with
 ([CRL-071](crl.md#crl-071-a-crls-dates-are-read-in-any-year)). A certificate it lists
 is no longer revoked by it for good: with retrieval a newer CRL may decide. Nor does
 it keep a removeFromCRL listing in another CRL from releasing a certificate
-([CRL-016](crl.md#crl-016-a-listing-counts-only-from-a-current-crl-and-the-newest-decides)).
+([CRL-086](crl.md#crl-086-a-removefromcrl-listing-releases-the-certificate-only-in-the-one-crl-that-decides)).
 
 #### A configured root that repeats an extension fails the path
 
@@ -2047,7 +2048,7 @@ it is evidence of good status, revokes what it lists (`certificate_revoked`) and
 as the newest usable CRL, decides over an older one; for a certificate that
 lists other points only, the error is `revocation_unknown`. A certificate that
 such a CRL can decide is no longer released by a removeFromCRL listing in
-another CRL at least as new (CRL-016), and is then `certificate_revoked`. On a
+another CRL at least as new (CRL-086), and is then `certificate_revoked`. On a
 CA key rollover, such a CRL that names no key in an authorityKeyIdentifier can
 be the one chosen, and the path is then `certificate_chain_invalid`
 (`ambiguous_issuer_keys`, CRL-008).
@@ -2061,7 +2062,7 @@ No API changes.
 The names of a CRL's issuingDistributionPoint and of a certificate's
 issuerAltName are read when they hold a form the decoder does not read, such as
 an x400Address or a name with a UniversalString, and compared as OpenSSL compares
-them (CRL-010, CRL-013, CRL-T130). Before, a CRL with such a name was read as
+them (CRL-010, CRL-085, CRL-T130). Before, a CRL with such a name was read as
 covering no certificate: alone it was `invalid_crl` at `revocation`
 (`details.reason` `issuing_distribution_point`, or `distribution_point_scope`
 for a certificate that lists no points), and beside a full CRL its listing was
@@ -2389,7 +2390,7 @@ CRL-T092). So a file whose status only such a CRL gives verifies, where it was
 another unusable CRL gave), and one that such a CRL lists fails with `ErrorCode::CertificateRevoked`, where it could verify beside
 a CRL of the issuer's own key that is no newer; so does one that the issuer's
 own CRL lists only for reason `removeFromCRL`, beside any such usable CRL
-(CRL-016). Two failures are new, both under existing
+(CRL-086). Two failures are new, both under existing
 codes: `ErrorCode::InvalidCrl` with `details.reason` `crl_signer_revoked`
 (CRL-068), and `ErrorCode::ResourceLimitExceeded` with `details.resource`
 `crl_signers` when one path search would make a ninth try of such a
@@ -2979,7 +2980,7 @@ A correctly signed, in-scope CRL without nextUpdate was `invalid_crl` with
 now current, supplied or retrieved, so it clears the certificates it covers
 and a file that failed only for it verifies (CRL-002, CRL-T098). Being
 usable, it also keeps a newer CRL's removeFromCRL listing from releasing the
-certificate (CRL-016), so that pair, which verified, is now
+certificate (CRL-086), so that pair, which verified, is now
 `certificate_revoked`; beside it an expired CRL's listing, newer or older,
 does not count (CRL-016), so that pair, which was `invalid_crl`, verifies.
 The reason

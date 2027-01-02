@@ -310,7 +310,7 @@ fn a_well_formed_name_is_read_beside_one_x509_cert_does_not_decode() {
     }
 }
 
-/// CRL-013: a malformed name is not read, nor any beside it; whether OpenSSL
+/// CRL-085: a malformed name is not read, nor any beside it; whether OpenSSL
 /// refuses it or reads what its type forbids.
 #[test]
 fn a_malformed_name_leaves_the_value_unread() {
@@ -466,7 +466,7 @@ fn a_malformed_name_leaves_the_value_unread() {
     assert!(whole(&of(most)) && !whole(&of(most + 1)));
 }
 
-/// CRL-013, CRL-067: what is malformed around the names.
+/// CRL-085, CRL-067: what is malformed around the names.
 #[test]
 fn a_malformed_point_is_not_read() {
     let issuer = forge::name("X");

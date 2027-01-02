@@ -8,7 +8,7 @@ Task detail for **CLI-T022**.
 goal: Each fact that qualifies an accepted signature and that only a log record says today is a warning of the result.
 facts:
   - fact: a listing that was not counted, and a release by removeFromCRL, are log records only
-    source: "`warn_ignored_listings`, `engine/src/trust/path_check.rs`; CRL-016"
+    source: "`warn_ignored_listings`, `engine/src/trust/path_check.rs`; CRL-013, CRL-016, CRL-086, CRL-087"
     reason: each would be a signature's warning, with the certificate and, on a CRL signer's own path, the signer
   - fact: a weak algorithm permitted is a log record only
     source: "`logged`, `engine/src/verify/mod.rs`; ALG-001"
