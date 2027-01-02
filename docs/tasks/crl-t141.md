@@ -8,7 +8,7 @@ Task detail for **CRL-T141**.
 goal: Each limit of CRL retrieval is a reference's figure or a stated departure, by the owner's answer.
 facts:
   - fact: "the engine keeps 64 CRLs and 32 MiB of roots and CRLs, takes a body of 8 MiB, 64 entries a response and points of 2,048 octets"
-    source: LIMIT-002, CRL-039, CRL-045 and CRL-046
+    source: LIMIT-002, CRL-093, CRL-045 and CRL-046
     reason: neither reference caps a store or a response
   - fact: "`HttpCrlSource` makes 64 requests of 64 URLs, 16 points a certificate and 16 HTTP requests"
     source: "`src/crl.rs`"
@@ -23,7 +23,7 @@ facts:
     source: LIMIT-012
     reason: the count of 64 no longer bounds that work
 change:
-  - LIMIT-002, CRL-039, CRL-045 and CRL-046, `engine/src/retrieval.rs` and `src/crl.rs`
+  - LIMIT-002, CRL-092, CRL-093, CRL-045 and CRL-046, `engine/src/retrieval.rs` and `src/crl.rs`
 done_when:
   - the owner's answers are in those entries
   - "a test shows whether, under `any`, a rule that rejects a signature before its path search spares an allowance, so that another passes where it failed"

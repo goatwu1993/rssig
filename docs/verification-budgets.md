@@ -410,7 +410,7 @@ error that grew with a certificate would hold it many times over. An error there
    name, ten of two names of 1 MiB; PE, MSI, MSIX, a bundle and RDP; and nine kinds of failure.
 2. **Once it returns**, its failures hold of certificates, purposes and CRLs the DER of each certificate they name, once for the
    signature that carries it, and in `details`, for each failure and once more for the file's error, at most 8 KiB of JSON for each entry that
-   names a certificate, 18 KiB of a CRL (CRL-065) and 16 KiB of purposes (PATH-026), and those purposes again in the message, its copy in `detail` and the cause.
+   names a certificate, 18 KiB of a CRL (CRL-098) and 16 KiB of purposes (PATH-026), and those purposes again in the message, its copy in `detail` and the cause.
    With the at most 102 entries of one path search (PATH-042) a failure takes 850 KiB of JSON, and the 64 that LIMIT-003 allows with the file's error, which repeats one, 54.0 MiB,
    by arithmetic; an RDP file's one failure, which may merge the lists of three searches, 2.4 MiB, twice. These are sizes of `details` written as
    JSON, not of memory: what the values take in memory can be more, and the first sentence covers it.

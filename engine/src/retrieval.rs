@@ -2403,7 +2403,7 @@ mod tests {
     fn a_failure_under_an_unhygienic_spelling_is_recorded_for_each_certificate_under_the_point() {
         // The source names the point with a trailing space: the URL is not
         // recorded as given, but the source's failure is, under the point as
-        // listed, for every certificate it was offered for (CRL-055).
+        // listed, for every certificate it was offered for (CRL-051, CRL-055).
         struct Spaced;
         impl CrlSource for Spaced {
             fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
@@ -3285,6 +3285,7 @@ mod tests {
             ]
         );
     }
+    /// CRL-047: an abort naming no URL answers every point left.
     #[test]
     fn the_first_of_two_aborts_without_a_url_answers_the_points() {
         // Another URL-less abort stops the first answering the points only
@@ -3534,6 +3535,7 @@ mod tests {
         let from_old: CrlRetrievalReport = serde_json::from_value(old).unwrap();
         assert_eq!(serde_json::to_value(&from_old).unwrap(), json);
     }
+    /// CRL-047: the points an abort left are recorded as not tried.
     #[test]
     fn points_not_tried_after_an_abort_stay_in_the_report() {
         use CrlSourceErrorKind::*;
@@ -4462,6 +4464,7 @@ mod tests {
         ask(&mut state, "b", &b, &mut source);
         assert_eq!(source.0, [2, 2]);
     }
+    /// CRL-033: once each.
     #[test]
     fn a_source_is_asked_about_each_certificate_at_most_once_in_a_verification() {
         // The engine keeps no total of requests (CRL-039); what bounds them
@@ -4547,6 +4550,7 @@ mod tests {
             assert_eq!(source.begun, round);
         }
     }
+    /// CRL-047: an abort naming no URL decides the points left.
     #[test]
     fn points_left_after_an_abort_among_url_less_failures_are_not_tried() {
         struct Source;
@@ -4574,6 +4578,7 @@ mod tests {
             [ErrorCode::CrlFetchAborted, ErrorCode::CrlFetchAborted]
         );
     }
+    /// CRL-047: the others are the other failures'.
     #[test]
     fn an_abort_naming_one_point_does_not_relabel_the_others() {
         struct Source;
@@ -4637,6 +4642,7 @@ mod tests {
         };
         assert_eq!(reports.len(), 1);
     }
+    /// CRL-051: it is so for the certificate it was left for.
     #[test]
     fn a_point_one_certificates_answer_left_unused_is_reported_as_not_used() {
         // Certificate A is answered by its issuer's CRL without a URL and
@@ -4988,6 +4994,18 @@ mod tests {
             response.crls[0].final_url.as_deref(),
             Some("http://cdn.example.invalid/p.crl")
         );
+        // Another spelling of the point, or a URL unfit to record, is no
+        // target.
+        for other in [
+            "HTTP://crl.example.invalid/p-0.crl",
+            "http://mirror.example.invalid/p.crl\t",
+        ] {
+            let response = fetch_each(&CrlRequest::new(b"", b"", &points[..1], 100), |_, _| {
+                Ok(SourcedCrl::new(vec![0; 4]).with_url(other))
+            });
+            assert_eq!(response.crls[0].url.as_deref(), Some(points[0].as_str()));
+            assert_eq!(response.crls[0].final_url, None, "{other:?}");
+        }
     }
     #[test]
     fn a_credentialed_spelling_of_a_point_is_outside_the_request() {
@@ -5644,6 +5662,32 @@ mod tests {
             state.report.failures
         );
     }
+    /// An answer by certificate decides the points only where nothing aborted.
+    #[test]
+    fn a_failure_beside_an_answer_by_certificate_and_an_abort_answers_the_points_left() {
+        let crl = || SourcedCrl::new(include_bytes!("../../tests/fixtures/good.crl").to_vec());
+        let failed = || CrlSourceError::new(CrlSourceErrorKind::Failed, "mirror down");
+        let abort = || CrlSourceError::new(CrlSourceErrorKind::Abort, "spent");
+        let [own0, own1] = [point("own", 0), point("own", 1)];
+        let (down, spent) = (ErrorCode::CrlFetchFailed, ErrorCode::CrlFetchAborted);
+        for (failures, expected) in [
+            (
+                vec![abort()],
+                [(own0.clone(), spent), (own1.clone(), spent)],
+            ),
+            (
+                vec![failed(), abort().with_url(own0.clone().unwrap())],
+                [(own0.clone(), spent), (own1.clone(), down)],
+            ),
+        ] {
+            let store = store();
+            let budget = Budget::default();
+            let mut state = Retrieval::new(&store, &budget);
+            let mut source = Scripted(vec![crl()], failures);
+            ask(&mut state, "a", &signer_with_points("own", 2), &mut source);
+            assert_eq!(entries(&state), expected);
+        }
+    }
     #[test]
     fn a_failure_beside_an_answer_by_certificate_is_not_about_the_points() {
         // The issuer's full CRL, naming no URL, plus a failure naming none:
@@ -5775,6 +5819,7 @@ mod tests {
                 .is_none()
         );
     }
+    /// CRL-045: a good body after it still answers.
     #[test]
     fn an_oversized_body_does_not_count_against_the_bodies_after_it() {
         struct Two;
@@ -6329,6 +6374,7 @@ mod tests {
             ]
         );
     }
+    /// CRL-047: nothing is asked after an abort.
     #[test]
     fn abort_stops_every_further_request() {
         use CrlSourceErrorKind::*;
@@ -6362,6 +6408,7 @@ mod tests {
         assert_eq!(state.report.failures[1].source_error, Some(Abort));
         assert_eq!(state.report.failures[2].source_error, None);
     }
+    /// CRL-047: what the result is after an abort.
     #[test]
     fn the_result_tells_an_aborted_source_from_missing_evidence() {
         use CrlSourceErrorKind::*;

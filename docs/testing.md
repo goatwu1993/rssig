@@ -2088,7 +2088,7 @@ All of these run on `crl-chain-shared-crl-dp.exe`. A
 URL that went stale or was mistyped therefore cannot turn a case about the point
 into one about a URL outside the request; the engine's handling of one outside it
 is unit-tested
-(the tests CRL-055 lists, among them
+(the tests CRL-096 lists, among them
 `a_whole_request_error_naming_a_foreign_url_is_not_attributed_to_the_certificate`).
 
 The runner also fails a case whose `pad_to` would cut its file, and a case with an
@@ -2133,7 +2133,7 @@ shared result code, each pins its own entry's part:
 - `crl-049-a-body-that-is-not-a-crl-is-recorded-for-the-point-it-left`,
   `crl-049-an-over-cap-body-is-recorded-for-the-point-it-left` and
   `crl-049-a-body-past-the-retained-crl-cap-is-recorded-for-the-point-it-left`
-  (CRL-049: a refused body naming no URL is recorded for the point it left,
+  (CRL-094: a refused body naming no URL is recorded for the point it left,
   with the point's URL, and the point has no other entry)
 - `crl-048-a-body-that-is-not-a-crl-is-never-evidence`
 - `crl-048-a-crl-of-another-issuer-is-never-evidence`
@@ -2146,7 +2146,7 @@ shared result code, each pins its own entry's part:
 - `crl-045-body-over-the-size-cap-is-no-answer` (a body over
   the 8 MiB cap is no answer, so the result is `revocation_unknown` with no
   artifact; `crl-049-an-over-cap-body-is-recorded-for-the-point-it-left`
-  pins its failure under the point, CRL-049)
+  pins its failure under the point, CRL-094)
 - `crl-046-an-over-cap-body-reports-the-cap-it-hit` (CRL-046: the cap it hit,
   `limit`, `requested` and `used`, recorded for the point it left)
 - `crl-070-a-spent-byte-allowance-leaves-the-point-not-tried` and
@@ -2229,10 +2229,10 @@ Named tests in `tests/cli/crl_fetch.rs` check what the cases leave out:
   `rssig_engine::retrieval::MAX_RETAINED_CRLS`.
 - `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target`:
   a body naming no URL, whose source reported a redirect target, serialized
-  without `url` or `final_url` (CRL-055), which no case can express: a
+  without `url` or `final_url` (CRL-097), which no case can express: a
   scripted body has no `final_url`.
 
-A refused body naming no URL is recorded for the point it left, in CRL-049's
+A refused body naming no URL is recorded for the point it left, in CRL-094's
 order (since CRL-T054; before it, once without a URL and the point as
 `crl_fetch_failed`), so the cases
 `crl-049-a-body-that-is-not-a-crl-is-recorded-for-the-point-it-left`,
@@ -2246,7 +2246,7 @@ and issuer certificate list one point. The built-in source's deadline and
 byte cap are not expressible in a case, because they need real HTTP, which a
 case never makes. The built-in source's are
 unit-tested without a network in `src/crl.rs`, which stays their
-place. So is its DNS timeout (CRL-039, CRL-T015): the tests drive a lookup
+place. So is its DNS timeout (CRL-091, CRL-T015): the tests drive a lookup
 that never answers and a clock set to a chosen point of the 30 seconds, so
 they start no thread and wait for no time, and a test fails if the source stops
 being `Sync`.
@@ -2478,7 +2478,7 @@ them through the CLI, or, where noted, no case pins them yet:
   `retrieval::tests::points_left_when_the_byte_allowance_is_spent_are_not_tried`
   covers several.
 - The redirect target of a body naming no URL, withheld whether it is outside
-  the request or one of its points (CRL-055): no case pins it, since a
+  the request or one of its points (CRL-097): no case pins it, since a
   scripted body has no `final_url`;
   `retrieval::tests::a_body_naming_no_url_is_recorded_without_its_redirect_target`
   covers both.

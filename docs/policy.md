@@ -627,7 +627,7 @@ never masks an earlier cryptographic one.
   its packages' together
   ([APPX-014](appx-decisions.md#appx-014-a-bundles-signature-parts-expand-to-at-most-4-mib-together)). What a failure
   holds of a CRL is
-  [CRL-065](crl.md#crl-065-a-result-lists-no-crl-unless-asked-and-then-each-crl-its-trust-store-held-once-by-sha-256-and-pem)'s.
+  [CRL-098](crl.md#crl-098-an-error-names-a-crl-by-its-sha-256-issuer-and-dates)'s and [CRL-099](crl.md#crl-099-a-revocation-error-lists-the-first-16-entries-that-list-the-certificate)'s.
 
 ### POLICY-004: A signature's failure comes with the signatures checked so far, and a fatal error with none
 

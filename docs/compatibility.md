@@ -195,7 +195,7 @@ The minimum supported Rust version stays 1.89.
 - An extension id of more than 64 octets in `details.extension` is `{length, sha256}`
   (LIMIT-013).
   An extension of a CRL entry whose id is over 39 octets has `oid_length` and
-  `oid_sha256`, and no `oid` (CRL-065).
+  `oid_sha256`, and no `oid` (CRL-099).
 - `details.reason` has the new value `empty_issuer_name` (PATH-050).
   `repeated_extension` is also given for a configured root (PATH-014), and
   `malformed_extension` for a timestamp's subjectAltName (TSA-008).
@@ -427,7 +427,7 @@ and [errors](library.md#an-error-names-a-crl-by-four-fields-and-gives-its-certif
   - a file refused only by a removed counter (LIMIT-003), or by a report limit
     that the shorter result now fits (LIMIT-007);
   - a path found after 200,000 to 262,144 issuers tried (LIMIT-001);
-  - a file after one whose DNS lookup hung under `--fetch-crls` (CRL-039).
+  - a file after one whose DNS lookup hung under `--fetch-crls` (CRL-091).
 
 **Verdicts, rejected that was accepted.**
 

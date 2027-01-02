@@ -837,7 +837,7 @@ spares no work that a limit counts and an earlier failure stays the error, but
 before a CRL source is asked (CRL-011); the signer comes before its timestamp's. Which
 certificate a signingCertificate names is checked in an RFC 3161 token's signer
 alone ([TSA-011](tsa.md#tsa-011-an-rfc-3161-tokens-signer-signs-a-signing-certificate-that-names-it-first)). A file refused only for
-size (LIMIT-007), or because an earlier one closed a CRL source they share (CRL-039),
+size (LIMIT-007), or because an earlier one closed a CRL source they share (CRL-091),
 can pass where this rule refuses a signature or file.
 
 - **Status:** Decided
