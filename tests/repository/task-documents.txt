@@ -24,15 +24,8 @@ crl-t046.md 189
 crl-t087.md 272
 doc-t012.md 213
 doc-t033.md 271
-doc-t036.md 481
-doc-t037.md 242
 doc-t044.md 855
-doc-t046.md 314
-doc-t048.md 1395
-doc-t049.md 1127
-doc-t050.md 594
 doc-t054.md 76
-doc-t058.md 1173
 lib-t033.md 276
 lib-t034.md 159
 limit-t058.md 968
@@ -50,6 +43,4 @@ pe-t004.md 316
 policy-t011.md 336
 test-t029.md 196
 test-t036.md 166
-test-t063.md 594
 test-t064.md 334
-tsa-t015.md 142

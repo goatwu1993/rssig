@@ -5158,8 +5158,7 @@ mod tests {
         }
         // A withheld spelling of the body's own point as its target is no
         // redirect: `final_url` is recorded as `url` is. A clean target is
-        // kept as given (whether a clean respelling of the point is a
-        // redirect is CRL-T082's).
+        // kept as given, a clean respelling of the point too.
         let upper = own0.replace("crl.example.invalid", "CRL.EXAMPLE.INVALID");
         for (body_url, target, recorded) in [
             (

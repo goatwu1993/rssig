@@ -26,10 +26,10 @@ Microsoft documents no rule for how a verifier reads a root or a CRL file (Windo
 
 ## Order
 
-Entries are numbered from most to least important, in the tiers of [CRL decisions](crl.md#order): fail-open, availability, result diagnostics; within a tier, Decided entries come before Observed ones. A new entry takes the next free number, whatever its tier.
+Entries are numbered from most to least important, in the tiers of [CRL decisions](crl.md#order): fail-open, availability, result diagnostics. A new entry takes the next free number, whatever its tier.
 
 1. **Fail-open:** a broken rule would load part of a bad input, ignore input, trust a root the builder cannot read, or run on a source that supplied nothing: TRUST-001 to TRUST-005.
-2. **Availability:** a broken rule would refuse a root or CRL file that is valid: TRUST-009 (Decided), TRUST-006 and TRUST-007.
+2. **Availability:** a broken rule would refuse a root or CRL file that is valid: TRUST-006, TRUST-007 and TRUST-009.
 3. **Result diagnostics:** the error a caller matches; both outcomes reject: TRUST-008.
 
 ## Index

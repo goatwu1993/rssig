@@ -10,4 +10,5 @@ title and checkbox. Every file named is under `docs/`.
 - Keep, move or delete: comparison.md (research nothing else holds),
   coverage-inventory.md, mismatch-fixtures.md, parser-bounds.md.
 - Stale: "`PATH-001` to `PATH-013`" in certificate-paths.md, "INTEROP backlog"
-  in coverage-inventory.md.
+  in coverage-inventory.md, the counts of fixtures, cases and tests in
+  validation-time.md.

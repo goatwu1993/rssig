@@ -43,8 +43,7 @@ key covers is in [Format indexes](decisions.md#format-indexes).
 ## Order
 
 Entries are numbered from most to least important, in the tiers used by
-[CRL decisions](crl.md#order); within a tier, Decided entries come before
-Observed ones. A new entry takes the next free number.
+[CRL decisions](crl.md#order). A new entry takes the next free number.
 
 1. **Fail-open:** a broken rule could accept a cabinet with bytes the
    signature does not cover, or a layout outside the supported profile.
@@ -191,9 +190,8 @@ hash it.
   layout it can account for whole. Open tasks may change parts of it: CAB-T002
   (jsign's signature beside a per-folder reserve, an owner question), CAB-T004
   (a larger reserve that is all zero, as makecab leaves for a signer, is
-  `invalid_cab` here and unsigned to jsign and relic), CAB-T007 (a case for the
-  continuation markers) and CAB-T008 (cases for the checks only the unit tests
-  hold). One of the walk's rejections once accepted a file: until CAB-T005 a
+  `invalid_cab` here and unsigned to jsign and relic) and CAB-T008 (cases for
+  the checks only the unit tests hold). One of the walk's rejections once accepted a file: until CAB-T005 a
   continuation marker passed as an index in a cabinet of 0xFFFE or more folders.
 
 ### CAB-004: The signed content must name the CAB data type

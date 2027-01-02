@@ -51,8 +51,7 @@ key covers is in [Format indexes](decisions.md#format-indexes).
 ## Order
 
 Entries are numbered from most to least important, in the tiers used by
-[CRL decisions](crl.md#order); within a tier, Decided entries come before
-Observed ones. A new entry takes the next free number.
+[CRL decisions](crl.md#order). A new entry takes the next free number.
 
 1. **Fail-open:** a broken rule could accept settings the signature does not
    cover, or a signer or signature outside the supported profile.

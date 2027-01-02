@@ -12,7 +12,7 @@ the reasons.
   (`the_harness_version_is_the_history_pages_last`). A rebase that finds the
   number taken takes the next.
 - A change to another document's rule, such as testing.md "Measured figures",
-  raises none (DOC-T046 holds this open).
+  raises none.
 - A pull request that builds an answer listed under the history's "Answered,
   not yet on main" removes that row.
 

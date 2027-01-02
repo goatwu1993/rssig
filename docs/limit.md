@@ -26,7 +26,7 @@ The count of reports, nesting depth, host input and report size, batch counts, t
 
 ## Order
 
-Entries are numbered from most to least important, in the tiers of [CRL decisions](crl.md#order): fail-open, availability, result diagnostics; within a tier, Decided entries come before Observed ones. LIMIT-001 predates the order: it keeps its number and is listed first of its tier, though the fail-open entries take the numbers after it. A new entry takes the next free number, whatever its tier.
+Entries are numbered from most to least important, in the tiers of [CRL decisions](crl.md#order): fail-open, availability, result diagnostics. LIMIT-001 predates the order: it keeps its number and is listed first of its tier, though the fail-open entries take the numbers after it. A new entry takes the next free number, whatever its tier.
 
 1. **Fail-open:** a broken rule would verify a file with a signature unchecked, or drop revocation evidence without a failure: LIMIT-002 to LIMIT-004.
 2. **Availability:** a broken rule would refuse a file or input that is valid, or let work run on without a bound: LIMIT-001, LIMIT-005 to LIMIT-008, LIMIT-011 and LIMIT-012.
@@ -64,7 +64,7 @@ The engine never takes the CRLs of a verification's store, supplied and fetched 
   - Written argument: a fetched body is the source's and the number a source can add is not bounded by the certificates in the file, so the store is bounded where bodies join it; refusing the whole body, not loading part of it, keeps one body one outcome (the same whole-or-nothing as TRUST-001, for a retrieved body). The cap equals the CLI's for supplied CRLs (LIMIT-006) so that the store a CLI run builds never exceeds it.
   - OpenSSL 3a3f1356 keeps no cap on CRLs: `get_crl_sk` scores every CRL it is given (`crypto/x509/x509_vfy.c:1603`). bc-java e03fee0b `CrlCache.java:182` to `192` (`getCrls`) generates every CRL of a body, with no count. rssig refuses a 65th that both would use, and fails closed on what that costs (CRL-061).
 - **Unit tests:** `a_certificate_reached_with_the_retained_crls_full_is_not_asked`, `a_body_past_the_retained_crl_cap_is_recorded_with_its_reworded_message` and `a_body_the_retained_crl_cap_drops_is_noted_for_its_issuer` (`engine/src/retrieval.rs`), `a_store_holding_64_crls_asks_the_source_nothing` (`tests/cli/crl_fetch.rs`), `the_cli_never_supplies_more_than_the_engine_retains` (`src/cli/limits.rs`: the CLI's cap does not pass the engine's).
-- **Note:** The cap is on CRLs; the bytes the store retains have their own cap (`retrieval_trust_bytes`, 32 MiB), pinned by a unit test only (LIMIT-T008 asks for a case). A library store over either cap is documented in CRL-024's place by LIMIT-T010.
+- **Note:** The cap is on CRLs; the bytes the store retains have their own cap (`retrieval_trust_bytes`, 32 MiB), pinned by a unit test only. A library store over either cap is documented in CRL-024's place by LIMIT-T010.
 
 ### LIMIT-003: A verification examines at most 64 signatures and timestamps
 
@@ -194,7 +194,7 @@ A trusted RDP signature is verified for each purpose its signer lists, codeSigni
   - Written argument (LIMIT-T007): each retry is a whole path search, so a file whose first purpose fails for a reason no other can change is spared two that would end alike. The rule rests on rssig's path builder judging the requested purpose in one place only, a certificate on a candidate path that carries an extKeyUsage; a change that reads the purpose elsewhere fails the tests below.
   - No reference tries several purposes (CRL-027's source: "no reference has multi-EKU acceptance"; OpenSSL verifies for the one purpose in its `X509_VERIFY_PARAM`, `crypto/x509/x509_vpm.c:935` onward), so the retry and its stop are rssig's own.
 - **Unit tests:** `rdp_stops_after_a_path_failure_no_other_eku_can_change`, `rdp_stops_after_a_signer_failure_no_other_eku_can_change`, `without_a_steering_certificate_every_usage_has_the_same_result`, `only_a_certificate_that_can_be_on_the_path_steers_it` and `rdp_tries_the_next_eku_after_a_path_one_fails` (`engine/src/rdp.rs`), `the_count_of_crl_signature_checks_ends_an_rdp_signers_usages` (`engine/src/tests/crl_signer_figures.rs`), and the checks `usage_is_read_once` (`engine/src/trust/rssig_path/tests.rs`) and `anchors_hold_no_usage` (`engine/src/trust/rssig_path/mod.rs`), which `only_a_certificate_that_can_be_on_the_path_steers_it` calls.
-- **Note:** Only the engine unit tests pin the stop, by the searches made: it changes no verdict and no JSON (LIMIT-T011).
+- **Note:** Only the engine unit tests pin the stop, by the searches made: it changes no verdict and no JSON.
 
 ### LIMIT-011: One path search tries at most eight signers of other keys' CRLs
 
