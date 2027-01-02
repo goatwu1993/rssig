@@ -84,7 +84,7 @@ pub(super) enum CrlDefect {
     /// An indirect CRL (indirectCRL, or an entry's certificateIssuer).
     IndirectCrl,
     /// An issuingDistributionPoint that names no distribution point: it has
-    /// none, or a nameRelativeToCRLIssuer that holds nothing (CRL-056).
+    /// none, or a nameRelativeToCRLIssuer that holds nothing (CRL-089).
     /// webpki reports one that names its point relative to the CRL's issuer
     /// so too.
     IssuingDistributionPoint,

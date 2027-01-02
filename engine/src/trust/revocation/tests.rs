@@ -318,7 +318,7 @@ fn a_revocations_entries_are_read_from_the_crl_it_names() {
 /// CRL-086 (CRL-T078): a usable CRL whose entries for the certificate are
 /// all removeFromCRL releases it when no other CRL is usable and no other
 /// listing counts, whatever the order of the CRLs; any revoking entry for
-/// the serial, another usable CRL, or a counting listing elsewhere keeps
+/// the serial (CRL-064), another usable CRL, or a counting listing elsewhere keeps
 /// it revoked (CRL-T022).
 #[test]
 fn a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() {
@@ -365,7 +365,7 @@ fn a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() {
     });
     assert!(revoked(&[invalidity]));
     // Any critical entry extension blocks a release, certificateIssuer
-    // included: no usable CRL has one (CRL-056).
+    // included: no usable CRL has one (CRL-090).
     let issuer_entry = edited(REMOVED, |crl| {
         let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
         let mut other = entries[0].clone();
@@ -1659,7 +1659,7 @@ fn invalid_at(seconds: u64) -> crate::x509_model::Extension {
 /// TIME-015: only affiliationChanged, superseded and cessationOfOperation
 /// dated after the signing time set a listing aside; the revocationDate
 /// and an invalidityDate must both be later; every entry for the serial
-/// must qualify; a reasonCode of another shape revokes.
+/// must qualify (CRL-064); a reasonCode of another shape revokes.
 #[test]
 fn listed_after_signing_reads_every_reason_and_both_dates() {
     let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
@@ -3588,7 +3588,7 @@ fn a_crl_marking_its_crl_number_critical_is_unusable() {
     assert_eq!(unusable(&unknown), reason);
 }
 
-/// CRL-T094: a CRL without nextUpdate whose stand-in copy does not
+/// CRL-057 (CRL-T094): a CRL without nextUpdate whose stand-in copy does not
 /// encode is not judged, and is reported as what it is, not as a CRL that
 /// does not re-encode. The verdict is the same: malformed, replaceable.
 /// The reading is set here; `a_crl_too_large_for_its_stand_in_is_not_judged_for_that`
@@ -3619,7 +3619,7 @@ fn a_crl_whose_stand_in_does_not_encode_is_reported_as_such() {
 /// webpki judges a CRL without nextUpdate on a re-encoded copy, so one
 /// that does not re-encode to its own bytes is not judged: here a
 /// cRLNumber extension with an explicitly encoded `critical FALSE`,
-/// which x509-cert accepts and drops when encoding (CRL-002, CRL-056).
+/// which x509-cert accepts and drops when encoding (CRL-088).
 #[test]
 fn a_crl_that_does_not_reencode_to_its_bytes_is_not_judged() {
     fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {

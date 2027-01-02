@@ -23,7 +23,7 @@ fn extension(oid: &str, critical: bool, value: &[u8]) -> Extension {
     }
 }
 
-/// CRL-056 (LIMIT-T051): a CRL without nextUpdate whose issuer has an RDN out
+/// CRL-088 (LIMIT-T051): a CRL without nextUpdate whose issuer has an RDN out
 /// of DER order does not encode to its own octets, so it is not judged. The
 /// reader is given the octets of the file, never the copy whose RDNs are put
 /// in order for x509-cert, which would pass.
@@ -105,7 +105,7 @@ fn idp(extra: &[u8]) -> Vec<u8> {
     der
 }
 
-/// Every `Admitted` and `Rejected` reading is reachable from a CRL, with and
+/// CRL-056: every `Admitted` and `Rejected` reading is reachable from a CRL, with and
 /// without nextUpdate alike, and each rejection is the defect webpki's error
 /// mapped to before CRL-T093. `NotJudged` is reached in the three tests below.
 #[test]
@@ -194,7 +194,7 @@ fn each_reading_is_reachable() {
     }
 }
 
-/// A CRL without nextUpdate that does not re-encode to its own bytes is not
+/// CRL-088: a CRL without nextUpdate that does not re-encode to its own bytes is not
 /// judged; the same CRL with nextUpdate is read as it is.
 #[test]
 fn a_crl_without_next_update_that_does_not_reencode_is_not_judged() {
@@ -243,7 +243,7 @@ fn a_crl_without_next_update_dated_before_1970_is_judged() {
     );
 }
 
-/// A stand-in copy that does not encode is not judged; one that does is
+/// CRL-088: a stand-in copy that does not encode is not judged; one that does is
 /// judged as the reader reads it.
 #[test]
 fn a_stand_in_that_does_not_encode_is_not_judged() {
@@ -319,7 +319,7 @@ fn the_entries_of_a_delta_or_indirect_crl_are_read_if_nothing_else_is_wrong() {
     assert!(entries_are_read(&crl, &bytes, &reading));
 }
 
-/// CRL-T094: a real CRL reaches the stand-in that does not encode, one of a
+/// CRL-088 (CRL-T094): a real CRL reaches the stand-in that does not encode, one of a
 /// library caller's store alone: a retrieved one is at most `MAX_CRL_BYTES`. The helper's CRL is its own encoding, so it is not
 /// `NotCanonical`, and its stand-in copy is 17 octets longer (the
 /// fixture's thisUpdate is a GeneralizedTime): it overflows der's length
@@ -510,7 +510,7 @@ fn malformed(webpki_name: &str) -> CrlReading {
     ))
 }
 
-/// Every rule of the reader, each branch reached (CRL-056, CRL-057): the
+/// Every rule of the reader, each branch reached (CRL-056, CRL-057, CRL-067, CRL-089, CRL-090): the
 /// reading pinned here, and webpki's reading of the same octets compared by
 /// the CRL differential, which every test build runs (`verdict`).
 #[test]
@@ -1096,7 +1096,7 @@ fn each_rule_reads_as_webpki_reads_it() {
             point(&[&[0x81, 0x01, 0x00]]).der(),
             CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
         ),
-        // CRL-056: a point named relative to the CRL's issuer is read, and
+        // CRL-089: a point named relative to the CRL's issuer is read, and
         // every other rule applies to its CRL.
         (
             "a point relative to the issuer",
@@ -1898,7 +1898,7 @@ fn webpki_admits_what_the_repeat_rule_rejects() {
     }
 }
 
-/// What webpki makes of a point named relative to the CRL's issuer (CRL-056):
+/// What webpki makes of a point named relative to the CRL's issuer (CRL-089):
 /// it refuses the CRL as one that names no point, whatever follows in it, and
 /// only for such a CRL is there one that names its point in full, the same
 /// octets but for the name's tag.
@@ -2007,7 +2007,7 @@ fn a_role_without_a_point_is_read() {
     }
 }
 
-/// The repeat check allocates no list for an extension list of one, and finds
+/// CRL-060: the repeat check allocates no list for an extension list of one, and finds
 /// a repeat among many in as many steps as there are extensions.
 #[test]
 fn a_repeat_is_found_among_many_extensions() {

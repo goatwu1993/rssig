@@ -3167,7 +3167,7 @@ fn a_partition_by_role_is_not_proved_by_one_of_too_many_relative_points() {
     }
 }
 
-/// CRL-056: of a CRL's points, webpki reads a fullName alone.
+/// CRL-089: of a CRL's points, webpki reads a fullName alone.
 #[test]
 fn a_point_is_named_in_full_by_a_full_name_alone() {
     let relative = tlv(0x30, &relative_name("sec10"));

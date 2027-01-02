@@ -209,7 +209,7 @@ const CAPABILITIES: &[(&str, bool, &str)] = &[
     // distribution point by every name RFC 5280 matches (CRL-010, CRL-T126),
     // one the CRL gives relative to its issuer included (CRL-T132), uses a CRL
     // scoped by its role alone (CRL-006), and uses no reason-partitioned,
-    // indirect or attribute certificate CRL (CRL-T006, CRL-056, CRL-013).
+    // indirect or attribute certificate CRL (CRL-T006, CRL-089, CRL-013).
     ("crl-distribution-point-names", true, "4.14"),
     ("reason-partitioned-crls", false, "4.14"),
     ("indirect-crls", false, "4.14"),

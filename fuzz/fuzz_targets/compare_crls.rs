@@ -3,7 +3,7 @@
 //! webpki 0.103.16's, as given (not re-encoded), and, when the input decodes
 //! as a CRL without nextUpdate, again as rssig judges it (its stand-in
 //! copy), and panics on any difference in the reading or the report it
-//! gives but the predicted differences (CRL-T094, CRL-060, CRL-067, CRL-056,
+//! gives but the predicted differences (CRL-T094, CRL-060, CRL-067, CRL-089,
 //! CRL-071, CRL-076, CRL-006, CRL-077). Seeded from every committed CRL fixture.
 #![no_main]
 

@@ -39,7 +39,7 @@ pub(in crate::trust) fn with_planted<T>(
 const BASE: &[u8] =
     include_bytes!("../../../../tests/fixtures/crl-root-no-next-update-revoked.crl");
 
-/// Each webpki error is the defect, and so the reason and message, that the
+/// CRL-057: each webpki error is the defect, and so the reason and message, that the
 /// report gives it: the reasons as `main` reported them before CRL-T083
 /// (`crl_rejection_reason`), the messages in words (LIB-T021), written out
 /// here from webpki's error alone, never from rssig's `message`.

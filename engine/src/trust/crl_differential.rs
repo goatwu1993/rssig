@@ -89,7 +89,7 @@ pub(super) fn compare(der: &[u8], first: &CrlReading) {
         return compare(&later, first);
     }
     // webpki reads no CRL whose point is named relative to its issuer
-    // (CRL-056). The rest of the CRL is compared all the same: webpki reads
+    // (CRL-089). The rest of the CRL is compared all the same: webpki reads
     // the same octets with the name a fullName's, one tag apart.
     if let Some(named) = super::rssig_crl::named_in_full(der) {
         let difference = PredictedDifference::IssuerRelativePoint;
@@ -181,7 +181,7 @@ pub(super) enum PredictedDifference {
     /// octets as rssig's reader does without that rule, whether it admits
     /// them or rejects them for a defect that comes after the extension.
     MisorderedPointField,
-    /// CRL-056: the issuingDistributionPoint names its point relative to the
+    /// CRL-089: the issuingDistributionPoint names its point relative to the
     /// CRL's issuer, which rssig reads and webpki refuses as it does one that
     /// names no point. Predicted: webpki rejects the octets as
     /// `issuing_distribution_point`, and rssig reads them as it does the same

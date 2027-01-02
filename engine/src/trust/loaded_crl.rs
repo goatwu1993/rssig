@@ -1221,7 +1221,7 @@ const REASON_CODE: ::der::asn1::ObjectIdentifier =
 /// counts (CRL-016, a departure that rejects more). OpenSSL
 /// fails a CRL with a critical entry extension as unhandled (3a3f1356
 /// `x_crl.c:198-201`, then `cert_crl`) unless it is certificateIssuer, which
-/// no usable CRL has (CRL-056); Bouncy Castle checks only the matched entry. Failing closed, the listing then revokes. webpki and
+/// no usable CRL has (CRL-090); Bouncy Castle checks only the matched entry. Failing closed, the listing then revokes. webpki and
 /// BoringSSL revoke on any entry. Used where a usable CRL decides alone
 /// (CRL-016), and by the test-only cross-check.
 pub(super) fn lists_releasing(crl: &CrlContent, serial: &[u8]) -> bool {

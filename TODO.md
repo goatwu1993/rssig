@@ -318,10 +318,10 @@ that.
   (found in PR #141 review; predates CRL-T057).
 - [ ] **CRL-T168** fix: Decide whether a CRL past three rules of the RFC 5280 profile is usable (owner decision).
   A version above v2, a cRLNumber negative or over 20 octets, an undefined reasonCode: OpenSSL and Bouncy Castle use
-  each, rssig refuses it as webpki does (CRL-056, "Sources"). Using one accepts more.
+  each, rssig refuses it as webpki does (CRL-056, CRL-090). Using one accepts more.
 - [ ] **CRL-T169** feat: Decide whether a CRL with onlySomeReasons counts for its reasons (owner decision).
   rssig refuses it alone, as webpki does. Bouncy Castle collects reasons over CRLs until all are covered; OpenSSL does
-  so only with `X509_V_FLAG_EXTENDED_CRL_SUPPORT`, off by default (CRL-056, "Sources"). Using it accepts more.
+  so only with `X509_V_FLAG_EXTENDED_CRL_SUPPORT`, off by default (CRL-089). Using it accepts more.
 - [ ] **CRL-T171** fix: Decide if a delta or indirect CRL with a long value is set aside (owner decision).
   Beside a full CRL, CRL-087 discounts a delta CRL's removeFromCRL and another CA's entry in an indirect CRL, but not
   where a value CRL-076 names has 65,535 octets or more, as before CRL-T170. Discounting them there accepts more.
@@ -719,10 +719,6 @@ that.
 - [ ] **CRL-T051** fix: Decide how the engine offers a listed spelling that normalizes to another listed point. It offers each point once by its normalized URL, so a spelling `HttpCrlSource` refuses before parsing (a backslash, over 2,048 bytes) listed first stands in for the clean URL, which is then not offered. Keying offers by raw text keeps both but must still match answers and report entries by the normalized URL.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): request behavior only: the agent decides and tells (AGENTS.md, "Ask the owner first").
 - [ ] **CRL-T052** fix: Decide whether a request whose byte allowance cannot hold any CRL is made. The engine skips a certificate only when no retained byte is left; with a few left, `HttpCrlSource` still makes HTTP requests that must fail on `crl_response_bytes`, spending its 16-request and 64-URL caps now that every certificate is asked.
-
-- [ ] **CRL-T148** docs: Trim CRL-002, 015, 052, 053, 056, 057, 060, 063, 064 and 067: which CRL is usable.
-  Move a separate rule whole to an entry of its own and keep the rule's words (PR #615); cut the rest as
-  [Length and shape](docs/decisions.md#length-and-shape) says.
 
 ### TIME
 
