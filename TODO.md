@@ -92,7 +92,7 @@ that.
 | `TEST` | `TEST-T086` | TEST-T085 test: Run `make references` on the cases of a catalog, and list each difference |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T075` | DOC-T074 docs: Close the gaps the cold-start audit before 0.5.0 found (owner decision) |
-| `BUILD` | `BUILD-T083` | BUILD-T082 build: Fail `make pr-check` when a commit holds a conflict marker |
+| `BUILD` | `BUILD-T084` | BUILD-T083 build: Keep two lines added to a milestone file from blocking a pull request |
 
 ## P0 — Verification correctness and bounded work
 
@@ -821,6 +821,9 @@ that.
 - [ ] **BUILD-T075** test: Refuse another ref in the checks of CI's lint, library, package and coverage jobs.
   With `ref: main` on the checkout of all six, every repository test passes; on `verify` one fails. Copy
   `verify_job_problems` (`tests/repository/ci.rs`). Found in BUILD-T029 (PR #465).
+- [ ] **BUILD-T083** build: Keep two lines added to a milestone file from blocking a pull request.
+  `.gitattributes` merges `milestones/*.txt` by union, which GitHub does not apply: a pull request that adds a line
+  beside one main gained shows a conflict, and its CI does not start until a rebase. Seen 2027-01-01.
 
 ### CRL
 
