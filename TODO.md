@@ -92,7 +92,7 @@ that.
 | `TEST` | `TEST-T086` | TEST-T085 test: Run `make references` on the cases of a catalog, and list each difference |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T077` | DOC-T076 docs: Settle three gaps in when the owner is asked and what blocks a release |
-| `BUILD` | `BUILD-T083` | BUILD-T082 build: Fail `make pr-check` when a commit holds a conflict marker |
+| `BUILD` | `BUILD-T084` | BUILD-T083 build: Move rsa from 0.9 to 0.10, and with it digest, rand and the other RustCrypto crates |
 
 ## P0 — Verification correctness and bounded work
 
@@ -657,6 +657,9 @@ that.
 - [ ] **BUILD-T066** build: Move to roxmltree 0.21.3 without refusing a `.wsf` that opens with `<?XML ... ?>`.
   Microsoft documents that opening. Check that the count of APPX-015, derived for 0.21.2, is still an upper bound, then end the
   exact pin. Detail in [build-t066.md](docs/tasks/build-t066.md).
+- [ ] **BUILD-T083** build: Move rsa from 0.9 to 0.10, and with it digest, rand and the other RustCrypto crates.
+  rsa 0.9 can leak a private key by timing (RUSTSEC-2023-0071); rssig uses only public keys. rsa 0.10.0 needs digest
+  0.11, signature 3 and spki 0.8, so they move together. der 0.8 may read input otherwise: accept nothing new unasked.
 - [ ] **BUILD-T068** build: Move CI's pinned actions off Node.js 20 (owner decision: a new action commit is asked
   first). GitHub runs `actions/checkout`, `actions/cache`, `actions/upload-artifact` and release-please's on Node.js 24
   and warns. The pins are also in `tests/repository/build_cache.rs`. Found in BUILD-T008.
