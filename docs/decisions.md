@@ -309,8 +309,7 @@ next free number, one past the highest an entry of the index has ever had. A cha
 earlier text. An ID is not renumbered except in a reindex, which
 is the agent's call unless it changes the rule of a Decided entry that pins
 acceptance: a PR whose title and description say so, which moves
-misplaced entries to the right index, renumbers an index whose order would
-not hold otherwise, updates every case ID, decision and reference in the same change,
+misplaced entries to the right index, never for order alone, updates every case ID, decision and reference in the same change,
 and lists its old-to-new mapping in the commit message, under `Renamed:`. There are no
 tombstones: a rule that is dropped or merged leaves its index in a reindex, its
 cases move to the entry that now states their rule, and the repository keeps

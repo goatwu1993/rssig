@@ -97,7 +97,7 @@ The engine is read with every feature, with each set `make lint-features` lints 
 as the product builds it (`retrieval`, no debug assertions); the application
 depends on none of `der`, `spki` and `x509-cert`. The decoders and encoders are those of
 the releases in `READ_FROM`, and `cargo test` fails when `Cargo.lock` moves one.
-The check can still miss some decoders and encoders; TEST-T059 and TEST-T076 list them. The scan
+The check can still miss some decoders and encoders. The scan
 `a_name_or_its_extension_is_decoded_only_in_order` stays, for what a
 `cargo test` run sees.
 
@@ -258,7 +258,7 @@ None of these changes the exit code. These do:
 | `PR_CHECK_RENUMBERED="CRL-T012=CRL-T013"`, the new tasks renumbered, holds what is no pair, or a new number that main has | `a_wrong_pair_fails` |
 | the description holds the old number of such a task outside a pair, or none was read | `the_description_of_a_renumbered_task_is_read` |
 
-It does not see (DOC-T049):
+It does not see:
 
 - an old head that was never pushed;
 - a place that a task renumbered without `scripts/rename-task.sh` left under
@@ -1733,7 +1733,7 @@ with a pattern.
 | Release please | `tests/repository/release_please.rs` (BUILD-T076). `every_place_of_the_version_is_one_release_please_writes`; `every_title_type_has_its_group_in_the_changelog`; `the_workflow_runs_as_the_bot_on_main_alone`; `the_changelog_has_no_section_by_hand_after_0_3_0`. |
 | Forms | `tests/repository/forms.rs` (DOC-T034). `every_task_document_has_the_form_or_is_listed_and_has_not_grown`; `the_description_given_has_the_form`, which `make pr-check` runs on a description; `the_templates_and_the_table_of_limits_are_those_checked`. A test named for each fault breaks the form in that way. |
 | Citations | `tests/repository/harness.rs`. `words_quoted_from_agents_md_and_testing_md_are_in_them`: words that a file under `docs/` or `.claude/skills/` quotes right after it names AGENTS.md or testing.md, or before the name with "in" or "of", are in that document. One or two quoted words also start a heading, a paragraph, an item or a cell. A code span cites nothing, so a command's words go in one. |
-| Harness version | `tests/repository/harness.rs`. `the_harness_version_is_the_history_pages_last`: the first line under the title of `docs/harness.md` begins "Version <number> " and links `docs/harness-history.md`, and the headings under that page's "Versions" are `### <number>: ...`, numbered from 1 with none left out or repeated, the last being that number. A later line of `docs/harness.md` that begins "Version <number>", and a `### <number>` heading of the page outside "Versions", fail too. It cannot tell a change that should have raised the number and did not (DOC-T046). |
+| Harness version | `tests/repository/harness.rs`. `the_harness_version_is_the_history_pages_last`: the first line under the title of `docs/harness.md` begins "Version <number> " and links `docs/harness-history.md`, and the headings under that page's "Versions" are `### <number>: ...`, numbered from 1 with none left out or repeated, the last being that number. A later line of `docs/harness.md` that begins "Version <number>", and a `### <number>` heading of the page outside "Versions", fail too. It cannot tell a change that should have raised the number and did not. |
 | Names documents give | `tests/repository/names.rs` reads every Markdown file that says how things are now: not CHANGELOG.md or `docs/rfc/`. A code span, in the text or in the YAML block of a task scope under `docs/tasks/`, shaped as a Rust name (`snake_case`, `SCREAMING_CASE`, a `CamelCase` of two words or more, alone or as parts of an `a::b` path) is a word of the tree's code (every file but Markdown and the fixtures in the code directories, `Makefile` and `Cargo.toml`, though of `names.rs` only what follows `fn` or `mod`; and file names), is marked "(new)" right after, or is in `tests/repository/foreign-names.txt`, which holds no line that no document gives and no `*` line that takes a name rssig defines. A name of one word or in another language's casing is not read, and, as in the security review, a word in a comment or string counts. No line of rssig's own Rust source is cited (`path.rs:N`, `#LN`, `~N`, "line N", with a comma or "at" between, or a parenthesis, save before `~N`, the number also at the start of the next line; a path that does not start `engine/` is another project's when a name in `names.rs`'s list of references, such as webpki, stands before it on the line with no "rssig" after it; a project the documents come to cite is added to that list). An entry's test field is labelled "Unit tests:", each `snake_case` span outside parentheses in it is a `fn` or `mod` of a `.rs` file the field names, and a field that names a file names such a test or takes them all as "those of" the file. Each variant of a `PredictedDifference` enum under `engine/src/` is named in the glossary and in this document. |
 | Reads of `details` | `product_code_reads_nothing_out_of_details` in `engine/src/trust/tests/boundary_tests.rs` (LIMIT-T055): the engine reads no value back out of an error's `details`, which are for a caller; what it needs of an error the error carries as typed values. The scan counts, in each source file, each form in which product code uses the word (`.details.insert(`, `.details,`), wherever a line breaks, and fails on a form or a count that is not listed there with its reason, and when one of the three names of `Gap::key` stands anywhere else but as an accessor's own. `every_use_of_details_is_found_in_its_form` holds a sample of each spelling. What it cannot find is in its comment. |
 | Forms of decisions and the manifest | `tests/spec.rs`: an entry's "Decided by" has a form the [entry format](decisions.md#entry-format) lists, and each owner's answer in it its PR; the entry has the [length and shape](decisions.md#length-and-shape) given there. `tests/manifest.rs` (`the_manifest_is_in_its_canonical_print`): `tests/fixtures/manifest.json` is written two spaces a level with every character outside printable ASCII escaped, so a tool that rewrites its escapes fails. |
@@ -1950,7 +1950,7 @@ How they are read:
 - A `name` made only of `a`-`z`, `0`-`9` and `-` holds no XML tag, so that
   requirement needs no separate check. The `description` requirement against
   XML tags is not checked: the pages do not say what counts as a tag, and
-  Claude Code itself shows a description's angle brackets escaped (DOC-T016).
+  Claude Code itself shows a description's angle brackets escaped.
 - "characters" is read as Unicode scalar values (Rust's `char`), the plain
   reading; the pages name no encoding. The value counted is the one YAML
   parses, so the final line break a `>` or `|` block keeps (without `-`) is
@@ -2089,8 +2089,7 @@ URL that went stale or was mistyped therefore cannot turn a case about the point
 into one about a URL outside the request; the engine's handling of one outside it
 is unit-tested
 (the tests CRL-055 lists, among them
-`a_whole_request_error_naming_a_foreign_url_is_not_attributed_to_the_certificate`;
-a case that names one on purpose is CRL-T059).
+`a_whole_request_error_naming_a_foreign_url_is_not_attributed_to_the_certificate`).
 
 The runner also fails a case whose `pad_to` would cut its file, and a case with an
 injected answer, plain or scripted, that nobody requested (a stale certificate
@@ -2230,8 +2229,8 @@ Named tests in `tests/cli/crl_fetch.rs` check what the cases leave out:
   `rssig_engine::retrieval::MAX_RETAINED_CRLS`.
 - `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target`:
   a body naming no URL, whose source reported a redirect target, serialized
-  without `url` or `final_url` (CRL-055), which no case can express yet: a
-  scripted body has no `final_url` (CRL-T064).
+  without `url` or `final_url` (CRL-055), which no case can express: a
+  scripted body has no `final_url`.
 
 A refused body naming no URL is recorded for the point it left, in CRL-049's
 order (since CRL-T054; before it, once without a URL and the point as
@@ -2284,7 +2283,7 @@ dev-dependency on `rssig-engine` in the root `Cargo.toml`, and the detached
 `limbo/` and `pkits/` crates, whose release profile keeps debug assertions
 for it. Each test crate of the engine and the application includes a guard
 that fails the build without it; the harnesses fail a run that compared no path (and found none unreadable by
-design, PATH-027 or PATH-045) though an accepted row has CRLs.
+design, PATH-020, PATH-027 or PATH-045) though an accepted row has CRLs.
 
 After rssig accepts a path's revocation status, the cross-check re-runs
 webpki's own revocation check with the CRLs rssig chose and panics on
@@ -2461,7 +2460,7 @@ them through the CLI, or, where noted, no case pins them yet:
   a decoded name always re-encodes, so no fixture reaches this branch.
 - At most 64 CRL bodies, and bodies and failures together at most 64 plus one per point offered, in one source response
   (`crl_response_entries`). A scripted answer can reach it, and no case
-  pins the limit's failure yet (LIMIT-T006); what its bodies claim for the issuer (CRL-062) is
+  pins the limit's failure; what its bodies claim for the issuer (CRL-062) is
   pinned by the `crl-062-a-response-past-the-entry-bound-` cases for more than 64 bodies and, for bodies and failures past 64 plus the points,
   `retrieval::tests::a_response_past_the_entry_bound_notes_its_bodies_for_the_issuer_they_claim`;
   `retrieval::tests::a_response_with_too_many_entries_is_not_used_and_the_run_goes_on` covers it,
@@ -2471,7 +2470,7 @@ them through the CLI, or, where noted, no case pins them yet:
   certificate unasked (`retrieval_trust_bytes`): only the library can supply
   them, since the CLI loads at most the cap
   (`the_cli_never_supplies_more_than_the_engine_retains`), and no case pins the
-  store at the cap yet (LIMIT-T008);
+  store at the cap;
   `retrieval::tests::supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands`
   covers it.
 - Several points left once a request's byte allowance is spent: no case pins
@@ -2480,7 +2479,7 @@ them through the CLI, or, where noted, no case pins them yet:
   covers several.
 - The redirect target of a body naming no URL, withheld whether it is outside
   the request or one of its points (CRL-055): no case pins it, since a
-  scripted body has no `final_url` (CRL-T064);
+  scripted body has no `final_url`;
   `retrieval::tests::a_body_naming_no_url_is_recorded_without_its_redirect_target`
   covers both.
 - The built-in HTTP source's kinds (a last request keeping its own failure,

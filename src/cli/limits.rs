@@ -316,8 +316,7 @@ mod tests {
     fn the_cli_never_supplies_more_than_the_engine_retains() {
         // Supplied evidence over the engine's retained-byte cap (LIMIT-T004:
         // every certificate unasked) is reached only through the library:
-        // the CLI loads at most what the engine retains. LIMIT-T008 tracks
-        // a case for the store at the cap.
+        // the CLI loads at most what the engine retains.
         const { assert!(TRUST_TOTAL <= rssig_engine::retrieval::MAX_TOTAL_BYTES) };
         const { assert!(MAX_CRLS <= rssig_engine::retrieval::MAX_RETAINED_CRLS) };
     }

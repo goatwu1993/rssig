@@ -84,8 +84,7 @@ on the command line, until presets bundle them** (POLICY-T011;
 Entries are numbered from most to least important, in tiers like those of
 [CRL decisions](crl.md#order): fail-open, availability, result diagnostics,
 the last also covering members of accepted results.
-Within a tier, Decided entries come before Observed ones. A new entry takes
-the next free number.
+A new entry takes the next free number.
 
 1. **Fail-open:** a broken rule could accept a file that the selected policy
    rejects.
