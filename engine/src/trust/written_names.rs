@@ -1,5 +1,5 @@
 //! Reading the names of a scope from their DER, where x509-cert does not
-//! decode them (CRL-010, CRL-013; CRL-T130, owner, 2026-12-23).
+//! decode them (CRL-010, CRL-085; CRL-T130, owner, 2026-12-23).
 //!
 //! x509-cert 0.2 has no x400Address in its GeneralName, reads no
 //! UniversalString in an extension (PATH-034), holds fewer OIDs (PATH-033), and
@@ -8,7 +8,7 @@
 //! here is asked only for a value `crate::set_order::extension_value` fails to
 //! read: what that reads is read as before. A name that is no Unicode text
 //! (PATH-T069) comes here too, and is refused here as well. A CRL entry's
-//! certificateIssuer is read here alone (CRL-016).
+//! certificateIssuer is read here alone (CRL-087).
 //!
 //! A name is read when OpenSSL reads it, and then compared as CRL-010 says,
 //! after OpenSSL's `GENERAL_NAME_cmp` (`crypto/x509/v3_genn.c:99-164`): a
@@ -18,7 +18,7 @@
 //! is no Unicode text (PATH-040), a rfc822Name, dNSName or URI that is no
 //! IA5String (PATH-013), an ediPartyName with a character no PrintableString
 //! has, an RDN of no attribute, and at any depth of an x400Address, an
-//! otherName's value or an attribute's what CRL-013 lists. One name that is
+//! otherName's value or an attribute's what CRL-085 lists. One name that is
 //! not read leaves the whole value unread, as it leaves it undecoded in
 //! x509-cert.
 use super::loaded_crl::PointName;
@@ -244,7 +244,7 @@ fn decodes(value: Node<'_>) -> bool {
 /// `tasn_dec.c:858-966`), a BOOLEAN and a BIT STRING as DER has them, and a
 /// string Unicode text where its type is one of it. Nothing else is checked: the
 /// character set of another string, the form of a time, a REAL, a relative
-/// OID (CRL-013).
+/// OID (CRL-085).
 fn typed(value: Node<'_>) -> bool {
     let body = value.body;
     match value.tag {

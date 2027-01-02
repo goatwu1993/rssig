@@ -618,6 +618,8 @@ mod tests {
         }
         chosen
     }
+    /// CRL-027: a revoked usage is reported whatever another fails with, and its
+    /// details name what a usage that only lacks CRLs lacks them for.
     #[test]
     fn a_revoked_usage_is_reported_and_names_another_usages_gaps() {
         let held = four();

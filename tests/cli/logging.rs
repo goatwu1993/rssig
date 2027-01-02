@@ -199,7 +199,7 @@ fn an_ignored_crl_listing_is_logged_and_the_result_is_unchanged() {
     assert!(!capture.has(Level::Warn, Stage::Revocation, "releases"));
 }
 
-/// CRL-016 (CRL-T078): a listing released by removeFromCRL in the CRL that
+/// CRL-086 (CRL-T078): a listing released by removeFromCRL in the CRL that
 /// alone decides is logged, never dropped silently, and the result is good.
 #[test]
 fn a_remove_from_crl_listing_released_alone_is_logged() {

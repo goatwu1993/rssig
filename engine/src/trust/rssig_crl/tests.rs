@@ -259,7 +259,7 @@ fn a_stand_in_that_does_not_encode_is_not_judged() {
     );
 }
 
-/// CRL-016: only a CRL refused as delta or indirect is read again, and its
+/// CRL-087: only a CRL refused as delta or indirect is read again, and its
 /// issuingDistributionPoint is held to its fields' order (CRL-067) and its
 /// extensions to one each (CRL-060) as in the first reading, and each
 /// invalidityDate to a GeneralizedTime (CRL-071). One with a

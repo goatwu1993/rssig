@@ -1412,7 +1412,7 @@ fn a_discount_beside_a_listing_that_does_not_qualify_is_caught() {
     not_discounted(&case, why);
 }
 
-/// CRL-016: a delta CRL's removeFromCRL entry needs no discount beside a chosen
+/// CRL-087: a delta CRL's removeFromCRL entry needs no discount beside a chosen
 /// CRL of the issuer's own key that does not list the signer, and is caught
 /// beside one that lists it, or that another key signed.
 #[test]
@@ -1667,7 +1667,7 @@ fn a_signer_no_counting_crl_lists_is_no_disagreement() {
     clear_beside(vec![crl("CA", &key(2), out_of_scope)]);
 }
 
-/// CRL-016: a signer the chosen CRL releases needs no discount, a copy of
+/// CRL-086: a signer the chosen CRL releases needs no discount, a copy of
 /// that CRL included; another CRL's listing as new as it does.
 #[test]
 fn a_released_signer_with_a_signing_time_is_no_disagreement() {

@@ -264,7 +264,7 @@ member's answer, in `appx.bundle_packages`, has its own `warnings`.
 Four facts that qualify an accepted signature are
 [log records](logging.md) and no warning: a certificate that an authenticated
 CRL which did not count lists, a certificate released by a removeFromCRL
-listing (CRL-016), a SHA-1 content digest that `--allow-sha1` permitted
+listing (CRL-086), a SHA-1 content digest that `--allow-sha1` permitted
 (ALG-001), and the nested signatures of a failed signature that could not be
 examined. Until CLI-T022 prints them, an empty `warnings` does not say that
 nothing qualifies an answer.

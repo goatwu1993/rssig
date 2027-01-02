@@ -1247,6 +1247,7 @@ fn crl_certificate_point_with_reasons_or_crl_issuer_never_decides() {
     }
 }
 
+/// CRL-014, CRL-066: a full CRL clears a signer whatever form its points have.
 #[test]
 fn crl_full_crl_covers_every_distribution_point_form() {
     for signer in [
@@ -2106,7 +2107,7 @@ fn run_pe64(crls: &[&str]) -> Output {
     run_fixture("good-pe64.exe", &arguments)
 }
 
-/// CRL-016 (CRL-T078): a usable CRL that lists the signer only with
+/// CRL-086 (CRL-T078): a usable CRL that lists the signer only with
 /// reasonCode removeFromCRL releases it when it is the only usable CRL, as
 /// OpenSSL's cert_crl and Bouncy Castle's step (k) do. Beside another usable
 /// CRL, listing the signer or not, its listing still counts (CRL-T022), and
@@ -2252,8 +2253,8 @@ fn crl_016_a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() 
     );
 }
 
-/// CRL-016, CRL-002 (CRL-T078, CRL-T098): a CRL without nextUpdate is usable,
-/// so alone its listing that releases as CRL-016 defines releases the signer,
+/// CRL-086, CRL-002 (CRL-T078, CRL-T098): a CRL without nextUpdate is usable,
+/// so alone its listing that releases as CRL-086 defines releases the signer,
 /// as the same CRL with nextUpdate would; a critical removeFromCRL does not
 /// release, so it revokes.
 #[test]

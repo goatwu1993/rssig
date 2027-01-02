@@ -535,7 +535,7 @@ fn what_is_kept_of_a_crls_scope_answers_every_rule_as_a_fresh_reading_does() {
 /// Two CRLs are ordered as their bytes are, whichever asks and however
 /// often, a CRL that is the start of another and a byte-identical copy
 /// included; and what one keeps of another never stands for a third,
-/// though that be loaded where the other was.
+/// though that be loaded where the other was (CRL-059).
 #[test]
 fn the_order_kept_of_two_crls_is_that_of_their_bytes() {
     let numbered = |number: u8, age: u64| {

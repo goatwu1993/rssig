@@ -15,7 +15,7 @@ unsupported features are checked, and entry extensions are ignored. A delta
 CRL entry with reason `removeFromCRL` (a hold lifted), or an indirect CRL
 entry whose `certificateIssuer` names another CA with the same serial,
 therefore rejects as `certificate_revoked` a certificate the full CRL
-leaves good. Neither does now (CRL-016).
+leaves good. Neither does now (CRL-087).
 Decided in PR #60 for stale full CRLs: a listing counts only from a CRL
 that is current at the validation time, as in OpenSSL and Bouncy Castle,
 so a released `certificateHold` in an expired CRL no longer revokes

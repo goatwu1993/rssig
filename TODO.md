@@ -257,9 +257,9 @@ that.
 - [ ] **CRL-T141** fix: Take CRL retrieval's limits from OpenSSL and Bouncy Castle (owner decision).
   Detail in [crl-t141.md](docs/tasks/crl-t141.md). LIMIT-T010 documents today's.
 - [ ] **CRL-T006** fix: Decide unsupported-but-applicable CRL handling. Partly decided in PR #60: the best CRL decides, as in OpenSSL and Bouncy Castle, so a stale, delta, indirect, unsupported or out-of-scope CRL is set aside when another CRL of the issuer is usable and authoritative (full-plus-delta and old-beside-current deployments verify). Detail in [crl-t006.md](docs/tasks/crl-t006.md).
-  Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143), carried out by CRL-016 and CRL-003:
+  Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143), carried out by CRL-087 and CRL-003:
   a `removeFromCRL` entry in a delta CRL, and an indirect CRL entry whose certificateIssuer names another CA,
-  do not revoke beside a full CRL (CRL-016); a CRL whose signature algorithm is unsupported and whose
+  do not revoke beside a full CRL (CRL-087); a CRL whose signature algorithm is unsupported and whose
   authorityKeyIdentifier names another key is set aside like a failing CRL naming another key (CRL-003).
   Still the owner's (the references disagree or have no equivalent): delta-CRL
   support itself, an indirect CRL as the only CRL, and reporting set-aside CRLs (CRL-T002).
@@ -323,7 +323,7 @@ that.
   rssig refuses it alone, as webpki does. Bouncy Castle collects reasons over CRLs until all are covered; OpenSSL does
   so only with `X509_V_FLAG_EXTENDED_CRL_SUPPORT`, off by default (CRL-056, "Sources"). Using it accepts more.
 - [ ] **CRL-T171** fix: Decide if a delta or indirect CRL with a long value is set aside (owner decision).
-  Beside a full CRL, CRL-016 discounts a delta CRL's removeFromCRL and another CA's entry in an indirect CRL, but not
+  Beside a full CRL, CRL-087 discounts a delta CRL's removeFromCRL and another CA's entry in an indirect CRL, but not
   where a value CRL-076 names has 65,535 octets or more, as before CRL-T170. Discounting them there accepts more.
 - [ ] **CRL-T155** test: Give the retrieval fuzz target a source that names the URL a body came from.
   `fetched_from` in `engine/src/retrieval.rs` screens a URL a source names beside the point. `verify_retrieval` names
@@ -333,7 +333,7 @@ that.
   which the engine's public `retrieval::limit` writes, back out of `details` to choose an error's kind and what it keeps. No output changes.
   The readers are `cacheable`, `seen_size`, `source_error_kind`, `crls`, `answer` and `classify`.
 - [ ] **CRL-T085** feat: Report a certificate released by removeFromCRL in the revocation report.
-  A certificate the only usable CRL lists only with reasonCode removeFromCRL verifies (CRL-016) with revocation status
+  A certificate the only usable CRL lists only with reasonCode removeFromCRL verifies (CRL-086) with revocation status
   `good`; the release is visible only in a warn log line and in the CRL entry's raw extension bytes. Add a typed field
   (spec case and serialized-field assertions first). Found in the review of PR #150.
 - [ ] **CRL-T087** fix: Decide whether the built-in source reads HTTP/1.1 interim, chunked and kept-open responses (owner decision).
@@ -718,9 +718,6 @@ that.
 - [ ] **CRL-T052** fix: Decide whether a request whose byte allowance cannot hold any CRL is made. The engine skips a certificate only when no retained byte is left; with a few left, `HttpCrlSource` still makes HTTP requests that must fail on `crl_response_bytes`, spending its 16-request and 64-URL caps now that every certificate is asked.
 
 - [ ] **CRL-T148** docs: Trim CRL-002, 015, 052, 053, 056, 057, 060, 063, 064 and 067: which CRL is usable.
-  Move a separate rule whole to an entry of its own and keep the rule's words (PR #615); cut the rest as
-  [Length and shape](docs/decisions.md#length-and-shape) says.
-- [ ] **CRL-T175** docs: Trim CRL-008, 009, 013, 016, 017, 027, 042, 043, 058, 059, 066 and 068: which CRL decides.
   Move a separate rule whole to an entry of its own and keep the rule's words (PR #615); cut the rest as
   [Length and shape](docs/decisions.md#length-and-shape) says.
 - [ ] **CRL-T176** docs: Trim CRL-020, 033, 037, 039, 045, 047, 049, 051, 055 and 065: retrieval and its report.

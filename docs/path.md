@@ -1553,7 +1553,7 @@ be compared (CMS-003, a `tsa`, one in an extension) is not: PATH-T089.
 
 A fetched CRL so refused leaves every certificate's status unknown, whichever
 issuer it names and whatever its dates: read, it could revoke any, keep an entry
-from being released (CRL-016) or a listing from being discounted (TIME-015), so
+from being released (CRL-086) or a listing from being discounted (TIME-015), so
 CRL-061's narrower rule would accept what was rejected.
 
 Under `--signatures any` a signature so refused, by its own certificates when it is
@@ -2487,7 +2487,7 @@ So such a name never reaches a comparison of a certificate's or CRL's names
 (PATH-037, CRL-041, TSA-006). A directoryName, or a name relative to a
 CRL issuer, in an extension that holds one
 leaves the extension undecoded: a certificate's fails its path (PATH-013), a
-CRL's issuingDistributionPoint is not read (CRL-013), and no name of an
+CRL's issuingDistributionPoint is not read (CRL-085), and no name of an
 issuerAltName is matched (CRL-010). A name read only to be compared (in a CRL's
 authorityKeyIdentifier, CRL-044, or the issuer a refused CRL body claims)
 matches only a name of its own bytes, as any name that does not decode.
@@ -3409,7 +3409,7 @@ cRLDistributionPoints) a UniversalString that is no Unicode text, or that
 stands beside a name value under 0xDC, leaves the value undecoded (PATH-013).
 The names of a CRL's issuingDistributionPoint and a certificate's issuerAltName
 are read by CRL-010's reader, and those of a CRL entry's certificateIssuer by
-CRL-016's.
+CRL-087's.
 
 What it leaves as it was: the AppX Publisher check does not read a UniversalString
 subject as text: it is keyed by its tag and bytes, as any value that check has
