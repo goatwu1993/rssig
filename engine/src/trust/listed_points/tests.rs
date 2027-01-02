@@ -419,7 +419,7 @@ fn scoped() -> Vec<LoadedCrl> {
 
 /// What is kept of a certificate's points answers as the rules did when
 /// each judgement read them again (`fresh_crl_scope`): for every list of
-/// one and two points of each form, and what else says who covers it.
+/// one and two points of each form, and what else says who covers it (CRL-010).
 #[test]
 fn what_is_kept_of_a_certificates_points_answers_as_a_fresh_reading_does() {
     let crls = scoped();
@@ -468,7 +468,7 @@ fn a_relative_name_of_a_universal_string_is_matched_by_its_text() {
 
 /// The same of the signer of every committed PE and every committed CRL
 /// with an issuingDistributionPoint, but for the one signer of more
-/// issuer-relative points than are matched.
+/// issuer-relative points than are matched (CRL-010).
 #[test]
 fn every_committed_signer_is_judged_as_a_fresh_reading_judges_it() {
     let (mut signers, mut crls) = (alloc::collections::BTreeMap::new(), Vec::new());
@@ -890,7 +890,7 @@ fn too_many_relative_points_fail_a_certificate_beside_other_crls() {
     }
 }
 
-/// CRL-010's Note: a CRL of the issuer that OpenSSL 3a3f1356 drops, or does
+/// CRL-081: a CRL of the issuer that OpenSSL 3a3f1356 drops, or does
 /// not load, before it looks at a certificate's points asks for a name
 /// here, as rssig counts what each lists: it fails a signer of too many
 /// issuer-relative points beside a usable full CRL, and revokes the signer
@@ -1042,7 +1042,7 @@ fn a_partition_whose_point_is_malformed_asks_for_no_name() {
 
 /// A name a CRL's point shares with a certificate's points, or with its
 /// issuerAltName, is found wherever it stands in either list, whichever
-/// is the longer, and of either kind of name; without it nothing matches.
+/// is the longer, and of either kind of name; without it nothing matches (CRL-010).
 #[test]
 fn a_shared_name_is_found_at_every_place_of_both_lists() {
     let x = forge::name("X");
@@ -1096,7 +1096,7 @@ fn a_shared_name_is_found_at_every_place_of_both_lists() {
 /// whatever its names, those the path builder keeps of it (`TrustCache`)
 /// included; and four octets for each CRL with an issuingDistributionPoint it was
 /// judged by, however often. Each input is the most of one kind of name found, on a
-/// certificate as long as one can be, but for the relative ones.
+/// certificate as long as one can be, but for the relative ones (CRL-010).
 #[test]
 fn no_certificate_keeps_more_than_eight_times_its_octets() {
     const CRLS: usize = 7;

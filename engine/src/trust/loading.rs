@@ -1771,7 +1771,7 @@ mod tests {
         }
 
         /// CRL-T113: a body nobody claims costs no re-encoding of the CRL, and a
-        /// claimed one that only the lenient reader reads costs one copy of it.
+        /// claimed one that only the lenient reader reads costs one copy of it (CRL-083).
         #[test]
         fn only_a_claimed_body_is_copied() {
             use lenient_framing::{CANONICAL_BYTES, COPIED_BYTES};

@@ -584,7 +584,7 @@ that.
   one of those rules hides itself. `scope_name_holds` compares names with
   `CanonicalName` too (CRL-T136), and reads names x509-cert does not
   decode with `written_names`, as the rules do (CRL-T130); and
-  it does not apply CRL-010's cap of 16 relative points. Derive each
+  it does not apply CRL-081's cap of 16 relative points. Derive each
   prediction from webpki's parse (`find_serial`, the entry's reason code) and the CRL's authorityKeyIdentifier.
   Found in the review of PR #195. Nothing compares a name under a constraint above the highest certificate of its run
   (a root's excluded dNSName over a renewed CA), so a wrong acceptance there is hidden (review of PR #503).
@@ -859,12 +859,8 @@ that.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): request behavior only: the agent decides and tells (AGENTS.md, "Ask the owner first").
 - [ ] **CRL-T052** fix: Decide whether a request whose byte allowance cannot hold any CRL is made. The engine skips a certificate only when no retained byte is left; with a few left, `HttpCrlSource` still makes HTTP requests that must fail on `crl_response_bytes`, spending its 16-request and 64-URL caps now that every certificate is asked.
 
-- [ ] **CRL-T174** docs: Trim CRL-007, CRL-010, CRL-041, CRL-061 and CRL-062, the longest CRL entries.
-  They hold half of the words the CRL entries have over the limit;
-  [Length and shape](docs/decisions.md#length-and-shape) says how.
 - [ ] **CRL-T148** docs: Trim the CRL entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
-  The five longest are CRL-T174's.
 
 ### TIME
 

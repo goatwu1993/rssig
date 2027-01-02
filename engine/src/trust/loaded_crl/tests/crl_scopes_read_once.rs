@@ -405,7 +405,7 @@ fn a_point_that_cannot_be_read_is_reported_alike_every_time() {
 /// issuingDistributionPoint, alone and beside a second one, and every
 /// committed CRL; for signers and CAs with points of each form, one that
 /// cannot be read among them, and the committed certificates that list
-/// points.
+/// points (CRL-010).
 #[test]
 fn what_is_kept_of_a_crls_scope_answers_every_rule_as_a_fresh_reading_does() {
     let plain = |names: &[Vec<u8>]| tlv(0x30, &full_name(names));

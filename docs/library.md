@@ -1397,7 +1397,7 @@ With a CRL source, a file fails whose first certificate path, or a CRL signer's,
 was passed over only because of a retrieved body that did not load, or that rssig
 dropped unread, though a second path has every CRL; so does one whose certificate
 a CRL signer lists, where only such a body left that signer uncertified
-([CRL-061](crl.md#crl-061-a-retrieved-body-that-does-not-load-leaves-its-issuers-status-unknown-unless-a-newer-crl-decides)).
+([CRL-084](crl.md#crl-084-a-body-that-did-not-load-lets-no-other-path-verify-the-file)).
 Each verified. The code is that of the failure without the second path, or without
 the body: most often `ErrorCode::RevocationUnknown`. The error names no certificate to ask a
 source about; `crl_retrieval.failures` has the body.
@@ -2026,13 +2026,13 @@ on that name. No API changes.
 A certificate on the path whose cRLDistributionPoints lists more than 16
 points with a nameRelativeToCRLIssuer fails `invalid_crl` at `revocation`
 when a CRL of its issuer that has an issuingDistributionPoint asks for the
-name of one, as OpenSSL fails it (CRL-010, LIMIT-T018), where it verified if
+name of one, as OpenSSL fails it (CRL-081, LIMIT-T018), where it verified if
 one matched or a full CRL stood beside. `details.reason` is
 `certificate_distribution_points`, which until now meant only that the points
 could not be read; `details.relative_points` (how many there are) and
 `details.limit` (16) are present in the new case alone. A CRL source is not
 asked about such a certificate, unless only a CRL of another certified key of
-the issuer asks for the name, where it can be asked first (CRL-007). No API
+the issuer asks for the name, where it can be asked first (CRL-080). No API
 changes.
 
 #### A CRL that names its distribution point relative to its issuer is used
@@ -2072,7 +2072,7 @@ fail a certificate of more than 16 issuer-relative points, as any partition can.
 For a certificate whose issuerAltName holds such a form, a CRL named by one of
 its entries is now used, and as the newest usable CRL decides over an older
 revocation; one named by none no longer revokes it, unless OpenSSL may find a
-match that rssig does not (CRL-010's note). A malformed
+match that rssig does not (CRL-082). A malformed
 issuingDistributionPoint is still not read. No API changes.
 
 #### A CRL that names a certificate's issuer or point only as OpenSSL compares names revokes
@@ -2090,7 +2090,7 @@ than 16 issuer-relative points whose cRLIssuer is the CRL's issuer only so is
 rejected is not tried by another path, but for an RDP signer's next extended key
 usage. Such a file is verified a second time after it is accepted, with a
 count of reports of its own and no CRL source, so a logger sees its messages twice.
-No file or signature rejected before is accepted (CRL-010, CRL-041, CRL-T147).
+No file or signature rejected before is accepted (CRL-082, CRL-T147).
 No API changes.
 
 #### A signature's certificate reports are shared
@@ -2441,7 +2441,7 @@ extension now does not decode (PATH-T069):
 - In a CRL's issuingDistributionPoint, the CRL clears no certificate, alone
   `ErrorCode::InvalidCrl`, and what it lists does not count, so a certificate
   only it revoked can verify by another CRL (CRL-013), unless it is the issuer's
-  own and that one another key's (CRL-007).
+  own and that one another key's (CRL-079).
 - In a certificate's issuerAltName, no CRL covers the certificate by an entry of
   it, and the listing of any CRL with a named issuingDistributionPoint counts, unless
   its role flags exclude the certificate (CRL-010).
@@ -2779,7 +2779,7 @@ superseded or cessationOfOperation, and every other CRL listing it that counts
 does too, each such CRL is usable, no entry is dated after its own CRL's
 thisUpdate, no CRL of the issuer that cannot be authenticated lists it, and
 no current body a source returned that did not load claims its issuer (nor any
-such body, current or not, where a CRL of another key decides, CRL-007); such
+such body, current or not, where a CRL of another key decides, CRL-079); such
 a file, which was
 `CertificateRevoked`, verifies
 ([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid),

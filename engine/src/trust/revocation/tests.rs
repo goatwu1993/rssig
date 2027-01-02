@@ -4370,6 +4370,7 @@ fn a_name_openssl_compares_more_loosely_does_not_set_a_partition_aside() {
     let scope_of = |names: &[&[u8]]| tlv(0xa0, &tlv(0xa0, &names.concat()));
     let by_alternative = scope_of(&[&exact, &b]);
     let by_issuer = scope_of(&[&x400, &exact, &tlv(0xa4, &ca)]);
+    let both = [&loose[..], &b].concat();
     let for_issuer = |name: &[u8]| tlv(0xa2, name);
     let elsewhere_for = |name: &[u8]| [elsewhere.clone(), for_issuer(name)].concat();
     let first = [(0x13, &b"Acme_CA"[..]), (0x0c, b"x")];
@@ -4391,6 +4392,10 @@ fn a_name_openssl_compares_more_loosely_does_not_set_a_partition_aside() {
         (&[], full(&b), &scope_of(&[&x400, &b]), true),
         (&[], full(&b), &scope_of(&[&x400, &loose, &b]), false),
         (&b, full(&b), &scope_of(&[&loose, &b]), true),
+        // Such a name in the issuerAltName alone keeps nothing from deciding:
+        // it is read only where no point matches.
+        (&both, full(&b), &scope_of(&[&x400, &exact, &b]), true),
+        (&both, elsewhere.clone(), &by_alternative, true),
         // A name only whose first RDN is no text to rssig.
         (&[], reasons(&full(&first)), &by_issuer, false),
         // Nor does the issuer's name in one x509-cert decodes, or an entry of
@@ -4477,6 +4482,7 @@ fn a_name_that_could_not_be_encoded_matches_nothing() {
     );
 }
 
+/// CRL-010.
 #[test]
 fn a_universal_string_issuer_matches_its_scope_names() {
     // CRL-T126 review: the signer's issuer holds a UniversalString, kept
@@ -5093,7 +5099,8 @@ fn listed_for(crl: LoadedCrl, date: u64, code: u8) -> LoadedCrl {
 /// the issuer's own key: one for keyCompromise keeps every listing counting,
 /// also where the CRL spells the issuer's name otherwise, and one that states
 /// no compromise is discounted with the others. In an expired one, which is
-/// not read, it cannot be told, and keeps them counting.
+/// not read, it cannot be told, and keeps them counting, unless the CRL spells
+/// the issuer's name otherwise and so is another CA's.
 #[test]
 fn an_older_listing_of_another_key_counts_for_a_timestamped_signer() {
     for respelled in [false, true] {
@@ -5116,14 +5123,25 @@ fn an_older_listing_of_another_key_counts_for_a_timestamped_signer() {
             }
         }
     }
-    let own = listed_for(naming(None, AT - 50, true), AT - 90, 4);
-    let expired = listed_for(naming(Some(OTHER_KEY), AT - 80, true), AT - 90, 4);
-    let expired = edited(&expired.bytes, |crl| {
-        crl.tbs_cert_list.next_update = Some(at(AT - 1));
-    });
-    let signed = vec![(own, Ok(())), (expired, certified())];
-    let (evidence, asked, _) = evidence_by_at(signed, Some(signer_at(AT - 95)), &[]);
-    assert!(asked.is_empty() && matches!(evidence.outcome, Outcome::Revoked(_)));
+    for (respelled, code) in [(false, 1), (false, 4), (true, 1), (true, 4)] {
+        let own = listed_for(naming(None, AT - 50, true), AT - 90, 4);
+        let expired = listed_for(naming(Some(OTHER_KEY), AT - 80, true), AT - 90, code);
+        let expired = edited(&expired.bytes, |crl| {
+            crl.tbs_cert_list.next_update = Some(at(AT - 1));
+            if respelled {
+                let issuer = &mut crl.tbs_cert_list.issuer;
+                *issuer = issuer.to_string().to_uppercase().parse().unwrap();
+            }
+        });
+        let signed = vec![(own, Ok(())), (expired, certified())];
+        let (evidence, asked, _) = evidence_by_at(signed, Some(signer_at(AT - 95)), &[]);
+        assert!(asked.is_empty());
+        match evidence.outcome {
+            Outcome::Revoked(_) => assert!(!respelled, "{code}"),
+            Outcome::Good(0) => assert!(respelled, "{code}"),
+            _ => panic!("{respelled} {code}"),
+        }
+    }
 }
 
 /// CRL-016 and CRL-007: the issuer's own CRL that lists the certificate only
