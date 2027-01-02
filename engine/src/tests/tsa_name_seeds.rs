@@ -220,9 +220,8 @@ fn edge_seeds() -> Vec<(&'static str, Vec<u8>)> {
             ]
             .concat(),
         ),
-        // 16,385 entries, each the field's own dNSName, so it would match at
-        // any position: it decodes, and the DER reader the matcher
-        // iterates with stops at 16,384 (TSA-T006).
+        // 16,385 entries, one more than the DER reader lists of one element
+        // (`der::MAX_CHILDREN`), which TSA-006 does not count.
         (
             "oversized-alt-name",
             [field(dns("a")), subject, alt_name(&vec![dns("a"); 16_385])].concat(),
@@ -386,6 +385,7 @@ fn the_tsa_006_fixtures_are_seeds() {
         ("tsa-good-san.exe", Verdict::Match),
         ("tsa-good-san-registered-id-short.exe", Verdict::Match),
         ("tsa-good-san-directory-name-oid-short.exe", Verdict::Match),
+        ("tsa-good-san-many.exe", Verdict::Match),
         ("tsa-name-mismatch.exe", Verdict::Mismatch),
         ("tsa-name-universal-mismatch.exe", Verdict::Mismatch),
         ("tsa-name-non-ascii-space.exe", Verdict::Mismatch),
@@ -493,10 +493,9 @@ fn the_edge_seeds_reach_each_kind_of_name() {
             "empty-alt-name",
             &[(Input, Mismatch), (NameAsAltName, Match)],
         ),
-        // Fails closed, though its first entry is the field's: TSA-T006.
         (
             "oversized-alt-name",
-            &[(Input, Malformed), (NameAsAltName, Match)],
+            &[(Input, Match), (NameAsAltName, Match)],
         ),
         // A name that is no Unicode text is refused, not compared, as the
         // field or in a subjectAltName, and no certificate holds it as its
@@ -532,32 +531,25 @@ fn the_edge_seeds_reach_each_kind_of_name() {
     );
 }
 
-/// The oversized edge seed is past the DER reader's cap and nothing else:
-/// its subjectAltName value is the seed's last object, decodes
-/// as PATH-013 decodes it, and the same value one entry shorter
-/// matches, so its rejection is the 16,384-element cap TSA-T006 removes.
+/// TSA-006 counts no names: the one that matches is found as the last of more
+/// than the DER reader lists of one element, and its absence is a mismatch.
 #[test]
-fn the_oversized_seed_is_rejected_by_the_element_cap_alone() {
-    let dns = tlv(0x82, b"a");
-    let value = |entries: usize| seq(&vec![dns.clone(); entries]);
-    let seed = &seeds()[&format!("{EDGE}oversized-alt-name.{EXTENSION}")];
-    assert!(seed.ends_with(&tlv(0x04, &value(16_385))));
-    assert!(crate::trust::subject_alt_name_decodes(&value(16_385)));
-    let field = tlv(0xa0, &dns);
-    let subject = seq(&[]);
-    assert!(matches!(
-        fuzz_tsa_name(&field, &subject, &[&value(16_384)]),
-        Some(Ok(()))
-    ));
-    // Malformed, by the DER reader's own cap, not a mismatch.
-    let error = fuzz_tsa_name(&field, &subject, &[&value(16_385)])
-        .unwrap()
-        .unwrap_err();
-    assert_eq!(error.details().get("reason"), None, "{error:?}");
-    assert!(
-        error.causes.iter().any(|c| c == "too many DER elements"),
-        "{error:?}"
-    );
+fn a_subject_alt_name_of_any_number_of_names_is_searched() {
+    let dns = |name: &[u8]| tlv(0x82, name);
+    let directory = |name: &[u8]| {
+        let attribute = seq(&[oid(&[85, 4, 3]), tlv(0x0c, name)]);
+        tlv(0xa4, &seq(&[tlv(0x31, &attribute)]))
+    };
+    for wanted in [dns(b"b"), directory(b"b")] {
+        let mut names = vec![dns(b"a"); 2 * crate::der::MAX_CHILDREN];
+        let ask = |names: &[Vec<u8>]| {
+            fuzz_tsa_name(&tlv(0xa0, &wanted), &seq(&[]), &[&seq(names)]).unwrap()
+        };
+        let error = ask(&names).unwrap_err();
+        assert_eq!(error.details()["reason"], "tsa_name_mismatch");
+        names.push(wanted.clone());
+        ask(&names).unwrap();
+    }
 }
 
 /// A `tsa` field with no GeneralName at all, beside a one-entry

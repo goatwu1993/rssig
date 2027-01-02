@@ -81,8 +81,8 @@ The verifier uses the same borrowed TSTInfo structural parser as inspection:
   subjectAltName searched decode with the decoder PATH-013 applies to a
   subjectAltName. A name that matches nothing is `invalid_timestamp` at
   `timestamp` with `details.reason` `tsa_name_mismatch`; a malformed tsa
-  field, or a subjectAltName that must be searched and does not decode, is
-  `invalid_timestamp` without that reason
+  field is `invalid_timestamp` without a reason, and a subjectAltName that must
+  be searched and does not decode is so with `malformed_extension`
   ([TSA-006](tsa.md#tsa-006-a-tstinfo-tsa-name-must-name-the-tsa-certificate-and-extensions-are-rejected),
   [TSA-008](tsa.md#tsa-008-a-tsa-name-mismatch-reports-the-name-and-the-certificate-after-the-token-verifies)).
 - TSTInfo extensions are unsupported in verification, including noncritical

@@ -374,7 +374,7 @@ impl<'a> CertificateId<'a> {
 /// verification agree on which names are malformed; the field alone also
 /// reads in a directoryName a UniversalString (PATH-034) and an RDN that repeats
 /// an attribute (PATH-048), which that decoder does not. A malformed field or
-/// subjectAltName fails closed without a mismatch reason (TSA-008).
+/// subjectAltName fails closed, never as a mismatch (TSA-008).
 pub(crate) fn check_tsa_name(field: &[u8], cert: &crate::report::DecodedCertificate) -> Result<()> {
     let mut body = der::one(field, 0xa0)?.body;
     let name = der::take(&mut body)?;
@@ -403,8 +403,8 @@ pub(crate) fn check_tsa_name(field: &[u8], cert: &crate::report::DecodedCertific
     if found {
         return Ok(());
     }
-    if let Some(failure) = &names.failure {
-        anyhow::bail!("{failure}");
+    if let Some(defect) = names.defect(cert) {
+        return Err(defect.into());
     }
     Err(VerificationError::new(
         ErrorCode::InvalidTimestamp,

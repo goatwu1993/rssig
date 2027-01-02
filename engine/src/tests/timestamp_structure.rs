@@ -29,6 +29,9 @@ pub(super) const FAULTS: &[&str] = &[
     // a dNSName that is not in its subjectAltName.
     "name-mismatch",
     "san-mismatch",
+    // TSA-008: a subjectAltName with the field's dNSName, then a name that
+    // does not decode.
+    "san-malformed",
     // LIMIT-007: name-mismatch with a directoryName of 32 KiB of text, whose
     // hex in the failure's `tsa_name` is over the 64 KiB failure reserve.
     "name-mismatch-oversized",
@@ -113,6 +116,15 @@ fn extension<'a>(
 /// extKeyUsage or subjectKeyIdentifier (an OCTET STRING), so each
 /// `malformed-` fault, `malformed-ski` included, relies on it.
 const MALFORMED_VALUE: [u8; 4] = [0x30, 0x02, 0x05, 0x00];
+
+/// A subjectAltName of `names`, decodable or not.
+fn alt_names(names: &[Vec<u8>]) -> crate::x509_model::Extension {
+    crate::x509_model::Extension {
+        extn_id: "2.5.29.17".parse().unwrap(),
+        critical: false,
+        extn_value: ::der::asn1::OctetString::new(seq(names)).unwrap(),
+    }
+}
 
 /// Replaces only the value of the one extension with `oid`, keeping its place
 /// and critical flag.
@@ -247,12 +259,14 @@ fn artifact(fault: &str) -> Vec<u8> {
         "eku-noncritical" => Some(|exts| extension(exts, "2.5.29.37").critical = false),
         // TSA-006: a subjectAltName with the one dNSName the `tsa` field of
         // these tokens names or misses.
-        "good-san" | "san-mismatch" => Some(|exts| {
-            exts.push(crate::x509_model::Extension {
-                extn_id: "2.5.29.17".parse().unwrap(),
-                critical: false,
-                extn_value: ::der::asn1::OctetString::new(seq(&[tlv(0x82, TSA_DNS_NAME)])).unwrap(),
-            });
+        "good-san" | "san-mismatch" => {
+            Some(|exts| exts.push(alt_names(&[tlv(0x82, TSA_DNS_NAME)])))
+        }
+        // One more name than the DER reader lists of one element.
+        "good-san-many" => Some(|exts| {
+            let mut names = vec![tlv(0x82, b"a"); der::MAX_CHILDREN];
+            names.push(tlv(0x82, TSA_DNS_NAME));
+            exts.push(alt_names(&names));
         }),
         // ALG-T018: one that holds 1.2.3, two content octets, which const-oid
         // refuses: as a registeredID, and as the type of a name's attribute.
@@ -273,6 +287,10 @@ fn artifact(fault: &str) -> Vec<u8> {
                 ::der::asn1::OctetString::new(seq(&[oid(trust::TIME_STAMPING), oid(&SHORT_OID)]))
                     .unwrap();
         }),
+        // [9] is no GeneralName.
+        "san-malformed" => {
+            Some(|exts| exts.push(alt_names(&[tlv(0x82, TSA_DNS_NAME), tlv(0x89, &[])])))
+        }
         "eku-mixed" => Some(|exts| {
             extension(exts, "2.5.29.37").extn_value = ::der::asn1::OctetString::new(seq(&[
                 oid(trust::TIME_STAMPING),
@@ -456,7 +474,9 @@ fn artifact(fault: &str) -> Vec<u8> {
                 )]),
             ),
         )),
-        "good-san" => info.push(tlv(0xa0, &tlv(0x82, TSA_DNS_NAME))),
+        "good-san" | "good-san-many" | "san-malformed" => {
+            info.push(tlv(0xa0, &tlv(0x82, TSA_DNS_NAME)))
+        }
         "good-san-registered-id-short" => info.push(tlv(0xa0, &tlv(0x88, &SHORT_OID))),
         "good-san-directory-name-oid-short" => info.push(tlv(0xa0, &short_oid_name())),
         "san-mismatch" => info.push(tlv(0xa0, &tlv(0x82, b"other.example.invalid"))),
@@ -551,7 +571,7 @@ fn short_oid_name() -> Vec<u8> {
 }
 
 /// The good fixtures `write` adds to `FAULTS`.
-const GOOD: [&str; 14] = [
+const GOOD: [&str; 15] = [
     "good",
     "good-optional",
     "good-counter",
@@ -561,6 +581,7 @@ const GOOD: [&str; 14] = [
     "good-san",
     "good-san-registered-id-short",
     "good-san-directory-name-oid-short",
+    "good-san-many",
     "good-policy-short",
     "good-policy-long",
     "good-policy-past-4096-octets",
@@ -989,7 +1010,7 @@ mod tsa_name {
         )
     }
 
-    /// The `details.reason` of a rejection, if it is a TSA-006 mismatch.
+    /// The `details.reason` of a rejection, if it has one (TSA-008).
     fn reason(result: anyhow::Result<()>) -> Option<String> {
         let error = result.unwrap_err();
         let error = error.downcast_ref::<VerificationError>()?;
@@ -999,6 +1020,9 @@ mod tsa_name {
     }
 
     const MISMATCH: Option<&str> = Some("tsa_name_mismatch");
+
+    /// A subjectAltName that had to be searched and does not decode (TSA-008).
+    const MALFORMED: Option<&str> = Some("malformed_extension");
 
     #[test]
     fn a_directory_name_matches_the_subject() {
@@ -1097,7 +1121,11 @@ mod tsa_name {
                 "{name:02x?}"
             );
             assert_eq!(reason(check(&name, &cert)), None, "{name:02x?}");
-            assert_eq!(reason(check(&dns, &cert)), None, "{name:02x?}");
+            assert_eq!(
+                reason(check(&dns, &cert)).as_deref(),
+                MALFORMED,
+                "{name:02x?}"
+            );
             assert_eq!(
                 reason(check(&name, &certificate(None))),
                 None,
@@ -1179,7 +1207,11 @@ mod tsa_name {
                 [dns.clone(), malformed.clone()],
             ] {
                 let cert = certificate(Some(&names));
-                assert_eq!(reason(check(&dns, &cert)), None, "{malformed:02x?}");
+                assert_eq!(
+                    reason(check(&dns, &cert)).as_deref(),
+                    MALFORMED,
+                    "{malformed:02x?}"
+                );
             }
         }
     }
@@ -1243,15 +1275,28 @@ mod tsa_name {
                 &[attribute(&[85, 4, 3], "x"), attribute(&[85, 4, 3], "x")].concat(),
             )]),
         );
-        for name in [
-            tlv(0xa5, &tlv(0xa1, &tlv(0x1e, &[0, b't', 0, b's', 0, b'a']))),
-            tlv(0x88, &wide_oid),
-            other_name(&wide_oid),
-            repeated,
+        // Each with the failure of the field that holds it: one that reads goes
+        // on to the subjectAltName.
+        for (name, as_field) in [
+            (
+                tlv(0xa5, &tlv(0xa1, &tlv(0x1e, &[0, b't', 0, b's', 0, b'a']))),
+                None,
+            ),
+            (tlv(0x88, &wide_oid), None),
+            (other_name(&wide_oid), None),
+            (repeated, MALFORMED),
         ] {
             let cert = certificate(Some(&[name.clone(), dns.clone()]));
-            assert_eq!(reason(check(&name, &cert)), None, "{name:02x?}");
-            assert_eq!(reason(check(&dns, &cert)), None, "{name:02x?}");
+            assert_eq!(
+                reason(check(&name, &cert)).as_deref(),
+                as_field,
+                "{name:02x?}"
+            );
+            assert_eq!(
+                reason(check(&dns, &cert)).as_deref(),
+                MALFORMED,
+                "{name:02x?}"
+            );
         }
     }
 
@@ -1302,7 +1347,11 @@ mod tsa_name {
                 with_alt_name_value(certificate(None), garbage.clone()),
                 seq(std::slice::from_ref(&dns)),
             );
-            assert_eq!(reason(check(&dns, &cert)), None, "{garbage:02x?}");
+            assert_eq!(
+                reason(check(&dns, &cert)).as_deref(),
+                MALFORMED,
+                "{garbage:02x?}"
+            );
             check(&directory_name("CN=rssig test TSA"), &cert).unwrap();
         }
     }
@@ -1341,11 +1390,12 @@ mod tsa_name {
             }
             let value = extension.extn_value.as_bytes();
             if !subject_alt_name_decodes(value) {
-                let text = "TSA certificate subjectAltName does not decode";
+                let text = "TSA certificate extension 2.5.29.17 does not decode";
                 return Err(Some(text.into()));
             }
-            let entries = der::one(value, 0x30).unwrap().children();
-            for entry in entries.map_err(|error| Some(error.to_string()))? {
+            let mut entries = der::one(value, 0x30).unwrap().body;
+            while !entries.is_empty() {
+                let entry = der::take(&mut entries).unwrap();
                 if match (&wanted, directory(entry)) {
                     (Some(wanted), Some(entry)) => wanted.matches(&entry),
                     _ => entry.full == name.full,
@@ -1446,13 +1496,12 @@ mod tsa_name {
                     (Err(Some(text)), result) => {
                         let error = result.unwrap_err();
                         assert_eq!(error.to_string(), *text, "{what}");
-                        assert!(error.downcast_ref::<VerificationError>().is_none());
-                        let causes = if text.contains("not a GeneralName") {
-                            2
+                        if text.contains("not a GeneralName") {
+                            assert!(error.downcast_ref::<VerificationError>().is_none());
+                            assert_eq!(error.chain().count(), 2, "{what}");
                         } else {
-                            1
-                        };
-                        assert_eq!(error.chain().count(), causes, "{what}");
+                            assert_eq!(reason(Err(error)).as_deref(), MALFORMED, "{what}");
+                        }
                     }
                 }
             }

@@ -1168,6 +1168,18 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A timestamp's name is searched among any number of names
+
+An RFC 3161 token whose `tsa` name had to be searched in a subjectAltName of more than
+16,384 names was `invalid_timestamp`. It now verifies when a name matches, and is a
+`tsa_name_mismatch` when none does
+([TSA-006](tsa.md#tsa-006-a-tstinfo-tsa-name-must-name-the-tsa-certificate-and-extensions-are-rejected)).
+Trusted verification still bounds the certificate itself
+([PATH-016](path.md#path-016-a-path-certificate-must-be-der-as-the-path-builder-reads-it)).
+A subjectAltName searched that does not decode is `invalid_timestamp` as before, and its
+`details`, which were empty, now hold `reason` `malformed_extension`, `extension`,
+`certificate_sha256` and `certificate`.
+
 #### RSA keys of up to 16384 bits are read
 
 A signature, certificate or CRL under an RSA key of 4097 to 16384 bits, or with a
