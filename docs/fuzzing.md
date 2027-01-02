@@ -337,7 +337,8 @@ A session whose `gh` cannot read the runs gives them as `STATUS_FUZZ`
    one. The task's document says where the input is: the artifact and the day it
    expires, or the log, which prints the input of a target that stopped under
    "Output of `std::fmt::Debug`". An input whose SHA-1, in its file's name, is a
-   committed fixture's may be fixed on `main` already, and then needs no task.
+   committed fixture's may be fixed on `main` already. A finding that no longer fails on
+   `main`, where an ordinary test covers it, needs no task and no new fixture.
 4. The pull request writes the run's one line in `fuzz/handled-runs.txt`, or
    changes the one it has: its ID, the number of the last attempt read, and the
    task, the fix, or why there is no finding.
