@@ -76,7 +76,7 @@ product build or in a test. The operating system may supply root certificates
 or CRL source its caller did not give, and sets no host limit. The application, `rssig`, supplies bytes, roots, the time, the policy
 and the CRL source, and verifies nothing itself. A new limit on a request, a
 URL, a time or the transport of CRL fetching therefore goes in the
-application's `HttpCrlSource`; which limits the engine keeps is CRL-039's.
+application's `HttpCrlSource`; which limits the engine keeps is CRL-093's.
 
 - **Status:** Decided
 - **Decided by:** owner, PR #91 (fetch limits belong to the source, CRL-T039);

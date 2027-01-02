@@ -224,6 +224,7 @@ fn a_crl_failed_searches_name_is_hashed_once_and_not_decoded_again() {
 /// that revokes the certificate among it, is hashed for the first failure
 /// of a verification alone, and every one holds what a fresh reading
 /// gives.
+/// CRL-098: every failure holds the same digests.
 #[test]
 fn a_failures_large_crl_values_are_hashed_once_for_all_searches() {
     let hashed = || crate::report::FAILURE_VALUES_HASHED.with(core::cell::Cell::take);
@@ -270,6 +271,7 @@ pub(in crate::trust) fn fixture(name: &str) -> Vec<u8> {
 /// nextUpdate, which the CRL reader judges through a copy with another
 /// (`rssig_crl::read`). One it cannot judge is in
 /// `a_crl_that_does_not_reencode_to_its_bytes_is_not_judged`.
+/// CRL-065: an object holds what its CRL's bytes decode to.
 #[test]
 fn a_loaded_crl_reports_what_its_bytes_decode_to() {
     let (mut loaded, mut without) = (0, 0);
@@ -600,14 +602,14 @@ fn held(crl: LoadedCrl, serial: &[u8]) -> serde_json::Value {
     serde_json::to_value(revoked.details()).unwrap()
 }
 
-/// CRL-065: what a failure holds of a CRL is bounded whatever the CRL
+/// CRL-098: what a failure holds of a CRL is bounded whatever the CRL
 /// holds, at under half the 64 KiB the command line lets a failure's
 /// report take (LIMIT-007). Built at the most each part can be: 16
 /// entries, each with three extensions, under the longest OIDs, serial number and dates, with each value of
 /// the length that writes the most JSON; and the longest of the issuers
 /// of up to 256 octets tried. Only the digits of the 17 counts of what is
 /// left out and of the 48 lengths of an entry's values are not at their
-/// most, and are allowed for. CRL-065 gives the figures.
+/// most, and are allowed for.
 #[test]
 fn what_a_failure_holds_of_a_crl_is_bounded() {
     const EMAIL: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 9, 1];
@@ -681,7 +683,7 @@ fn what_a_failure_holds_of_a_crl_is_bounded() {
     assert_eq!(
         parts,
         [286, 992, 961, 141, 17_038],
-        "the figures CRL-065 gives"
+        "the most each part holds"
     );
     // No count or length of a CRL's parts has more digits than the
     // longest DER the decoder reads, nine: eight more than each count

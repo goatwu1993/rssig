@@ -108,6 +108,15 @@ holds for the entries numbered when it was set.
 | [CRL-085](#crl-085-which-issuingdistributionpoint-is-malformed) | Which issuingDistributionPoint is malformed | Scope | Decided | acceptance |
 | [CRL-086](#crl-086-a-removefromcrl-listing-releases-the-certificate-only-in-the-one-crl-that-decides) | A removeFromCRL listing releases the certificate only in the one CRL that decides | Choosing CRLs | Decided | acceptance |
 | [CRL-087](#crl-087-a-delta-crls-removefromcrl-and-another-cas-entry-do-not-count-beside-the-issuers-own-crl) | A delta CRL's removeFromCRL and another CA's entry do not count beside the issuer's own CRL | Choosing CRLs | Decided | acceptance |
+| [CRL-091](#crl-091-a-dns-timeout-closes-the-built-in-source-after-its-whole-wait-or-at-the-fourth-lookup-left-behind) | A DNS timeout closes the built-in source after its whole wait, or at the fourth lookup left behind | Retrieval | Decided | diagnostics |
+| [CRL-092](#crl-092-the-built-in-source-caps-its-requests-urls-points-and-bodies) | The built-in source caps its requests, URLs, points and bodies | Retrieval | Decided | diagnostics |
+| [CRL-093](#crl-093-the-engine-bounds-a-response-and-what-its-store-retains) | The engine bounds a response and what its store retains | Retrieval | Decided | diagnostics |
+| [CRL-094](#crl-094-a-failure-or-refused-body-naming-no-url-answers-the-points-the-response-left) | A failure or refused body naming no URL answers the points the response left | Retrieval | Observed | diagnostics |
+| [CRL-095](#crl-095-the-built-in-source-answers-a-repeated-url-from-its-memory) | The built-in source answers a repeated URL from its memory | Retrieval | Observed | diagnostics |
+| [CRL-096](#crl-096-a-url-outside-the-request-is-not-recorded-and-answers-no-point) | A URL outside the request is not recorded and answers no point | Retrieval | Observed | diagnostics |
+| [CRL-097](#crl-097-a-redirect-target-is-recorded-only-for-a-body-that-names-a-point) | A redirect target is recorded only for a body that names a point | Retrieval | Observed | diagnostics |
+| [CRL-098](#crl-098-an-error-names-a-crl-by-its-sha-256-issuer-and-dates) | An error names a CRL by its SHA-256, issuer and dates | Reporting | Observed | diagnostics |
+| [CRL-099](#crl-099-a-revocation-error-lists-the-first-16-entries-that-list-the-certificate) | A revocation error lists the first 16 entries that list the certificate | Reporting | Observed | diagnostics |
 
 ## Tier 1: fail-open and privacy
 
@@ -598,20 +607,38 @@ With a source, an expired supplied CRL is refreshed from the certificate's point
 
 ### CRL-020: A supplied CRL the references would look past is refreshed
 
-A not-yet-valid CRL, an unusable issuingDistributionPoint, an unknown critical extension, a delta, indirect or reasons-partitioned CRL, or a malformed CRL is replaceable: a source is asked, and a fetched CRL that passes the same checks decides. A malformed CRL does not stop the search for another, alone or beside an expired one. A CRL without nextUpdate that has another defect is no different: its other defects decide exactly as they would with nextUpdate present, so a replaceable defect is replaced by a source's CRL (a missing nextUpdate is no defect, to the references and to rssig, CRL-002).
+A supplied CRL is replaceable (a source is asked, and a fetched CRL that passes
+the same checks decides) when it is:
+
+- not yet valid;
+- malformed, alone or beside an expired one: it does not stop the search for
+  another;
+- one whose issuingDistributionPoint cannot be used;
+- one with an unknown critical extension;
+- a delta, indirect or reasons-partitioned CRL.
+
+A missing nextUpdate is no defect (CRL-002): another defect of such a CRL
+decides exactly as it would with nextUpdate present.
 
 - **Status:** Decided
-- **Decided by:** owner, PR #64: follow OpenSSL and Bouncy Castle where they agree, BoringSSL where they differ; replaces the Observed rule that only an expired CRL is refreshed; for a CRL that does not decode the three references agree; one whose authorityKeyIdentifier alone is malformed OpenSSL uses as it is (CRL-005)
+- **Decided by:** owner, PR #64: follow OpenSSL and Bouncy Castle where they
+  agree, BoringSSL where they differ; for a CRL that does not decode the three
+  references agree; one whose authorityKeyIdentifier alone is malformed OpenSSL
+  uses as it is (CRL-005)
 - **Pins:** acceptance
 - **Sources:**
-  - OpenSSL crypto/x509/x509_vfy.c:2206-2254 (get_crl_delta) consults lookup_crls (:2228) when the best supplied CRL scores below CRL_SCORE_VALID (:45-46: no unhandled critical extension, time and scope; get_crl_score :1801-1861); the signature is not scored and its failure is reported at :2318-2321 without another lookup.
-  - BoringSSL crypto/x509/x509_vfy.cc:697-717 (get_crl) looks CRLs up in the store on the same condition.
-  - Bouncy Castle pkix/src/main/java/org/bouncycastle/pkix/jcajce/X509RevocationChecker.java:797-863 turns any checkCRL failure but a revocation into 'no valid CRL found', and :468-492 then fetches from the certificate's distribution points when fetching is enabled.
-  - BoringSSL crypto/x509/x_crl.cc:121-161 (ASN1_OP_D2I_POST): a CRL with an unsupported version, or a malformed issuingDistributionPoint or authorityKeyIdentifier, fails to decode and never joins the CRLs consulted, so the store is looked up as if it were absent.
-  - OpenSSL crypto/x509/x509_vfy.c:2219-2234 (get_crl_delta): a CRL without the scope score is not valid, so lookup_crls consults the store, which here answers by certificate.
-  - OpenSSL crypto/x509/x509_vfy.c:1574 (ossl_x509_check_crl_time) and BoringSSL crypto/x509/x509_vfy.cc:414 check nextUpdate only when present, so a missing nextUpdate is no defect to them and the scope miss decides, as for the same CRL with nextUpdate.
-  - Bouncy Castle pkix/src/main/java/org/bouncycastle/pkix/jcajce/X509RevocationChecker.java:797-863 turns the scope failure into 'no valid CRL found' and :468-492 then fetches.
-  - OpenSSL crypto/x509/x_crl.c:252-257 (crl_cb) does not load a CRL whose issuingDistributionPoint does not decode; one it marks IDP_INVALID scores 0 (crypto/x509/x509_vfy.c:1810-1811), and the store lookup still runs when no CRL scores valid (:2219-2234).
+  - OpenSSL `crypto/x509/x509_vfy.c:2206-2254` (`get_crl_delta`) looks CRLs up
+    when the best supplied one scores below valid: an unhandled critical
+    extension, the time or the scope (`:1801-1861`).
+    `crypto/x509/x_crl.c:252-257` does not load a CRL whose
+    issuingDistributionPoint does not decode.
+  - BoringSSL `crypto/x509/x509_vfy.cc:697-717` (`get_crl`) looks up on the same
+    condition; a CRL with a malformed issuingDistributionPoint or
+    authorityKeyIdentifier never decodes (`x_crl.cc:121-161`).
+  - Bouncy Castle `X509RevocationChecker.java:797-863` turns any failure but a
+    revocation into "no valid CRL found", and `:468-492` then fetches.
+  - OpenSSL `x509_vfy.c:1574` and BoringSSL `x509_vfy.cc:414` check nextUpdate
+    only when present.
 
 ### CRL-021: A point-scoped CRL for a certificate that lists no points is replaced by certificate
 
@@ -655,7 +682,7 @@ The verification core passes every listed URI to an injected source after hygien
 
 ### CRL-024: One certificate's distribution points never end the run
 
-An over-long URI is skipped; every other listed URI is offered to the source, however many, and the source decides how many it tries. The report keeps at most 16 failure entries about points and 16 about none per certificate (a source's first abort is always kept; a source's failure is about points, even one naming no URL, and so is a body rejected on load under a URL outside the request, since CRL-T049, though its URL is not recorded, CRL-055) and counts the rest in one `resource_limit_exceeded` entry each (`details.resource` `crl_failure_entries`, `details.omitted`). The engine's own retrieval limits do not end the run either: a certificate reached with the retained-byte cap full is not asked and its points are recorded as not tried (CRL-039), and a response past the entry bound or a body past the retained-CRL cap is recorded and not used (LIMIT-T004); only a limit of the verification itself ends it (LIMIT-003, LIMIT-011, LIMIT-012). A source's request and URL totals are the source's (CRL-039).
+An over-long URI is skipped; every other listed URI is offered to the source, however many, and the source decides how many it tries. The report keeps at most 16 failure entries about points and 16 about none per certificate (a source's first abort is always kept; a source's failure is about points, even one naming no URL, and so is a body rejected on load under a URL outside the request, since CRL-T049, though its URL is not recorded, CRL-096) and counts the rest in one `resource_limit_exceeded` entry each (`details.resource` `crl_failure_entries`, `details.omitted`). The engine's own retrieval limits do not end the run either: a certificate reached with the retained-byte cap full is not asked and its points are recorded as not tried (CRL-093), and a response past the entry bound or a body past the retained-CRL cap is recorded and not used (LIMIT-T004); only a limit of the verification itself ends it (LIMIT-003, LIMIT-011, LIMIT-012). A source's request and URL totals are the source's (CRL-039).
 
 - **Status:** Decided
 - **Decided by:** Bouncy Castle followed (OpenSSL's application fetch tries one URI; neither has such a limit); the offered-point cap was removed by CRL-T040 (PR #92), owner approval to be recorded there; a full retained-byte store leaves a certificate unasked instead of ending the run since CRL-T041; owner, PR #95 (approved); since LIMIT-T004 the supplied bytes checked up front, the response entries and the retained CRL count are recorded and the run goes on with the evidence gathered; it can accept an input the run used to end on (a library store over the byte cap; a body refused for the CRL count beside an older CRL that loaded); owner, PR #100 (approved 2026-11-27)
@@ -776,16 +803,43 @@ Diagnostics pins on which requests a source receives and how retrieval is report
 
 ### CRL-033: Retrieval asks per certificate, only about what lacks a CRL
 
-Which requests are made. Each certificate the verifier reports without a usable CRL is asked about once in a verification, and no other certificate is. One that only a CRL of another key of its issuer clears counts as one without (CRL-080); under `--signatures any`, where the failure reported is another signature's, it is asked about too, once that failure names none that was not. The engine reuses no earlier answer: a certificate whose issuer name, authority key and CA role, or whose points, another certificate's request already carried is still asked (what the request carries is CRL-050's). So is one whose issuer's partition, named after the issuer (CRL-009), an answer in the same round brought; after a new full CRL that names no URL, verification runs first and may leave it covered. Answering a repeat without new work is the source's, as any reuse is the lookup callback's in OpenSSL; the built-in source's is CRL-051's.
+Each certificate the verifier reports without a usable CRL is asked about once
+in a verification, and no other certificate is. One that only a CRL of another
+key of its issuer clears counts as one without (CRL-080); under `--signatures
+any`, where the failure reported is another signature's, it is asked about too,
+once that failure names none that was not.
+
+The engine reuses no earlier answer. Still asked is a certificate whose issuer
+name, authority key and CA role, or whose points, another certificate's request
+already carried (what a request carries is CRL-050's), and one whose issuer's
+partition, named after the issuer (CRL-009), an answer in the same round brought.
+After a new full CRL that names no URL, verification runs first and may leave it
+covered. Answering a repeat without new work is the source's (CRL-095 for the
+built-in one).
 
 - **Status:** Decided
-- **Decided by:** references agree (OpenSSL, Bouncy Castle); the engine's issuer skip (a certificate with no new point, whose issuer, authority key and role were already asked about, was not asked) was removed by CRL-T041, leaving any reuse to the source (the built-in one reuses per-URL outcomes only, CRL-051); owner, PR #95 (approved); owner, PR #505 (2026-12-30, CRL-T133, in the Claude conversation, "Keep asking (Recommended)"): a partition named after the issuer does not end the round
+- **Decided by:** references agree (OpenSSL, Bouncy Castle); the engine's issuer
+  skip (a certificate with no new point, whose issuer, authority key and role
+  were already asked about, was not asked) was removed by CRL-T041: owner, PR #95
+  (approved); owner, PR #505 (2026-12-30, CRL-T133, in the Claude conversation,
+  "Keep asking (Recommended)"): a partition named after the issuer does not end
+  the round
 - **Pins:** acceptance
 - **Sources:**
-  - OpenSSL crypto/x509/x509_vfy.c:2206-2254 (get_crl_delta; lookup_crls at :2228) called from :1444-1537 (check_cert_crl): CRLs are looked up for the certificate being checked, by its issuer name, and only when the context holds none for it. The verifier keeps no record of earlier lookups: it calls the lookup for each certificate. Any reuse is the store's (CRLs a lookup method such as `by_dir` loaded stay in the `X509_STORE` the application owns) or the lookup callback's.
-  - Bouncy Castle prov/src/main/java/org/bouncycastle/jce/provider/RFC3280CertPathUtilities.java:1754-1880 (checkCRLs): CRLs are looked up per certificate, per distribution point.
-- **Unit tests:** `a_source_is_asked_about_each_certificate_at_most_once_in_a_verification` and `every_certificate_is_asked_whatever_its_issuer_role_or_authority_key` in `engine/src/retrieval.rs`; `a_partition_named_after_the_issuer_leaves_its_other_certificates_to_ask_about` and `a_full_crl_of_the_compared_name_leaves_the_issuers_other_certificates_to_ask_about` in `engine/src/tests/crl_signer_retrieval.rs`.
-- **Note:** The new full CRL that ends the round names the issuer byte for byte. One that matches by CRL-041's comparison alone, though an answer by certificate (CRL-034), does not end it: that would skip a certificate asked about today, whose answer may revoke. Asking about more certificates brings no unauthenticated evidence (CRL-048), but can change a result either way: the newest CRL of the issuer decides for each of its certificates (CRL-016). A source without a cache gets one more call per certificate of an issuer already asked about, bounded by the certificates of the paths the 64 reports admit (LIMIT-003); the built-in source does not count a call that fetches nothing (CRL-039).
+  - OpenSSL `crypto/x509/x509_vfy.c:2206-2254`, called from `:1444-1537`: a
+    lookup for each certificate without a CRL, by its issuer name; any reuse is
+    the store's or the callback's.
+  - Bouncy Castle `RFC3280CertPathUtilities.java:1754-1880`: per certificate, per
+    point.
+- **Unit tests:**
+  `a_partition_named_after_the_issuer_leaves_its_other_certificates_to_ask_about`
+  and
+  `a_full_crl_of_the_compared_name_leaves_the_issuers_other_certificates_to_ask_about`
+  in `engine/src/tests/crl_signer_retrieval.rs`.
+- **Note:** The full CRL that ends the round names the issuer byte for byte. One
+  that matches by CRL-041's comparison alone does not: that would skip a
+  certificate whose answer may revoke. Asking about more certificates can change
+  a result either way, since the issuer's newest CRL decides for each (CRL-016).
 
 ### CRL-034: A source answering by certificate leaves no per-point failures
 
@@ -816,17 +870,32 @@ Without an answer from the source, the CRL's own error stands. An expired CRL st
 
 ### CRL-037: The built-in source refuses what it does not fetch
 
-The built-in `HttpCrlSource` is stricter than the references (public addresses, `http` only, at most three redirects each checked again, size and time bounds) and reports a refused URL as denied; `rssig::crl::check_public_http_url` gives a custom source the same check. Before resolving, it refuses a single-label host and a host ending in a special-use label (`localhost`, `local`, `home.arpa`, `invalid`, `test`, `example`, `onion`, `alt`) or a privately used one (`intranet`, `internal`, `private`, `corp`, `home`, `lan`, `localdomain`), matched as whole labels; every other name is resolved and refused unless every address in the answer is public.
+The built-in `HttpCrlSource` is stricter than the references (public addresses,
+`http` only, at most three redirects each checked again, size and time bounds)
+and reports a refused URL as denied; `rssig::crl::check_public_http_url` gives a
+custom source the same check. Before resolving, it refuses a single-label host
+and a host ending in a special-use label (`localhost`, `local`, `home.arpa`,
+`invalid`, `test`, `example`, `onion`, `alt`) or a privately used one
+(`intranet`, `internal`, `private`, `corp`, `home`, `lan`, `localdomain`),
+matched as whole labels; every other name is resolved and refused unless every
+address in the answer is public.
 
 - **Status:** Decided
-- **Decided by:** owner, PR #60
+- **Decided by:** owner, PR #60; the privately used labels but `internal` without
+  asking, PR #111 (CRL-T018), for the owner's 1.0 review
 - **Pins:** diagnostics
 - **Sources:**
-  - OpenSSL crypto/x509/x509_vfy.c:2228: the verifier only calls lookup_crls; apps/lib/apps.c:2816-2839 (get_dp_url) and :2870-2903 (crls_http_cb): the scheme rule (http only) lives in the application callback.
-  - Bouncy Castle prov/src/main/java/org/bouncycastle/jce/provider/CrlCache.java:136-141 and :185-188: the fetch helper applies an optional scheme allow-list (unrestricted by default) and opens the URL.
-  - BoringSSL crypto/x509/x509_vfy.cc:697-717 (get_crl): never fetches.
-  - RFC 6761 sections 6.2 to 6.5 (`localhost`, `invalid`, `test`, `example`), RFC 6762 section 3 (`local`), RFC 7686 (`onion`), RFC 8375 (`home.arpa`) and RFC 9476 (`alt`) reserve their names. RFC 6762 Appendix G reserves nothing: it reports `intranet`, `internal`, `private`, `corp`, `home` and `lan` as top-level names seen in private use and recommends against them; ICANN's Board reserved `internal` for private use (resolution 2024.07.29.06). None of these lists `localdomain`, which hosts use for local names (`localhost.localdomain`). Refusing these names is this entry's choice, not a reservation. None of the references refuses a name.
-- **Note:** PR #111 (CRL-T018) added `intranet`, `private`, `corp`, `home`, `lan` and `localdomain` without asking the owner, as a departure from the references that rejects more (AGENTS.md, "Ask the owner first"), for the owner's 1.0 review. It can turn a verified result into `revocation_unknown`: a distribution point such as `http://crl.corp/ca.crl` that split-horizon DNS resolves to a public address was fetched before and is refused now. Supplying that CRL locally still verifies.
+  - Written choice: no reference refuses a name. OpenSSL's scheme rule is its
+    application's (`apps/lib/apps.c:2816-2839`), Bouncy Castle's an optional
+    allow-list (`CrlCache.java:136-141`), and BoringSSL never fetches.
+  - RFC 6761 sections 6.2 to 6.5, RFC 6762 section 3, RFC 7686, RFC 8375 and
+    RFC 9476 reserve the special-use names. RFC 6762 Appendix G only reports the
+    private ones in use; ICANN reserved `internal` (resolution 2024.07.29.06);
+    none lists `localdomain`.
+- **Note:** A refusal can turn a verified result into `revocation_unknown`, as
+  for `http://crl.corp/ca.crl` where split-horizon DNS gives a public address.
+  Supplying that CRL locally still verifies. CRL-T056 asks whether that needs an
+  acceptance entry.
 
 ### CRL-038: A URI that is not an absolute URL is never offered to a source
 
@@ -842,21 +911,40 @@ It is recorded as `crl_fetch_denied` with its own message and no `url`.
 
 ### CRL-039: Fetch limits bound one verification
 
-The engine renews a source's allowances for each verification (`CrlSource::begin_verification`). The command line makes a built-in source for each file, so nothing one file does to its source reaches the next. A caller of the library may reuse one: a DNS timeout closes it for good when the lookup had its whole five-second wait; one cut short by the verification's remaining deadline spends only that verification (CRL-T015). The lookup runs in a worker the OS resolver may keep for as long as it likes, so the source counts the lookups it abandoned and closes at the fourth, which keeps at most four unfinished resolver threads. The rule reads a count and the wait the lookup was given, never whether an abandoned worker has finished, so results do not depend on thread timing, and the source stays `Sync`. A source that serves one file leaves at most one lookup behind, so a command leaves at most one for each of its 128 files.
+The engine renews a source's allowances for each verification
+(`CrlSource::begin_verification`), so nothing one verification spends is charged
+to the next. All that outlasts one is what its DNS timeouts leave: a closed
+source, or a count of the lookups left behind (CRL-091).
 
-The engine keeps no total of requests to a source, and none of the distinct URIs it passes on: how often a source may be asked, and for how many URLs, in one verification is the source's decision, as the fetch limits are the application's in OpenSSL and the fetch helper's in Bouncy Castle. The built-in `HttpCrlSource` caps its requests at 64 per verification (`MAX_SOURCE_REQUESTS`, a call counted at the first point it fetches, even one its policy then refuses; a call with no point, or whose points are all answered from the verification's memory, is not counted) and its distinct URLs at 64 (`MAX_SOURCE_URLS`), and answers the first point it would fetch past either with an `Abort` carrying `details.resource` (`crl_requests` or `crl_source_urls`) with `limit`, `used` and `requested`; it fetches at most 16 points of a certificate per request (`MAX_POINTS_PER_REQUEST`), counting only points it does not answer from the verification's memory, and reports the others as `Denied` with `details.resource` `crl_request_points` and `requested` the request's distinct points it reached and would have fetched (not answered from memory), spending neither allowance; it returns at most 64 bodies in one response, the engine's `MAX_RESPONSE_ENTRIES`, and reports the points past them as `Denied` with `details.resource` `crl_response_entries`, so answers from memory cannot make the engine refuse the response; a custom source owns its own counts. The code is the kind's, `crl_fetch_aborted`, not `resource_limit_exceeded`: a source error takes its code from its kind. A cap now ends retrieval as CRL-047 describes (`revocation_unknown` or `crl_fetch_aborted`, never an acceptance), where the engine's `resource_limit_exceeded` once ended the run with no verdict.
+The engine keeps no total of requests to a source, and none of the distinct URIs
+it passes on: how often a source may be asked, and for how many URLs, in one
+verification is the source's decision. A custom source owns its own counts; the
+built-in source's are CRL-092's. What the engine bounds itself is CRL-093's.
 
-The engine still enforces what bounds its own work and what no source can be trusted to bound, because the points and CRLs are the input's, not the source's: each body (8 MiB) and the bytes its store retains (32 MiB of roots and CRLs held after exact-DER deduplication, so a body that does not load, or repeats a CRL already held, adds nothing to it (a body that does not load keeps only what it claims, CRL-061); before CRL-T041 the bytes of every body were counted; a certificate reached with none of it left is not asked, and its points are recorded as not tried with `retrieval_trust_bytes`, where the run used to end; supplied roots and CRLs over it leave every certificate unasked the same way, where the run used to end before the first verification), CRL bodies in one response (64), bodies and failures together (64 beside one per point offered), and the CRLs retained (64). None of these ends the run; a response past either entry bound is not used and each point it was offered is recorded with `crl_response_entries`, and a body past the retained CRLs is not loaded and is recorded with `retrieval_crl_artifacts`; once the store holds 64 CRLs, a certificate is not asked and its points are recorded as not tried with that resource (LIMIT-002). Requests to a source are bounded only indirectly: each certificate is asked about at most once, and only a certificate on a path that was built is asked about, so the 64 reports bound them (LIMIT-003). The engine sets no time limit, so a source that fetches over a network must set its own.
+A source that can fetch no more reports an `Abort`. The code is the kind's,
+`crl_fetch_aborted`, not `resource_limit_exceeded`: a source error takes its code
+from its kind. It ends retrieval as CRL-047 describes: evidence still missing is
+`revocation_unknown` or `crl_fetch_aborted`, never an acceptance.
 
 - **Status:** Decided
-- **Decided by:** references agree (neither OpenSSL nor Bouncy Castle lets one validation exhaust the next); owner, PR #91 (CRL-T039: the engine stops counting source requests); since CRL-T041 a call that fetches nothing is not counted, the request-cap abort answers the first point a call would fetch instead of failing the whole call, kept bodies are returned again up to `MAX_REPLAY_BYTES`, the retained-byte cap counts what the store holds, and a full store leaves a certificate unasked instead of ending the run; owner, PR #95 (approved); since LIMIT-T004 supplied evidence over the byte cap, a response past the entry bound and a body past the retained CRLs are recorded and the run goes on; this can accept an input the run used to end on; owner, PR #100 (approved 2026-11-27); since CRL-T015 a DNS timeout the verification's deadline cut short spends that verification only and the source closes at the fourth abandoned lookup, which lets a later file in a batch fetch where it was `crl_fetch_aborted`: owner, PR #247 (approved 2026-12-10, in the Claude conversation: option A, limited to the default `HttpCrlSource`; the engine is unchanged); owner, PR #482 (2026-12-25, in the Claude conversation: "Allow, CMS-023 only"): a file CMS-023 refuses is refused before its CRL is asked for, so it closes no source, and a later file can pass; owner, PR #490 (2026-12-30, in the Claude conversation: "allow it for PATH-T069 too"): the same of a file PATH-013 refuses for a name that is no Unicode text (`a_file_refused_before_its_revocation_leaves_the_source_open_for_a_later_file` in `engine/src/tests/crl_signer_retrieval.rs`); owner, PR #502 (2026-12-30, in the Claude conversation: "Allow it for TSA-011"): the same of a file whose token TSA-011 refuses; owner, PR #510 (2026-12-30, in the Claude conversation: "Keep it (Recommended)"): the same of a file PATH-023 or PATH-039 refuses (the test named for PATH-013); owner, PR #593 (2027-01-01, in the Claude conversation: "Fail the path (Recommended)"): the same of a file PATH-014 refuses for a configured root; a source for each file, which lets a file pass that was `crl_fetch_aborted` after a DNS timeout of an earlier one: owner, PR #490 (2026-12-30, in the Claude conversation: "just use seperate instance")
+- **Decided by:** references agree (neither OpenSSL nor Bouncy Castle lets one
+  validation exhaust the next); owner, PR #91 (CRL-T039: the engine stops
+  counting source requests)
 - **Pins:** diagnostics
 - **Sources:**
-  - OpenSSL has no limit for one validation: `apps/lib/apps.c:2870-2903` (`crls_http_cb`) downloads for each certificate and accumulates nothing. It bounds the body of each fetch at 32 MiB (`include/openssl/http.h:44`, `crypto/x509/x_all.c:254`), and `load_crl` (`apps/lib/apps.c:482`) sets no time limit. `crypto/x509/x509_vfy.c:2228`: the verifier only calls `lookup_crls`; limits live in the application callback.
-  - Bouncy Castle `CrlCache.java:41` and `:187-188`: a connect and a read timeout of 15 seconds for each connection; `:43-46`: a process-wide cache. Its limits are in the fetch helper, not the path validator.
-- **Unit tests:** `a_dns_timeout_of_one_file_closes_no_source_for_the_next` in `src/cli.rs`; `a_new_verification_restores_a_sources_allowances_but_not_a_closed_source`, `a_dns_timeout_cut_by_the_deadline_spends_that_verification_not_the_source`, `a_dns_timeout_after_a_full_wait_closes_the_source_for_good`, `a_wait_of_exactly_the_io_timeout_closes_the_source`, `deadline_cut_dns_timeouts_are_counted_and_the_last_allowed_one_closes_the_source`, `the_source_can_be_shared_between_threads` and `the_built_in_source_aborts_after_its_request_cap_until_a_new_verification` in `src/crl.rs`; `a_source_with_no_cap_is_not_stopped_by_the_engine_on_request_or_url_count` and `re_offered_points_are_not_stopped_by_the_engine_on_request_count` in `engine/src/retrieval.rs`; `the_built_in_source_aborts_past_its_distinct_url_cap_until_a_new_verification` and `a_call_with_nothing_new_to_fetch_is_not_charged_and_repeats_the_earlier_answer` in `src/crl.rs`; `the_retained_bytes_count_what_the_store_holds` in `engine/src/retrieval.rs`.
-- **Note:** The DNS close (CRL-T015, the agent's call under AGENTS.md, "Ask the owner first": a diagnostics rule, and no verdict of a case moves) separates a lookup that used its whole wait from one the deadline cut. A close for the whole run on any timeout (CRL-T001) meant a slow last fetch of one file left every later file `crl_fetch_aborted` without a request, though only that file's 30 seconds were spent. Reopening once an abandoned worker had finished was tried in PR #60 and reverted: the result then depended on thread timing, and holding the worker's receiver made `HttpCrlSource` not `Sync`. The count of four is the agent's choice (Observed): one worker is the least a run can leave, and each further one is a thread rssig spawned that the OS resolver may keep for as long as it likes. A lookup abandoned after its whole five-second wait is not retried, since a resolver that did not answer in five seconds is likely to be slow for the next one too. OpenSSL's `apps/lib/apps.c` and Bouncy Castle's `CrlCache` have no such state: each fetch is bounded alone (above).
-- **Note:** Before CRL-T039 the engine stopped the run at 64 requests (`crl_requests`) or 64 distinct URIs (`crl_source_urls`) with `resource_limit_exceeded` for any source. No case pinned that result.
+  - OpenSSL has no limit for one validation: the verifier only calls
+    `lookup_crls` (`crypto/x509/x509_vfy.c:2228`), and the application's callback
+    downloads for each certificate and accumulates nothing
+    (`apps/lib/apps.c:2870-2903`).
+  - Bouncy Castle's limits are in the fetch helper, not the path validator: 15
+    seconds for each connection (`CrlCache.java:41`, `:187-188`).
+- **Unit tests:**
+  `a_new_verification_restores_a_sources_allowances_but_not_a_closed_source` in
+  `src/crl.rs`;
+  `a_source_with_no_cap_is_not_stopped_by_the_engine_on_request_or_url_count`,
+  `re_offered_points_are_not_stopped_by_the_engine_on_request_count` and
+  `a_source_that_aborts_a_whole_request_over_its_own_cap_stops_retrieval` in
+  `engine/src/retrieval.rs`.
 
 ### CRL-040: A CRL naming a same-key root's identifier is forged, not set aside
 
@@ -994,17 +1082,31 @@ A CRL whose signature verifies under the path's issuer key is authenticated by t
 
 ### CRL-045: A retrieved CRL over the size cap is never evidence
 
-A body a source returns that is over 8 MiB, or that takes the response past the request's allowance, is not decoded or loaded. It is no evidence and no answer by certificate (CRL-034), so the result rests on the other evidence (CRL-026 when there is none); how it is recorded for the points it left is CRL-046's and CRL-049's. It does not count against the bodies after it, so a good body that follows in the same response still answers. It is no evidence of a status, but not nothing: when it is a CRL envelope claiming the certificate's issuer, the issuer's status is left unknown beside another current CRL of it, as for a body that does not load (CRL-062). How it is reported is CRL-046.
+A body a source returns that is over 8 MiB, or that takes the response past the
+request's allowance, is not decoded or loaded. It is no evidence and no answer by
+certificate (CRL-034), so the result rests on the other evidence (CRL-026 when
+there is none). It does not count against the bodies after it, so a good body
+that follows in the same response still answers.
+
+It is no evidence of a status, but not nothing: when it is a CRL envelope
+claiming the certificate's issuer, the issuer's status is left unknown beside
+another current CRL of it, as for a body that does not load (CRL-062).
+
+CRL-046 says how it is reported, and CRL-094 for which points.
 
 - **Status:** Observed
 - **Decided by:** —
 - **Pins:** acceptance
 - **Sources:**
-  - OpenSSL caps a downloaded CRL at 32 MiB: `include/openssl/http.h:44` (`OSSL_HTTP_DEFAULT_MAX_CRL_LEN`), applied at `crypto/x509/x_all.c:254`, and a longer response fails at `crypto/http/http_client.c:538-546` (`HTTP_R_MAX_RESP_LEN_EXCEEDED`), so no CRL is obtained.
-  - Bouncy Castle `CrlCache.java:182-197` sets connect and read timeouts and parses the whole stream (`generateCRLs`), with no size limit.
-  - The references differ. rssig's number, observed and not yet decided: a fetched CRL may be as large as a supplied one, 8 MiB ([host-limits.md](host-limits.md), "Each root/CRL source file"), and the 32 MiB a verification may take in all is [crl-retrieval.md](crl-retrieval.md)'s limits table. Either way an over-cap body is never evidence, which fails closed.
-- **Unit tests:** `an_oversized_body_does_not_count_against_the_bodies_after_it` and `fetch_each_tries_the_next_point_after_an_over_allowance_body` in `engine/src/retrieval.rs`.
-- **Note:** A source fetching by URL (`fetch_each`) is held to both caps by its unit test, since a case cannot give the built-in source a real response. An over-cap body that is a CRL of the certificate's issuer could have revoked the certificate, so CRL-062 keeps what its envelope claims, as CRL-061 does for a body that does not load.
+  - The references differ. OpenSSL fails a downloaded CRL over 32 MiB
+    (`include/openssl/http.h:44`, `crypto/http/http_client.c:538-546`); Bouncy
+    Castle parses the whole stream (`CrlCache.java:182-197`).
+  - Written choice: a fetched CRL may be as large as a supplied one
+    ([host-limits.md](host-limits.md), "Each root/CRL source file"). An over-cap
+    body that is no evidence fails closed.
+- **Unit tests:** `fetch_each_tries_the_next_point_after_an_over_allowance_body`
+  in `engine/src/retrieval.rs`: no case can give the built-in source a
+  real response.
 
 ### CRL-046: A retrieved CRL over the size cap is reported with the cap it hit
 
@@ -1022,15 +1124,35 @@ A source built on `fetch_each` passes on only the first over-cap body of a reque
 
 ### CRL-047: An aborted source stops retrieval and is reported as `crl_fetch_aborted`
 
-A source that reports `abort` (its budget spent, a deadline passed, or cancelled), as a failure or for the whole request, is asked nothing more in this verification. In the request it cut short, a point the abort itself answers carries it (`source_error` `abort`). An abort naming no URL marks every other point left as not tried (`points_not_tried_after_an_abort_stay_in_the_report`, `points_left_after_an_abort_among_url_less_failures_are_not_tried`); one naming a point leaves the others to the response's other failures (`an_abort_naming_one_point_does_not_relabel_the_others`), and only those still unanswered are not tried; a certificate after it is never asked, so its points are not recorded (`abort_stops_every_further_request`). When that left a certificate still without a CRL unasked, or cut its request short, the result is `crl_fetch_aborted` instead of `revocation_unknown`, with the verifier's message kept in the `revocation_unknown` detail and the same `crl_retrieval.failures`. An abort after every such certificate was asked, none of them in the request it cut short, leaves CRL-026's `revocation_unknown`. A definite result keeps its code (CRL-029), and is marked `retrieval_aborted` (CRL-036) only when the abort cut retrieval short in the same way for a certificate the result names.
+A source that reports `abort` (its budget spent, a deadline passed, or
+cancelled), as a failure or for the whole request, is asked nothing more in this
+verification.
+
+In the request it cut short, a point the abort itself answers carries it
+(`source_error` `abort`). An abort naming no URL marks every other point left as
+not tried; one naming a point leaves the others to the response's other failures,
+and only those still unanswered are not tried. A certificate after it is never
+asked, so its points are not recorded.
+
+When that left a certificate still without a CRL unasked, or cut its request
+short, the result is `crl_fetch_aborted` instead of `revocation_unknown`, with the
+verifier's message kept in the `revocation_unknown` detail and the same
+`crl_retrieval.failures`. An abort after every such certificate was asked, none of
+them in the request it cut short, leaves CRL-026's `revocation_unknown`. A definite
+result keeps its code (CRL-029), and is marked `retrieval_aborted` (CRL-036) only
+when the abort cut retrieval short in the same way for a certificate the result
+names.
 
 - **Status:** Decided
 - **Decided by:** owner (delegated the call), PR #84
 - **Pins:** diagnostics
 - **Sources:**
-  - OpenSSL crypto/x509/x509_vfy.c:1489 and :1527 (check_cert_crl) and Bouncy Castle CertPathValidatorUtilities.java:1340 report a single error however a CRL could not be obtained (CRL-026); neither has a source that can give up, so this departs from both.
-  - Written argument: an aborted source left evidence unasked, so a caller may retry, where `revocation_unknown` says the evidence was sought and is missing. Both reject, so the difference is diagnostics only. [crl-retrieval.md](crl-retrieval.md) describes the result.
-- **Unit tests:** `the_first_of_two_aborts_without_a_url_answers_the_points`, `the_result_tells_an_aborted_source_from_missing_evidence`, `abort_stops_every_further_request` and `points_not_tried_after_an_abort_stay_in_the_report` in `engine/src/retrieval.rs`; the abort rows of the named test `crl_fetch_by_certificate_failures_are_serialized_for_the_listed_point` in `tests/cli/crl_fetch.rs`; the named test `crl_fetch_an_abort_beside_a_revoking_crl_leaves_the_result_unmarked` in `tests/cli/crl_fetch.rs`.
+  - Written argument: an aborted source left evidence unasked, so a caller may
+    retry, where `revocation_unknown` says it was sought and is missing. Both
+    reject.
+  - It departs from OpenSSL (`crypto/x509/x509_vfy.c:1489`, `:1527`) and Bouncy
+    Castle (`CertPathValidatorUtilities.java:1340`), which report one error
+    however a CRL could not be obtained; neither has a source that can give up.
 
 ### CRL-048: A CRL from a source is evidence only when verification authenticates it
 
@@ -1048,14 +1170,36 @@ A source is never trusted: where a CRL came from adds nothing to it. Whatever a 
 
 ### CRL-049: Retrieval failures are reported in a fixed order
 
-`crl_retrieval.failures` lists the points that yielded no evidence grouped by the certificate they were asked for, in request order. Within a request: points refused before asking, the source's own failures in response order, bodies rejected on load, then the points it did not answer (after an abort, the points not tried). The first failure naming no URL is held while a listed point is still unanswered, since it may answer those points: it comes after the bodies rejected on load, recorded for each point left or, when it answers none, as it is. So is the last body naming no URL that is refused on load (over the byte allowance, not a CRL, or past the retained-CRL cap), held while a listed point is unanswered, no failure naming no URL is held and the source has not aborted (beside either it answers no point and keeps its place): it comes after the other bodies rejected on load and is recorded for each point left that no failure naming no URL, abort, answer by certificate or spent allowance accounts for (CRL-026, CRL-047, CRL-034, CRL-070), or, when it answers none, as it is, without a URL; an earlier such body is recorded as it is when the next one is held. A CRL of another issuer that loaded from a body naming no URL is no answer by certificate (CRL-034), so it does not keep the refusal from answering the points; its artifact shows it loaded. A whole-request error naming a listed point is recorded for every other point, in listed order, then for that one; naming no listed point (one outside the request among them, CRL-055), for every point in listed order, or once, without a URL, when the request lists none. Inside a response, a failure or body naming a URL outside the request keeps its place in response order; which URL it records and which points it answers is CRL-055's. Last, for a failed retrieval, come the points a source answering by certificate left unused, in the order those certificates were asked about.
+`crl_retrieval.failures` lists the points that yielded no evidence grouped by the
+certificate they were asked for, in request order. Within a request:
+
+1. points refused before asking;
+2. the source's own failures, in response order;
+3. bodies rejected on load;
+4. the failure or refused body naming no URL that was held while a listed point
+   was unanswered, for each point it answers or as it is (CRL-094);
+5. the points the source did not answer (after an abort, the points not tried).
+
+A failure or body naming a URL outside the request keeps its place in response
+order (CRL-096).
+
+A whole-request error naming a listed point is recorded for every other point, in
+listed order, then for that one. One naming no listed point is recorded for every
+point in listed order, or once, without a URL, when the request lists none.
+
+Last, for a failed retrieval, come the points a source answering by certificate
+left unused (CRL-034), in the order those certificates were asked about.
 
 - **Status:** Observed
 - **Decided by:** —
 - **Pins:** diagnostics
 - **Sources:**
-  - Written argument: the references report one error and keep no list of failed points, so they have no order to follow. The report follows what happened, so a reader can replay retrieval from it without sorting: a certificate's points in the order it was asked about; within a request, what was refused before asking, then what the source said in the order it said it, then what loading its bodies showed, then what was left. A failure naming no URL is the one exception because its meaning is not known when it arrives: whether it answers the points left depends on the bodies, so it is placed where that is known. A refused body naming no URL is the other: it is no evidence (CRL-045) and no answer by certificate (CRL-034), but it is what the source returned for the certificate, so it is what each point it left yielded, and a "returned nothing" beside it would say the source gave nothing (CRL-T054; before it the body was recorded once without a URL and each point it left as `crl_fetch_failed`). The last one is held, not the first as for failures, so the bodies naming no URL keep response order among themselves; a body moves only while it is held, past bodies rejected under a URL after it, since holding it is what lets it answer the points left; whether it does (an answer by certificate or a spent allowance may decide them instead) is known only once every body is loaded, so it is held until then. A whole-request error names one point at most; the others come first, in listed order, so the point it names is last and its own entry ends the request. The same order is documented on `CrlRetrievalReport::failures` (`engine/src/domain.rs`).
-- **Unit tests:** `a_whole_request_error_records_the_point_it_names_last`, `a_whole_request_error_naming_a_foreign_url_is_not_attributed_to_the_certificate`, `a_failure_or_body_naming_a_foreign_url_in_a_response_is_recorded_without_it` and `an_abort_naming_a_foreign_url_leaves_the_points_not_tried` (the order of entries naming a URL outside the request; CRL-055 lists them for what they record), `the_first_failure_without_a_url_comes_after_the_bodies_rejected_on_load`, `a_failure_without_a_url_is_recorded_as_it_is_when_every_point_was_named`, `a_refused_body_without_a_url_is_recorded_for_each_point_it_left`, `the_last_refused_body_without_a_url_answers_after_the_other_rejected_bodies`, `a_held_refusal_moves_only_while_it_is_held`, `a_refused_body_beside_a_held_failure_without_a_url_keeps_its_place`, `refused_bodies_after_an_abort_in_the_response_keep_their_place`, `a_refused_body_without_a_url_beside_an_answer_by_certificate_is_recorded_as_it_is`, `a_refused_body_without_a_url_beside_an_abort_leaves_the_points_not_tried`, `a_held_refusal_that_answers_no_point_comes_after_the_other_rejected_bodies` and `a_refused_body_without_a_url_is_recorded_as_it_is_when_no_point_is_left` in `engine/src/retrieval.rs`; the named tests `crl_fetch_by_certificate_a_body_that_is_not_a_crl_is_recorded_for_the_point_it_left`, `crl_fetch_by_certificate_a_body_over_the_size_cap_is_recorded_for_the_point_it_left` and `crl_fetch_by_certificate_a_body_past_the_retained_crl_cap_is_recorded_for_the_point_it_left` in `tests/cli/crl_fetch.rs`.
+  - Written argument: the references report one error and keep no list of failed
+    points. The report follows what happened, so a reader can replay retrieval
+    from it without sorting. What is held comes late because only the loaded
+    bodies show what it answers. A whole-request error names one point at most, so
+    that point's entry ends the request. `CrlRetrievalReport::failures`
+    (`engine/src/domain.rs`) documents the same order.
 
 ### CRL-050: Each request carries every point the certificate lists, whatever was asked before
 
@@ -1073,17 +1217,34 @@ Within CRL-033's choice of certificates, the request for a certificate carries e
 
 ### CRL-051: Each certificate records what its own request yielded; reuse is the source's
 
-A point's outcome is recorded under each certificate from what the source answered in that certificate's own request; the engine replays no earlier outcome. A source that answers a repeated point from its own memory reports it again, and it is recorded again, so each certificate's report accounts for every point it lists. A point a source answering by certificate left unused is reported as not used for the certificate it was left for (CRL-034). The built-in `HttpCrlSource` keeps each URL's outcome (compared after normalization) for one verification, except an abort: a repeat returns the same body or failure without an HTTP request or a distinct-URL slot, and a call carrying nothing new is not counted (CRL-039). A repeated body is listed as an artifact for each certificate it was returned for, and decoded and hashed each time: the engine remembers no body (beyond the issuer and times a body that did not load claims, CRL-061), so what a repeat costs is the source's to bound. The store holds its CRL once, so it adds nothing to the retained bytes (CRL-039). The built-in source returns at most 16 MiB of kept bodies again per verification (`MAX_REPLAY_BYTES`) and reports a point past that as `Denied` with `details.resource` `crl_replay_bytes`, which with its 32 MiB of network bytes keeps the bodies the engine processes within 48 MiB; sharing bodies is CRL-T046. A kept body it refuses a later request (past the allowance, over that request's room or the 65th of a response) (or at a point the call never reaches) is read in its memory for what it claims for that request's issuer (CRL-062), outside those 48 MiB. A replay counts against its request's byte allowance like any body (the built-in source refuses one over the room left as a fetch would, without copying it), so near the 32 MiB cap one can be refused as `crl_response_bytes` though the store holds it (`a_replayed_body_counts_against_the_requests_allowance`): the allowance is one rule for the engine and every source. The source keeps no abort; a size failure under a request's allowance smaller than the per-body cap (`crl_response_bytes`) is kept with that allowance, so a request with no more room gets it again, reporting its own room, and one with more fetches again. Where the failures sit in the report is CRL-049's.
+A point's outcome is recorded under each certificate from what the source
+answered in that certificate's own request; the engine replays no earlier
+outcome. A source that answers a repeated point from its own memory reports it
+again, and it is recorded again, so each certificate's report accounts for every
+point it lists. A point a source answering by certificate left unused is reported
+as not used for the certificate it was left for (CRL-034).
+
+A repeated body is listed as an artifact for each certificate it was returned
+for, and decoded and hashed each time: the engine remembers no body (beyond the
+issuer and times a body that did not load claims, CRL-061), so what a repeat costs
+is the source's to bound. The store holds its CRL once, so it adds nothing to the
+retained bytes (CRL-093), but it counts against its request's byte allowance like
+any body.
+
+What the built-in source remembers is CRL-095's, and where the failures sit in
+the report CRL-049's.
 
 - **Status:** Observed
 - **Decided by:** —
 - **Pins:** diagnostics
 - **Sources:**
-  - Bouncy Castle pkix/src/main/java/org/bouncycastle/pkix/jcajce/CrlCache.java:43-44, :53-61 and :110: the CRLs fetched from a point are cached by URI, in the fetch helper rather than the path validator, and served to a later certificate listing it, without fetching again. A fetch that fails throws before :110 and is not cached, so Bouncy Castle tries the point again for the next certificate; the built-in source does not.
-  - OpenSSL crypto/x509/x509_lu.c:978-990 (X509_STORE_CTX_get1_crls): CRLs are looked up by issuer name with no per-point outcome, so OpenSSL has nothing to compare with the per-point report. Reuse is the store's and its lookup method's, never the verifier's; the command-line tool's download callback (apps/lib/apps.c:2870-2903, crls_http_cb, as CRL-037 cites) fetches for the current certificate on each call and keeps nothing, so it fetches a point two certificates list twice. The built-in source departs from that, as Bouncy Castle's cache does.
-  - Written argument: each fetch costs the built-in source a request, which only the source bounds (CRL-039), and a point that just failed is fetched again only to fail the same way within one verification; the outcome is the point's, whichever certificate listed it, so it is returned for each. Not retrying can only turn a good result into `revocation_unknown` (fail closed), never the reverse; a custom source decides its own reuse.
-- **Unit tests:** `a_point_one_certificates_answer_left_unused_is_reported_as_not_used`, `a_failure_under_an_unhygienic_spelling_is_recorded_for_each_certificate_under_the_point` and `the_retained_bytes_count_what_the_store_holds` in `engine/src/retrieval.rs`; `a_call_with_nothing_new_to_fetch_is_not_charged_and_repeats_the_earlier_answer` in `src/crl.rs`.
-- **Note:** Before CRL-T041 the engine kept each point's outcome (`Retrieval::asked`), left a used point out of later requests and recorded its failure again itself.
+  - Bouncy Castle `CrlCache.java:43-44`, `:53-61`, `:110`: reuse is the fetch
+    helper's, by URI, not the path validator's.
+  - OpenSSL `crypto/x509/x509_lu.c:978-990`: a lookup by issuer name with no
+    per-point outcome, so there is none to compare. Reuse is the store's and its
+    lookup method's.
+  - Written argument: the outcome is the point's, whichever certificate listed it,
+    so it is recorded for each.
 
 ### CRL-052: A CRL that marks its cRLNumber critical is unusable
 
@@ -1129,16 +1290,36 @@ When an anchor may not sign CRLs because a configured root's KeyUsage does not d
 
 ### CRL-055: A retrieval entry records only a point's URL, a withheld spelling as listed, and no redirect target for a body naming no URL
 
-Which `url` and `final_url` a retrieval failure or artifact records when it names a URL outside the request, names a point by a withheld spelling, or a body names none; a returned redirect target that fails screening is withheld, which, apart from the `fetch_each` rule below, no entry pins. A failure or body naming a URL that normalizes to one of the request's points but fails screening (a leading or trailing space or C0 control character, U+0000 to U+001F, or a tab, line feed or carriage return anywhere, all of which the WHATWG URL parser drops; in the path, query or fragment, a space or other C0 control inside, DEL, a C1 control or other whitespace, such as a no-break space, is percent-encoded instead, so a spelling with it is outside the request unless a point is listed with that encoding, which it then names as a withheld spelling; in the host such a character makes the URL fail to parse, which also puts it outside the request) names that point: it answers it as the source's own spelling would, and its entry, and a body's artifact, are recorded under the point as listed, never under the spelling given (a spelling that passes screening is recorded as given); a body's rejection is an entry about points (CRL-024), and, like any entry under a point, one after another entry for that point for the same certificate is a repeat and is not listed again, as for any spelling of the point (the report keeps one failure entry per certificate and URL, except a source's first abort, which is always listed; the body's artifact is still listed). A redirect target the source reports that is a withheld spelling of the body's own point is no redirect: `final_url` is recorded as `url` is. A withheld target naming another listed point is withheld like any target that fails screening, and a clean respelling of the body's own point is kept as given. This holds inside a response, for a whole-request error and for the abort of a response past the entry bound. Inside a response, a failure or body naming a URL outside the request (one no point it carries normalizes to, credentials included) is recorded without that URL (a body without its redirect target too) and answers no point: the points left keep their own entries, and a failure naming one is not taken as naming no URL, so it is never the held failure naming no URL (CRL-049). Each is recorded, a repeat of one such URL too (the report no longer shows the URL, so dropping a repeat would hide it; CRL-024 bounds and counts them), and an abort under one names no point, so it leaves the points not tried, as one naming no URL does (CRL-047). Such a body is no answer by certificate (CRL-034). A whole-request error naming a URL outside the request names no listed point, so it stands for the whole request, recorded as CRL-049 says. `fetch_each` records each answer under the point it fetched for, as listed, whatever `url` its closure set: another one on a body becomes its `final_url` when the closure set no `final_url`, the URL passes screening and it does not normalize to the point (otherwise it is dropped), and one on a failure is replaced. A body naming no URL is recorded without a redirect target the source reported for it, whatever URL that names, one of the request's points too, and that URL never becomes the body's own. Where each entry sits in `crl_retrieval.failures` is CRL-049's; which URLs are screened out before a source sees them is CRL-038's.
+A failure or artifact records the `url` the source gave only when it normalizes
+to one of the request's points and passes screening. One outside the request is
+CRL-096's. A body naming no URL is recorded without a redirect target (CRL-097).
+
+A withheld spelling normalizes to a point but fails screening. It has a space or
+C0 control character at either end, or a tab, line feed or carriage return
+anywhere: the WHATWG URL parser drops these. It names that point:
+
+- it answers the point as the source's own spelling would;
+- its entry, and a body's artifact, is recorded under the point as listed;
+- after another entry for that point and certificate it is a repeat, as any
+  spelling is, and not listed again, except a source's first abort. The body's
+  artifact still is.
+
+This holds inside a response, for a whole-request error and for the abort of a
+response past the entry bound.
+
+Any other space, control character or whitespace in the path, query or fragment
+is percent-encoded, so the spelling names, as a withheld one, only a point listed
+with that encoding. In the host it makes the URL fail to parse. Any other such URL
+is outside the request.
 
 - **Status:** Observed
 - **Decided by:** —
 - **Pins:** diagnostics
 - **Sources:**
-  - Written argument: the references report one error and keep no per-point report, so they record no URL to attribute. A URL outside the request is not a point the certificate lists, so it is never recorded under it (CRL-T049; before it a response's entry kept the foreign URL, and a second entry under the same URL was deduplicated away). A failure naming one says nothing about a listed point, so it is not credited to one; a whole-request error naming one differs because it is the request's only outcome, so it must stand for the points. A body naming one still named a URL, so, like any body naming a URL, it is no answer by certificate (how its entry is bounded is CRL-024's). `fetch_each` records each answer under the point it fetched for, so a source built on it never names one. A redirect target, or a mirror the source chose, is where a URL the source named led, so a body naming no URL has none to record; a mirror a source looking up by certificate or issuer used is any URL, outside the request as often as not, and the report records only URLs about the request's points (CRL-T058; before it any target fit to record was kept, so an artifact could carry a URL outside the request though the body answered no point). For such a body, a target that is one of the request's points is withheld too: kept, it would show a body naming no URL as that point's answer beside the point's own entry (returned nothing, or not used by a source answering by certificate), and taken as the body's URL it would make the body that point's answer and no answer by certificate, which changes what answers the points, not only the report.
-  - Written argument (CRL-T057): a spelling that normalizes to a listed point answers that point, as the engine matches a source's URL to the listed point it equals once both are normalized as URLs (docs/crl-retrieval.md; the case of a failure naming the point by a clean spelling pins it), so it is that point's outcome and its entry belongs to the point. The spelling as given carries whitespace or control characters, which hygiene screening keeps out of what is passed on and reported (CRL-023), while the point as listed passed that screening before the source saw it, so recording the listed spelling shows the point without repeating what screening withheld. Before CRL-T057 such an entry was recorded without a URL: the point, answered, got no entry of its own, and a rejected body was counted among the engine's entries about no point, though a body under a URL outside the request is about points. A spelling with credentials is no spelling of a listed point (a listed point with credentials is never offered), so it stays outside the request. What is recorded changes; which points are answered, and so every verification result, does not.
-- **Unit tests:** `a_whole_request_error_naming_a_foreign_url_is_not_attributed_to_the_certificate`, `a_failure_or_body_naming_a_foreign_url_in_a_response_is_recorded_without_it`, `a_body_naming_no_url_is_recorded_without_its_redirect_target`, `an_abort_naming_a_foreign_url_leaves_the_points_not_tried`, `a_credentialed_spelling_of_a_point_is_outside_the_request`, `a_failure_naming_a_point_by_a_withheld_spelling_is_recorded_under_the_point_as_listed`, `a_rejected_body_naming_a_point_by_a_withheld_spelling_is_recorded_under_the_point_as_listed`, `an_entry_naming_a_point_by_a_withheld_spelling_after_the_points_own_entry_is_a_repeat`, `a_spelling_the_url_parser_percent_encodes_names_only_a_point_listed_encoded`, `a_failure_under_an_unhygienic_spelling_is_recorded_for_each_certificate_under_the_point`, `a_rejected_body_under_an_unhygienic_spelling_keeps_its_point`, `every_failure_and_rejected_body_under_one_foreign_url_is_recorded`, `an_abort_naming_a_foreign_url_in_a_response_past_the_entry_bound_is_recorded_without_it` and `fetch_each_records_every_answer_under_the_point_it_was_fetched_for` in `engine/src/retrieval.rs`; the named tests `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target`, `crl_fetch_by_certificate_a_body_naming_the_point_by_a_withheld_spelling_is_recorded_under_it` and `crl_fetch_by_certificate_a_failure_naming_the_point_by_a_withheld_spelling_is_recorded_under_it` in `tests/cli/crl_fetch.rs`.
-- **Note:** two cases, a failure and a body naming the point by a withheld spelling, each recorded under the point as listed, pin the withheld spelling (`specification_a_point_named_by_a_withheld_spelling_fails_screening` in `tests/spec.rs` keeps their spellings screened out), and the case of a failure naming the point by a clean spelling pins that one kept as the source gave it (`specification_a_point_named_by_a_clean_spelling_is_spelled_otherwise` keeps it another spelling of the point); no case pins the rest: a scripted answer cannot name a URL outside the request or report a redirect target. No unit test guards the two conditions of the `fetch_each` rule, a spelling of the point and a URL unfit to record.
+  - Written argument: the spelling answers the point, so the entry is the point's.
+    Screening keeps its characters out of the report (CRL-023); the point as listed
+    passed it.
+  - The references keep no per-point report.
 
 ### CRL-056: A CRL is usable only if rssig's CRL reader admits it
 
@@ -1312,13 +1493,13 @@ CRL-061 and CRL-084 hold too for a body rssig drops by a limit of its own:
   not the body (CRL-046). A source that rebuilds the response loses them
   (CRL-T120);
 - a body `HttpCrlSource` keeps and does not return to a later request, refused
-  by a limit or at a point the call never reaches (CRL-039, CRL-051): it is read
+  by a limit or at a point the call never reaches (CRL-092, CRL-095): it is read
   for that request's issuer. Any source can do so with
   `CrlResponse::note_unread_body`.
 
 Only the envelope is read (CRL-083), whole, so a body whose fetch was cut short
 claims nothing (CRL-T121). Nothing is loaded, and the failure entries are
-unchanged (CRL-046, CRL-049). Reading stops once the claims always count.
+unchanged (CRL-046, CRL-049, CRL-094). Reading stops once the claims always count.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -1375,21 +1556,36 @@ A CRL whose revokedCertificates hold more than one entry for one serial number i
 
 ### CRL-065: A result lists no CRL unless asked, and then each CRL its trust store held once, by SHA-256 and PEM
 
-A result lists no CRL unless asked. Under `--include crls` (`Include::crls` in the library, for `Verification::answer`) a verified file's result lists the CRLs its trust store held in `crls`, once for the result and in the store's order, the supplied ones and then any retrieved: each as `{sha256, pem}`, the SHA-256 of its DER and that DER as PEM ([CLI-014](cli.md#cli-014---include-adds-certificates-and-crls-as-pem-to-the-result-of-a-file-that-verifies); CLI-T021). A listing holds nothing decoded of the CRL, neither a header field nor an entry. In the library `Verification::crls` gives the same CRLs, in the same order, as objects (`x509::Crl`), asked for or not: each gives its SHA-256, DER, issuer, thisUpdate, nextUpdate when it has one, signature algorithm and extensions. A signature and its timestamp hold no list of their own: the warnings `decided_without_next_update` and `revoked_after_signing` name a CRL by that SHA-256 (`crl_sha256`). `crls` is left out, and `Verification::crls` is empty, when revocation was not checked or the store held no CRL; a rejected file's result has no `crls`. An AppX bundle's member is verified under the bundle's store, and its own result (`appx.bundle_packages[].verification`) lists none: the bundle's result does. An error that reports a CRL (`details.crl`, alone or inside `unusable_crl`) names it by four things, the SHA-256 of its DER, its issuer as text, thisUpdate, and nextUpdate when it has one, and holds nothing else of it: an issuer whose Name is over 256 octets of DER is left out, with `issuer_length` and `issuer_sha256` (of the Name's octets in the CRL) in its place. The entries a result rests on are named where it does: `certificate_revoked` holds, in `details.crl_entries`, the first 16 entries of that CRL that list the revoked certificate, in the CRL's order (a CRL may list a serial more than once, CRL-064), and `details.crl_entries_omitted` counts the others. Each has its `serial_number`, `revocation_time` and first three `extensions`, an id over 39 octets by `oid_length` and `oid_sha256`, a value over 32 by `value_length` and `value_sha256`, and an `extensions_omitted` for the others. A count, a length or a digest is left out when nothing was cut, so of a CRL over no bound an error gives what the readers of its object give. An error never holds a CRL's octets, and neither a listing nor an object is ever cut: the `sha256` an error's CRL (`domain::NamedCrl` in the library) shares with them links them; `revoked_after_signing` names the discounted listing's dates and reason (TIME-016).
+Under `--include crls` (`Include::crls` for `Verification::answer`) a verified
+file's result lists the CRLs its trust store held in `crls`, once, in the store's
+order, the supplied ones and then any retrieved: each as `{sha256, pem}`, of its
+whole DER ([CLI-014](cli.md#cli-014---include-adds-certificates-and-crls-as-pem-to-the-result-of-a-file-that-verifies)),
+with nothing decoded. `Verification::crls` gives the same CRLs, asked for or not,
+as objects (`x509::Crl`) with their fields.
+
+A signature and its timestamp hold no list: the warnings
+`decided_without_next_update` and `revoked_after_signing` name a CRL by
+`crl_sha256`. `crls` is left out, and `Verification::crls` empty, when revocation
+was not checked or the store held none; a rejected file's result has no `crls`
+(CRL-T142). An AppX bundle's member is verified under the bundle's store, so the
+bundle's result lists them, not the member's.
+
+An error names a CRL as CRL-098 and CRL-099 say.
 
 - **Status:** Observed
 - **Decided by:** —
 - **Pins:** diagnostics
 - **Sources:**
-  - Written argument: the store is one for a verification, so every report listed the same CRLs, and a listing in full (the DER in hex and every entry) made a result grow with signatures times configuration: one listing of a CRL of 1.1 MiB with 30,000 entries is 5.5 MB of compact JSON, so beside it a file of two signatures failed `report_bytes` (LIMIT-007), and beside a CRL over about 1.7 MiB every file did. A caller that supplied a CRL holds its bytes and can match them by SHA-256, so an answer needs none of a CRL unless it is asked.
-  - No reference has a result to list CRLs in: OpenSSL 3a3f1356 and bc-java e03fee0b return objects, and the CRLs a verification read stay the caller's (`X509_STORE`, `PKIXParameters`).
-  - The owner allowed the change to what is reported and accepted (2026-12-16, in the Claude conversation, CRL-T140): "some existing limitation/crl decision flip is acceptable if that make things easier for the future".
-  - The bounds on an error are rssig's own. Neither OpenSSL nor Bouncy Castle lists a CRL's entries in an error, so they are not a source for the figures. Written argument: under `--signatures any` a verification keeps an error for each signature it sets aside, so an error that grows with the CRL grows the result with signatures times the CRL. A CRL of 3.6 MB that lists the signer 100,000 times made one listing of 12.9 MB of JSON. 16 entries is what CRL-024 keeps of one certificate's failures; three extensions are those RFC 5280 (sections 5.3.1 and 5.3.2) and RFC 3280 (section 5.3.2) define for an entry of a CRL rssig reads (reasonCode, invalidityDate, holdInstructionCode), each at most 32 octets; 256 octets hold the name of a usual CA. A CRL's algorithm and extensions are read from the CRL itself, which the caller supplied or its source returned; the command line does not yet give a rejected file's retrieved CRL (CRL-T142). Together an error holds under 18 KiB of a CRL, less than a third of the 64 KiB the command line lets a failure's report take (LIMIT-007), because a file's error is also listed as its signature's `error` in `signatures` (POLICY-003): the failure of one signature holds that part twice, which fits. It is no bound on the whole failure: a certificate it names takes up to 8 KiB (a subject of 1,024 octets of DER, PATH-042) and a list may name many, and under `any` a file whose primary signature and all its nested ones fail, n in all, holds the part up to n + 1 times, so such a failure may still be over 64 KiB and be reported as `failure_report_bytes`, a rejection either way (a case pins a failure over it, and one a failure of two signatures that passed the 64 KiB while an error reported its certificates whole, LIMIT-T053). At the most `what_a_failure_holds_of_a_crl_is_bounded` builds, an entry is 992 bytes (three extensions of 286), the issuer 961 and the rest of the CRL's name 141, 17,038 bytes for 16 entries and one name (the JSON around the parts among them). Fixed bounds on each part, not one allowance for all, so what is cut of one part does not depend on another.
-  - A listing and an object hold the CRL whole because each is made once for a result, so it is linear in the store, and is where a reader finds what an error cut; an error that fails the file comes without them, and the caller matches the CRL it supplied by `sha256`.
-  - The owner chose (2026-12-23, in the Claude conversation, LIMIT-T043) that `verify` prints "No certificates or CRLs unless asked", and how they are handed out when asked: "Inside the JSON (Recommended)", "`--include certificates` adds each certificate once, as PEM text, to the same JSON (`--include crls` for CRLs)". So the answer does not grow with the CRLs of the store, and a CRL's header is read from its object.
-  - The owner allowed two moves of the command line's results (2026-12-22, in the Claude conversation's question dialog): to "bounding what one revocation error lists (first 16 CRL entries plus a count of the rest; a large extension or issuer name by its length and SHA-256) means the command line would accept some files it refuses today only because that error's JSON is too large (over 8 MiB under --signatures any), and a failure over 64 KiB would report its own code instead of resource_limit_exceeded. May it?", "Yes, bound it (Recommended)". The second holds for a failure that the bounds bring within 64 KiB.
-- **Unit tests:** `crl_065_every_format_lists_the_crls_once_by_digest_and_header` (`tests/cli/crl_applicability.rs`: each format, a bundle, no list unless asked, the library's objects with their headers, and no list without revocation), `every_entry_point_lists_the_stores_crls_once` (`engine/tests/trust_loading.rs`: `Verification::crls` of the library's entry points, a parsed container and RDP among them, and a CRL loaded twice given once), `every_crl_that_loads_is_reported_by_its_digest` (`engine/src/report.rs`: no CRL a store holds fails to be given as an object), `time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice` (`tests/cli/validation_time.rs`: a revocation names both entries of a certificate listed twice), `a_revocation_by_a_large_crl_is_reported_small` (`engine/src/tests.rs`: a revocation by a CRL over 64 KiB is an error under 8 KiB), `what_a_failure_holds_of_a_crl_is_bounded` (`engine/src/trust/loaded_crl/tests/crls_read_whole_once.rs`: the largest an error can hold of a CRL, directly and in `unusable_crl`, is under 18 KiB), `a_failure_cuts_a_long_extension_id_of_an_entry` and `a_failure_cuts_a_crl_one_past_each_bound` (`engine/src/trust/loaded_crl/tests/crls_read_whole_once.rs`: each part on its bound and one past it, among other certificates' entries), `a_large_issuer_is_named_by_its_octets_in_the_crl`, `a_failures_large_crl_values_are_hashed_once_for_all_searches` and `a_failure_names_a_small_crl_as_a_result_lists_it` (`engine/src/trust/loaded_crl/tests/crls_read_whole_once.rs`: of every committed CRL over no bound a failure gives what the readers of its object give), `each_included_crl_is_the_pem_of_the_der_its_sha256_names` and `a_retrieved_crl_is_included_as_pem` (`tests/cli/include.rs`: a listing's `pem` is the CRL the store held, supplied or retrieved, and is there only under `--include crls`), `a_failure_reports_a_crl_alike_in_a_first_and_a_later_search` and `a_loaded_crl_reports_what_its_bytes_decode_to` (`engine/src/trust/loaded_crl/tests/crls_read_whole_once.rs`: what a failure reports of a CRL, and the object made of one, do not depend on which search of a verification makes them).
-- **Note:** This changes which results fit the report limits (LIMIT-007), so a file refused for `report_bytes` beside a large CRL now verifies; the rule itself is what a result reports. A failure that names a CRL no longer grows with the CRL: it holds a bounded part of the CRL's header and, for a revocation, of the entries that list the certificate. Until LIMIT-T045 it held the header's extensions and issuer and those entries whole: 300 entries for the signer, or one 60 KB extension, took it past the 64 KiB. With the CRL in full, its hex alone twice its DER, a failure naming a CRL of 32 KiB passed the 64 KiB a failure's report may hold, and one naming a CRL full of entries, about five times its DER in JSON, did from about 13 KiB; the CLI reported it as `resource_limit_exceeded` with `resource` `failure_report_bytes` and the failure's own code in `original_code`. A failure that only the CRL's DER and entries took past the reserve now reports its own code: `certificate_revoked`, `crl_expired`, `crl_not_yet_valid`, `invalid_crl_signature`, `invalid_crl`, `invalid_key_usage` at `revocation`, and a `revocation_unknown` whose `unusable_crl` names the CRL. Both reject; a case pins a revocation by a CRL of 701 entries, 16 KB. A retrieved CRL is named by its SHA-256 in `crl_retrieval.artifacts`. Its bytes are in `crls`, as `pem`, when the result of a file that verifies is asked for them with `--include crls` (CLI-T021), and in no result of a rejected file: CRL-T142 tracks giving those to a caller. Naming the CRLs a path used is CRL-T002's.
+  - Written argument: a list under every report grew with signatures times
+    configuration. Made once, it is linear in the store.
+  - The references return objects, and the CRLs stay the caller's.
+  - The owner (2026-12-16, in the Claude conversation, CRL-T140): "some existing
+    limitation/crl decision flip is acceptable if that make things easier for the
+    future".
+  - The owner (2026-12-23, in the Claude conversation, LIMIT-T043): "No
+    certificates or CRLs unless asked", and, asked for, "Inside the JSON
+    (Recommended)", "`--include certificates` adds each certificate once, as PEM
+    text, to the same JSON (`--include crls` for CRLs)".
 
 ### CRL-066: A full CRL covers every revocation reason, whatever reasons the certificate's points carry
 
@@ -1477,7 +1673,7 @@ When a CRL without nextUpdate decides a certificate's status on the selected cha
 
 When the bodies a response had accepted, whether or not they load as CRLs, spent the request's whole byte allowance, each listed point it left unanswered is recorded in `crl_retrieval.failures` as `resource_limit_exceeded`, with `resource` `crl_response_bytes` and `limit` and `used` both the allowance. It has no `requested`, which only a refused body's entry has (CRL-046). A refused body naming no URL is then recorded as it is, without a point's URL.
 
-A response a byte short of the allowance has not spent it: the point carries the last refused body that names no URL (CRL-049), or CRL-026's `crl_fetch_failed` where there is none. A failure naming no URL (CRL-026), an abort (CRL-047) or an answer by certificate (CRL-034) accounts for the points before a spent allowance does.
+A response a byte short of the allowance has not spent it: the point carries the last refused body that names no URL (CRL-094), or CRL-026's `crl_fetch_failed` where there is none. A failure naming no URL (CRL-026), an abort (CRL-047) or an answer by certificate (CRL-034) accounts for the points before a spent allowance does.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -2195,3 +2391,364 @@ Alone, a delta or an indirect CRL is `invalid_crl` (`delta_crl`,
 - **Unit tests:**
   `a_listing_that_revokes_nothing_of_the_issuer_does_not_count_beside_a_full_crl`
   in `engine/src/trust/revocation/tests.rs`.
+
+### CRL-091: A DNS timeout closes the built-in source after its whole wait, or at the fourth lookup left behind
+
+A DNS timeout closes an `HttpCrlSource` for good when the lookup had its whole
+five-second wait. One cut short by what is left of the verification's 30 seconds
+spends only that verification, until the source has abandoned four lookups: the
+fourth closes it. A closed source aborts at the first point it would fetch.
+
+The lookup runs in a worker the OS resolver may keep for as long as it likes, so
+at most four unfinished threads remain for a source. The rule reads a count and
+the wait the lookup was given, never whether an abandoned worker has finished, so
+results do not depend on thread timing, and the source stays `Sync`.
+
+The command line makes a source for each file, so nothing one file does to its
+source reaches the next, and a command leaves at most one lookup for each of its
+128 files. Only a caller of the library may reuse one. A file refused before its
+CRL is asked for closes none, so a later one can pass.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #247 (approved 2026-12-10, CRL-T015, in the Claude
+  conversation: option A, limited to the default `HttpCrlSource`; the engine is
+  unchanged): a timeout the deadline cut short spends that verification only and
+  the source closes at the fourth abandoned lookup, which lets a later file in a
+  batch fetch where it was `crl_fetch_aborted`; the count of four is the agent's;
+  a source for each file, which lets a file pass that was `crl_fetch_aborted`
+  after a DNS timeout of an earlier one: owner, PR #490 (2026-12-30, in the
+  Claude conversation: "just use seperate instance"); owner, PR #482 (2026-12-25,
+  in the Claude conversation: "Allow, CMS-023 only"): a file CMS-023 refuses is
+  refused before its CRL is asked for, so it closes no source, and a later file
+  can pass; owner, PR #490 (2026-12-30, in the Claude conversation: "allow it for
+  PATH-T069 too"): the same of a file PATH-013 refuses for a name that is no
+  Unicode text; owner, PR #502 (2026-12-30, in the Claude conversation: "Allow it
+  for TSA-011"): the same of a file whose token TSA-011 refuses; owner, PR #510
+  (2026-12-30, in the Claude conversation: "Keep it (Recommended)"): the same of a
+  file PATH-023 or PATH-039 refuses; owner, PR #593 (2027-01-01, in the Claude
+  conversation: "Fail the path (Recommended)"): the same of a file PATH-014
+  refuses for a configured root
+- **Pins:** diagnostics
+- **Sources:**
+  - Written choice: a resolver silent for five seconds is likely slow for the next
+    lookup too, and each abandoned one is a thread rssig started.
+  - OpenSSL (`apps/lib/apps.c:2870-2903`) and Bouncy Castle
+    (`CrlCache.java:187-188`) keep no such state: each fetch is bounded alone.
+- **Unit tests:** `a_dns_timeout_of_one_file_closes_no_source_for_the_next` in
+  `src/cli.rs`;
+  `a_dns_timeout_cut_by_the_deadline_spends_that_verification_not_the_source`,
+  `a_dns_timeout_after_a_full_wait_closes_the_source_for_good`,
+  `a_wait_of_exactly_the_io_timeout_closes_the_source`,
+  `deadline_cut_dns_timeouts_are_counted_and_the_last_allowed_one_closes_the_source`
+  and `the_source_can_be_shared_between_threads` in `src/crl.rs`;
+  `a_file_refused_before_its_revocation_leaves_the_source_open_for_a_later_file`
+  in `engine/src/tests/crl_signer_retrieval.rs`;
+  `a_guarded_attribute_leaves_the_crl_source_open_for_a_later_file` in
+  `engine/src/tests/cms_audit.rs`.
+
+### CRL-092: The built-in source caps its requests, URLs, points and bodies
+
+For one verification `HttpCrlSource` allows:
+
+- 64 requests (`MAX_SOURCE_REQUESTS`, `crl_requests`). A call is counted at the
+  first point it fetches, even one its policy then refuses; a call with no point,
+  or whose points are all answered from memory (CRL-095), is not;
+- 64 distinct URLs (`MAX_SOURCE_URLS`, `crl_source_urls`).
+
+The first point it would fetch past either is answered with an `Abort` carrying
+`details.resource`, `limit`, `used` and `requested`.
+
+For one request it allows:
+
+- 16 points fetched (`MAX_POINTS_PER_REQUEST`, `crl_request_points`), not counting
+  those answered from memory. The others are `Denied` and spend neither allowance
+  above; `requested` is the distinct points the request reached and would have
+  fetched;
+- 64 bodies returned, the engine's `MAX_RESPONSE_ENTRIES` (`crl_response_entries`).
+  The points past them are `Denied`, so answers from memory cannot make the engine
+  refuse the response (CRL-093).
+
+Its HTTP requests, bytes and time are in
+[crl-retrieval.md](crl-retrieval.md#built-in-http-policy).
+
+- **Status:** Decided
+- **Decided by:** owner, PR #95 (approved), since CRL-T041: a call that fetches
+  nothing is not counted, the request-cap abort answers the first point a call
+  would fetch instead of failing the whole call, kept bodies are returned again up
+  to `MAX_REPLAY_BYTES`, the retained-byte cap counts what the store holds, and a
+  full store leaves a certificate unasked instead of ending the run
+- **Pins:** diagnostics
+- **Sources:**
+  - Written choice: the figures are rssig's own. Fetch limits are the
+    application's in OpenSSL and the fetch helper's in Bouncy Castle (CRL-039), and
+    neither counts requests.
+- **Unit tests:**
+  `the_built_in_source_aborts_after_its_request_cap_until_a_new_verification`,
+  `the_built_in_source_aborts_past_its_distinct_url_cap_until_a_new_verification`,
+  `a_call_with_nothing_new_to_fetch_is_not_charged_and_repeats_the_earlier_answer`,
+  `points_past_the_per_request_limit_are_denied_without_spending_the_allowances`
+  and `a_response_carries_no_more_bodies_than_the_engine_accepts` in `src/crl.rs`.
+
+### CRL-093: The engine bounds a response and what its store retains
+
+The points and CRLs are the input's, not the source's, so the engine bounds:
+
+- **a body:** 8 MiB (CRL-045);
+- **a response:** 64 bodies, and 64 bodies and failures together beside one per
+  point offered. One past either is not used (but CRL-062), and each point it was
+  offered is recorded with `crl_response_entries`;
+- **the bytes the store retains:** 32 MiB of roots and CRLs, after exact-DER
+  deduplication, so a body that does not load, or repeats a CRL held, adds nothing.
+  With none left a certificate is not asked, and its points are recorded as not
+  tried with `retrieval_trust_bytes`; supplied roots and CRLs over it leave every
+  certificate unasked;
+- **the CRLs retained:** 64 (LIMIT-002). A body past them is not loaded and is
+  recorded with `retrieval_crl_artifacts`; once the store holds 64, a certificate
+  is not asked, as above, with that resource.
+
+None ends the run (CRL-024). Requests are bounded only indirectly: each certificate is asked
+about at most once, and only one on a path that was built, so the 64 reports bound
+them (LIMIT-003). The engine sets no time limit: a source that fetches over a
+network must set its own.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #95 (approved; CRL-092 has what it changed); owner, PR
+  #100 (approved 2026-11-27), since LIMIT-T004: supplied evidence over the byte
+  cap, a response past the entry bound and a body past the retained CRLs are
+  recorded and the run goes on; this can accept an input the run used to end on
+- **Pins:** diagnostics
+- **Sources:**
+  - Written argument: no source can be trusted to bound the engine's own work.
+    OpenSSL and Bouncy Castle have no such totals (CRL-039).
+- **Unit tests:** `the_retained_bytes_count_what_the_store_holds`,
+  `a_certificate_with_no_room_left_is_not_asked_and_the_run_goes_on`,
+  `supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands`,
+  `a_certificate_reached_with_the_retained_crls_full_is_not_asked`,
+  `a_body_past_the_retained_crl_cap_is_recorded_with_its_reworded_message`,
+  `a_response_with_too_many_entries_is_not_used_and_the_run_goes_on` and
+  `a_source_is_asked_about_each_certificate_at_most_once_in_a_verification` in
+  `engine/src/retrieval.rs`.
+
+### CRL-094: A failure or refused body naming no URL answers the points the response left
+
+While a listed point is unanswered, a response's first failure naming no URL is
+held until its bodies are loaded. It is then recorded for each point left. It
+answers none, and is recorded as it is, beside an answer by certificate (CRL-034)
+when nothing in the response aborted, or, where it is no abort itself, beside an
+abort that names no point.
+
+So is the last body naming no URL that is refused on load (over the byte
+allowance, not a CRL, or past the retained-CRL cap) held, unless such a failure is
+held or the source has aborted: then it answers no point and keeps its place. It
+comes after the other bodies rejected on load and is recorded for each point left,
+unless an answer by certificate or a spent allowance (CRL-070) accounts for them:
+then as it is, without a URL. An earlier such body is recorded as it is when the
+next one is held.
+
+A loaded CRL of another issuer, naming no URL, is no answer by certificate, so the
+refusal still answers the points.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written argument: what either answers is known only once the bodies are loaded.
+    A refused body is what the source returned for the
+    certificate, so "returned nothing" would be false. The last is held, not the
+    first, so that those naming no URL keep response order among themselves.
+- **Unit tests:** `a_failure_without_a_url_in_a_response_answers_every_point`,
+  `the_first_failure_without_a_url_comes_after_the_bodies_rejected_on_load`,
+  `a_failure_without_a_url_is_recorded_as_it_is_when_every_point_was_named`,
+  `a_failure_beside_an_answer_by_certificate_is_not_about_the_points`,
+  `a_failure_beside_an_answer_by_certificate_and_an_abort_answers_the_points_left`,
+  `points_left_after_an_abort_among_url_less_failures_are_not_tried`,
+  `a_refused_body_without_a_url_is_recorded_for_each_point_it_left`,
+  `the_last_refused_body_without_a_url_answers_after_the_other_rejected_bodies`,
+  `a_held_refusal_moves_only_while_it_is_held`,
+  `a_refused_body_beside_a_held_failure_without_a_url_keeps_its_place`,
+  `refused_bodies_after_an_abort_in_the_response_keep_their_place`,
+  `a_refused_body_without_a_url_beside_an_answer_by_certificate_is_recorded_as_it_is`,
+  `a_refused_body_without_a_url_beside_an_abort_leaves_the_points_not_tried`,
+  `a_held_refusal_that_answers_no_point_comes_after_the_other_rejected_bodies` and
+  `a_refused_body_without_a_url_is_recorded_as_it_is_when_no_point_is_left` in
+  `engine/src/retrieval.rs`.
+
+### CRL-095: The built-in source answers a repeated URL from its memory
+
+`HttpCrlSource` keeps each URL's outcome (compared after normalization) for one
+verification, except an abort. A repeat returns the same body or failure without an
+HTTP request or a distinct-URL slot, up to the 64 bodies of a response (CRL-092),
+but:
+
+- it returns at most 16 MiB of kept bodies again in a verification
+  (`MAX_REPLAY_BYTES`) and reports a point past that as `Denied` with
+  `crl_replay_bytes`. With its 32 MiB of network bytes the engine processes at most
+  48 MiB of bodies;
+- a kept body over the room left in its request is refused as a fetch would be, as
+  `crl_response_bytes`, though the store may hold it: the allowance is one rule for
+  the engine and every source;
+- a size failure under an allowance below 8 MiB is kept with that allowance. A
+  request with more room than that, and room for the size seen, fetches again; any
+  other gets the failure again, reporting its own room.
+
+A kept body a later request does not get, refused or at a point the call never
+reaches, is read in memory for what it claims for that request's issuer (CRL-062),
+outside those 48 MiB.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Bouncy Castle `CrlCache.java:43-44`, `:53-61`, `:110` caches by URI, but tries a
+    failed point again. OpenSSL's callback keeps nothing
+    (`apps/lib/apps.c:2870-2903`).
+  - Written argument: a point that just failed would fail the same way again within
+    one verification. Not retrying can only turn a good result into
+    `revocation_unknown`.
+- **Unit tests:**
+  `a_call_with_nothing_new_to_fetch_is_not_charged_and_repeats_the_earlier_answer`,
+  `a_cached_body_is_returned_under_the_spelling_offered_and_a_duplicate_goes_with_its_first`,
+  `replays_are_bounded_per_verification`,
+  `a_cached_body_over_a_later_requests_room_is_refused_as_a_fetch_is`,
+  `a_failure_about_the_request_allowance_is_not_kept_for_a_later_request`,
+  `a_kept_allowance_failure_reports_the_room_of_the_request_it_answers` and
+  `a_kept_body_answered_with_a_failure_still_leaves_its_issuers_status_unknown` in
+  `src/crl.rs`; `a_replayed_body_counts_against_the_requests_allowance` in
+  `engine/src/retrieval.rs`.
+
+### CRL-096: A URL outside the request is not recorded and answers no point
+
+A URL a source names is outside the request when none of the request's points
+normalizes to it. One with credentials always is: a listed point with them is never
+offered.
+
+Inside a response, a failure or body naming one is recorded without that URL, a
+body without its redirect target too, and answers no point: the points left keep
+their own entries. It is not taken as naming no URL, so it is never held (CRL-094)
+and such a body is no answer by certificate (CRL-034). Each is recorded, a repeat of
+one such URL too; CRL-024 bounds and counts them. An abort under one names no point,
+so it leaves the points not tried, as one naming no URL does (CRL-047).
+
+A whole-request error naming one stands for the whole request, and is recorded as
+CRL-049 says.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written argument: such a URL is not a point the certificate lists, so it is
+    never recorded under it, and a failure naming it says nothing about a listed
+    point. A repeat cannot be told from the first once the URL is gone, so dropping
+    it would hide it. A whole-request error differs because it is the request's only
+    outcome. The references keep no per-point report.
+- **Unit tests:**
+  `a_failure_or_body_naming_a_foreign_url_in_a_response_is_recorded_without_it`,
+  `a_whole_request_error_naming_a_foreign_url_is_not_attributed_to_the_certificate`,
+  `an_abort_naming_a_foreign_url_leaves_the_points_not_tried`,
+  `an_abort_naming_a_foreign_url_in_a_response_past_the_entry_bound_is_recorded_without_it`,
+  `every_failure_and_rejected_body_under_one_foreign_url_is_recorded`,
+  `bodies_rejected_under_a_foreign_url_are_bounded_with_the_points_entries` and
+  `a_credentialed_spelling_of_a_point_is_outside_the_request` in
+  `engine/src/retrieval.rs`.
+
+### CRL-097: A redirect target is recorded only for a body that names a point
+
+An artifact's `final_url`, for a body naming one of the request's points, is:
+
+- its `url`, when the source reported no target, or a withheld spelling (CRL-055) of
+  the body's own point, which is no redirect;
+- the target as given, when it passes screening, a clean respelling of the body's own
+  point included;
+- left out for any other target, a withheld spelling of another listed point
+  included.
+
+A body naming no URL is recorded without a target the source reported for it,
+whatever URL that names, one of the request's points too, and that URL never becomes
+the body's own.
+
+`fetch_each` records each answer under the point it fetched for, as listed, whatever
+`url` its closure set. Another one on a body becomes its `final_url` when the closure
+set no `final_url`, the URL passes screening and it does not normalize to the point;
+otherwise it is dropped. One on a failure is replaced.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written argument: a target is where a URL the source named led, so a body naming
+    none has none to record. Kept, a target that is a listed point would show that
+    body as the point's answer beside the point's own entry; taken as the body's URL,
+    it would change which points are answered. The references record no URL.
+- **Unit tests:** `a_body_naming_no_url_is_recorded_without_its_redirect_target`,
+  `a_withheld_redirect_target_is_not_replaced_by_the_requested_url`,
+  `a_rejected_body_naming_a_point_by_a_withheld_spelling_is_recorded_under_the_point_as_listed`
+  and `fetch_each_records_every_answer_under_the_point_it_was_fetched_for` in
+  `engine/src/retrieval.rs`;
+  `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target` in
+  `tests/cli/crl_fetch.rs`.
+
+### CRL-098: An error names a CRL by its SHA-256, issuer and dates
+
+An error that reports a CRL (`details.crl`, alone or inside `unusable_crl`;
+`domain::NamedCrl` in the library) names it by the SHA-256 of its DER, its issuer as
+text, thisUpdate, and nextUpdate when it has one, and holds nothing else of it. An
+issuer whose Name is over 256 octets of DER is left out, with `issuer_length` and
+`issuer_sha256` (of the Name's octets in the CRL) in its place; neither is there
+when nothing was cut.
+
+With the entries a revocation lists (CRL-099), an error holds under 18 KiB of a CRL.
+That is no bound on the whole failure: it may name many certificates, and under
+`--signatures any` a file whose n signatures all fail holds that part up to n + 1
+times, so it can still be `failure_report_bytes` (LIMIT-007), a rejection either way.
+
+An error never holds a CRL's octets. Its `sha256` links it to the CRL a caller
+supplied, or to a listing or object, which is never cut (CRL-065).
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written argument: under `any` a verification keeps an error for each signature it
+    sets aside, so one that grew with the CRL would grow the result with signatures
+    times the CRL. 256 octets hold the name of a usual CA. 18 KiB is under a third of
+    the 64 KiB of a failure's report, which holds it twice for one signature
+    (POLICY-003). The
+    references list no entries of a CRL in an error. The owner's answer is in CRL-099.
+- **Unit tests:** `what_a_failure_holds_of_a_crl_is_bounded`,
+  `a_failure_cuts_a_crl_one_past_each_bound`,
+  `a_large_issuer_is_named_by_its_octets_in_the_crl`,
+  `a_failure_names_a_small_crl_as_a_result_lists_it` and
+  `a_failure_reports_a_crl_alike_in_a_first_and_a_later_search` in
+  `engine/src/trust/loaded_crl/tests/crls_read_whole_once.rs`;
+  `a_revocation_by_a_large_crl_is_reported_small` in `engine/src/tests.rs`.
+
+### CRL-099: A revocation error lists the first 16 entries that list the certificate
+
+`certificate_revoked` holds, in `details.crl_entries`, the first 16 entries of the CRL
+it names (CRL-098) that list the revoked certificate, in the CRL's order (a CRL may
+list a serial more than once, CRL-064), and `details.crl_entries_omitted` counts the
+others. Each has its `serial_number`, `revocation_time` and first three `extensions`,
+and `extensions_omitted` for the others. An extension's id over 39 octets is given by
+`oid_length` and `oid_sha256`, a value over 32 by `value_length` and `value_sha256`. A
+count, a length or a digest is left out when nothing was cut.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - Written choice: 16 is what CRL-024 keeps of a certificate's failures; RFC 5280
+    (5.3.1, 5.3.2) and RFC 3280 (5.3.2) define three extensions for an entry of a CRL
+    rssig reads, each at most 32 octets. Each part has its own bound, so a cut of one
+    depends on no other.
+  - The owner allowed two moves of results (2026-12-22, in the Claude conversation's
+    question dialog), to "bounding what one revocation error lists (first 16 CRL
+    entries plus a count of the rest; a large extension or issuer name by its length
+    and SHA-256) means the command line would accept some files it refuses today only
+    because that error's JSON is too large (over 8 MiB under --signatures any), and a
+    failure over 64 KiB would report its own code instead of resource_limit_exceeded.
+    May it?", "Yes, bound it (Recommended)".
+- **Unit tests:** `a_failure_cuts_a_crl_one_past_each_bound` and
+  `a_failure_cuts_a_long_extension_id_of_an_entry` in
+  `engine/src/trust/loaded_crl/tests/crls_read_whole_once.rs`;
+  `time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice` in
+  `tests/cli/validation_time.rs`.

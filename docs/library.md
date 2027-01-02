@@ -1619,7 +1619,7 @@ is not `non_exhaustive`, needs them.
 #### An error names a CRL by four fields and gives its certificates as objects
 
 This changes a rejected file's JSON, an error in `signatures` included, and the
-library's `VerificationError` (LIMIT-T080, CRL-065, PATH-042, LIMIT-003). No code
+library's `VerificationError` (LIMIT-T080, CRL-098, PATH-042, LIMIT-003). No code
 or stage changes.
 
 | Was | Is |
@@ -2161,12 +2161,12 @@ one list.
 named by its `sha256` in a result's `crls`, and by that,
 its issuer and its dates in an error's `details.crl` (and
 `unusable_crl.details.crl`)
-([CRL-065](crl.md#crl-065-a-result-lists-no-crl-unless-asked-and-then-each-crl-its-trust-store-held-once-by-sha-256-and-pem),
+([CRL-065](crl.md#crl-065-a-result-lists-no-crl-unless-asked-and-then-each-crl-its-trust-store-held-once-by-sha-256-and-pem), [CRL-098](crl.md#crl-098-an-error-names-a-crl-by-its-sha-256-issuer-and-dates),
 CRL-T140). A consumer that read a CRL's bytes or entries from a result
 matches the CRL it supplied by `sha256` and reads that, or asks an accepted
 file's result for the bytes with `--include crls` (CLI-T021). The entries a result
 rests on are named where it does: a `certificate_revoked` error has a new
-`details.crl_entries`, the first 16 entries of `details.crl` that list the revoked
+`details.crl_entries` (CRL-099), the first 16 entries of `details.crl` that list the revoked
 certificate (`RevokedCertificateReport`, which stays: `serial_number`,
 `revocation_time`, `extensions`), where they were read from
 `details.crl.revoked_certificates` among every other entry; and
@@ -2196,7 +2196,7 @@ from 32 KiB of DER at most and from about 13 KiB for a CRL full of entries.
 `details.crl_entries` lists at most 16 entries, and `details.crl` (and
 `unusable_crl.details.crl`) is [a name](#an-error-names-a-crl-by-four-fields-and-gives-its-certificates-as-objects),
 where it was a `CrlReport`
-([CRL-065](crl.md#crl-065-a-result-lists-no-crl-unless-asked-and-then-each-crl-its-trust-store-held-once-by-sha-256-and-pem),
+([CRL-098](crl.md#crl-098-an-error-names-a-crl-by-its-sha-256-issuer-and-dates), [CRL-099](crl.md#crl-099-a-revocation-error-lists-the-first-16-entries-that-list-the-certificate),
 LIMIT-T045). Past a bound:
 
 | Part | In full up to | Past it |
@@ -2473,7 +2473,7 @@ cut short, left each later file of the command that needed a CRL
 `ErrorCode::CrlFetchAborted`. The command
 line now makes an `HttpCrlSource` for each file, so a later file is asked for and
 can pass; where DNS keeps hanging, each file waits its own five seconds. A source
-your code reuses, or gives to `run_with_crl_source`, is as before (CRL-039).
+your code reuses, or gives to `run_with_crl_source`, is as before (CRL-091).
 
 #### An email name must be within an rfc822Name constraint
 
@@ -2931,7 +2931,7 @@ besides these members changes (INSPECT-T002).
 
 `CrlRetrievalFailure.url`, the point a failure entry is about, is left out of
 the JSON when the entry names no point (a failure or rejected body about no
-point, or about a URL outside the request, CRL-055), as
+point, or about a URL outside the request, CRL-096), as
 `CrlRetrievalArtifact.url` already was; it was written as `null`. Read a
 missing member as `None` ([reading convention
 2](compatibility.md#reading-conventions) already says a missing member and
@@ -3741,11 +3741,11 @@ Report types (`rssig_engine::domain`), Rust and JSON:
 
 | Before | Now |
 |---|---|
-| `CrlRetrievalArtifact.url: String`, always in JSON | `Option<String>`, omitted from JSON when absent: a source may answer by certificate or issuer, without a URL, and a URL that names none of the request's points is not recorded, and one naming a point by a withheld spelling is recorded as the point as listed (CRL-055) |
-| `CrlRetrievalArtifact.final_url: String`, always in JSON | `Option<String>`, omitted when absent; equals `url` unless the source reported a redirect, and absent when the reported target is withheld (credentials, whitespace or control characters), or when the body names no `url` or one none of the request's points normalize to (CRL-055); a target that is a withheld spelling of the body's own point is no redirect and is recorded as `url` (CRL-055) |
-| `CrlRetrievalArtifact.url` and `final_url` absent for a body that named a point by a spelling failing screening; a `final_url` that respelled the body's own point by a spelling failing screening dropped | `url` is the point as listed, and such a `final_url` is recorded as `url` (no redirect) (CRL-055) |
+| `CrlRetrievalArtifact.url: String`, always in JSON | `Option<String>`, omitted from JSON when absent: a source may answer by certificate or issuer, without a URL, and a URL that names none of the request's points is not recorded, and one naming a point by a withheld spelling is recorded as the point as listed (CRL-055, CRL-096) |
+| `CrlRetrievalArtifact.final_url: String`, always in JSON | `Option<String>`, omitted when absent; equals `url` unless the source reported a redirect, and absent when the reported target is withheld (credentials, whitespace or control characters), or when the body names no `url` (CRL-097) or one none of the request's points normalize to (CRL-096); a target that is a withheld spelling of the body's own point is no redirect and is recorded as `url` (CRL-097) |
+| `CrlRetrievalArtifact.url` and `final_url` absent for a body that named a point by a spelling failing screening; a `final_url` that respelled the body's own point by a spelling failing screening dropped | `url` is the point as listed, and such a `final_url` is recorded as `url` (no redirect) (CRL-055, CRL-097) |
 | `CrlRetrievalFailure.url` absent for a failure or rejected body that named a point by a spelling failing screening (whitespace or control characters), and such a rejected body counted with the entries about no point | The point as listed, and the rejection bounded with the entries about points (`details.about` `points` on the count entry); one after an entry for the point for the same certificate is a repeat and is not listed, except a source's first abort (CRL-055) |
-| `fetch_each` kept a `url` its closure set on a body or failure | Each answer is under the point it was fetched for: a body's other `url` becomes its `final_url` when the closure set no `final_url`, the URL passes screening and it does not normalize to the point, and a failure's is replaced (CRL-055) |
+| `fetch_each` kept a `url` its closure set on a body or failure | Each answer is under the point it was fetched for: a body's other `url` becomes its `final_url` when the closure set no `final_url`, the URL passes screening and it does not normalize to the point, and a failure's is replaced (CRL-097) |
 | (none) | `CrlRetrievalArtifact.certificate_sha256: Option<String>`: the certificate the CRL was asked for |
 | (none) | `details.certificates_with_expired_crl` on `crl_expired`, `crl_not_yet_valid`, `invalid_crl`, `revocation_unknown` and `certificate_revoked`: certificates whose only CRLs have expired; a `CrlSource` is asked about them |
 | (none) | `details.certificates_with_replaceable_crl` on `crl_not_yet_valid`, `invalid_crl`, `revocation_unknown` and `certificate_revoked`: certificates whose only CRLs are unusable for another reason a source's CRL could replace; a `CrlSource` is asked about them |

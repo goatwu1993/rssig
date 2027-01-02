@@ -160,7 +160,7 @@ that.
   The comment in `Retrieval::request` and the "Combined trust evidence" row of
   `docs/crl-retrieval.md` still say the store holds at most 32 MiB; since
   LIMIT-T004 a library store over it, or over the 64 CRLs of LIMIT-002, is verified as supplied and retrieval adds
-  nothing. CRL-039 pins diagnostics but its "Decided by" line states the
+  nothing. CRL-093 pins diagnostics but its "Decided by" line states the
   acceptance change: keep that statement in CRL-024 and refer to it. From LIMIT-T004.
   Waits for CRL-T141, which decides whether the retained caps stay.
 
@@ -383,7 +383,7 @@ that.
 - [ ] **CRL-T150** feat: Ask a CRL source for the CRLs that a CRL signer's own path lacks (owner decision). A CRL that
   another certified key of the issuer signed (CRL-T092) counts only when that key's certificate has a status on a path
   of its own. With `--fetch-crls` rssig asks for the CRLs of the accepted path's certificates only, so where the store
-  lacks one that path needs, the status stays `revocation_unknown`. Count its requests in CRL-039's limits.
+  lacks one that path needs, the status stays `revocation_unknown`. Count its requests in CRL-092's limits.
 
 - [ ] **CRL-T158** fix: Decide whether CRL-061, CRL-008 and CRL-053 compare names as OpenSSL does (owner decision).
   They use CRL-041 alone, so a name only OpenSSL finds equal misses a body that did not load (CRL-061), two issuers of
@@ -718,9 +718,6 @@ that.
 - [ ] **CRL-T052** fix: Decide whether a request whose byte allowance cannot hold any CRL is made. The engine skips a certificate only when no retained byte is left; with a few left, `HttpCrlSource` still makes HTTP requests that must fail on `crl_response_bytes`, spending its 16-request and 64-URL caps now that every certificate is asked.
 
 - [ ] **CRL-T148** docs: Trim CRL-002, 015, 052, 053, 056, 057, 060, 063, 064 and 067: which CRL is usable.
-  Move a separate rule whole to an entry of its own and keep the rule's words (PR #615); cut the rest as
-  [Length and shape](docs/decisions.md#length-and-shape) says.
-- [ ] **CRL-T176** docs: Trim CRL-020, 033, 037, 039, 045, 047, 049, 051, 055 and 065: retrieval and its report.
   Move a separate rule whole to an entry of its own and keep the rule's words (PR #615); cut the rest as
   [Length and shape](docs/decisions.md#length-and-shape) says.
 

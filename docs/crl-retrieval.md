@@ -25,9 +25,9 @@ page links to them instead of restating them.
 | Which error a rejected chain or path reports | [CRL-027](crl.md#crl-027-which-error-a-rejected-chain-reports), [CRL-029](crl.md#crl-029-a-definite-result-keeps-its-code-with---fetch-crls), [CRL-031](crl.md#crl-031-a-revocation-names-another-paths-refreshable-certificates), [CRL-032](crl.md#crl-032-a-path-a-source-could-complete-is-reported-over-a-stuck-path) |
 | Which CRLs are refreshed or asked about | [CRL-002](crl.md#crl-002-a-crl-without-nextupdate-is-current), [CRL-018](crl.md#crl-018-a-crl-with-a-bad-signature-is-not-refreshed), [CRL-019](crl.md#crl-019-an-expired-supplied-crl-is-refreshed), [CRL-020](crl.md#crl-020-a-supplied-crl-the-references-would-look-past-is-refreshed), [CRL-036](crl.md#crl-036-without-an-answer-an-expired-or-replaceable-crls-error-stands) |
 | What a source is asked, and what its answer means | [CRL-030](crl.md#crl-030-a-partition-for-another-point-is-no-evidence), [CRL-033](crl.md#crl-033-retrieval-asks-per-certificate-only-about-what-lacks-a-crl), [CRL-034](crl.md#crl-034-a-source-answering-by-certificate-leaves-no-per-point-failures), [CRL-048](crl.md#crl-048-a-crl-from-a-source-is-evidence-only-when-verification-authenticates-it), [CRL-050](crl.md#crl-050-each-request-carries-every-point-the-certificate-lists-whatever-was-asked-before), [CRL-051](crl.md#crl-051-each-certificate-records-what-its-own-request-yielded-reuse-is-the-sources) |
-| The built-in source and its limits | [CRL-037](crl.md#crl-037-the-built-in-source-refuses-what-it-does-not-fetch), [CRL-038](crl.md#crl-038-a-uri-that-is-not-an-absolute-url-is-never-offered-to-a-source), [CRL-039](crl.md#crl-039-fetch-limits-bound-one-verification), [CRL-045](crl.md#crl-045-a-retrieved-crl-over-the-size-cap-is-never-evidence), [CRL-046](crl.md#crl-046-a-retrieved-crl-over-the-size-cap-is-reported-with-the-cap-it-hit), [CRL-070](crl.md#crl-070-points-left-once-a-requests-byte-allowance-is-spent-are-recorded-as-not-tried) |
-| Order of `crl_retrieval.failures` | [CRL-049](crl.md#crl-049-retrieval-failures-are-reported-in-a-fixed-order) |
-| What a failure or artifact naming a URL outside the request records, which spelling of a point it records (a withheld one as listed), a body naming none, and the `final_url` of a body built by `fetch_each` | [CRL-055](crl.md#crl-055-a-retrieval-entry-records-only-a-points-url-a-withheld-spelling-as-listed-and-no-redirect-target-for-a-body-naming-no-url) |
+| The built-in source and its limits | [CRL-037](crl.md#crl-037-the-built-in-source-refuses-what-it-does-not-fetch), [CRL-038](crl.md#crl-038-a-uri-that-is-not-an-absolute-url-is-never-offered-to-a-source), [CRL-039](crl.md#crl-039-fetch-limits-bound-one-verification), [CRL-045](crl.md#crl-045-a-retrieved-crl-over-the-size-cap-is-never-evidence), [CRL-046](crl.md#crl-046-a-retrieved-crl-over-the-size-cap-is-reported-with-the-cap-it-hit), [CRL-070](crl.md#crl-070-points-left-once-a-requests-byte-allowance-is-spent-are-recorded-as-not-tried), [CRL-091](crl.md#crl-091-a-dns-timeout-closes-the-built-in-source-after-its-whole-wait-or-at-the-fourth-lookup-left-behind), [CRL-092](crl.md#crl-092-the-built-in-source-caps-its-requests-urls-points-and-bodies), [CRL-093](crl.md#crl-093-the-engine-bounds-a-response-and-what-its-store-retains), [CRL-095](crl.md#crl-095-the-built-in-source-answers-a-repeated-url-from-its-memory) |
+| Order of `crl_retrieval.failures` | [CRL-049](crl.md#crl-049-retrieval-failures-are-reported-in-a-fixed-order), [CRL-094](crl.md#crl-094-a-failure-or-refused-body-naming-no-url-answers-the-points-the-response-left) |
+| What a failure or artifact naming a URL outside the request records, which spelling of a point it records (a withheld one as listed), a body naming none, and the `final_url` of a body built by `fetch_each` | [CRL-055](crl.md#crl-055-a-retrieval-entry-records-only-a-points-url-a-withheld-spelling-as-listed-and-no-redirect-target-for-a-body-naming-no-url), [CRL-096](crl.md#crl-096-a-url-outside-the-request-is-not-recorded-and-answers-no-point), [CRL-097](crl.md#crl-097-a-redirect-target-is-recorded-only-for-a-body-that-names-a-point) |
 
 1. Verify with revocation required, against the supplied CRLs. The path is
    always built first, so integrity and trust failures end the run before
@@ -244,7 +244,7 @@ evidence for every selected certificate. Each such point is listed in
 `crl_retrieval.failures` with the certificate's SHA-256, the URL when there is
 one (the `url` member is left out otherwise, never `null`, as an artifact's is), and the error's code, stage, message, details and causes. A URL is
 offered for each certificate that lists it, and what the source answered for
-that certificate is recorded under it (CRL-051): the built-in source fetches
+that certificate is recorded under it (CRL-051, CRL-095): the built-in source fetches
 it once per verification and returns the same body or failure for each. An unsupported point is skipped on its own, so a plain URI
 beside it is still requested (`crl-033-fetch-mixed-point-requests-plain-uri`). A
 response identical to a CRL already loaded adds nothing and does not trigger
@@ -332,7 +332,7 @@ source, `rssig::crl::HttpCrlSource`, and `cli` includes it. The parser and
   applies the built-in source's URL policy. A custom source therefore owns its own destination
   safety. Implementations must bound their own I/O, allocation, latency and
   number of requests per verification (the engine keeps no total of requests,
-  CRL-039; `HttpCrlSource` stops at 64, and a source reports its own spent
+  CRL-039, CRL-092; `HttpCrlSource` stops at 64, and a source reports its own spent
   allowance as `abort`); the engine independently checks every size.
 - `fetch_each(&request, |url, max_bytes| ...)` builds a response for a source
   that works URL by URL: it asks for each listed URI in order, with the bytes
@@ -380,11 +380,11 @@ writes
 | Whether a returned CRL is evidence: authentication, scope, freshness, issuer matching (CRL-048) | Engine |
 | Failing closed: no evidence is `revocation_unknown`, never an acceptance | Engine |
 | What a source's `Abort` means: ask nothing further, report `crl_fetch_aborted` (CRL-047) | Engine |
-| The report: every listed point accounted for, in a fixed order (CRL-049), with only URLs about the request's points (CRL-055) | Engine |
+| The report: every listed point accounted for, in a fixed order (CRL-049), with only URLs about the request's points (CRL-055, CRL-096) | Engine |
 | Hygiene screening of listed URIs before a source sees them (CRL-038) | Engine |
-| Sizes of what a source returns: 8 MiB a body, 32 MiB combined, 64 entries a response, retained CRLs (CRL-045) | Engine; a source is not trusted to bound them |
+| Sizes of what a source returns: 8 MiB a body, 32 MiB combined, 64 entries a response, retained CRLs (CRL-045, CRL-093) | Engine; a source is not trusted to bound them |
 | Which URLs to try, which schemes, destinations, redirects, DNS, TLS, proxies, caches (CRL-023, CRL-037) | Source |
-| How many requests and distinct URLs per verification, time, bytes on the wire (CRL-039) | Source |
+| How many requests and distinct URLs per verification, time, bytes on the wire (CRL-039, CRL-092) | Source |
 | Renewing those allowances for each file or call: `begin_verification` | Source, called by the engine |
 | Which flags build which source, `--fetch-crls`, one source for each file | Application (`rssig::cli`) |
 
@@ -432,7 +432,7 @@ combined retained count is checked after exact-DER deduplication and before
 final verification. A body past it is not loaded: its CRLs are dropped again
 and it is recorded in `crl_retrieval.failures` as `resource_limit_exceeded`,
 resource `retrieval_crl_artifacts` (a body naming no URL may instead be
-recorded for the listed points it left, with their URLs, as CRL-049 says);
+recorded for the listed points it left, with their URLs, as CRL-094 says);
 `used` counts previously retained CRLs and
 `requested` counts distinct CRLs the body would have added. Its artifact keeps
 its download provenance, and the verifier's result with the evidence held
@@ -460,7 +460,7 @@ given, never whether an abandoned lookup has finished, so they do not
 depend on thread timing (they do depend on how much of the 30 seconds the
 earlier fetches left, as the deadline always has), and they keep at most four unfinished resolver threads.
 There is no persistent HTTP or disk cache. The built-in source keeps each URL's
-outcome for one verification (CRL-051), so a point several certificates list
+outcome for one verification (CRL-095), so a point several certificates list
 is fetched once; final validation checks all
 freshness against the caller's validation time. Other invocations fetch again.
 HTTP cache headers cannot override signed CRL validity.
@@ -486,7 +486,7 @@ screening, and otherwise as the point is listed, never as given (a source
 built on `fetch_each` reports each body under the point as listed, and
 another URL its closure named, such as a mirror, as its `final_url` when the
 closure set no `final_url`, the URL passes screening and it does not
-normalize to the point, CRL-055). A failure the source names by a spelling of a
+normalize to the point, CRL-097). A failure the source names by a spelling of a
 point that fails screening is recorded under the point as listed too. A `final_url`
 is absent when the body names no `url` or one outside the request, and when
 the target the source reported is not fit to record; a target that is a
@@ -494,7 +494,7 @@ withheld spelling of the body's own point is no redirect and is recorded as
 `url`. An artifact
 without a `url` is a body naming no URL (an answer by certificate when it
 loaded a CRL of the issuer, CRL-034) or one naming a URL outside the request
-(CRL-055); neither carries a `final_url`. A failure's `url` is left out in the
+(CRL-096); neither carries a `final_url`. A failure's `url` is left out in the
 same cases (an entry about no point, or about a URL outside the request), and
 is never written as `null` (CRL-T029).
 The list can be empty when supplied artifacts cover every selected issuer.

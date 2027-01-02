@@ -22,12 +22,9 @@ TS_R_*
 TS_VFY_*
 X509_*
 ossl_*
-HTTP_R_MAX_RESP_LEN_EXCEEDED
 OPENSSL_RSA_MAX_MODULUS_BITS
-OSSL_HTTP_DEFAULT_MAX_CRL_LEN
 SELF_SIGNED_CERT_IN_CHAIN
 S_DOALTERNATE
-by_dir
 check_ca
 check_issued
 check_key_level
@@ -46,7 +43,6 @@ get_header_and_data
 in_utf8
 internal_verify
 is_unicode_valid
-load_crl
 nc_dns
 nc_email_eai
 nc_match

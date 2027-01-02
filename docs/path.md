@@ -749,7 +749,7 @@ to a CRL's issuer, holding a BMPString or UTF8String that is no Unicode text
   `engine/src/tests/crl_signer_retrieval.rs`; and that a refused
   signature or file leaves its room for results and an open CRL source to
   another signature or file, 2026-12-30, "allow it for PATH-T069 too"
-  (LIMIT-007, CRL-039)); a configured root's extension by the owner: the
+  (LIMIT-007, CRL-091)); a configured root's extension by the owner: the
   first three, and that a clean copy does not serve, PR #143 (2026-12-01), and
   all eight, PR #375 (2026-12-23, "Reject all eight (Recommended)"), carried
   out in PATH-T016; that a signature whose timestamp's path ends at such a
@@ -1949,7 +1949,7 @@ fail.
     source, so another signature under `--signatures any`, or a later file, can
     verify (`under_any_a_path_refused_before_its_revocation_reaches_no_work_limit`
     and `a_file_refused_before_its_revocation_leaves_the_source_open_for_a_later_file`
-    in `engine/src/tests/crl_signer_retrieval.rs`; LIMIT-007, CRL-039).
+    in `engine/src/tests/crl_signer_retrieval.rs`; LIMIT-007, CRL-091).
 
   Since PATH-T083 a path with a leading period, or with a certificate PATH-039 no
   longer refuses, is not refused: it is chosen in its turn, and what fails it for
@@ -3064,7 +3064,7 @@ words>`, and a root it cannot read is refused when loaded (PATH-011, TRUST-003),
   - Written choice (LIMIT-T053): an extKeyUsage may list tens of thousands of
     purposes and an OID may be as long as its certificate, and under
     `--signatures any` a result keeps such an error for each signature it sets
-    aside. 16 is what CRL-065 lists of a CRL's entries, and 64 octets hold any
+    aside. 16 is what CRL-099 lists of a CRL's entries, and 64 octets hold any
     registered purpose; both are rssig's own. The verdict reads every purpose. webpki's
     report is cut alike (`webpki_path.rs`), and a purpose over 64 octets, whose
     octets its error does not hold, is taken from it and not compared
@@ -3553,7 +3553,7 @@ nothing else of it: in `details.certificate`, in a revocation error's
 `certificates_with_replaceable_crl`. `sha256` is of the bytes the certificate was
 decoded from (PATH-031), and `subject` is the text a certificate report gives as
 `subject.display` (PATH-033). A subject whose Name is over 1,024 octets of DER is
-left out, and `subject_length` gives those octets in its place, as CRL-065 does
+left out, and `subject_length` gives those octets in its place, as CRL-098 does
 with a CRL's `issuer`; a subject of 1,024 octets is written. The text is never
 cut in the middle: a part of a name can read as another name. `sha256`
 is always there, and tells two certificates of one subject apart.

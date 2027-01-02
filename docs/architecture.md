@@ -27,7 +27,7 @@ The reasons are the `ARCH-` entries ([architecture-decisions.md](architecture-de
 | trust anchors | Trust anchors must come from the configured root store. Embedded certificates are untrusted candidates. A mathematically valid signature alone is not a trusted signature |
 | doubt | Fail closed for malformed/unsupported data and unknown revocation status. Any integrity-only or revocation-disabled mode must be explicit and reflected in JSON. An unsupported policy is documented |
 | `anyhow` | internal only: a public boundary returns rssig's error types, or `std` and `core` ones |
-| CRL fetching | a new request, URL, time or transport limit goes in `HttpCrlSource`, never in `Retrieval` ([crl-retrieval.md](crl-retrieval.md#where-the-engine-ends-and-the-application-begins), CRL-039, [ARCH-003](architecture-decisions.md#arch-003-the-engine-decides-from-what-it-is-given-and-the-application-does-the-io)) |
+| CRL fetching | a new request, URL, time or transport limit goes in `HttpCrlSource`, never in `Retrieval` ([crl-retrieval.md](crl-retrieval.md#where-the-engine-ends-and-the-application-begins), CRL-039, CRL-092, [ARCH-003](architecture-decisions.md#arch-003-the-engine-decides-from-what-it-is-given-and-the-application-does-the-io)) |
 | a default | goes in the application, with an interface in the engine ([ARCH-003](architecture-decisions.md#arch-003-the-engine-decides-from-what-it-is-given-and-the-application-does-the-io)). One that would accept a legacy feature is an option instead ([ARCH-006](architecture-decisions.md#arch-006-each-feature-only-legacy-signatures-carry-has-an-option-of-its-own-and-no-default-changes-for-one)) |
 | a dependency change | review the resolved graph of both packages |
 
@@ -70,7 +70,7 @@ The reasons are the `ARCH-` entries ([architecture-decisions.md](architecture-de
 | `cli/verify.rs` | Verification arguments and the default policy: roots (OS store unless `--no-system-roots`), CRLs, the validation clock, revocation and the default CRL source. |
 | `cli/parse.rs` | Inspection arguments and explicit PE/CMS/CAB/NAVX selection, calling `engine::inspect`, with no verification setup. |
 | `cli/limits.rs` | Host limits: input, report and trust-file sizes, path counts, and the size of the loaded trust store. |
-| `crl` | `HttpCrlSource`, the default `CrlSource`: bounded public HTTP, its URL policy (`check_public_http_url`) and its own request, URL, byte and time limits (CRL-039). |
+| `crl` | `HttpCrlSource`, the default `CrlSource`: bounded public HTTP, its URL policy (`check_public_http_url`) and its own request, URL, byte and time limits (CRL-039, CRL-092). |
 | `roots` | `system_roots`, the default root source: OS enumeration through `rustls-native-certs`, validated by the engine's `TrustStore::from_system_roots`. The CLI instead calls `native_listing` (feature `cli`; the same enumeration and conversion), or an embedder's listing (`cli::Host::with_system_roots`), and hands it to `from_system_roots` itself. |
 | `main.rs` | The binary: `cli::run_process` on the process streams, with stdout from the startup probe (`startup::stdout()`), which is `run_with_writers` with a writer failure turned into exit 2 and a line on stderr (CLI-T015), or, given an `UnwritableStdout` from the probe, exit 2 and a line without running anything (CLI-T019). |
 | `startup.rs` | The binary's startup probe: a constructor that, before Rust's runtime replaces a closed descriptor, records whether stdout is closed or not open for writing, so `run_process` exits 2 (CLI-T019). The package's one allowance of `unsafe`. |

@@ -206,6 +206,7 @@ fn included_crl(entry: &Value) -> Vec<u8> {
     der
 }
 
+/// CRL-065: a listing is the CRL the store held.
 #[test]
 fn each_included_crl_is_the_pem_of_the_der_its_sha256_names() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
@@ -225,7 +226,7 @@ fn each_included_crl_is_the_pem_of_the_der_its_sha256_names() {
     assert!(held.contains(&supplied) && held.contains(&other));
 }
 
-/// A CRL a source retrieved is held as PEM like one supplied.
+/// CRL-065: a CRL a source retrieved is held as PEM like one supplied.
 #[test]
 fn a_retrieved_crl_is_included_as_pem() {
     use rssig_engine::retrieval::{CrlRequest, CrlResponse, CrlSource, CrlSourceError, SourcedCrl};

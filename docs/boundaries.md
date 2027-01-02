@@ -327,16 +327,16 @@ HTTP/1.1 `GET` per connection with `Connection: close` and reads an identity,
 EOF-terminated body. A chunked or content-encoded 200 or redirect is refused
 (CRL-T087); any other status, an interim 1xx included, fails as itself with its
 `http_status` when its head parses within the header limits. The engine keeps no total of requests to
-a source (CRL-039): the built-in source caps its own at 64 requests and 64 distinct URLs per
+a source (CRL-039, CRL-092): the built-in source caps its own at 64 requests and 64 distinct URLs per
 verification, keeps each URL's outcome for the verification and answers a repeat
-from it without counting, up to 16 MiB of bodies returned again (CRL-051; a kept body it does not return to a later request, refused or at a point the call never reaches, is read in memory for what it claims for that request's issuer, CRL-062), and fetches at most 16 points of a certificate
+from it without counting, up to 16 MiB of bodies returned again (CRL-095; a kept body it does not return to a later request, refused or at a point the call never reaches, is read in memory for what it claims for that request's issuer, CRL-062), and fetches at most 16 points of a certificate
 per request, counting only points it has not answered before, denying the rest. The engine asks every
 certificate that lacks a CRL, or that only a CRL of another key of its issuer
 clears (CRL-080), with every point it lists, and reuses no answer
 (CRL-033). A custom source owns its counts. The engine offers a source
 every listed URI and keeps 16 failure entries per certificate in its report
 (CRL-024). The engine's own retrieval limits are recorded and the run goes on
-(LIMIT-002, CRL-039): once the store retains 32 MiB of roots and CRLs, or 64 CRLs,
+(LIMIT-002, CRL-093): once the store retains 32 MiB of roots and CRLs, or 64 CRLs,
 supplied ones included, no further certificate is asked, so `--fetch-crls`
 with 64 supplied CRLs fetches nothing. AIA fetching, HTTPS and LDAP retrieval, OCSP,
 a system's catalog store, delta/indirect CRLs, RSA-PSS, arbitrary PE section layouts,
