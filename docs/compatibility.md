@@ -177,6 +177,32 @@ pull request writes its section from the sources the
 [migration notes](library.md#migration-notes) describe each library change in full.
 The [changelog](../CHANGELOG.md) has the pull requests of each release.
 
+### From 0.4 to 0.5
+
+0.5.0 is not released: its release task, BUILD-T078, completes this section.
+
+**Verdicts, accepted that was rejected.**
+
+- Paths:
+  - an x400Address in a certificate's or timestamp's name (PATH-013, TSA-006), or in a
+    CRL's authorityKeyIdentifier (CRL-005).
+- Revocation:
+  - a CRL dated before 1970 (CRL-071);
+  - a CRL with a value of 65,535 octets or more, or that lists a serial number
+    over 21 octets (CRL-076);
+  - a CRL scoped by role that names no distribution point (CRL-006);
+  - a v1 CRL and a CRL without extensions (CRL-077).
+
+**Verdicts, rejected that was accepted.**
+
+- Paths:
+  - a certificate whose issuer or subject holds a VisibleString (PATH-051).
+- Your roots and CRLs:
+  - every file, with exit 2, when the issuer or subject of a root in a `--roots`
+    file, or the issuer of a CRL in a `--crl` file, holds a VisibleString, though
+    no path uses it; one such root of the system fails the system's roots
+    (PATH-051). Remove that root or CRL.
+
 ### From 0.3 to 0.4
 
 The minimum supported Rust version stays 1.89. Where two migration notes name one
@@ -247,14 +273,8 @@ and [errors](library.md#an-error-names-a-crl-by-four-fields-and-gives-its-certif
     in MSIX/AppX (PATH-007);
   - a CA certificate as signer (PATH-003);
   - unique identifiers (PATH-045);
-  - validity before 1970 (PATH-020), and a CRL dated before 1970 (CRL-071);
-  - a CRL with a value of 65,535 octets or more, or that lists a serial number
-    over 21 octets (CRL-076);
-  - a CRL scoped by role that names no distribution point (CRL-006);
-  - a v1 CRL and a CRL without extensions (CRL-077);
+  - validity before 1970 (PATH-020);
   - names inside an email, URI or directory name constraint (PATH-022);
-  - an x400Address in a certificate's or timestamp's name (PATH-013, TSA-006), or in a
-    CRL's authorityKeyIdentifier (CRL-005);
   - a self-issued intermediate under a path length (PATH-004) or a name
     constraint (PATH-005);
   - a file whose first path 0.3 chose and then failed, as in a key rollover, when
@@ -326,8 +346,7 @@ and [errors](library.md#an-error-names-a-crl-by-four-fields-and-gives-its-certif
   - a policy listed twice (PATH-028);
   - empty name constraints (PATH-023);
   - a self-issued certificate without key identifiers (PATH-039);
-  - a name that is no Unicode text (PATH-040) or an issuer or subject with a
-    VisibleString (PATH-051);
+  - a name that is no Unicode text (PATH-040);
   - a certificate with a name over 1 MiB or over 16,384 fields (PATH-041);
   - an email address outside its constraint (PATH-022);
   - a file whose newly accepted path (PATH-004, PATH-005, PATH-022) is tried
@@ -337,9 +356,9 @@ and [errors](library.md#an-error-names-a-crl-by-four-fields-and-gives-its-certif
   - a path that ends at a configured root with an extension that does not decode,
     a clean copy beside it or not (PATH-013);
   - every file, with exit 2, when the issuer or subject of a root in a `--roots`
-    file, or the issuer of a CRL in a `--crl` file, is no Unicode text or holds a
-    VisibleString, though no path uses it; one such root of the system fails the
-    system's roots (PATH-040, PATH-051). Remove that root or CRL.
+    file, or the issuer of a CRL in a `--crl` file, is no Unicode text, though
+    no path uses it; one such root of the system fails the system's roots
+    (PATH-040). Remove that root or CRL.
 - Revocation:
   - a certificate listed by a CRL that 0.3 could not match or read (CRL-009,
     CRL-010), or by a CRL of the issuer's other key (CRL-007);
