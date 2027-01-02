@@ -68,7 +68,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T174` | CRL-T173 fix: Keep the CRL differential from panicking on an early invalidityDate and octets after it |
+| `CRL` | `CRL-T175` | CRL-T174 docs: Trim CRL-007, CRL-010, CRL-041, CRL-061 and CRL-062, the longest CRL entries |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T090` | PATH-T089 fix: Decide whether a VisibleString is read in a `tsa` name or an extension's name (owner decision) |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
@@ -859,8 +859,12 @@ that.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): request behavior only: the agent decides and tells (AGENTS.md, "Ask the owner first").
 - [ ] **CRL-T052** fix: Decide whether a request whose byte allowance cannot hold any CRL is made. The engine skips a certificate only when no retained byte is left; with a few left, `HttpCrlSource` still makes HTTP requests that must fail on `crl_response_bytes`, spending its 16-request and 64-URL caps now that every certificate is asked.
 
+- [ ] **CRL-T174** docs: Trim CRL-007, CRL-010, CRL-041, CRL-061 and CRL-062, the longest CRL entries.
+  They hold half of the words the CRL entries have over the limit;
+  [Length and shape](docs/decisions.md#length-and-shape) says how.
 - [ ] **CRL-T148** docs: Trim the CRL entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
+  The five longest are CRL-T174's.
 
 ### TIME
 
@@ -1105,9 +1109,6 @@ that.
 - [ ] **DOC-T063** docs: Say four things the first sessions under the new forms had to guess.
   Whether a tasks-only pull request opens as a draft; that a task added outside a follow-up takes its class by coordinate-release, "The lines" (`take-task` sends a follow-up alone there);
   that an entry's title line is one of its "three lines" (`long_entries`); and which lines end a description: the form shows one, `is_attribution` takes more.
-- [ ] **DOC-T065** docs: Say what a trim does when a source does not fit the word limit, or an entry is wrong on main.
-  `docs/decisions.md`, "Length and shape", says never to cut a source and gives 250 words: PR #435 could not keep both.
-  It also found a Decided entry wrong on main: say whether a trim corrects it with the owner's answer, or opens a task.
 - [ ] **DOC-T066** docs: Say whether a head red from main's own failure rebases once main is repaired.
   `pr-maintenance` has a rebase only for a conflict or a `scripts/merge-check.sh` that fails. PR #462 had neither and
   rebased over #459, the repair of main's width check, so that its CI could pass.

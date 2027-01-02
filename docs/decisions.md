@@ -202,7 +202,17 @@ entry ends at the next entry or at a level-two heading outside a code block;
 the check fails on any other line in it that starts with `#`.
 
 Cut first the history of the rule and of its review, then what a named case or
-test shows. Never cut the rule, an owner's answer or a source.
+test shows. Never cut the rule or an owner's answer.
+
+A source goes only with the statement it supports. One that stays is a pointer:
+the file and line, or the section, and a few words of what it shows. Its
+quotation, its walk through the code and its measured runs go, but for
+Microsoft's words ([Sources](#sources)) and the result of a run that is the
+only evidence for a statement that stays.
+
+An entry a trim finds wrong on `main` is corrected in it; where the code is
+what is wrong, that is a task. A Decided one that pins acceptance waits for the
+owner's answer, as a task if the trim merges first.
 
 A pull request that cuts an entry down:
 
