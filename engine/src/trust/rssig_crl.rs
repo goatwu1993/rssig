@@ -10,7 +10,7 @@
 //! an extension is rejected (CRL-060), and so is an issuingDistributionPoint
 //! whose fields are out of order or repeated (CRL-067), and an invalidityDate
 //! that is a UTCTime (CRL-071); and one that names its
-//! point relative to the CRL's issuer is admitted (CRL-056), which webpki
+//! point relative to the CRL's issuer is admitted (CRL-089), which webpki
 //! refuses as it does one that names no point, and so are one that names none
 //! but is scoped by role (CRL-006), refused alike, one with a date before
 //! 1970 (CRL-071), which webpki does not read, and one with a value of 65,535
@@ -48,7 +48,7 @@
 //!    rejected for onlyContainsAttributeCerts, indirectCRL, onlySomeReasons,
 //!    and a distribution point that is absent without a role flag that is TRUE
 //!    (CRL-006; webpki refuses it with one too), or neither a fullName nor a
-//!    nameRelativeToCRLIssuer that holds something (CRL-056; webpki takes a
+//!    nameRelativeToCRLIssuer that holds something (CRL-089; webpki takes a
 //!    fullName alone); after these, for fields out of tag order or repeated (CRL-067; webpki reads
 //!    them past, but for a repeated distributionPoint or onlySomeReasons).
 //! 5. Octets after the CRL (`der.rs`, `read_all`).
@@ -64,7 +64,7 @@
 //! reader departs alike, and the spot names the task that decides it. With
 //! the test-only `crl-differential` feature, webpki reads every CRL this
 //! reader reads and any difference but the predicted differences (CRL-T094,
-//! CRL-060, CRL-067, CRL-056, CRL-071, CRL-076, CRL-077, CRL-006) panics (`crl_differential.rs`).
+//! CRL-060, CRL-067, CRL-089, CRL-071, CRL-076, CRL-077, CRL-006) panics (`crl_differential.rs`).
 use super::crl_reading::{CrlDefect, CrlReading, Malformation, Unjudged};
 use super::rssig_path::PathError;
 use super::rssig_path::reader::{
@@ -171,7 +171,7 @@ pub(super) fn reading(der: &[u8]) -> CrlReading {
 }
 
 /// The verdict of the reader without rssig's own rules (CRL-060, CRL-067,
-/// CRL-071, CRL-076, CRL-077, CRL-006 and the relative name of CRL-056): what webpki reads `der` as, which the CRL
+/// CRL-071, CRL-076, CRL-077, CRL-006 and the relative name of CRL-089): what webpki reads `der` as, which the CRL
 /// differential predicts for a CRL one of them reads otherwise, and the
 /// revocation cross-check for one webpki cannot be handed.
 #[cfg(any(
@@ -184,7 +184,7 @@ pub(super) fn webpki_reading(der: &[u8]) -> CrlReading {
 }
 
 /// A CRL whose first defect to webpki is an issuingDistributionPoint that names
-/// its point relative to the CRL's issuer, which rssig reads (CRL-056): its
+/// its point relative to the CRL's issuer, which rssig reads (CRL-089): its
 /// octets with that name's tag made a fullName's. Neither reader looks at the
 /// names, so webpki reads the rest of the CRL there as rssig must read it in
 /// `der`. `None` for any other CRL, as one that names no point.
@@ -310,7 +310,7 @@ enum Rules {
     /// (CRL-060), or an issuingDistributionPoint with a field out of order or
     /// repeated (CRL-067), or an invalidityDate that is a UTCTime (CRL-071), is
     /// rejected, and one that names its point relative
-    /// to the CRL's issuer is admitted (CRL-056), as are one that names none but
+    /// to the CRL's issuer is admitted (CRL-089), as are one that names none but
     /// has a role flag that is TRUE (CRL-006), one with a date before 1970
     /// (CRL-071) or a long value (CRL-076), and a v1 CRL and one without
     /// extensions (CRL-077).
@@ -391,7 +391,7 @@ impl Rules {
     }
 
     /// Whether a point named relative to the CRL's issuer is refused, as
-    /// webpki does (CRL-056).
+    /// webpki does (CRL-089).
     #[cfg(any(
         test,
         feature = "crl-differential",
@@ -820,7 +820,7 @@ fn issuing_distribution_point(value: &[u8], rules: Rules) -> Result<(), Fault> {
     let mut attributes = false;
     let mut role = false;
     // Only the first SEQUENCE is read: octets after it in the extension's
-    // value are not looked at, as in webpki (CRL-057).
+    // value are not looked at, as in webpki (CRL-089).
     nested(
         &mut Reader::with_limit(value, rules.limit()),
         SEQUENCE,
@@ -853,7 +853,7 @@ fn issuing_distribution_point(value: &[u8], rules: Rules) -> Result<(), Fault> {
         return Err(Fault::UnsupportedRevocationReasonsPartitioning);
     }
     // The distributionPoint's name: a fullName or a nameRelativeToCRLIssuer,
-    // whose names `loaded_crl.rs` reads (CRL-056); none beside a role flag that
+    // whose names `loaded_crl.rs` reads (CRL-089); none beside a role flag that
     // is TRUE, which scopes the CRL alone (CRL-006); any other none, or a relative one
     // that holds nothing and so names no point, is unsupported; any other is
     // malformed. Octets after the name are not looked at.

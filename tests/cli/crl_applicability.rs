@@ -1770,6 +1770,13 @@ fn crl_a_crl_without_next_update_revokes_unless_a_newer_crl_clears_it() {
         alone.json["results"][0]["error"]["code"],
         "certificate_revoked"
     );
+    // The error names the CRL, without the nextUpdate it lacks (CRL-002).
+    let named = &alone.json["results"][0]["error"]["details"]["crl"];
+    assert_eq!(
+        named["sha256"],
+        fixture_sha256("crl-root-no-next-update-revoked.crl")
+    );
+    assert!(named["this_update"].is_i64() && named.get("next_update").is_none());
     let older = run(&[
         "crl-root-no-next-update-revoked.crl",
         "crl-root-no-next-update.crl",

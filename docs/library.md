@@ -2039,7 +2039,7 @@ changes.
 #### A CRL that names its distribution point relative to its issuer is used
 
 A CRL whose issuingDistributionPoint has a nameRelativeToCRLIssuer is a usable
-CRL (CRL-056, CRL-010, CRL-T132), as in OpenSSL and Bouncy Castle: the name is
+CRL (CRL-089, CRL-010, CRL-T132), as in OpenSSL and Bouncy Castle: the name is
 expanded under the CRL's issuer and matched with the certificate's distribution
 points. Before, such a CRL alone was, for a certificate that lists points,
 `invalid_crl` at `revocation` with `details.reason`

@@ -1184,7 +1184,7 @@ with a field out of order or repeated, which rssig's reader rejects as
 the second is, and applies only where rssig's reading is
 `malformed_extensions` and webpki's differs.
 
-The fourth (CRL-056, `IssuerRelativePoint`) is an issuingDistributionPoint
+The fourth (CRL-089, `IssuerRelativePoint`) is an issuingDistributionPoint
 that names its point relative to the CRL's issuer, which rssig's reader reads
 and webpki refuses. webpki must reject the CRL's octets as
 `issuing_distribution_point`. The rest of the CRL is compared all the same:
@@ -2322,7 +2322,7 @@ more than one of them is counted once, in the order of `PredictedDifference::of`
   which webpki cannot parse. webpki must read its octets as rssig's reader
   predicts, and is handed no CRL for that certificate; the rest of the path is
   checked strictly.
-- `IssuerRelativePoint` (CRL-010, CRL-056, CRL-T132): the chosen CRL has a
+- `IssuerRelativePoint` (CRL-010, CRL-089, CRL-T132): the chosen CRL has a
   nextUpdate and names its point relative to its issuer, which webpki cannot
   parse. webpki must reject its octets as rssig's reader predicts, and is
   handed no CRL for that certificate, whose scope `scope_name_holds` proves

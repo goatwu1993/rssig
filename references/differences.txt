@@ -350,7 +350,7 @@ crl-012-root-crl-malformed-aki invalid_crl accept accept CRL-005
 crl-016-bad-released-beside-a-crl-of-another-key certificate_revoked accept accept CRL-016
 crl-016-competing-crls-good-first-revoked certificate_revoked accept accept CRL-016
 crl-016-delta-remove-from-crl-entry-marked-critical-beside-good-crl-revokes certificate_revoked accept accept CRL-016
-crl-016-indirect-entry-of-another-ca-alone-is-no-usable-crl invalid_crl accept accept CRL-016 CRL-056
+crl-016-indirect-entry-of-another-ca-alone-is-no-usable-crl invalid_crl accept accept CRL-016 CRL-089
 crl-016-remove-from-crl-listing-beside-an-older-crl-without-next-update-revokes certificate_revoked accept accept CRL-016
 crl-016-remove-from-crl-listing-beside-good-crl-revokes certificate_revoked accept accept CRL-016
 crl-016-remove-from-crl-listing-beside-revoking-crl-revokes certificate_revoked accept accept CRL-016
@@ -365,7 +365,7 @@ crl-046-an-over-cap-body-reports-the-cap-it-hit revocation_unknown accept accept
 crl-049-a-body-past-the-retained-crl-cap-is-recorded-for-the-point-it-left revocation_unknown accept accept CRL-062
 crl-049-an-over-cap-body-is-recorded-for-the-point-it-left revocation_unknown accept accept CRL-045
 crl-053-same-anchor-root-with-malformed-key-usage-forbids-crls invalid_key_usage accept accept CRL-053
-crl-056-root-indirect-crl-unsupported invalid_crl accept accept CRL-056
+crl-056-root-indirect-crl-unsupported invalid_crl accept accept CRL-089
 crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected certificate_chain_invalid accept accept CRL-008
 crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed certificate_chain_invalid accept accept CRL-008
 crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding certificate_chain_invalid accept accept CRL-008
@@ -595,7 +595,7 @@ crl-016-remove-from-crl-listing-beside-a-critical-entry-revokes certificate_revo
 crl-016-revoked-issuer-before-good-root-crl certificate_revoked revocation accept CRL-016
 crl-018-forged-local-asks-nothing invalid_crl_signature revocation accept CRL-018
 crl-031-cross-revoked-path-beside-path-with-not-yet-valid-crl-names-it certificate_revoked revocation accept CRL-073
-crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer invalid_crl revocation accept CRL-056
+crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer invalid_crl revocation accept CRL-089
 crl-036-not-yet-valid-local-asks-provider crl_not_yet_valid revocation accept CRL-073
 crl-036-not-yet-valid-local-source-abort-is-marked crl_not_yet_valid revocation accept CRL-073
 crl-041-a-crl-naming-the-issuer-in-another-non-ascii-case-matches-nothing revocation_unknown revocation accept CRL-041
@@ -604,8 +604,8 @@ crl-053-same-anchor-root-without-crl-sign-forbids-crls invalid_key_usage revocat
 crl-053-same-anchor-root-without-crl-sign-forbids-crls-in-either-order invalid_key_usage accept revocation CRL-053
 crl-053-same-key-root-with-name-spelled-otherwise-forbids-crls invalid_key_usage accept revocation CRL-053
 crl-053-same-key-root-with-other-name-constraints-forbids-crls invalid_key_usage revocation accept CRL-053
-crl-056-role-flag-false-without-a-point-unsupported invalid_crl revocation accept CRL-056
-crl-056-root-entry-critical-extension-crl-unsupported invalid_crl revocation accept CRL-056
+crl-056-role-flag-false-without-a-point-unsupported invalid_crl revocation accept CRL-089
+crl-056-root-entry-critical-extension-crl-unsupported invalid_crl revocation accept CRL-090
 crl-059-not-yet-valid-crls-name-the-smallest crl_not_yet_valid revocation accept CRL-073
 crl-060-root-repeated-aki-crl-unusable invalid_crl accept revocation CRL-060
 crl-060-root-repeated-extension-crl-unusable invalid_crl accept revocation CRL-060

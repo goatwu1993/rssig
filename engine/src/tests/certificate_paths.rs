@@ -356,7 +356,7 @@ fn scope_forms() -> Vec<(&'static str, Vec<u8>)> {
         ("dns", seq(&[full_name(&[tlv(0x82, b"crl.invalid")])])),
         // CRL-T132: onlyContainsUserCerts and no point, which scopes the CRL
         // by role (CRL-006); and the flag FALSE, which the CRL reader rejects
-        // (CRL-056).
+        // (CRL-089).
         ("role-only", seq(&[tlv(0x81, &[0xff])])),
         ("role-false", seq(&[tlv(0x81, &[0])])),
         ("relative", seq(&[relative_name()])),

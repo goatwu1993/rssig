@@ -78,7 +78,7 @@ pub(super) enum PredictedDifference {
     /// (`rssig_crl::webpki_reading`), so it has no CRL to judge the certificate
     /// with, and is handed none.
     WithoutNextUpdate,
-    /// CRL-010, CRL-056 (CRL-T132): the chosen CRL has a nextUpdate and names
+    /// CRL-010, CRL-089 (CRL-T132): the chosen CRL has a nextUpdate and names
     /// its point relative to its issuer, which rssig expands and webpki cannot
     /// parse. Predicted: webpki rejects the CRL's octets as naming no point
     /// (`rssig_crl::webpki_reading`), so it has no CRL to judge the certificate
@@ -715,7 +715,7 @@ pub(super) fn confirm(
         ders.into_iter().map(PathCertificate::read).collect();
     // webpki's own parse of each chosen CRL's original bytes
     // (`webpki_crl::parsed`). Apart from one without nextUpdate, one whose
-    // point is named relative to its issuer (CRL-056), one scoped by role
+    // point is named relative to its issuer (CRL-089), one scoped by role
     // alone (CRL-006), one with a date before 1970 (CRL-071), one with a
     // long value (CRL-076), and a v1 CRL or one without extensions (CRL-077),
     // rssig never chooses a
@@ -1286,7 +1286,7 @@ fn is_partition(tbs: &crate::x509_model::TbsCertList) -> bool {
 }
 
 /// Whether the issuingDistributionPoint of `tbs` reads and names its point by
-/// a fullName, the only name webpki reads (CRL-056).
+/// a fullName, the only name webpki reads (CRL-089).
 fn names_point_in_full(tbs: &crate::x509_model::TbsCertList) -> bool {
     use crate::x509_model::extensions::{DistributionPointName, IssuingDistributionPoint};
     tbs.crl_extensions

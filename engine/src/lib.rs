@@ -146,7 +146,7 @@ pub struct RevocationCrosscheckCounts {
     /// webpki cannot parse, read by webpki exactly as predicted.
     pub without_next_update: usize,
     /// Certificates decided by a CRL that names its point relative to its
-    /// issuer (CRL-056), which webpki cannot parse, read by webpki exactly as
+    /// issuer (CRL-089), which webpki cannot parse, read by webpki exactly as
     /// predicted, its scope proved apart (CRL-010).
     pub issuer_relative_point: usize,
     /// Certificates decided by a CRL that names no point and is scoped by its

@@ -225,7 +225,7 @@ fn a_repeat_webpki_admits_is_a_predicted_difference() {
     compare(once, &reading);
 }
 
-/// The entry's repeat and an unknown extension's are predicted alike.
+/// CRL-060: the entry's repeat and an unknown extension's are predicted alike.
 #[test]
 fn a_repeat_in_an_entry_or_of_an_unknown_extension_is_predicted() {
     for der in [
@@ -239,7 +239,7 @@ fn a_repeat_in_an_entry_or_of_an_unknown_extension_is_predicted() {
     }
 }
 
-/// webpki reading a CRL with a repeat otherwise than predicted panics.
+/// CRL-060: webpki reading a CRL with a repeat otherwise than predicted panics.
 #[test]
 #[should_panic(expected = "CRL-T093 CRL differential")]
 fn a_planted_unpredicted_reading_of_a_repeat_panics() {
@@ -253,7 +253,7 @@ fn a_planted_unpredicted_reading_of_a_repeat_panics() {
     );
 }
 
-/// A prediction that is not what webpki read panics, even when it is
+/// CRL-060: a prediction that is not what webpki read panics, even when it is
 /// the rule-free reading.
 #[test]
 #[should_panic(expected = "CRL-T093 CRL differential")]
@@ -268,7 +268,7 @@ fn a_planted_wrong_prediction_of_a_repeat_panics() {
     );
 }
 
-/// A reading of a repeat other than the difference's is compared as any
+/// CRL-060: a reading of a repeat other than the difference's is compared as any
 /// reading is, and panics (`compare` routes only the difference's own).
 #[test]
 #[should_panic(expected = "CRL-T093 CRL differential")]
@@ -361,7 +361,7 @@ fn a_reading_that_is_not_the_predicted_differences_panics() {
 
 const RELATIVE: &[u8] = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-relative.crl");
 
-/// CRL-056: a CRL whose point is named relative to its issuer is read by rssig
+/// CRL-089: a CRL whose point is named relative to its issuer is read by rssig
 /// and rejected by webpki, which the differential predicts; the rest of the
 /// CRL is compared, and counted, as that of the same CRL named in full.
 #[test]
@@ -396,7 +396,7 @@ fn a_point_relative_to_the_issuer_is_a_predicted_difference() {
     }
 }
 
-/// rssig rejecting such a CRL as webpki does, as before CRL-T132, panics,
+/// CRL-089: rssig rejecting such a CRL as webpki does, as before CRL-T132, panics,
 /// though the two readings are alike.
 #[test]
 #[should_panic(expected = "CRL-T093 CRL differential")]
@@ -407,7 +407,7 @@ fn a_relative_point_rssig_refuses_panics() {
     );
 }
 
-/// So does any reading of such a CRL that is not rssig's own of the CRL named
+/// CRL-089: so does any reading of such a CRL that is not rssig's own of the CRL named
 /// in full.
 #[test]
 #[should_panic(expected = "CRL-T093 CRL differential")]
@@ -415,7 +415,7 @@ fn a_planted_reading_of_a_crl_with_a_relative_point_panics() {
     compare(RELATIVE, &CrlReading::Rejected(CrlDefect::DeltaCrl));
 }
 
-/// webpki admitting such a CRL panics.
+/// CRL-089: webpki admitting such a CRL panics.
 #[test]
 #[should_panic(expected = "CRL-T093 CRL differential")]
 fn a_planted_admission_of_a_relative_point_panics() {
@@ -429,7 +429,7 @@ fn a_planted_admission_of_a_relative_point_panics() {
     );
 }
 
-/// `compare` asks webpki each time it says so, of an ordinary CRL, in each
+/// CRL-056: `compare` asks webpki each time it says so, of an ordinary CRL, in each
 /// predicted difference it finds and of a CRL with a relative point once named
 /// in full: webpki reading the octets otherwise panics there too, not only in
 /// `check_predicted` and `compare_readings`.
@@ -494,7 +494,7 @@ fn a_role_without_a_point_rssig_refuses_panics() {
     );
 }
 
-/// rssig admitting a CRL that names no point and has no role is no such
+/// CRL-089: rssig admitting a CRL that names no point and has no role is no such
 /// difference.
 #[test]
 #[should_panic(expected = "CRL-T093 CRL differential")]

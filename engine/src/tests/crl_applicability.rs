@@ -631,7 +631,7 @@ pub(super) fn crls() -> Vec<(&'static str, Vec<u8>)> {
             crl_with_name_value(0x1c, &universal("rssig test root")),
         ),
         // PATH-034: without a nextUpdate, whose reading re-encodes the CRL to
-        // compare it with its bytes (CRL-056), so it needs the UniversalString
+        // compare it with its bytes (CRL-088), so it needs the UniversalString
         // written back as it was read.
         (
             "crl-root-issuer-universal-no-next-update.crl",

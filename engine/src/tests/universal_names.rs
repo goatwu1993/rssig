@@ -212,7 +212,7 @@ fn regenerate_universal_names_fixtures() {
 /// PATH-034: what is written back is what was read. `certificate_der` and
 /// `crl_der` put the UniversalString tag back, so every certificate and CRL
 /// fixture of this task re-encodes to its own bytes; the CRL without a
-/// nextUpdate relies on it (CRL-056).
+/// nextUpdate relies on it (CRL-088).
 #[test]
 fn a_certificate_or_crl_with_a_universal_string_is_written_back_as_it_was_read() {
     use crate::universal_string::{certificate_der, crl_der};

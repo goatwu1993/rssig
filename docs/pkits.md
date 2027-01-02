@@ -392,7 +392,7 @@ rssig's check and its revocation verdicts, rssig's builder reads, searches,
 accepts and reports as webpki does.
 The CRL differential (CRL-T093) compared 578 admitted and 42 rejected CRL
 readings on 2027-01-01, with no difference but the predicted ones of the CRLs
-that name their point relative to the issuer (CRL-056) or scope by role alone
+that name their point relative to the issuer (CRL-089) or scope by role alone
 (CRL-006): rssig's CRL reader
 reads every other CRL the rows' trust steps load (those whose issuer names a
 root or a supplied certificate) as webpki does.
