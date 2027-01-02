@@ -918,6 +918,7 @@ fn the_whole_path_check_fires_when_webpki_does_not_fail() {
     assert_eq!(case.confirm(false), None);
 }
 
+/// CRL-010.
 #[cfg(feature = "std")]
 #[test]
 fn a_partition_matched_by_a_name_webpki_does_not_compare_is_a_predicted_difference() {
@@ -935,7 +936,7 @@ fn a_partition_matched_by_a_name_webpki_does_not_compare_is_a_predicted_differen
 
 /// rssig clears a signer with a partition it matches by a directoryName, but
 /// the partition lists it: webpki finds no authoritative CRL either way, so
-/// the listing is read from the CRL itself.
+/// the listing is read from the CRL itself (CRL-010).
 #[test]
 fn a_certificate_a_partition_matched_by_name_lists_as_revoked_is_caught() {
     let message = directory_scoped(vec![30])
@@ -1020,7 +1021,7 @@ fn a_partition_matched_only_by_crl_041_is_a_predicted_difference() {
 /// rssig clears a signer with a partition for another point (a regression
 /// of its scope rule): webpki finds no authoritative CRL, and the
 /// `ScopeName` prediction must not cover it, as no name of the partition is
-/// the signer's (CRL-T126 review, round 5).
+/// the signer's (CRL-T126 review, round 5) (CRL-010).
 #[test]
 fn a_partition_for_another_point_is_no_predicted_difference() {
     let point = |uri: &[u8]| tlv(0xa0, &tlv(0xa0, &tlv(0x86, uri)));
@@ -1092,7 +1093,7 @@ fn a_point_of_another_crl_issuer_leaves_the_issuer_name_predicted() {
 
 /// A point without a name whose cRLIssuer is the CRL's issuer matches the
 /// partition, so the issuer's name does not decide: a partition rssig chose
-/// on it is no predicted difference.
+/// on it is no predicted difference (CRL-010).
 #[test]
 fn a_point_without_a_name_keeps_the_issuer_name_unpredicted() {
     let message = issuer_named_beside_point("CA", false)
@@ -1105,7 +1106,7 @@ fn a_point_without_a_name_keeps_the_issuer_name_unpredicted() {
 /// CRL-T134: a point whose cRLIssuer names the CRL's issuer only as CRL-041
 /// compares names is this CRL's, with a name or without one, so the issuer's
 /// name does not decide: a partition rssig chose on it (a regression of its
-/// scope rule) is no predicted difference.
+/// scope rule) is no predicted difference (CRL-010).
 #[test]
 fn a_crl_issuer_named_only_by_crl_041_leaves_the_issuer_name_unpredicted() {
     for with_name in [true, false] {
@@ -1166,7 +1167,7 @@ fn scoped(names: &[Vec<u8>], issuer: Name) -> TbsCertList {
 
 /// The CRL-T126 review, round 7: the certificate's and the CRL's issuer are
 /// compared with their UniversalString values restored, as rssig's
-/// `read_name` compares them, and names from extensions as written.
+/// `read_name` compares them, and names from extensions as written (CRL-010).
 #[test]
 fn the_scope_proof_compares_issuers_restored_and_extension_names_as_written() {
     let placeholder = placeholder_ca();
@@ -1191,7 +1192,7 @@ fn the_scope_proof_compares_issuers_restored_and_extension_names_as_written() {
 /// The CRL-T126 review, round 7: an issuer-relative point with a cRLIssuer
 /// expands under the cRLIssuer's first directoryName, so a partition naming
 /// that expansion matches the point (which, with a cRLIssuer, keeps the
-/// issuer's name from deciding), not the expansion under the issuer.
+/// issuer's name from deciding), not the expansion under the issuer (CRL-010).
 #[test]
 fn a_relative_point_with_a_crl_issuer_expands_under_its_first_directory_name() {
     let other = name("Other").to_der().unwrap();
@@ -1224,7 +1225,7 @@ fn a_relative_point_with_a_crl_issuer_expands_under_its_first_directory_name() {
 /// names the root but whose onlyContainsUserCerts leaves a CA out (a
 /// regression of `authority_for`'s role check). webpki rejects it on its role
 /// with the error `ScopeName` predicts, so the proof must check the role
-/// itself and make no prediction.
+/// itself and make no prediction (CRL-010).
 #[test]
 fn a_partition_whose_role_excludes_the_certificate_is_no_predicted_difference() {
     let root = tlv(0xa4, &name("root").to_der().unwrap());
@@ -1253,7 +1254,7 @@ fn a_partition_whose_role_excludes_the_certificate_is_no_predicted_difference() 
 /// The CRL-T126 review, round 8: a plain issuer-relative point expands under
 /// the certificate's issuer restored, as rssig's matcher expands it
 /// (`read_name`), so a partition naming the placeholder-tagged issuer with
-/// that RDN, as written, is not the point's.
+/// that RDN, as written, is not the point's (CRL-010).
 #[test]
 fn a_relative_point_expands_under_the_restored_issuer() {
     let placeholder = placeholder_ca();
@@ -1273,7 +1274,7 @@ fn a_relative_point_expands_under_the_restored_issuer() {
 /// The mirror of `a_partition_whose_role_excludes_the_certificate_is_no_predicted_difference`
 /// (CRL-T126 review, round 9): rssig clears the
 /// end-entity signer with a partition named after its issuer whose
-/// onlyContainsCACerts leaves it out.
+/// onlyContainsCACerts leaves it out (CRL-010).
 #[test]
 fn a_ca_only_partition_is_no_predicted_difference_for_a_signer() {
     let ca = tlv(0xa4, &name("CA").to_der().unwrap());
@@ -2974,7 +2975,7 @@ fn an_issuer_past_webpkis_path_length_with_a_partition_for_another_point_is_caug
 
 /// CRL-T135: webpki stops before it judges a certificate under a respelled
 /// issuer, so the scope of its CRL is proved here: a partition for another
-/// point is caught.
+/// point is caught (CRL-010).
 #[test]
 fn a_respelled_signer_with_a_partition_for_another_point_is_caught() {
     let mut case = respelled(partition(&uri("other.crl"), &[]), current());
@@ -2984,7 +2985,7 @@ fn a_respelled_signer_with_a_partition_for_another_point_is_caught() {
 
 /// CRL-T135: the partition's URI is the signer's, so only its
 /// onlyContainsCACerts leaves the signer out, which `webpki_authoritative`
-/// does not read.
+/// does not read (CRL-010).
 #[test]
 fn a_respelled_signer_with_a_partition_its_role_leaves_it_out_of_is_caught() {
     let mut case = respelled(partition(&uri("mine.crl"), CAS_ONLY), current());
@@ -2993,7 +2994,7 @@ fn a_respelled_signer_with_a_partition_its_role_leaves_it_out_of_is_caught() {
 }
 
 /// CRL-T135: every certificate above a respelled issuer is predicted too,
-/// so the CA's partition is proved as the signer's is.
+/// so the CA's partition is proved as the signer's is (CRL-010).
 #[test]
 fn a_partition_for_another_point_above_a_respelled_signer_is_caught() {
     let mut case = respelled(current(), partition(&uri("other.crl"), &[]));
@@ -3006,7 +3007,7 @@ fn a_partition_for_another_point_above_a_respelled_signer_is_caught() {
 }
 
 /// CRL-T135: the mirror of the role test, on a CA: onlyContainsUserCerts
-/// leaves it out of a partition that names its point.
+/// leaves it out of a partition that names its point (CRL-010).
 #[test]
 fn a_user_only_partition_above_a_respelled_signer_is_caught() {
     let mut case = respelled(current(), partition(&uri("mine.crl"), USERS_ONLY));
@@ -3019,7 +3020,7 @@ fn a_user_only_partition_above_a_respelled_signer_is_caught() {
 }
 
 /// CRL-T135: `webpki_authoritative` takes points that do not decode for
-/// authoritative, which webpki's own run does not back up here.
+/// authoritative, which webpki's own run does not back up here (CRL-010).
 #[test]
 fn a_respelled_signer_whose_points_do_not_decode_is_caught_under_a_partition() {
     let mut case = respelled(partition(&uri("mine.crl"), &[]), current());
@@ -3030,7 +3031,7 @@ fn a_respelled_signer_whose_points_do_not_decode_is_caught_under_a_partition() {
 
 /// CRL-T135: points that do not decode are not "no points" to
 /// `scope_name_holds` either, whose issuer-name match would else prove a
-/// partition named after the issuer (review of PR #359, round 1).
+/// partition named after the issuer (review of PR #359, round 1) (CRL-010).
 #[test]
 fn a_respelled_signer_whose_points_do_not_decode_is_caught_under_the_issuers_name() {
     let directory = tlv(0xa4, &name("ca").to_der().unwrap());
@@ -3042,7 +3043,7 @@ fn a_respelled_signer_whose_points_do_not_decode_is_caught_under_the_issuers_nam
 /// CRL-T135, CRL-T130: a partition whose name x509-cert does not decode (an
 /// x400Address the signer does not hold), and one whose point is malformed,
 /// prove nothing, even of a signer that lists no points, which
-/// `webpki_authoritative` answers before it reads the partition.
+/// `webpki_authoritative` answers before it reads the partition (CRL-010).
 #[test]
 fn a_respelled_signer_with_a_partition_of_an_x400_address_or_a_malformed_name_is_caught() {
     for name in [x400(), [uri("mine.crl"), tlv(0x89, &[])].concat()] {
@@ -3081,7 +3082,7 @@ fn undecoded(alternatives: &[u8], partition: Crl) -> Case {
 
 /// CRL-T130: a partition with a name x509-cert does not decode is confirmed
 /// where webpki matches a URI beside it, and a predicted difference where only
-/// such a name, of the partition or of the issuerAltName, covers the signer.
+/// such a name, of the partition or of the issuerAltName, covers the signer (CRL-010).
 #[cfg(feature = "std")]
 #[test]
 fn a_partition_with_a_name_x509_cert_does_not_decode_is_judged_by_its_names() {
@@ -3114,7 +3115,7 @@ fn a_partition_with_a_name_x509_cert_does_not_decode_is_judged_by_its_names() {
 }
 
 /// CRL-T130: such a partition that covers the signer by no name, or whose role
-/// leaves it out, is no predicted difference: rssig choosing it is caught.
+/// leaves it out, is no predicted difference: rssig choosing it is caught (CRL-010).
 #[test]
 fn a_partition_with_a_name_x509_cert_does_not_decode_for_another_point_is_caught() {
     let other = [x400(), uri("other.crl")].concat();
@@ -3186,7 +3187,7 @@ fn a_point_is_named_in_full_by_a_full_name_alone() {
 }
 
 /// CRL-006: a partition by role alone is proved by its role, and one without a
-/// role or a name by nothing.
+/// role or a name by nothing (CRL-010).
 #[test]
 fn a_partition_without_a_name_is_proved_by_its_role() {
     for (flags, holds) in [
@@ -3256,7 +3257,7 @@ fn a_role_without_a_point_is_a_predicted_difference() {
 
 /// CRL-T130: a relative name x509-cert does not decode expands under the CRL's
 /// issuer with its UniversalString restored, and webpki takes no dNSName for a
-/// URI of the same octets.
+/// URI of the same octets (CRL-010).
 #[test]
 fn a_written_scope_expands_under_the_restored_issuer_and_compares_uris_alone() {
     let ucs4: Vec<u8> = "sec10".bytes().flat_map(|c| [0, 0, 0, c]).collect();
@@ -3278,7 +3279,7 @@ fn a_written_scope_expands_under_the_restored_issuer_and_compares_uris_alone() {
 /// predicted: by a URI webpki matches, by a directoryName only
 /// `scope_name_holds` matches, its point's or the issuer's as the CA spells
 /// it (CRL-009, CRL-041), by a full CRL, and by the issuer's name of a signer
-/// that lists no points (CRL-T136).
+/// that lists no points (CRL-T136, CRL-010).
 #[cfg(feature = "std")]
 #[test]
 fn a_respelled_signer_with_a_partition_of_its_scope_is_predicted() {
@@ -3337,7 +3338,7 @@ fn without_next_update(name: &[u8], flags: &[u8]) -> Crl {
 
 /// CRL-T136: webpki takes any partition for a signer that lists no points, so
 /// one that names neither its issuer nor an issuerAltName entry is caught by
-/// the proof alone (CRL-009).
+/// the proof alone (CRL-009, CRL-010).
 #[test]
 fn a_signer_without_points_under_a_partition_for_another_name_is_caught() {
     for name in [uri("other.crl"), directory("Other")] {
@@ -3346,7 +3347,7 @@ fn a_signer_without_points_under_a_partition_for_another_name_is_caught() {
     }
 }
 
-/// CRL-T136: the same of a CA above the signer.
+/// CRL-T136: the same of a CA above the signer (CRL-010).
 #[test]
 fn a_partition_for_another_name_above_a_signer_without_points_is_caught() {
     let case = chain(current(), partition(&directory("Other"), &[]));
@@ -3354,7 +3355,7 @@ fn a_partition_for_another_name_above_a_signer_without_points_is_caught() {
 }
 
 /// CRL-T136: and under a respelled issuer, where CRL-T135 proved the role
-/// alone.
+/// alone (CRL-010).
 #[test]
 fn a_respelled_signer_without_points_under_a_partition_for_another_name_is_caught() {
     let case = respelled(partition(&uri("other.crl"), &[]), current());
@@ -3363,7 +3364,7 @@ fn a_respelled_signer_without_points_under_a_partition_for_another_name_is_caugh
 
 /// CRL-T136: webpki is handed no CRL without nextUpdate, so it judges neither
 /// the name nor the role: a partition for another name, and one named after
-/// the issuer that leaves the signer out.
+/// the issuer that leaves the signer out (CRL-010).
 #[test]
 fn a_signer_without_points_is_caught_under_a_crl_without_next_update() {
     for crl in [
@@ -3376,7 +3377,7 @@ fn a_signer_without_points_is_caught_under_a_crl_without_next_update() {
 }
 
 /// CRL-T136: of a CRL whose issuer is spelled otherwise webpki says only that
-/// it finds none, which is what is predicted.
+/// it finds none, which is what is predicted (CRL-010).
 #[test]
 fn a_signer_without_points_is_caught_under_a_crl_of_another_spelling() {
     let mut case = chain(partition(&directory("Other"), &[]), current());
@@ -3385,7 +3386,7 @@ fn a_signer_without_points_is_caught_under_a_crl_of_another_spelling() {
 }
 
 /// CRL-T136: points that do not decode are not the signer's own points, so the
-/// partition needs the proof, which `scope_name_holds` refuses them.
+/// partition needs the proof, which `scope_name_holds` refuses them (CRL-010).
 #[test]
 fn a_signer_whose_points_do_not_decode_is_caught_under_a_crl_without_next_update() {
     let mut case = chain(without_next_update(&directory("CA"), &[]), current());
@@ -3395,7 +3396,7 @@ fn a_signer_whose_points_do_not_decode_is_caught_under_a_crl_without_next_update
 }
 
 /// CRL-T136: an empty list of points lists no point either, though the
-/// signer has the extension.
+/// signer has the extension (CRL-010).
 #[test]
 fn a_signer_with_an_empty_list_of_points_is_caught_under_a_crl_without_next_update() {
     let mut case = chain(without_next_update(&directory("Other"), &[]), current());
@@ -3405,7 +3406,7 @@ fn a_signer_with_an_empty_list_of_points_is_caught_under_a_crl_without_next_upda
 
 /// CRL-T136: a partition that names a signer without points covers it and is
 /// confirmed: by its issuer's name as written and as CRL-041 matches it, and
-/// by an entry of its issuerAltName (CRL-009).
+/// by an entry of its issuerAltName (CRL-009, CRL-010).
 #[cfg(feature = "std")]
 #[test]
 fn a_signer_without_points_under_a_partition_that_names_it_is_confirmed() {
@@ -3477,7 +3478,7 @@ fn listing_point(point: &[u8], crl: Crl) -> Case {
 /// its issuer is predicted: matched by the same relative name, by the
 /// directoryName it is (as CRL-041 compares names) and by an entry of the
 /// issuerAltName; and under a respelled issuer, where webpki could not build
-/// the chain either.
+/// the chain either (CRL-010).
 #[cfg(feature = "std")]
 #[test]
 fn a_partition_named_relative_to_its_issuer_is_a_predicted_difference() {
@@ -3540,7 +3541,7 @@ fn a_partition_named_relative_to_its_issuer_is_a_predicted_difference() {
 /// certificate that lists points too: a partition for another point, one whose
 /// role leaves the signer out, one a point with reasons matches, and one that
 /// names neither the issuer nor an issuerAltName entry of a signer without
-/// points are caught, with and without nextUpdate.
+/// points are caught, with and without nextUpdate (CRL-010).
 #[test]
 fn a_relative_partition_that_does_not_cover_the_signer_is_caught() {
     let reasons = [relative_name("sec10"), alloc::vec![0x81, 2, 6, 0x40]].concat();
@@ -3579,7 +3580,7 @@ fn a_relative_partition_that_does_not_cover_the_signer_is_caught() {
 
 /// webpki reading a chosen CRL that rssig predicts it cannot, or refusing it
 /// for another defect, is caught: one without nextUpdate and one that names its
-/// point relative to its issuer.
+/// point relative to its issuer (CRL-010).
 #[test]
 fn a_chosen_crl_webpki_reads_otherwise_than_predicted_is_caught() {
     use super::super::crl_reading::{CrlDefect, CrlReading};
@@ -3601,7 +3602,7 @@ fn a_chosen_crl_webpki_reads_otherwise_than_predicted_is_caught() {
 }
 
 /// CRL-T132: a certificate such a CRL lists is caught from the CRL itself, and
-/// so is a CRL of another issuer.
+/// so is a CRL of another issuer (CRL-010).
 #[test]
 fn a_relative_partition_that_lists_the_signer_or_is_another_issuers_is_caught() {
     let revoking = Crl {
@@ -3644,7 +3645,7 @@ fn a_crl_of_another_key_is_a_predicted_difference() {
 }
 
 /// The key rssig records for such a CRL must have signed it, and must not be
-/// the issuer's own.
+/// the issuer's own (CRL-007).
 #[test]
 fn a_crl_recorded_under_a_key_that_did_not_sign_it_is_caught() {
     let message = by_another_key(current(), &key(5)).confirm(false);
@@ -3657,7 +3658,7 @@ fn a_crl_recorded_under_a_key_that_did_not_sign_it_is_caught() {
 }
 
 /// webpki stops at such a CRL's signature, before its entries, so a listing
-/// rssig missed is read from the CRL.
+/// rssig missed is read from the CRL (CRL-007).
 #[test]
 fn a_certificate_a_crl_of_another_key_lists_as_revoked_is_caught() {
     let listed = Crl {
@@ -3672,7 +3673,7 @@ fn a_certificate_a_crl_of_another_key_lists_as_revoked_is_caught() {
 /// issuer's own key counts there, so one that states a compromise makes the
 /// discount wrong, also when the chosen CRL lists nothing; one in an older CRL
 /// of the other key does so only beside a listing that counts, as any
-/// authenticated one.
+/// authenticated one (CRL-007).
 #[test]
 fn a_discount_in_a_crl_of_another_key_is_proved_alike() {
     let mut case = by_another_key(superseded(), &key(4));

@@ -259,15 +259,20 @@ another certified key of the issuer signed included, [CRL-007](crl.md#crl-007-a-
 whatever its age) qualifies and each such CRL is itself usable; then those
 CRLs are read as not listing the certificate, and the deciding CRL is chosen
 as before (CRL-016, CRL-059) and clears it, unless another key signed it and
-CRL-007 keeps it from clearing. Any other listing keeps them all
+CRL-079 keeps it from clearing. Any other listing keeps them all
 counting, an older keyCompromise listing or one in a CRL the reader rejects
 included, so the certificate is revoked as before TIME-015; so is a listing
 rssig cannot read, in a CRL of the issuer's name that cannot be authenticated
 under this path's key (forged, of an unsupported algorithm, or signed by
 another key or certificate not known to be a certified signer of the issuer,
-CRL-007, CRL-018) or in a current body a source returned that did not load (CRL-061), whatever its
-age, and so is an authenticated, current listing it would not discount in a
-CRL whose scope does not cover the certificate or cannot be read. When the
+CRL-007, CRL-018) or in a current body a source returned that did not load
+(CRL-061), whatever its age. A CRL of another certified key that is expired or
+not yet valid is such a CRL beside a usable one of the issuer's own key, as its
+signer is not looked for (CRL-079). A CRL is not such a one when it spells the
+issuer's name otherwise (CRL-041) and its authorityKeyIdentifier does not claim
+the issuer. An authenticated, current listing it would not discount, in a CRL
+whose scope does not cover the certificate or cannot be read, keeps them
+counting too. When the
 listings are not discounted, the revocation names the newest
 listing that revokes, one TIME-015 would have discounted only when no other
 listing that counts, of any age at least the deciding CRL's, revokes. Every other
@@ -347,7 +352,8 @@ unspecified read by date too
     to treat objects containing a timestamp dated before the revocation date
     as valid". rssig does not rely on that backdating: a compromise reason,
     or none, revokes whatever the date.
-- **Unit tests:** `listed_after_signing_reads_every_reason_and_both_dates`
+- **Unit tests:** `listed_after_signing_reads_every_reason_and_both_dates`,
+  `an_older_listing_of_another_key_counts_for_a_timestamped_signer`
   and `a_listing_after_the_signing_time_clears_and_is_named`
   (`engine/src/trust/revocation/tests.rs`);
   `a_listing_after_the_signing_time_is_discounted_whichever_key_signed_it`

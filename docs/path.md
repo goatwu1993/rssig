@@ -1927,7 +1927,7 @@ fail.
     had it been chosen, would have failed it for good: `ambiguous_issuer_keys`
     (CRL-008), or a root whose extension does not decode (PATH-013);
   - so it does where a certificate of the refused path is revoked, or of unknown
-    status, only as OpenSSL compares names (CRL-010, CRL-041), or where its CRLs
+    status, only as OpenSSL compares names (CRL-082), or where its CRLs
     meet LIMIT-011 or LIMIT-012
     (`a_path_only_openssls_reading_fails_does_not_let_another_verify` in
     `engine/src/trust/loaded_crl/tests/names_openssl_alone_finds_equal.rs`,
@@ -3723,7 +3723,7 @@ UTF8String) are now accepted, as PKITS expects
   - Where rssig departs from OpenSSL. A PrintableString or IA5String
     outside its character set compares by its exact bytes, where OpenSSL reads
     it as Latin-1 and folds it as text: rssig rejects more (on a path; what a
-    CRL so named lists counts all the same, CRL-041, and a certificate so
+    CRL so named lists counts all the same, CRL-082, and a certificate so
     named is self-issued under PATH-039). A
     BMPString of odd length or with a surrogate unit, or a UTF8String that is
     not UTF-8, refuses its certificate as OpenSSL refuses it (PATH-040);

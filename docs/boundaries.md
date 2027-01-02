@@ -169,7 +169,7 @@ decides it (CRL-T127). A PrintableString or IA5String outside its
 character set compares by exact bytes too, where OpenSSL reads it as
 Latin-1 text, the unused bits of a BIT STRING count, where OpenSSL clears
 them, and an RDN without attributes counts, where OpenSSL drops it: a CRL that names the certificate's issuer or point only so
-decides nothing, and what it lists counts (CRL-010, CRL-041). A UniversalString in a name is read wherever a name is compared as text, but for the AppX Publisher check (PATH-034). A BMPString of odd length or holding a surrogate unit, or a UTF8String that is not UTF-8, in a certificate's or CRL's issuer or subject or a TSTInfo `tsa` directoryName refuses the certificate, CRL or token as OpenSSL does ([PATH-040](path.md#path-040-a-name-holding-a-bmpstring-or-utf8string-that-is-no-unicode-text-refuses-what-holds-it)); in a directoryName, or a name relative to a CRL's issuer, of a certificate's subjectAltName, nameConstraints, cRLDistributionPoints or authorityKeyIdentifier it fails the path ([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path)) and it makes an issuingDistributionPoint or issuerAltName malformed (CRL-013, CRL-010); a CRL's authorityKeyIdentifier with one is still read (CRL-044). A VisibleString in a certificate's or CRL's issuer or subject refuses it, as OpenSSL does ([PATH-051](path.md#path-051-a-certificate-or-crl-with-a-visiblestring-in-its-issuer-or-subject-is-refused)). A certificate whose issuer or subject is over 1 MiB, or whose tbsCertificate has more than 16,384 elements, is refused as a limit, used or not ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)); OpenSSL caps every name so, where rssig reads a CRL's issuer and a name in an extension of any length, but for a directoryName in an issuingDistributionPoint or issuerAltName whose value x509-cert does not decode (CRL-013). Fewer elements that RFC 5280 does not name, after the key, are skipped unless the certificate is on a path, which refuses it (CMS-T018).
+decides nothing, and what it lists counts (CRL-082). A UniversalString in a name is read wherever a name is compared as text, but for the AppX Publisher check (PATH-034). A BMPString of odd length or holding a surrogate unit, or a UTF8String that is not UTF-8, in a certificate's or CRL's issuer or subject or a TSTInfo `tsa` directoryName refuses the certificate, CRL or token as OpenSSL does ([PATH-040](path.md#path-040-a-name-holding-a-bmpstring-or-utf8string-that-is-no-unicode-text-refuses-what-holds-it)); in a directoryName, or a name relative to a CRL's issuer, of a certificate's subjectAltName, nameConstraints, cRLDistributionPoints or authorityKeyIdentifier it fails the path ([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path)) and it makes an issuingDistributionPoint or issuerAltName malformed (CRL-013, CRL-010); a CRL's authorityKeyIdentifier with one is still read (CRL-044). A VisibleString in a certificate's or CRL's issuer or subject refuses it, as OpenSSL does ([PATH-051](path.md#path-051-a-certificate-or-crl-with-a-visiblestring-in-its-issuer-or-subject-is-refused)). A certificate whose issuer or subject is over 1 MiB, or whose tbsCertificate has more than 16,384 elements, is refused as a limit, used or not ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)); OpenSSL caps every name so, where rssig reads a CRL's issuer and a name in an extension of any length, but for a directoryName in an issuingDistributionPoint or issuerAltName whose value x509-cert does not decode (CRL-013). Fewer elements that RFC 5280 does not name, after the key, are skipped unless the certificate is on a path, which refuses it (CMS-T018).
 A CRL may mark critical only issuingDistributionPoint and
 authorityKeyIdentifier among its own extensions: any other critical CRL
 extension, including a cRLNumber that rssig's CRL reader would admit, makes it unusable
@@ -191,7 +191,7 @@ one whose nextUpdate is still to come, supplied or retrieved, as OpenSSL,
 BoringSSL and Bouncy Castle use it, though RFC 5280 section 5.1.2.5 requires
 the field: it clears, revokes and releases alike, and a source is not asked
 to replace it, however old it is, unless another key of the issuer signed it
-(CRL-007)
+(CRL-080)
 ([CRL-002](crl.md#crl-002-a-crl-without-nextupdate-is-current)). Retrieval is
 plain HTTP, so an old CRL of this shape replayed by an on-path attacker is
 current too; a signature's `decided_without_next_update` warning names each
@@ -227,7 +227,7 @@ A certificate whose cRLDistributionPoints lists more than 16 points with a
 nameRelativeToCRLIssuer fails its revocation check when a CRL of its issuer
 with an issuingDistributionPoint asks for the name of one, as in OpenSSL; a
 full CRL alone still clears it
-([CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches)).
+([CRL-081](crl.md#crl-081-more-than-16-issuer-relative-points-fail-a-certificates-revocation-check)).
 Paths are built by rssig's own path builder (PATH-T029), which matches
 webpki 0.103.16, its departures from RFC 5280 included, except where rssig
 decided otherwise on purpose (the predicted differences: PATH-003, PATH-004, PATH-005, PATH-020, PATH-022, PATH-023,
@@ -332,7 +332,7 @@ verification, keeps each URL's outcome for the verification and answers a repeat
 from it without counting, up to 16 MiB of bodies returned again (CRL-051; a kept body it does not return to a later request, refused or at a point the call never reaches, is read in memory for what it claims for that request's issuer, CRL-062), and fetches at most 16 points of a certificate
 per request, counting only points it has not answered before, denying the rest. The engine asks every
 certificate that lacks a CRL, or that only a CRL of another key of its issuer
-clears (CRL-007), with every point it lists, and reuses no answer
+clears (CRL-080), with every point it lists, and reuses no answer
 (CRL-033). A custom source owns its counts. The engine offers a source
 every listed URI and keeps 16 failure entries per certificate in its report
 (CRL-024). The engine's own retrieval limits are recorded and the run goes on
@@ -366,7 +366,7 @@ cessationOfOperation, every other current, covering listing of it qualifies
 too, each such CRL is usable, no entry is dated after its own CRL's
 thisUpdate, no CRL of its issuer that cannot be authenticated lists it, and no
 current CRL body that did not load claims its issuer (nor any such body, current
-or not, where a CRL of another key decides, CRL-007);
+or not, where a CRL of another key decides, CRL-079);
 the signature's `revoked_after_signing` warning then names it
 ([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid)).
 Any other reason, or none, revokes whatever the date, though Microsoft's

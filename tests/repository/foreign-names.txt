@@ -26,16 +26,10 @@ ossl_*
 AKID_ISSUER_SERIAL_MISMATCH
 CRL_SIGNATURE_FAILURE
 HTTP_R_MAX_RESP_LEN_EXCEEDED
-IDP_INVALID
 OPENSSL_RSA_MAX_MODULUS_BITS
 OSSL_HTTP_DEFAULT_MAX_CRL_LEN
 SELF_SIGNED_CERT_IN_CHAIN
 S_DOALTERNATE
-UNABLE_TO_GET_CRL
-asn1_check_eoc
-asn1_d2i_ex_primitive
-asn1_get_length
-asn1_item_embed_d2i
 by_dir
 check_ca
 check_issued
@@ -50,7 +44,6 @@ check_crl_path
 crl_akid_check
 crls_http_cb
 get0_best_issuer_sk
-get_crldp_full_names
 get_dp_url
 get_header_and_data
 in_utf8
@@ -91,7 +84,6 @@ DataLengthException
 SignerInformation
 TimeStampToken
 X500Name
-X500Principal
 X509CertSelector
 
 # webpki

@@ -219,7 +219,7 @@ fn verify(
 }
 
 /// The input is verified again only where the source or its turn changed what
-/// counts.
+/// counts (CRL-080).
 #[test]
 fn the_input_is_verified_again_only_for_what_now_counts() {
     // A signature takes a path search, and one more for the signer of another
@@ -365,7 +365,7 @@ fn a_limit_ends_the_run_before_other_keys_crls_are_read() {
 /// A file whose issuers' own CRLs the source has takes no search for a signer
 /// of the other keys' CRLs held, so as many signatures verify as without them
 /// (LIMIT-003): three searches for each under `any`, the more the later ones
-/// repeat the first under `all`.
+/// repeat the first under `all` (CRL-080).
 #[test]
 fn other_keys_crls_cost_no_search_where_the_source_has_the_issuers_own() {
     for (policy, signatures, searches) in [(Any, 21, 63), (All, 9, 63)] {

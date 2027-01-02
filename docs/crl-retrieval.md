@@ -44,13 +44,13 @@ page links to them instead of restating them.
    or any failure but `revocation_unknown`, is final, with the exceptions
    below (a revocation naming another path's gap, an expired or replaceable
    CRL, and under `--signatures any` a signature whose certificate waits for
-   the source under CRL-007, or one of a catalog that may be the one to list the
+   the source under CRL-080, or one of a catalog that may be the one to list the
    file ([CAT-008](cat-decisions.md#cat-008-only-the-list-of-a-verified-signature-lists-a-file))): a forged or revoking local CRL is reported as it is without
    `--fetch-crls`, unless another CRL of the same issuer is usable (the best
    CRL decides). A certificate that only a CRL of another key of its issuer
    clears is asked about as one without a CRL, and that CRL counts once the
    source's turn came for it or the source stopped
-   ([CRL-007](crl.md#crl-007-a-crl-may-be-signed-by-any-certified-key-of-the-certificates-issuer),
+   ([CRL-080](crl.md#crl-080-a-source-is-asked-for-the-issuers-own-crl-before-another-keys-clears),
    `crl-007-bad-fetched-own-listing-beside-a-crl-of-another-key`). An unknown status names, in
    `details.certificates_without_crl`, every certificate on a tried path that
    has no CRL at all, each by its subject and SHA-256 (PATH-042; `unusable_crl` adds the most specific CRL
@@ -105,7 +105,7 @@ page links to them instead of restating them.
    error stands (`crl-036-not-yet-valid-local-asks-provider`,
    `crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer`). A
    certificate with a CRL that cannot be replaced is not offered, unless a CRL
-   of another certified key of its issuer beside it would clear it (CRL-007): a bad
+   of another certified key of its issuer beside it would clear it (CRL-080): a bad
    signature (`crl-018-forged-local-asks-nothing`; OpenSSL and BoringSSL report
    it without another lookup), an unsupported signature algorithm where the CRL does
    not name another key (CRL-003), an issuer
@@ -114,7 +114,7 @@ page links to them instead of restating them.
    that omits cRLSign or whose KeyUsage does not decode, CRL-053). A CRL
    without nextUpdate and with no other defect is usable (CRL-002), so its
    certificate's status is known and it is not asked about, unless another key
-   of the issuer signed it (CRL-007)
+   of the issuer signed it (CRL-080)
    (`crl-002-no-next-update-local-asks-nothing`; the references use such a
    CRL and do not look again); a source's CRL without nextUpdate decides as a
    supplied one would
@@ -162,7 +162,7 @@ page links to them instead of restating them.
    answers the repeat itself (CRL-033). A list that is present but empty (a certificate the
    verifier could not name) asks nothing.
 3. Verify again with what was added, or with a CRL of another key that now
-   counts (CRL-007), and repeat steps 2 and 3 while a certificate not yet
+   counts (CRL-080), and repeat steps 2 and 3 while a certificate not yet
    asked about is still reported without one. For a certificate without a
    usable CRL of its issuer's own key, CRLs of other keys are set aside until
    a failure names none left to ask about or the source stopped; from then on
@@ -248,7 +248,7 @@ that certificate is recorded under it (CRL-051): the built-in source fetches
 it once per verification and returns the same body or failure for each. An unsupported point is skipped on its own, so a plain URI
 beside it is still requested (`crl-033-fetch-mixed-point-requests-plain-uri`). A
 response identical to a CRL already loaded adds nothing and does not trigger
-another verification, unless a CRL of another key now counts (CRL-007). A body that does not load, or that the retained-CRL cap
+another verification, unless a CRL of another key now counts (CRL-080). A body that does not load, or that the retained-CRL cap
 drops, is not skipped silently when it is a CRL envelope claiming the issuer of
 the certificate asked about:
 it might be the CRL that revokes it, so the issuer's status is unknown, even
@@ -277,10 +277,10 @@ stay loaded beside the fetched ones.
 
 Success is only ever the result of a pass with revocation required. A run
 verifies once when the supplied CRLs settle it and none of another key was
-set aside (CRL-007). A run that reaches a request
+set aside (CRL-080). A run that reaches a request
 also verifies once without revocation before the first request (the
 whole-input integrity and trust check), and once more for each retrieval round
-that adds a CRL or lets one of another key count (CRL-007), once where those
+that adds a CRL or lets one of another key count (CRL-080), once where those
 of other keys that were set aside are read, and once at the end where the
 source stopped while one waits: at most 4 plus the number of rounds in all. All passes share
 the count of 64 reports (LIMIT-003), so retrieval mode can reach it earlier than

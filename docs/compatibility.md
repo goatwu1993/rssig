@@ -261,11 +261,11 @@ The minimum supported Rust version stays 1.89.
   - a CRL with an entry whose invalidityDate is a UTCTime (CRL-071);
   - with `--fetch-crls`, a file beside a retrieved CRL that does not load and whose
     issuer name holds a constructed string, or that holds a VisibleString there
-    (CRL-061, PATH-051);
+    (CRL-084, PATH-051);
   - with `--fetch-crls`, a file that only a second path, its own or a CRL signer's,
     verified, because a retrieved body did not load or was dropped unread; so too one
     whose certificate a CRL signer lists, where only such a body left that signer
-    uncertified (CRL-061, CRL-062). That signer is tried once more, which counts toward
+    uncertified (CRL-084). That signer is tried once more, which counts toward
     its limit (LIMIT-011).
 
 A CRL, a certificate or a signature that 0.5 newly reads or newly refuses can change other
@@ -493,7 +493,7 @@ and [errors](library.md#an-error-names-a-crl-by-four-fields-and-gives-its-certif
   - a certificate the issuer's own CRL lists only as `removeFromCRL`, beside a
     CRL of the issuer's other key (CRL-016);
   - a certificate of more than 16 distribution points relative to its issuer,
-    where a partition CRL asks for one (CRL-010).
+    where a partition CRL asks for one (CRL-081).
 - Limits:
   - under `--signatures any`, over 64 signatures and timestamps, with the nested
     ones that do not parse or have several signers counted too (LIMIT-003);

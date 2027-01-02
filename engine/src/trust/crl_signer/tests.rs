@@ -819,7 +819,7 @@ fn numbered(cert: Cert, serial: u8) -> Cert {
 
 /// A key above the CRL signer on the certificate's own path is the
 /// certificate's: the signer does not count, as an embedded one on such a path
-/// does not.
+/// does not (CRL-007).
 #[test]
 fn a_crl_signer_under_the_certificates_own_key_signs_nothing() {
     for (above, used) in [(9, true), (LEAF, false)] {
@@ -1192,7 +1192,7 @@ fn a_refused_path_leaves_the_policy_steps_to_the_next_path() {
 }
 
 /// The policy steps of one search are the most a CRL signer's takes, however
-/// many paths it offers (PATH-029).
+/// many paths it offers (PATH-029, CRL-078).
 #[test]
 fn a_crl_signers_candidate_paths_share_the_policy_steps_of_one_search() {
     let used = |paths: u8| {
@@ -2028,7 +2028,7 @@ fn a_crl_of_another_key_is_used_beside_a_root_without_a_key_identifier() {
 }
 
 /// A CRL signer's search has the policy steps of a search to itself: those the
-/// certificate's own search took are not taken from it (PATH-029).
+/// certificate's own search took are not taken from it (PATH-029, CRL-078).
 #[test]
 fn a_crl_signers_search_has_policy_steps_of_its_own() {
     let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();
@@ -2159,7 +2159,7 @@ fn the_configured_roots_key_signs_only_for_its_name() {
 }
 
 /// A key above the issuer signs a CRL for it only when the CRL names that
-/// key's certificate.
+/// key's certificate (CRL-007).
 #[test]
 fn a_crl_names_the_key_higher_on_the_path_that_signed_it() {
     let issuer = Cert::ca("X", CA, "P", 7);
@@ -2708,7 +2708,8 @@ fn a_signer_without_a_status_is_in_doubt_beside_an_expired_certificate_of_its_ke
 }
 
 /// A signer certified only under the certificate's own key signs nothing, and
-/// what it lists is no doubt either: another key clears the certificate.
+/// what it lists is no doubt either: another key clears the certificate, but
+/// not where that signer's path lacks a status.
 #[test]
 fn a_listing_by_a_signer_under_the_certificates_own_key_is_no_doubt() {
     let certificates = [
@@ -2723,6 +2724,10 @@ fn a_listing_by_a_signer_under_the_certificates_own_key_is_no_doubt() {
         listing("P", LEAF, AT - 50, None),
     ];
     verified_among(&certificates, &crls, &Budget::default()).unwrap();
+    // One that lacks a status too may be certified, for all that is known
+    // (CRL-079).
+    let unknown = verified_among(&certificates, &crls[..2], &Budget::default());
+    assert_eq!(unknown.err().unwrap().code, ErrorCode::RevocationUnknown);
 }
 
 /// A source is asked first about the certificates of the file's own path, not

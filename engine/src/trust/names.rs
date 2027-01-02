@@ -719,6 +719,7 @@ mod tests {
     use super::CanonicalName;
     use alloc::{string::String, vec, vec::Vec};
 
+    /// CRL-041.
     #[test]
     fn a_prepared_name_compares_alike_every_time() {
         let root = CanonicalName::new(name(&[&[(CN, UTF8, "rssig test root")]]));
@@ -820,7 +821,7 @@ mod tests {
     /// PATH-034: a UniversalString is UCS-4 text, as OpenSSL canonicalises
     /// it, so it matches the same text in another string type and another
     /// ASCII case; a value that is no whole number of characters or no
-    /// Unicode scalar value does not decode and matches only its own bytes.
+    /// Unicode scalar value does not decode and matches only its own bytes (CRL-041).
     #[test]
     fn a_universal_string_name_matches_a_utf8_string_name_of_the_same_text() {
         let ucs4 = |text: &str| -> Vec<u8> {
