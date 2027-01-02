@@ -179,32 +179,151 @@ The [changelog](../CHANGELOG.md) has the pull requests of each release.
 
 ### From 0.4 to 0.5
 
-0.5.0 is not released: its release task, BUILD-T078, completes this section.
+The minimum supported Rust version stays 1.89.
+
+**JSON result.** `schema_version` stays 2.
+
+- New: `catalog` on the result of a file, and `digests.file` on a signature, both only
+  with `--catalog`; the format `catalog_authenticode` and the warning `no_file_checked`
+  of a security catalog given as a file (CAT-001); the code `file_not_in_catalog` and
+  the stage `catalog` (CAT-008).
+- With `--catalog`, `signatures` are the catalog's, and `rdp` and `appx` are not written.
+- `details.recognized_format` is gone: a security catalog is no longer
+  `unsupported_format`.
+- `this_update` and `next_update` of a CRL and the `revocation_time` of its entry are
+  negative for a date before 1970 (CRL-071).
+- An extension id of more than 64 octets in `details.extension` is `{length, sha256}`
+  (LIMIT-013).
+  An extension of a CRL entry whose id is over 39 octets has `oid_length` and
+  `oid_sha256`, and no `oid` (CRL-065).
+- `details.reason` has the new value `empty_issuer_name` (PATH-050).
+  `repeated_extension` is also given for a configured root (PATH-014), and
+  `malformed_extension` for a timestamp's subjectAltName (TSA-008).
 
 **Verdicts, accepted that was rejected.**
 
-- Paths:
-  - an x400Address in a certificate's or timestamp's name (PATH-013, TSA-006), or in a
-    CRL's authorityKeyIdentifier (CRL-005);
+- Formats:
+  - a security catalog, by its own signature; it says nothing of the files it
+    lists (CAT-001). To refuse catalogs as before, refuse the format
+    `catalog_authenticode`.
+- Algorithms:
+  - an RSA key of 4097 to 16384 bits, or a public exponent from 2^33 to
+    2^64 - 1 (ALG-009).
+- CMS:
+  - a signer whose issuer the SignerInfo spells in another case, spacing, string
+    type or order inside an RDN than its certificate (CMS-003).
+- Paths and timestamps:
+  - an x400Address in a name of a certificate's extension (PATH-013), in a timestamp's
+    `tsa` field (TSA-006), or in a CRL's authorityKeyIdentifier (CRL-005);
   - a UniversalString in an RDN of several attributes, in a name of a certificate's
     extension or of a CRL's authorityKeyIdentifier, or in an ediPartyName of a
-    timestamp (PATH-034).
+    timestamp (PATH-034);
+  - a name whose RDN repeats an attribute, but not in an extension
+    (PATH-048);
+  - a valid OID of under three or over 39 octets, with a first sub-identifier of 120
+    or more, or with a long arc under 2^128, in a certificate, a CRL or a timestamp's names
+    (PATH-033, TSA-006);
+  - a timestamp whose `tsa` name is found in a subjectAltName of more than 16,384
+    names (TSA-006).
 - Revocation:
   - a CRL dated before 1970 (CRL-071);
   - a CRL with a value of 65,535 octets or more, or that lists a serial number
     over 21 octets (CRL-076);
   - a CRL scoped by role that names no distribution point (CRL-006);
-  - a v1 CRL and a CRL without extensions (CRL-077).
+  - a v1 CRL and a CRL without extensions (CRL-077);
+  - with `--fetch-crls`, a supplied CRL of the kinds above now decides, and the source is
+    not asked for a newer one (CRL-020): supply a current CRL, or none;
+  - a certificate that only a delta CRL's `removeFromCRL` entry, or an indirect CRL's
+    entry of another CA, lists, beside a full CRL of the issuer's own key that omits it
+    (CRL-016);
+  - with `--fetch-crls`, a file beside a CRL of an unsupported algorithm that names
+    another key: the source is now asked (CRL-003).
 
 **Verdicts, rejected that was accepted.**
 
+- CMS:
+  - a file that carries a certificate with a stray field after its key, used or not
+    (PATH-049);
+  - a signer that two distinct certificates match, whose issuers differ only in
+    spelling (CMS-004).
 - Paths:
-  - a certificate whose issuer or subject holds a VisibleString (PATH-051).
+  - a file that carries a certificate whose issuer or subject holds a VisibleString, used
+    or not (PATH-051);
+  - a signer, intermediate or CRL signer whose issuer name is empty (PATH-050).
 - Your roots and CRLs:
   - every file, with exit 2, when the issuer or subject of a root in a `--roots`
     file, or the issuer of a CRL in a `--crl` file, holds a VisibleString, though
     no path uses it; one such root of the system fails the system's roots
-    (PATH-051). Remove that root or CRL.
+    (PATH-051). Remove that root or CRL;
+  - a path that ends at a configured root that carries an extension twice, a clean copy
+    beside it or not (PATH-014). Replace that root.
+- Revocation:
+  - a CRL with an entry whose invalidityDate is a UTCTime (CRL-071);
+  - with `--fetch-crls`, a file beside a retrieved CRL that does not load and whose
+    issuer name holds a constructed string, or that holds a VisibleString there
+    (CRL-061, PATH-051);
+  - with `--fetch-crls`, a file that only a second path, its own or a CRL signer's,
+    verified, because a retrieved body did not load or was dropped unread; so too one
+    whose certificate a CRL signer lists, where only such a body left that signer
+    uncertified (CRL-061, CRL-062). That signer is tried once more, which counts toward
+    its limit (LIMIT-011).
+
+A CRL, a certificate or a signature that 0.5 newly reads or newly refuses can change other
+files too, in both directions: a file beside such a CRL, one with a second path or
+signature, or a later file of the same command. CRL-016, CRL-020, CRL-052, PATH-050,
+POLICY-001 and LIMIT-007 say how.
+
+Codes that changed for the same file, the ones most met:
+
+| Failure | 0.4 | 0.5 |
+| --- | --- | --- |
+| a security catalog that does not verify | `unsupported_format` | its own, such as `unsigned` or `malformed_cms` |
+| a certificate on the path with a stray field after its key | `certificate_chain_invalid` | `malformed_cms`, or `invalid_timestamp` in a timestamp |
+| an unknown critical extension whose OID 0.4 could not read | `malformed_cms` | `certificate_chain_invalid` |
+| a CRL scoped to the other role that names no distribution point, alone | `invalid_crl` | `revocation_unknown` |
+| a CRL of an unsupported algorithm that names another key, alone | `invalid_crl` | `revocation_unknown` |
+| a CRL of a retrieval that lists the certificate, with a VisibleString in its issuer | `certificate_revoked` | `revocation_unknown` |
+| a TSA certificate with a purpose 0.4 could not read beside timeStamping | `certificate_chain_invalid` | `invalid_eku` |
+
+**CLI.** `verify` gains `--catalog <CAT>`: each of FILES verifies only when that one
+catalog verifies and lists it, and the file's own signature is not checked (CAT-005). No
+option is removed or renamed. `parse` too follows what is above on whether a certificate is read
+(PATH-033, PATH-034, PATH-048, PATH-049, PATH-051).
+
+**Library API.**
+
+- `Verifier::with_catalog` is new, and with it `catalog()` of `Verification` and
+  `Rejection`, `ListingCatalog` and `Digests::file`.
+- `format::Format` has the new variant `Catalog`, for every exhaustive match.
+- `parse::CertificateChoice::x509()` is gone: `is_x509()` tells an X.509 certificate,
+  and `x509::Certificate::from_der` of `as_der()` reads it.
+- `retrieval::crl_distribution_points` takes an `&x509::Certificate`. For a point named
+  by an x400Address, or by a name with a UniversalString or an OID that 0.4 could not
+  read, it gives `ErrorCode::CrlFetchDenied`, not `InvalidCertificate`.
+- `this_update` and `next_update` of `domain::NamedCrl` and of `x509::Crl`, and
+  `revocation_time` of `domain::RevokedCertificateReport`, are `i64`.
+- `FailureExtensionReport::oid` is an `Option`, beside the new `oid_length` and
+  `oid_sha256`.
+- A root with a stray field after its key is `TrustLoadErrorCode::InvalidEncoding`,
+  not `UnsupportedAnchor`.
+
+**`tests/cases.json` and its schema.** The file grows from 2,621 to 2,842 cases; its
+schema is unchanged. `tests/output.schema.json` follows the JSON result above. 19 IDs
+are gone:
+
+| 0.4 case | 0.5 case | Exit code |
+| --- | --- | --- |
+| `crl-012-this-update-*`, `crl-012-next-update-*` (four) | `crl-073-` and the same rest | unchanged |
+| `crl-013-dp-ca-scope-excludes-signer`, `crl-013-ca-crl-dp-user-scope-excludes-issuer` | `crl-074-` and the same rest | unchanged |
+| `crl-012-root-idp-*-certs-crl-unsupported-beside-good-crl` (two) | `crl-006-good-*-certs-crl-beside-a-full-crl` | unchanged |
+| `crl-056-root-idp-user-certs-crl-unsupported` | `crl-006-good-user-certs-crl` | 1 to 0 |
+| `crl-056-root-idp-ca-certs-crl-unsupported` | `crl-006-bad-ca-certs-crl-for-a-signer` | 1, another code |
+| `crl-056-role-partition-crl-revocation-alone-is-unsupported` | `crl-006-bad-user-certs-crl-revoked-signer` | 1, another code |
+| `crl-061-refused-const-oid-body-beside-a-good-crl-leaves-status-unknown` | `path-033-sourced-crl-with-a-short-extension-id-revokes-beside-a-good-crl` | 1, another code |
+| `path-033-name-oid-*-const-oid-refuses` (four) | `path-033-cert-oid-*`, over another file | 1 to 0 |
+| `cli-005-catalog` | `cli-005-catalog-trailing-data`, over another file | 1 |
+| `crl-041-visible-string-issuer-matches-a-utf8-subject` | `path-051-a-crl-whose-issuer-holds-a-visible-string-is-refused`, over another file | 0 to 2 |
+| `cli-012-asn1-tag-of-a-visible-string-crl-issuer` | none | 0 |
 
 ### From 0.3 to 0.4
 

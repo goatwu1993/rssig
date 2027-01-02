@@ -694,9 +694,6 @@ that.
 
 ### BUILD
 
-- [ ] **BUILD-T078** build: Release 0.5.0, where each difference from OpenSSL and Bouncy Castle is settled.
-  Four goals of the owner: a faster fuzz job, PKITS in CI, the audit of the differences, and catalog signatures.
-  The exit criteria and the order are in [build-t078.md](docs/tasks/build-t078.md).
 - [ ] **BUILD-T002** build: Exercise 32-bit behavior and independent consumers. Current
   bare-metal checks compile the parser but do not execute it there. Add a
   practical 32-bit execution path for bounds regressions and tiny external
