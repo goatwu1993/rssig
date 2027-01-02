@@ -7,6 +7,20 @@ user is in the [migration notes](docs/library.md#migration-notes) and
 [from one version to the next](docs/compatibility.md#from-one-version-to-the-next). The longer
 entries this file had until 2026-12-24 are in git: `git show 7a5aca1:CHANGELOG.md`.
 
+## [0.5.1](https://github.com/goatwu1993/rssig/compare/v0.5.0...v0.5.1) (2027-01-02)
+
+
+### Others
+
+* add the task to move rsa to 0.10 ([#621](https://github.com/goatwu1993/rssig/issues/621)) ([b0e658a](https://github.com/goatwu1993/rssig/commit/b0e658a038291de884be5d552f148e7e8d374ef2))
+* close 59 old tasks and open one for what they held that matters ([#616](https://github.com/goatwu1993/rssig/issues/616)) ([b1e36ed](https://github.com/goatwu1993/rssig/commit/b1e36edc427254daf394d89e4c395580b293bfcd))
+* **crl:** CRL-T148 trim the entries on which crl is usable ([#618](https://github.com/goatwu1993/rssig/issues/618)) ([5e65604](https://github.com/goatwu1993/rssig/commit/5e6560492cfbb3bbe95bcd9f79c4dcec61889aba))
+* **crl:** CRL-T174 trim the five longest crl entries ([#615](https://github.com/goatwu1993/rssig/issues/615)) ([097984a](https://github.com/goatwu1993/rssig/commit/097984a798bbb630d7eb9b1834495ffcf6b2d196))
+* **crl:** CRL-T175 trim the twelve entries on which crl decides ([#620](https://github.com/goatwu1993/rssig/issues/620)) ([eee989f](https://github.com/goatwu1993/rssig/commit/eee989f6b7f7e2219316bb224db2d62547fbce16))
+* **crl:** CRL-T176 trim the crl entries on retrieval and its report ([#619](https://github.com/goatwu1993/rssig/issues/619)) ([bd8eb89](https://github.com/goatwu1993/rssig/commit/bd8eb89aa3cc124a0b70d81023a1df8d6a74b5c2))
+* **doc:** DOC-T065 say what a trim does with a source and with a wrong entry ([#613](https://github.com/goatwu1993/rssig/issues/613)) ([0f6fc04](https://github.com/goatwu1993/rssig/commit/0f6fc04ab1d2c57ab50476ede073142df8bd25b9))
+* split the trim of the other CRL entries into three tasks ([#617](https://github.com/goatwu1993/rssig/issues/617)) ([856ade3](https://github.com/goatwu1993/rssig/commit/856ade3bbbaf119a10552e0d79083dba28566dd6))
+
 ## [0.5.0](https://github.com/goatwu1993/rssig/compare/v0.4.0...v0.5.0) (2027-01-02)
 
 
