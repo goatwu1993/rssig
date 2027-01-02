@@ -31,6 +31,13 @@ pub(super) enum Fills {
     /// A subjectAltName of one directoryName of one RDN of distinct attributes
     /// of one octet, 10 octets each, out of order.
     OneRdn,
+    /// The same, of types of one octet, 9 octets each (ALG-T018).
+    OneShortRdn,
+    /// An extKeyUsage of purposes of three octets, 5 octets each, then
+    /// codeSigning.
+    Purposes,
+    /// The same, of purposes of one octet, 3 octets each (ALG-T018).
+    ShortPurposes,
 }
 
 /// The name a token's `tsa` field gives in place of its TSA's subject.
@@ -60,6 +67,10 @@ impl Fills {
         let distinct = |n: usize| {
             let arc = |shift: usize| (n >> shift) as u8 & 0x7f;
             [arc(14), arc(7), arc(0)]
+        };
+        let purposes = |one: &[u8]| {
+            let own = tlv(6, &[43, 6, 1, 5, 5, 7, 3, 3]);
+            tlv(0x30, &[repeated(one), own].concat())
         };
         let directory = |shape| tlv(0xa4, &long_name(shape, "filled", octets));
         Some(match self {
@@ -101,6 +112,20 @@ impl Fills {
                     tlv(0x30, &tlv(0xa4, &tlv(0x30, &tlv(0x31, &attributes)))),
                 )
             }
+            Self::OneShortRdn => {
+                let attribute = |n: usize| {
+                    let tag = [4, 0x80][n >> 23];
+                    let a = (n >> 16) as u8 & 0x7f;
+                    [0x30, 7, 6, 1, a, tag, 2, (n >> 8) as u8, n as u8]
+                };
+                let attributes: Vec<u8> = (0..octets / 9).rev().flat_map(attribute).collect();
+                (
+                    17,
+                    tlv(0x30, &tlv(0xa4, &tlv(0x30, &tlv(0x31, &attributes)))),
+                )
+            }
+            Self::Purposes => (37, purposes(&[6, 3, 0x2a, 3, 4])),
+            Self::ShortPurposes => (37, purposes(&[6, 1, 0x2a])),
             Self::Both => return None,
         })
     }
@@ -185,17 +210,24 @@ enum Stamp {
     /// The directoryName of `Fills::Compared` of so many octets, its CNs'
     /// letters in the other case: the same name in other octets.
     TokenOfSame(usize),
+    /// A directoryName of [`Shape::Repeats`] of so many octets.
+    TokenOfRepeats(usize),
     /// A PKCS#9 countersignature.
     Countersignature,
 }
 
 /// A TSA's certificate under the root, filled.
 fn tsa(filling: Fills, octets: usize) -> Vec<u8> {
+    filling.fill(short_tsa(), octets).der()
+}
+
+/// A TSA's certificate under the root.
+fn short_tsa() -> Cert {
     let mut cert = Cert::leaf("authority", 1, "R", 3);
     cert.serial = vec![2, 1, 9];
     let usage = tlv(0x30, &tlv(6, &[43, 6, 1, 5, 5, 7, 3, 8]));
     cert.extensions.as_mut().unwrap()[0] = forge::extension(&forge::id_ce(37), true, &usage);
-    filling.fill(cert, octets).der()
+    cert
 }
 
 /// The attribute of `stamp` by the certificate `der` over `value`.
@@ -215,6 +247,10 @@ fn stamped_beside(der: &[u8], beside: &[u8], value: &[u8], stamp: Stamp) -> Vec<
         Stamp::Token => vec![],
         Stamp::TokenOf(name) => tlv(0xa0, &tlv(0xa4, &forge::name(name))),
         Stamp::TokenOfSame(octets) => tlv(0xa0, &tlv(0xa4, &compared(b'A', octets))),
+        Stamp::TokenOfRepeats(octets) => {
+            let name = long_name(Shape::Repeats, OTHER, octets);
+            tlv(0xa0, &tlv(0xa4, &name))
+        }
         Stamp::TokenOfDns => tlv(0xa0, &[0x82, 1, b'x']),
     };
     token_by(&id, &[der, beside].concat(), value, field)
@@ -335,20 +371,28 @@ enum Asked {
     DnsNames,
 }
 
-/// The `n`th of the shortest directoryNames that differ, 15 octets: an RDN of one
-/// attribute, its type of three octets, the fewest one has, and its value empty.
+/// The `n`th of the shortest directoryNames that differ and are enough to fill a
+/// file, 14 octets: an RDN of one attribute, its type of one octet and its value of
+/// one, or its type of two and its value empty. Of 13 octets there are few.
 fn short_name(n: usize) -> Vec<u8> {
-    // The first octet of a type is at most 119.
-    let [a, b, c] = [n % 120, n / 120 % 128, n / 120 / 128 % 128].map(|arc| arc as u8);
-    let tag = 0x80 + (n / 120 / 128 / 128) as u8;
-    let attribute = [6, 3, a, b, c, tag, 0];
+    let (kind, [a, b]) = (n >> 15, [n >> 8 & 0x7f, n & 0xff].map(|octet| octet as u8));
+    // The tags of one octet that are not universal.
+    let (class, number) = (kind / 2 / 31, (kind / 2 % 31) as u8);
+    let tag = [0x40, 0x60, 0x80, 0xa0, 0xc0, 0xe0][class] + number;
+    let attribute = match (kind % 2, b < 0x80) {
+        (0, _) => [6, 1, a, tag, 1, b],
+        (_, true) => [6, 2, a, b, tag, 0],
+        // An arc of two octets.
+        (_, false) => [6, 2, 0x80 | a.max(1), b & 0x7f, tag, 0],
+    };
     tlv(0xa4, &tlv(0x30, &tlv(0x31, &tlv(0x30, &attribute))))
 }
 
 /// The digest of a [`short_name`] as names compare, by hand: its value is no text,
 /// so it compares by its octets.
 fn short_digest(name: &[u8]) -> Vec<u8> {
-    let prepared = [&[0, 1, 3], &name[10..13], &[3, 1], &name[13..]].concat();
+    let value = 10 + usize::from(name[9]);
+    let prepared = [&[0, 1, name[9]], &name[10..value], &[3, 1], &name[value..]].concat();
     crypto::Hash::Sha256.digest(&prepared)
 }
 
@@ -369,7 +413,7 @@ impl Asked {
         let mut names: Vec<Vec<u8>> = match self {
             Self::LongName => vec![tlv(0xa4, &compared(b'a', octets))],
             Self::ShortNames => {
-                let mut names: Vec<_> = (0..octets / 15).map(short_name).collect();
+                let mut names: Vec<_> = (0..octets / 14).map(short_name).collect();
                 names.sort_by_cached_key(|name| short_digest(name));
                 names
             }
@@ -535,6 +579,9 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         Mappings,
         Both,
         Directory(Shape::Pairs),
+        Directory(Shape::ShortPairs),
+        Purposes,
+        ShortPurposes,
     ] {
         let what = format!("a PE signer of {filling:?}");
         row(&what, 23 * MB, 15, &chain, pe_signer(filling));
@@ -549,6 +596,13 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         40,
         &chain,
         pe_signer(OneRdn),
+    );
+    row(
+        "a PE signer of OneShortRdn",
+        23 * MB,
+        40,
+        &chain,
+        pe_signer(OneShortRdn),
     );
     row(
         "a PE signer of EmptyPoints",
@@ -584,6 +638,13 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         15,
         &chain,
         Box::new(|octets| rdp(signer(Names, octets))),
+    );
+    row(
+        "an RDP signer of ShortPurposes",
+        11 * MB,
+        15,
+        &chain,
+        Box::new(|octets| rdp(signer(ShortPurposes, octets))),
     );
     row(
         "an MSIX signer of Names",
@@ -697,6 +758,20 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         &chain,
         msi_signer(OneRdn),
     );
+    row(
+        "an MSI signer of OneShortRdn",
+        126 * MB,
+        40,
+        &chain,
+        msi_signer(OneShortRdn),
+    );
+    row(
+        "an MSI signer of ShortPurposes",
+        126 * MB,
+        15,
+        &chain,
+        msi_signer(ShortPurposes),
+    );
     // As long as a file can hold: the most names whose digests are kept, and a
     // compared name of one RDN, whose attributes are held together.
     row(
@@ -714,15 +789,29 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
             msi(plain(), &|value| vec![field(&id, value)])
         })),
     );
+    for filling in [OneRdn, OneShortRdn] {
+        row(
+            &format!("a TSA of a compared {filling:?}, in an MSI, integrity only"),
+            126 * MB,
+            40,
+            &mismatch,
+            integrity(Box::new(move |octets| {
+                let der = tsa(filling, octets);
+                msi(plain(), &|value| {
+                    vec![stamped(&der, value, Stamp::TokenOf(OTHER))]
+                })
+            })),
+        );
+    }
     row(
-        "a TSA of a compared OneRdn, in an MSI, integrity only",
+        "a tsa field of one RDN that repeats an attribute, in an MSI, integrity only",
         126 * MB,
         40,
         &mismatch,
-        integrity(Box::new(move |octets| {
-            let der = tsa(OneRdn, octets);
+        integrity(Box::new(|octets| {
+            let der = short_tsa().der();
             msi(plain(), &|value| {
-                vec![stamped(&der, value, Stamp::TokenOf(OTHER))]
+                vec![stamped(&der, value, Stamp::TokenOfRepeats(octets))]
             })
         })),
     );
@@ -948,7 +1037,7 @@ fn rdp_tokens_of_one_tsa_read_its_names_once() {
     // certificate, and no other: a directoryName's one RDN in the field twice, and
     // it and that RDN, twice, in the certificate; a dNSName in the certificate.
     for (asked, one, names) in [
-        (Asked::ShortNames, 2 + 3, 100 * 3),
+        (Asked::ShortNames, 2 + 3, 1_500 / 14 * 3),
         (Asked::DnsNames, 1, 750),
     ] {
         let alone = read(asked, 1);

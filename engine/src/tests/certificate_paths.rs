@@ -956,6 +956,38 @@ fn issuer_respelled() -> Vec<u8> {
     let attribute = [tlv(0x06, &[0x55, 4, 3]), tlv(0x13, b"sec-06  ISSUER")];
     seq(&[tlv(0x31, &seq(&attribute))])
 }
+/// ALG-T018: the Name of one attribute of the type `id` and the value `text`.
+fn odd_directory(id: &[u8], text: &str) -> Vec<u8> {
+    seq(&[tlv(0x31, &seq(&[oid(id), tlv(0x0c, text.as_bytes())]))])
+}
+/// ALG-T018: the authorityKeyIdentifier that names `issuer` by its key, issuer
+/// and serial, with a registeredID of `id` after that issuer.
+pub(super) fn odd_key_identifier(id: &[u8], issuer: &Certificate) -> Vec<u8> {
+    let key = authority_key_identifier(issuer);
+    let names = [
+        tlv(0xa4, &issuer.tbs_certificate.issuer.to_der().unwrap()),
+        tlv(0x88, id),
+    ];
+    seq(&[
+        der::one(&key, 0x30).unwrap().body.to_vec(),
+        tlv(0xa1, &names.concat()),
+        tlv(0x82, issuer.tbs_certificate.serial_number.as_bytes()),
+    ])
+}
+/// ALG-T018: the extensions of a signer `issuer` issued that hold the OID `id`,
+/// by extension: `named` is the directoryName of its subjectAltName.
+fn odd_extensions(id: &[u8], named: &[u8], issuer: &Certificate) -> [(&'static str, Vec<u8>); 4] {
+    let other_name = [oid(id), tlv(0xa0, &tlv(0x0c, b"x"))].concat();
+    [
+        (
+            "2.5.29.17",
+            seq(&[tlv(0xa4, named), tlv(0xa0, &other_name), tlv(0x88, id)]),
+        ),
+        ("2.5.29.37", seq(&[oid(trust::CODE_SIGNING), oid(id)])),
+        (AUTHORITY_KEY_IDENTIFIER, odd_key_identifier(id, issuer)),
+        ("2.5.29.31", seq(&[seq(&[full_name(&[tlv(0x88, id)])])])),
+    ]
+}
 /// PATH-T073: a nameConstraints with one list, of tag `list`, of one
 /// rfc822Name subtree.
 fn email_constraint(list: u8, host: &[u8]) -> Vec<u8> {
@@ -1478,6 +1510,52 @@ fn generate(out: &mut Files) {
             &[ca.clone(), unused],
         );
     }
+    // ALG-T018: for each class, the narrow change of `good-path-basic.exe`
+    // whose extensions hold the OID at each place of a value the path reads:
+    // the signer's subjectAltName (a name's attribute, an otherName, a
+    // registeredID), extKeyUsage, authorityKeyIdentifier and
+    // cRLDistributionPoints, and its issuer's extKeyUsage and nameConstraints,
+    // which excludes another name of that attribute.
+    for (class, id, _) in super::certificate_oids::refused_by_const_oid() {
+        let mut changed = leaf.clone();
+        let named = odd_directory(&id, "publisher");
+        for (extension_id, value) in odd_extensions(&id, &named, &ca) {
+            extension(&mut changed, extension_id, false, Some(value));
+        }
+        sign(&mut changed, &ca_key);
+        let constrained = |excluded: &str| {
+            let mut issuer = ca.clone();
+            let purposes = seq(&[oid(trust::CODE_SIGNING), oid(&id)]);
+            extension(&mut issuer, "2.5.29.37", false, Some(purposes));
+            let excluded = directory_constraint(0xa1, &[odd_directory(&id, excluded)]);
+            extension(&mut issuer, "2.5.29.30", true, Some(excluded));
+            sign(&mut issuer, &root_key);
+            issuer
+        };
+        let file = format!("good-path-extension-oid-{class}");
+        write_pe(out, &file, &changed, &[constrained("another")]);
+        // The same with the signer's own name excluded.
+        if class == "short" {
+            let file = "bad-path-extension-oid-short-excluded";
+            write_pe(out, file, &changed, &[constrained("publisher")]);
+        }
+    }
+    // ALG-T018: a full CRL of the issuer, which lists nothing, its
+    // authorityKeyIdentifier naming the issuer's certificate by key, issuer
+    // and serial, with a registeredID of 1.2.3 beside that issuer.
+    put(
+        out,
+        "crl-issuer-key-id-oid-short.crl",
+        crl_applicability::crl_full(
+            &ca.tbs_certificate.subject.to_string(),
+            &ca_key,
+            NOW - 100,
+            Some(NOW + 1000),
+            Some(odd_key_identifier(&[0x2a, 0x03], &ca)),
+            vec![],
+            None,
+        ),
+    );
     // ALG-T009: such an extension id, critical: an extension rssig does not
     // process (PATH-006).
     // The longer one an error gives by its length and SHA-256 (LIMIT-013).
@@ -5681,6 +5759,30 @@ fn a_damaged_root_counts_for_the_paths_of_its_subject_and_key_only() {
                 );
             }
         }
+    }
+}
+
+/// PATH-013, PATH-033 (ALG-T018): a configured root with an OID const-oid
+/// refuses in an extension's value ends a path, and one with an OID neither
+/// reads does not.
+#[test]
+fn a_root_with_an_oid_const_oid_refuses_in_an_extension_ends_a_path() {
+    let root_key = key(40);
+    let root = certificate("root", 100, &root_key, "root", &root_key, true);
+    let with = |id: &[u8]| {
+        odd_extensions(id, &odd_directory(id, "root"), &root)
+            .map(|(extension_id, value)| with_root_extension(&root, extension_id, false, &value))
+    };
+    for (class, id, _) in super::certificate_oids::refused_by_const_oid() {
+        for root in with(&id) {
+            let verified = basic_verified_under(&[&root]);
+            assert!(verified.is_ok(), "{class}: {:?}", verified.err());
+        }
+    }
+    // A last arc not ended.
+    for root in with(&[0x2a, 0x81]) {
+        let error = basic_verified_under(&[&root]).unwrap_err();
+        assert_eq!(error.details()["reason"], "malformed_extension");
     }
 }
 

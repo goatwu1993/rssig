@@ -499,12 +499,13 @@ pub(crate) fn key_usage(
 /// The extKeyUsage of `tbs`, as [`basic_constraints`] reads basicConstraints.
 /// A purpose is an OID inside the extension's value, which the boundary that
 /// decoded the certificate does not read (PATH-033): one that is no DER OID, a
-/// padded arc, makes the extension one that does not decode, as a purpose
-/// const-oid refuses does, rather than name another OID.
+/// padded arc, makes the extension one that does not decode, rather than name
+/// another OID. Any other is written in full, as an extension's id is: the
+/// report holds the extension's octets itself when asked.
 pub(crate) fn extended_key_usage(
     tbs: &crate::x509_model::TbsCertificate,
 ) -> Result<Option<EkuReport>, UndecodedReason> {
-    use x509_cert::ext::pkix::ExtendedKeyUsage;
+    use crate::x509_model::extensions::ExtendedKeyUsage;
     let Some((critical, eku)) = decoded::<ExtendedKeyUsage>(tbs)? else {
         return Ok(None);
     };
@@ -568,7 +569,8 @@ impl CertificateReport {
     pub(crate) fn new(cert: &Certificate, der: &[u8]) -> Self {
         #[cfg(test)]
         REPORTS_BUILT.with(|built| built.set(built.get() + 1));
-        use x509_cert::ext::pkix::{BasicConstraints, ExtendedKeyUsage, KeyUsage};
+        use crate::x509_model::extensions::ExtendedKeyUsage;
+        use x509_cert::ext::pkix::{BasicConstraints, KeyUsage};
         let tbs = &cert.tbs_certificate;
         let [not_before, not_after] = crate::early_time::dates(cert, der);
         // In this order: `undecoded_extensions` lists them so (PATH-015).

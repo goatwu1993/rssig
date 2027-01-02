@@ -231,6 +231,17 @@ fn a_token_needs_a_signing_certificate_that_names_its_signer_first() {
             let later = |tsa: &Certificate| vec![id_of(tsa, hash), pair(&dns(), number)];
             assert_eq!(with(&later), None, "{name}");
         }
+        // An OID const-oid refuses in a name of it (PATH-033, ALG-T018).
+        for id in super::certificate_oids::refused_by_const_oid().map(|(_, id, _)| id) {
+            let attribute = seq(&[oid(&id), tlv(0x0c, b"x")]);
+            for issuer in [directory(&seq(&[tlv(0x31, &attribute)])), tlv(0x88, &id)] {
+                let later = |tsa: &Certificate| {
+                    let names = core::slice::from_ref(&issuer);
+                    vec![id_of(tsa, hash), pair(names, &[2, 1, 1])]
+                };
+                assert_eq!(with(&later), None, "{name}: {issuer:02x?}");
+            }
+        }
         for (what, broken) in [
             ("an OCTET STRING", tlv(4, &[7; 32])),
             ("an empty ID", seq(&[])),

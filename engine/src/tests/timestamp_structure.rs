@@ -60,6 +60,7 @@ pub(super) const FAULTS: &[&str] = &[
     // TSA-003: exclusivity is judged whatever the critical flag, so a
     // non-critical timeStamping beside codeSigning still fails by default.
     "eku-mixed-noncritical",
+    "eku-mixed-short",
     "eku-missing",
     "key-usage",
     "substitution",
@@ -253,6 +254,25 @@ fn artifact(fault: &str) -> Vec<u8> {
                 extn_value: ::der::asn1::OctetString::new(seq(&[tlv(0x82, TSA_DNS_NAME)])).unwrap(),
             });
         }),
+        // ALG-T018: one that holds 1.2.3, two content octets, which const-oid
+        // refuses: as a registeredID, and as the type of a name's attribute.
+        "good-san-registered-id-short" | "good-san-directory-name-oid-short" => Some(|exts| {
+            exts.push(crate::x509_model::Extension {
+                extn_id: "2.5.29.17".parse().unwrap(),
+                critical: false,
+                extn_value: ::der::asn1::OctetString::new(seq(&[
+                    tlv(0x88, &SHORT_OID),
+                    short_oid_name(),
+                ]))
+                .unwrap(),
+            });
+        }),
+        // TSA-003, ALG-T018: that OID as a purpose beside timeStamping.
+        "eku-mixed-short" => Some(|exts| {
+            extension(exts, "2.5.29.37").extn_value =
+                ::der::asn1::OctetString::new(seq(&[oid(trust::TIME_STAMPING), oid(&SHORT_OID)]))
+                    .unwrap();
+        }),
         "eku-mixed" => Some(|exts| {
             extension(exts, "2.5.29.37").extn_value = ::der::asn1::OctetString::new(seq(&[
                 oid(trust::TIME_STAMPING),
@@ -437,6 +457,8 @@ fn artifact(fault: &str) -> Vec<u8> {
             ),
         )),
         "good-san" => info.push(tlv(0xa0, &tlv(0x82, TSA_DNS_NAME))),
+        "good-san-registered-id-short" => info.push(tlv(0xa0, &tlv(0x88, &SHORT_OID))),
+        "good-san-directory-name-oid-short" => info.push(tlv(0xa0, &short_oid_name())),
         "san-mismatch" => info.push(tlv(0xa0, &tlv(0x82, b"other.example.invalid"))),
         "extensions" => info.push(tlv(0xa1, &seq(&[oid(&[42, 3, 4]), tlv(4, &[])]))),
         "good-optional" => info.extend([
@@ -519,8 +541,17 @@ fn artifact(fault: &str) -> Vec<u8> {
 /// and of the subjectAltName of the latter's TSA certificate.
 const TSA_DNS_NAME: &[u8] = b"tsa.example.invalid";
 
+/// ALG-T018: the OID 1.2.3.
+const SHORT_OID: [u8; 2] = [0x2a, 0x03];
+
+/// A directoryName of one attribute of the type [`SHORT_OID`].
+fn short_oid_name() -> Vec<u8> {
+    let attribute = seq(&[oid(&SHORT_OID), tlv(0x0c, b"rssig test TSA")]);
+    tlv(0xa4, &seq(&[tlv(0x31, &attribute)]))
+}
+
 /// The good fixtures `write` adds to `FAULTS`.
-const GOOD: [&str; 12] = [
+const GOOD: [&str; 14] = [
     "good",
     "good-optional",
     "good-counter",
@@ -528,6 +559,8 @@ const GOOD: [&str; 12] = [
     "good-name-case",
     "good-name-universal",
     "good-san",
+    "good-san-registered-id-short",
+    "good-san-directory-name-oid-short",
     "good-policy-short",
     "good-policy-long",
     "good-policy-past-4096-octets",
@@ -1151,18 +1184,23 @@ mod tsa_name {
         }
     }
 
-    /// x509-cert decodes these alternatives more strictly than OpenSSL, so
-    /// rssig rejects well-formed values OpenSSL would compare: an
-    /// ediPartyName whose partyName is a BMPString, a registeredID longer
-    /// than 39 bytes, an OID with an arc above 2^32-1 (registeredID and
-    /// otherName type-id) and, in the subjectAltName alone (PATH-048), an RDN
-    /// that repeats an attribute. TSA-006 records the departure; a change that
+    /// The engine decodes these alternatives more strictly than OpenSSL, so
+    /// it rejects well-formed values OpenSSL would compare: an
+    /// ediPartyName whose partyName is a BMPString, an OID with an arc of
+    /// 2^128 or more (registeredID and otherName type-id) and, in the
+    /// subjectAltName alone (PATH-048), an RDN that repeats an attribute.
+    /// TSA-006 records the departure; a change that
     /// accepts them fails here. A multi-valued RDN out of DER order is not one
-    /// of them: it decodes, as in OpenSSL.
+    /// of them: it decodes, as in OpenSSL, and so does an OID of any length
+    /// (ALG-T018).
     #[test]
     fn stricter_than_openssl_decoding_rejects() {
         let dns = tlv(0x82, b"tsa.example.invalid");
         let long_oid: Vec<u8> = [42].into_iter().chain([1; 40]).collect();
+        // 2.25.<the largest 128-bit UUID>, an arc of 2^128 - 1, and one of
+        // 2^133 - 1.
+        let uuid_oid = [&[0x69, 0x83][..], &[0xff; 17], &[0x7f]].concat();
+        let wide_oid = [&[0x69][..], &[0xff; 18], &[0x7f]].concat();
         let attribute =
             |oid_bytes: &[u8], value: &str| seq(&[oid(oid_bytes), tlv(0x0c, value.as_bytes())]);
         // DER sorts a SET OF by encoding; the longer O attribute first is out
@@ -1181,8 +1219,23 @@ mod tsa_name {
         let cert = certificate(Some(&[unsorted.clone(), dns.clone()]));
         check(&unsorted, &cert).unwrap();
         check(&dns, &cert).unwrap();
-        // 2.25.<a 128-bit UUID>: one arc above 2^32-1.
-        let uuid_oid: Vec<u8> = [0x69].into_iter().chain([0xff; 18]).chain([0x7f]).collect();
+        let other_name = |id: &[u8]| {
+            let value = tlv(0xa0, &tlv(0x0c, b"x"));
+            tlv(0xa0, &[tlv(6, id), value].concat())
+        };
+        for name in [
+            tlv(0x88, &long_oid),
+            tlv(0x88, &uuid_oid),
+            other_name(&long_oid),
+            other_name(&uuid_oid),
+        ] {
+            let cert = certificate(Some(&[name.clone(), dns.clone()]));
+            check(&name, &cert).unwrap();
+            check(&dns, &cert).unwrap();
+            // Another of the same kind.
+            let cert = certificate(Some(&[other_name(&[42, 3]), tlv(0x88, &[42, 3])]));
+            assert_eq!(reason(check(&name, &cert)).as_deref(), MISMATCH);
+        }
         let repeated = tlv(
             0xa4,
             &seq(&[tlv(
@@ -1192,12 +1245,8 @@ mod tsa_name {
         );
         for name in [
             tlv(0xa5, &tlv(0xa1, &tlv(0x1e, &[0, b't', 0, b's', 0, b'a']))),
-            tlv(0x88, &long_oid),
-            tlv(0x88, &uuid_oid),
-            tlv(
-                0xa0,
-                &[tlv(6, &uuid_oid), tlv(0xa0, &tlv(0x0c, b"x"))].concat(),
-            ),
+            tlv(0x88, &wide_oid),
+            other_name(&wide_oid),
             repeated,
         ] {
             let cert = certificate(Some(&[name.clone(), dns.clone()]));

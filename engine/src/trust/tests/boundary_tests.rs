@@ -1671,7 +1671,7 @@ fn const_oid_decodes_an_oid_only_where_listed() {
             ("trust/extensions.rs", 1),
             // The usage a path is asked for: one of rssig's own constants.
             ("trust/signer.rs", 2),
-            // An OID that decoded, for comparing it (`Oid::held`).
+            // An OID for comparing it, and whether const-oid holds one of an extension (`Oid::held`).
             ("x509_model.rs", 1),
         ]
     );

@@ -221,7 +221,7 @@ fn edge_seeds() -> Vec<(&'static str, Vec<u8>)> {
             .concat(),
         ),
         // 16,385 entries, each the field's own dNSName, so it would match at
-        // any position: x509-cert decodes it, the DER reader the matcher
+        // any position: it decodes, and the DER reader the matcher
         // iterates with stops at 16,384 (TSA-T006).
         (
             "oversized-alt-name",
@@ -384,6 +384,8 @@ fn the_tsa_006_fixtures_are_seeds() {
         ("tsa-good-name-case.exe", Verdict::Match),
         ("tsa-good-name-universal.exe", Verdict::Match),
         ("tsa-good-san.exe", Verdict::Match),
+        ("tsa-good-san-registered-id-short.exe", Verdict::Match),
+        ("tsa-good-san-directory-name-oid-short.exe", Verdict::Match),
         ("tsa-name-mismatch.exe", Verdict::Mismatch),
         ("tsa-name-universal-mismatch.exe", Verdict::Mismatch),
         ("tsa-name-non-ascii-space.exe", Verdict::Mismatch),
@@ -531,8 +533,8 @@ fn the_edge_seeds_reach_each_kind_of_name() {
 }
 
 /// The oversized edge seed is past the DER reader's cap and nothing else:
-/// its subjectAltName value is the seed's last object, decodes with
-/// x509-cert as PATH-013 decodes it, and the same value one entry shorter
+/// its subjectAltName value is the seed's last object, decodes
+/// as PATH-013 decodes it, and the same value one entry shorter
 /// matches, so its rejection is the 16,384-element cap TSA-T006 removes.
 #[test]
 fn the_oversized_seed_is_rejected_by_the_element_cap_alone() {

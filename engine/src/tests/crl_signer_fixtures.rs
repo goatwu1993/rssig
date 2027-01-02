@@ -3,7 +3,7 @@
 //! PE files.
 use super::certificate_paths::{
     AUTHORITY_KEY_IDENTIFIER, SUBJECT_KEY_IDENTIFIER, authority_key_identifier, bc, certificate,
-    extension, key, sign, write_pe,
+    extension, key, odd_key_identifier, sign, write_pe,
 };
 use super::*;
 use crate::x509_model::{CertificateList, Extension, RevokedCert, TbsCertList};
@@ -47,6 +47,8 @@ fn crl_signer(
 enum Names {
     Key,
     IssuerAndSerial,
+    /// By all three, with a registeredID of 1.2.3 beside the issuer (ALG-T018).
+    BesideShortOid,
     Nothing,
 }
 
@@ -89,6 +91,7 @@ fn crl(
                 tlv(0x82, signer.tbs_certificate.serial_number.as_bytes()),
             ]))
         }
+        Names::BesideShortOid => Some(odd_key_identifier(&[0x2a, 0x03], signer)),
         Names::Nothing => None,
     };
     let mut extensions = vec![Extension {
@@ -244,6 +247,18 @@ pub(super) fn write(out: &mut Generated) {
             critical.clone(),
         ],
     );
+    // ALG-T018: the good CRL signer with a subjectAltName that holds the OID
+    // 1.2.3, two content octets, which const-oid refuses.
+    let mut odd = good.clone();
+    let names = seq(&[tlv(0x88, &[0x2a, 0x03])]);
+    extension(&mut odd, "2.5.29.17", false, Some(names));
+    sign(&mut odd, &root_key);
+    write_pe(
+        &mut files,
+        "good-crl-signer-extension-oid-short",
+        &leaf,
+        &[ca.clone(), odd],
+    );
     let fresh = NOW - 100;
     // In a file of its own: tried as the signer's issuer, it fails the path as
     // expired, which is reported before any CRL's failure.
@@ -277,11 +292,16 @@ pub(super) fn write(out: &mut Generated) {
         "crl-signer-root-no-next-update.crl",
         crl(&root, &root_key, Names::Key, fresh, &[], Form::NoNextUpdate),
     );
-    for (label, names) in [
-        ("separate-by-serial", Names::IssuerAndSerial),
-        ("separate-not-named", Names::Nothing),
+    for (label, names, listed) in [
+        ("separate-by-serial", Names::IssuerAndSerial, &[][..]),
+        ("separate-not-named", Names::Nothing, &[]),
+        (
+            "separate-key-id-oid-short-lists-signer",
+            Names::BesideShortOid,
+            &[LEAF],
+        ),
     ] {
-        let bytes = crl(&good, &good_key, names, fresh, &[], Form::Full);
+        let bytes = crl(&good, &good_key, names, fresh, listed, Form::Full);
         put(&mut files, format!("crl-signer-{label}.crl"), bytes);
     }
     // The issuer's own, older than each of the above.

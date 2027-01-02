@@ -192,6 +192,282 @@ fn a_crl_oid_is_read_exactly_or_refused_at_every_position() {
     assert!(crate::oid::crl_from_der(ROOT_CRL).is_ok());
 }
 
+/// Reads an extension's value and gives what its type writes, or the error.
+type ReadValue = fn(&[u8]) -> Result<Vec<u8>, String>;
+
+/// An extension's value that holds the OID `id` at the position named, how
+/// rssig reads it, and how x509-cert does.
+type ExtensionPosition = (&'static str, fn(&[u8]) -> Vec<u8>, ReadValue, ReadValue);
+
+fn written<T: for<'a> Decode<'a> + Encode>(value: &[u8]) -> Result<Vec<u8>, String> {
+    let read = T::from_der(value).map_err(|error| error.to_string())?;
+    read.to_der().map_err(|error| error.to_string())
+}
+
+/// As [`written`], with the decision a path takes of the value (PATH-013).
+macro_rules! judged {
+    ($extension:ty) => {
+        |value| {
+            let judged = crate::set_order::judge::<$extension>(value);
+            let read = crate::set_order::extension_value::<$extension>(value);
+            assert_eq!(judged.is_ok(), read.is_ok(), "{value:02x?}");
+            let read = read.map_err(|error| error.to_string())?;
+            read.to_der().map_err(|error| error.to_string())
+        }
+    };
+}
+
+/// A directoryName of one attribute of the type `id`.
+fn directory_name(id: &[u8]) -> Vec<u8> {
+    tlv(0xa4, &seq(&[relative_name(0x31, id)]))
+}
+
+/// An RDN of one attribute of the type `id`, with the tag `tag`.
+fn relative_name(tag: u8, id: &[u8]) -> Vec<u8> {
+    tlv(tag, &seq(&[oid(id), tlv(0x0c, b"x")]))
+}
+
+fn registered_id(id: &[u8]) -> Vec<u8> {
+    tlv(0x88, id)
+}
+
+/// A cRLDistributionPoints, or an issuingDistributionPoint in it, of one point
+/// whose field `tag` holds `names`.
+fn point(tag: u8, names: &[u8]) -> Vec<u8> {
+    seq(&[match tag {
+        0xa2 => tlv(0xa2, names),
+        name => tlv(0xa0, &tlv(name, names)),
+    }])
+}
+
+fn extension_positions() -> Vec<ExtensionPosition> {
+    use crate::x509_model::extensions::*;
+    use x509_cert::ext::pkix;
+    vec![
+        (
+            "subjectAltName directoryName",
+            |id| seq(&[directory_name(id)]),
+            judged!(SubjectAltName),
+            written::<pkix::SubjectAltName>,
+        ),
+        (
+            "subjectAltName otherName",
+            |id| {
+                let value = tlv(0xa0, &tlv(0x0c, b"x"));
+                seq(&[tlv(0xa0, &[oid(id), value].concat())])
+            },
+            judged!(SubjectAltName),
+            written::<pkix::SubjectAltName>,
+        ),
+        (
+            "subjectAltName registeredID",
+            |id| seq(&[registered_id(id)]),
+            judged!(SubjectAltName),
+            written::<pkix::SubjectAltName>,
+        ),
+        (
+            "nameConstraints",
+            |id| {
+                let permitted = tlv(0xa0, &seq(&[directory_name(id)]));
+                seq(&[permitted, tlv(0xa1, &seq(&[registered_id(id)]))])
+            },
+            judged!(NameConstraints),
+            written::<pkix::NameConstraints>,
+        ),
+        (
+            "cRLDistributionPoints fullName",
+            |id| seq(&[point(0xa0, &registered_id(id))]),
+            judged!(CrlDistributionPoints),
+            written::<pkix::CrlDistributionPoints>,
+        ),
+        (
+            "cRLDistributionPoints nameRelativeToCRLIssuer",
+            |id| seq(&[seq(&[tlv(0xa0, &relative_name(0xa1, id))])]),
+            judged!(CrlDistributionPoints),
+            written::<pkix::CrlDistributionPoints>,
+        ),
+        (
+            "cRLDistributionPoints cRLIssuer",
+            |id| seq(&[point(0xa2, &directory_name(id))]),
+            judged!(CrlDistributionPoints),
+            written::<pkix::CrlDistributionPoints>,
+        ),
+        (
+            "authorityKeyIdentifier",
+            |id| {
+                let names = [directory_name(id), registered_id(id)].concat();
+                seq(&[tlv(0x80, &[1]), tlv(0xa1, &names), tlv(0x82, &[1])])
+            },
+            judged!(AuthorityKeyIdentifier),
+            written::<pkix::AuthorityKeyIdentifier>,
+        ),
+        (
+            "extKeyUsage",
+            |id| seq(&[oid(id)]),
+            written::<ExtendedKeyUsage>,
+            written::<pkix::ExtendedKeyUsage>,
+        ),
+    ]
+}
+
+/// PATH-033 (ALG-T018): an OID in an extension's value is read from its octets
+/// and written back as it was. A padded one stays read where x509-cert holds
+/// it, as it was before the engine had types of its own; every other one is
+/// refused.
+#[test]
+fn an_oid_in_an_extensions_value_is_read_exactly_at_every_position() {
+    for (content, dotted, held) in contents() {
+        for (position, value, read, by_x509_cert) in extension_positions() {
+            let what = format!("{position}: {content:02x?}");
+            let value = value(&content);
+            assert_eq!(by_x509_cert(&value).is_ok(), held, "{what}: x509-cert");
+            match read(&value) {
+                Ok(written) => {
+                    assert!(dotted.is_some() || held, "{what}");
+                    assert_eq!(written, value, "{what}");
+                }
+                Err(error) => {
+                    assert!(dotted.is_none() && !held, "{what}: {error}");
+                    assert!(error.starts_with("malformed OID"), "{what}: {error}");
+                }
+            }
+        }
+    }
+}
+
+/// What `order_names` fuzzes holds of each of these values, and of each with one
+/// bit changed, a length that runs past its parent among them (ALG-T018).
+#[test]
+fn the_types_of_an_extension_read_all_else_as_x509_cert_does() {
+    let check = |value: &[u8]| crate::set_order::check(value).unwrap();
+    // A padded one too long for const-oid.
+    let mut ids = vec![[&[0x2a, 0x80][..], &[1; 40]].concat()];
+    ids.extend(contents().into_iter().map(|(content, ..)| content));
+    for id in ids {
+        let text = seq(&[oid(&id), tlv(0x0c, &[0xf8])]);
+        let mut values: Vec<_> = extension_positions()
+            .iter()
+            .map(|(_, value, ..)| value(&id))
+            .collect();
+        values.extend([
+            point(0xa0, &registered_id(&id)),
+            seq(&[tlv(0xa0, &relative_name(0xa1, &id))]),
+            // An x400Address beside it (PATH-T012).
+            seq(&[tlv(0xa3, &seq(&[])), registered_id(&id)]),
+            point(0xa0, &[tlv(0xa3, &seq(&[])), registered_id(&id)].concat()),
+            // No Unicode text beside it.
+            seq(&[tlv(0xa0, &tlv(0xa1, &text))]),
+            seq(&[tlv(0xa0, &tlv(0xa0, &tlv(0xa4, &seq(&[tlv(0x31, &text)]))))]),
+        ]);
+        for mut value in values {
+            check(&value);
+            if value.len() > 64 {
+                continue;
+            }
+            for bit in 0..8 * value.len() {
+                value[bit / 8] ^= 1 << (bit % 8);
+                check(&value);
+                value[bit / 8] ^= 1 << (bit % 8);
+            }
+        }
+    }
+}
+
+/// PATH-048, PATH-033: a token's name whose RDN repeats an attribute of an OID
+/// const-oid refuses is read, and such a name is one that is compared. An
+/// extension's is refused.
+#[test]
+fn a_repeat_of_such_an_oid_is_read_in_a_tokens_name_alone() {
+    use crate::set_order::{check, extension_value, judge_compared_name, judge_general_name};
+    use crate::x509_model::extensions::SubjectAltName;
+    for (class, id, _) in refused_by_const_oid() {
+        let attribute = seq(&[oid(&id), tlv(0x0c, b"x")]);
+        let name = seq(&[tlv(0x31, &attribute.repeat(2))]);
+        let general = tlv(0xa4, &name);
+        assert_eq!(judge_general_name(&general), Ok(()), "{class}");
+        assert_eq!(judge_compared_name(&name), Ok(()), "{class}");
+        let extension = seq(core::slice::from_ref(&general));
+        assert!(
+            extension_value::<SubjectAltName>(&extension).is_err(),
+            "{class}"
+        );
+        for value in [&name, &general, &extension] {
+            check(value).unwrap();
+        }
+    }
+}
+
+/// PATH-033: an RDN with a padded OID, which a certificate, a CRL or a Name
+/// refuses, is left as it is written there, so that the error is at the octet
+/// it is at.
+#[test]
+fn an_rdn_with_a_padded_oid_is_not_put_in_order_where_it_is_refused() {
+    use crate::set_order::check;
+    use crate::trust::path_forge::Cert;
+    // commonName, its arc 3 padded, after an attribute that is longer.
+    let long = seq(&[oid(&[0x55, 4, 10]), tlv(0x0c, b"long")]);
+    let padded = seq(&[oid(&[0x55, 4, 0x80, 3]), tlv(0x0c, b"x")]);
+    let name = seq(&[tlv(0x31, &[long, padded].concat())]);
+    check(&name).unwrap();
+    let mut cert = Cert::ca("X", 2, "X", 2);
+    cert.subject = name;
+    check(&cert.der()).unwrap();
+}
+
+/// PATH-013, PATH-033: an OID const-oid refuses and an x400Address, which
+/// x509-cert has no choice for, are read in one value.
+#[test]
+fn an_x400_address_beside_such_an_oid_is_read() {
+    use crate::set_order::{authority_key, extension_value};
+    use crate::x509_model::extensions::{CrlDistributionPoints, SubjectAltName};
+    for (class, id, _) in refused_by_const_oid() {
+        let names = [
+            tlv(0xa3, &seq(&[])),
+            registered_id(&id),
+            directory_name(&id),
+        ];
+        let read = extension_value::<SubjectAltName>(&seq(&names));
+        assert_eq!(read.unwrap().0.len(), 3, "{class}");
+        let points = seq(&[point(0xa0, &names.concat())]);
+        assert!(
+            extension_value::<CrlDistributionPoints>(&points).is_ok(),
+            "{class}"
+        );
+        let key = seq(&[tlv(0xa1, &names.concat()), tlv(0x82, &[1])]);
+        let (_, issuers) = authority_key::<(), Vec<()>>(&key, |_| Some(())).unwrap();
+        assert_eq!(issuers.unwrap().len(), 3, "{class}");
+    }
+}
+
+/// PATH-033, CRL-010: an issuerAltName and a CRL's issuingDistributionPoint
+/// with an OID const-oid does not hold are left to `trust::written_names`,
+/// which is stricter of what stands beside such a name.
+#[test]
+fn a_scope_or_an_issuer_alternative_name_with_such_an_oid_is_read_as_written_alone() {
+    use crate::set_order::{extension_value, issuing_point};
+    use crate::x509_model::extensions::{IssuerAltName, IssuingDistributionPoint};
+    for (content, _, held) in contents() {
+        let other_name = tlv(0xa0, &[oid(&content), tlv(0xa0, &[5, 0])].concat());
+        for name in [
+            directory_name(&content),
+            registered_id(&content),
+            other_name,
+        ] {
+            let what = format!("{name:02x?}");
+            let names = extension_value::<IssuerAltName>(&seq(core::slice::from_ref(&name)));
+            assert_eq!(names.is_ok(), held, "{what}");
+            let scope = point(0xa0, &name);
+            let whole = extension_value::<IssuingDistributionPoint>(&scope);
+            assert_eq!(whole.is_ok(), held, "{what}");
+            let read = issuing_point::<(), Vec<()>>(&scope, |_| None, |_| vec![]);
+            assert_eq!(read.is_ok(), held, "{what}");
+        }
+        let scope = seq(&[tlv(0xa0, &relative_name(0xa1, &content))]);
+        let read = issuing_point::<(), Vec<()>>(&scope, |_| None, |_| vec![]);
+        assert_eq!(read.is_ok(), held, "relative {content:02x?}");
+    }
+}
+
 /// The certificates of the SignedData `cms` (a ContentInfo), decoded with
 /// x509-cert and not checked, for a file that rssig refuses at them (PATH-033):
 /// the fixture generators check what a refused fixture holds by them.
@@ -494,8 +770,8 @@ fn a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary() {
 /// LIMIT-T051: a name, or an extension that holds one, is decoded in the
 /// engine only by `universal_string` and by `set_order::extension_value`,
 /// `certificate_extension_value`, `extension`, `judge`, `issuing_point` and
-/// `authority_key`, which give `der` each RDN in order: another call of x509-cert's decoder in code that is not a test would
-/// let `der` sort an RDN by insertion. This finds one that names the type, as
+/// `authority_key`, which give `der` each RDN in order: another call of a
+/// decoder in code that is not a test would let `der` sort an RDN by insertion. This finds one that names the type, as
 /// `decoded_out_of_order` says, in a run of `cargo test`; one whose type
 /// `rustc` infers, or that goes by an alias, and a set built from members, no
 /// scan of the text finds: `make lint-decoders` reads those from the compiled

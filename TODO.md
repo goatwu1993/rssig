@@ -203,7 +203,7 @@ that.
 - [ ] **PATH-T047** fix: Let a signer written twice verify through the copy its issuer signed (owner decision: it accepts more).
   CMS-004 picks the smaller encoding of a signer the file holds twice, written two ways, and the builder verifies that one over its own bytes (PATH-032), so a file whose issuer signed only the larger copy fails though it holds a copy that verifies. Choosing a copy that verifies accepts more: ask first. Found in PATH-032's review of the signer.
 - [ ] **PATH-T050** fix: Read a UniversalString in the names of extensions and in a multi-valued RDN (owner decision).
-  PATH-034 reads one in an issuer, a subject and a TSTInfo `tsa` name. One in a directoryName of a subjectAltName, nameConstraints, authorityKeyIdentifier or cRLDistributionPoints, or in an ediPartyName, still does not decode (x509-cert's `GeneralName`), so the extension is malformed (PATH-013) and the certificate or CRL fails as before; OpenSSL reads them. A UniversalString in an RDN of several attributes is left as it is as well (`der` sorts the attributes, and the placeholder tag could reorder them; `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`). Reading them accepts more: ask first. Guarded by `an_extension_name_with_a_universal_string_does_not_decode`. Found in PATH-T006.
+  PATH-034 reads one in an issuer, a subject and a TSTInfo `tsa` name. One in a directoryName of a subjectAltName, nameConstraints, authorityKeyIdentifier or cRLDistributionPoints, or in an ediPartyName, still does not decode (`x509_model::extensions::GeneralName`), so the extension is malformed (PATH-013) and the certificate or CRL fails as before; OpenSSL reads them. A UniversalString in an RDN of several attributes is left as it is as well (`der` sorts the attributes, and the placeholder tag could reorder them; `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`). Reading them accepts more: ask first. Guarded by `an_extension_name_with_a_universal_string_does_not_decode`. Found in PATH-T006.
 - [ ] **PATH-T075** test: Read the roots of a macOS store for extensions that do not decode.
   A path that ends at such a root fails (PATH-013, PATH-T016). Of Ubuntu 24.04's `ca-certificates.crt` and Microsoft's code signing
   and timestamping lists (`codesignctl.pem`, `timestampctl.pem` in Ubuntu's `dotnet-sdk-8.0`), 449 roots in all, none has one, each read
@@ -1176,12 +1176,6 @@ that.
   CAT-001). Detecting could turn a rejection into a successful
   inspection (`inspect-007-catalog-as-pe` would exit 0), so it is asked first (AGENTS.md,
   "Ask the owner first"). From CAT-T002.
-
-### ALG
-
-- [ ] **ALG-T018** fix: Read an OID const-oid cannot hold inside an extension's value.
-  One in a certificate's extension (a policy's is read) or a `tsa` name fails its path or token; in a CRL's key id
-  or its signer's extension it hides a revocation. Owner decision (PR #580): merge ALG-T009, then read them.
 
 ## P2 — Interoperability and existing-format coverage
 

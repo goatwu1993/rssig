@@ -134,6 +134,7 @@ path-023-good-second-root-beside-a-cross-certificate-with-empty-constraints acce
 path-024-good-six-intermediates accept accept path PATH-024
 path-027-good-leaf-maps-any-policy accept path accept PATH-027
 path-033-ca-eku-padded-purpose-is-not-reported-as-another-oid accept path accept PATH-033
+path-033-crl-signer-with-a-short-extension-oid-clears accept accept revocation CRL-007
 path-034-chain-with-universal-string-names-verifies accept accept revocation PATH-034
 path-034-crl-without-next-update-with-a-universal-string-issuer-decides-good accept accept revocation PATH-034
 path-037-chain-with-universal-string-names-chains-to-a-root-spelled-otherwise accept accept path PATH-037
@@ -440,6 +441,8 @@ path-026-a-purpose-of-64-octets-is-written invalid_eku accept accept PATH-007
 path-026-a-purpose-of-65-octets-is-given-by-length-and-digest invalid_eku accept accept PATH-007
 path-026-a-usage-failure-counts-a-17th-purpose invalid_eku accept accept PATH-007
 path-026-a-usage-failure-lists-16-purposes-whole invalid_eku accept accept PATH-007
+path-033-crl-key-id-with-a-short-oid-names-the-signer-of-a-crl-that-revokes certificate_revoked accept accept CRL-007
+path-033-crl-signer-with-a-short-extension-oid-revokes-beside-an-older-good-crl certificate_revoked accept accept CRL-007
 path-033-crl-with-a-wide-arc-extension-id-revokes-beside-a-good-crl certificate_revoked accept accept PATH-033
 path-034-bad-leaf-universal-strings-in-one-rdn malformed_cms accept accept PATH-034 PATH-T050
 path-045-bad-leaf-unique-id-unused-bits certificate_chain_invalid accept accept PATH-045
@@ -741,6 +744,7 @@ time-013-lifetime-ambiguous-issuer-keys-names-both-times certificate_chain_inval
 time-013-lifetime-ambiguous-issuer-keys-untimestamped certificate_chain_invalid revocation accept CRL-008
 tsa-003-counter-key-usage invalid_key_usage usage accept TSA-003
 tsa-003-key-usage invalid_key_usage path accept TSA-003
+tsa-003-short-purpose-beside-time-stamping-is-not-exclusive invalid_eku accept signature TSA-003
 tsa-005-accuracy-range invalid_timestamp accept signature TSA-005
 tsa-005-bad-countersignature-signing-time-2049-generalizedtime invalid_timestamp accept signature TSA-005
 tsa-005-bad-countersignature-signing-time-2050-fraction invalid_timestamp accept signature TSA-005

@@ -396,7 +396,7 @@ pub fn fuzz_signing_certificate(input: &[u8]) {
     let _ = verify::timestamp::fuzz_signing_certificate(input);
 }
 
-/// Panics unless x509-cert reads `der`, taken for each kind of encoding that
+/// Panics unless the engine reads `der`, taken for each kind of encoding that
 /// holds a distinguished name (a certificate, a CRL, a Name, a GeneralName and
 /// the extensions that hold names), the same with the attributes of each RDN
 /// put in DER order as it was written, one value or one error at one octet, and
@@ -404,7 +404,7 @@ pub fn fuzz_signing_certificate(input: &[u8]) {
 /// policyMappings, is judged one element at a time as it is decoded whole
 /// (LIMIT-T061); and unless an issuingDistributionPoint and an
 /// authorityKeyIdentifier read one name at a time are as decoded whole
-/// (LIMIT-T054).
+/// (LIMIT-T054); and unless x509-cert reads the same but for an OID (PATH-033).
 /// Over 8 KiB nothing is read, as x509-cert's own sort is the oracle and is
 /// quadratic. Exists only with the fuzzing-only `fuzzing` feature, for the
 /// `order_names` fuzz target (LIMIT-T051). Not a supported interface.
@@ -416,7 +416,7 @@ pub fn fuzz_order_names(der: &[u8]) {
 
 /// Panics unless rssig's own reader of an issuingDistributionPoint's, an
 /// issuerAltName's and a CRL entry's certificateIssuer's names gives what
-/// x509-cert gives, for a value both read: `der` taken as each, and each
+/// decoding the extension gives, for a value both read: `der` taken as each, and each
 /// extension of the certificate, or of the CRL and its entries, it decodes as. Exists only with the fuzzing-only `fuzzing` feature, for the
 /// `written_names` fuzz target (CRL-T130). Not a supported interface.
 #[cfg(all(feature = "fuzzing", feature = "verify-core"))]

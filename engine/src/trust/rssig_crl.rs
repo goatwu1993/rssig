@@ -881,7 +881,7 @@ fn issuing_distribution_point(value: &[u8], rules: Rules) -> Result<(), Fault> {
         Some(_) => Err(Fault::MalformedExtensions),
     }?;
     // The fields of a SEQUENCE stand once each, in the order of their tags.
-    // x509-cert, which reads the fields a certificate is matched with
+    // `der`, which reads the fields a certificate is matched with
     // (`loaded_crl.rs`), discards one that follows a higher tag, so a CRL read
     // past it would be matched short (CRL-067). After webpki's own rules, so
     // that a CRL one of them rejects keeps its reason.

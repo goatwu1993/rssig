@@ -76,11 +76,11 @@ fn forms() -> Vec<Vec<u8>> {
     ]
 }
 
-/// Each form is read as x509-cert reads it, in a fullName, relative to the
+/// Each form is read as the extension's decoder reads it, in a fullName, relative to the
 /// issuer, beside each flag and in an issuerAltName, and every committed
 /// certificate and CRL that has such an extension.
 #[test]
-fn a_value_both_read_has_the_names_x509_cert_gives() {
+fn a_value_both_read_has_the_names_the_decoder_gives() {
     for name in forms() {
         for flags in [
             &[][..],
@@ -165,7 +165,7 @@ fn a_name_x509_cert_does_not_decode_is_read_as_openssl_compares_it() {
         ),
     ] {
         let whole = tlv(0x30, &name);
-        let decoded = extension_value::<x509_cert::ext::pkix::IssuerAltName>(&whole);
+        let decoded = extension_value::<crate::x509_model::extensions::IssuerAltName>(&whole);
         assert!(decoded.is_err(), "{name:02x?}");
         let of = one_name(&name).unwrap();
         assert!(of.matches(&one_name(&equal).unwrap()), "{name:02x?}");

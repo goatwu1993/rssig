@@ -3783,7 +3783,7 @@ fn a_listing_counts_on_every_name_rfc_5280_matches() {
         // failing closed.
         assert!(matches!(
             cert.tbs_certificate
-                .get::<x509_cert::ext::pkix::CrlDistributionPoints>(),
+                .get::<crate::x509_model::extensions::CrlDistributionPoints>(),
             Ok(Some(_))
         ));
         cert
@@ -4108,7 +4108,7 @@ fn a_matched_point_keeps_the_issuer_name_from_deciding() {
     assert!(matches!(
         with_reasons
             .tbs_certificate
-            .get::<x509_cert::ext::pkix::CrlDistributionPoints>(),
+            .get::<crate::x509_model::extensions::CrlDistributionPoints>(),
         Ok(Some(_))
     ));
     assert_eq!(authority_for(&alt_named, &with_reasons, true), Some(false));
@@ -4144,9 +4144,9 @@ fn an_issuer_alt_name_x509_cert_does_not_decode_is_matched_and_a_malformed_one_f
             extensions.push(crl_extension("2.5.29.18", false, value));
         }
         extensions.push(crl_extension("2.5.29.31", false, &points));
-        let alternatives = crate::set_order::extension::<x509_cert::ext::pkix::IssuerAltName>(
-            &cert.tbs_certificate,
-        );
+        let alternatives = crate::set_order::extension::<
+            crate::x509_model::extensions::IssuerAltName,
+        >(&cert.tbs_certificate);
         assert!(alternatives.is_err());
         DecodedCertificate::from_certificate(cert)
     };
@@ -4499,11 +4499,8 @@ fn a_universal_string_issuer_matches_its_scope_names() {
     assert!(placeholder.contains(&0xdc));
     let restored = crate::universal_string::name_der(&universal.tbs_certificate.issuer).unwrap();
     assert_ne!(placeholder, restored);
-    let as_extension_name =
-        <crate::x509_model::Name as ::der::Decode>::from_der(&placeholder).unwrap();
-    let scope = ScopeNames::from_iter([PointName::Directory(comparable(
-        &crate::x509_model::tests::as_x509_cert(&as_extension_name),
-    ))]);
+    let as_extension_name = ::der::Decode::from_der(&placeholder).unwrap();
+    let scope = ScopeNames::from_iter([PointName::Directory(comparable(&as_extension_name))]);
     assert_eq!(
         listed_points::names_issuer(&scope, &universal, Reading::Own),
         Some(false)
@@ -4529,7 +4526,7 @@ fn signer_with_unreadable_points() -> Certificate {
 
 #[test]
 fn unreadable_certificate_points_never_discard_a_partition() {
-    // One name x509-cert cannot decode fails the whole extension: the
+    // One name that does not decode fails the whole extension: the
     // match is unknown, so the partition is neither set aside as out of
     // scope nor are its listings dropped.
     let cert = signer_with_unreadable_points();

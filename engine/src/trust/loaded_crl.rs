@@ -13,13 +13,13 @@ use crate::domain::NamedCrl;
 use crate::early_time::{self, CrlDates};
 use crate::report::DecodedCertificate;
 use crate::set_order;
+use crate::x509_model::extensions::{AuthorityKeyIdentifier, GeneralName};
 use crate::x509_model::{Oid, RevokedCert};
 use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
 use alloc::{collections::BTreeSet, rc::Rc, string::String, sync::Arc, vec, vec::Vec};
 use anyhow::{Context, Result};
 use core::cell::OnceCell;
-use x509_cert::ext::pkix::{AuthorityKeyIdentifier, name::GeneralName};
 
 /// A supplied or retrieved CRL, decoded once per verification
 /// (`TrustCache`): a clone shares what was decoded.
@@ -375,7 +375,7 @@ impl CrlScope {
 impl IssuingPoint {
     fn of(value: &[u8], issuer: &CanonicalName) -> Self {
         use super::written_names::{issuing_point, relative_name};
-        use x509_cert::ext::pkix::name::DistributionPointName;
+        use crate::x509_model::extensions::DistributionPointName;
         #[cfg(test)]
         counts::add(&counts::CRL_POINTS_READ, 1);
         let relative = crate::der::one(value, 0x30)
@@ -932,8 +932,8 @@ pub(super) enum PointName {
 }
 
 impl PointName {
-    pub(super) fn of(name: &x509_cert::ext::pkix::name::GeneralName) -> Option<Self> {
-        use x509_cert::ext::pkix::name::GeneralName;
+    pub(super) fn of(name: &crate::x509_model::extensions::GeneralName) -> Option<Self> {
+        use crate::x509_model::extensions::GeneralName;
         match name {
             GeneralName::DirectoryName(name) => Some(Self::Directory(comparable(name))),
             other => other.to_der().ok().map(Self::Other),
@@ -1109,7 +1109,7 @@ impl ScopeNames {
 /// Nothing in an extension was read as a UniversalString (PATH-034), so a
 /// value tagged as its placeholder stays what it is, and matches only its
 /// own bytes.
-pub(super) fn comparable(name: &x509_cert::name::Name) -> CanonicalName {
+pub(super) fn comparable(name: &crate::x509_model::extensions::Name) -> CanonicalName {
     CanonicalName::new(name.to_der().unwrap_or_default())
 }
 
@@ -1127,10 +1127,10 @@ pub(super) fn read_name(name: &crate::x509_model::Name) -> CanonicalName {
 /// to `base` as given, so an issuer's restored UniversalString (`read_name`)
 /// stays restored and nothing of the extension is.
 pub(super) fn point_names(
-    name: &x509_cert::ext::pkix::name::DistributionPointName,
+    name: &crate::x509_model::extensions::DistributionPointName,
     base: &[u8],
 ) -> Vec<PointName> {
-    use x509_cert::ext::pkix::name::DistributionPointName;
+    use crate::x509_model::extensions::DistributionPointName;
     match name {
         DistributionPointName::FullName(names) => names.iter().filter_map(PointName::of).collect(),
         DistributionPointName::NameRelativeToCRLIssuer(rdn) => {

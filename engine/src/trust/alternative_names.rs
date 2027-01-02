@@ -7,11 +7,11 @@
 //! `X509_NAME_cmp`). Here it is that form's digest, and no name is kept.
 use super::{DecodedCertificate, extensions::subject_alt_name_decodes, names::NameDigest};
 use crate::der;
+use crate::x509_model::extensions::SubjectAltName;
 use alloc::{
     string::{String, ToString},
     vec::Vec,
 };
-use x509_cert::ext::pkix::SubjectAltName;
 
 /// A certificate's subjectAltNames up to the first that is not read.
 #[derive(Default)]
@@ -53,7 +53,7 @@ impl AlternativeNames {
 
     fn read(cert: &DecodedCertificate) -> Self {
         /// The octets of the shortest directoryName that has an attribute.
-        const SHORTEST: usize = 15;
+        const SHORTEST: usize = 13;
         // Room for each name that can differ from the others, but for those of
         // empty RDNs alone, which are few: a list as long as the names when they
         // repeat would take ten times their octets.

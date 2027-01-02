@@ -553,7 +553,10 @@
         "crl-071-utctime-invalidity-date-of-the-signer-asks-the-source",
         "path-051-a-crl-whose-issuer-holds-a-visible-string-is-refused",
         "crl-006-good-user-certs-crl-superseded-after-signing-beside-a-full-crl",
-        "crl-006-bad-user-certs-crl-remove-from-crl-listing-beside-a-full-crl"
+        "crl-006-bad-user-certs-crl-remove-from-crl-listing-beside-a-full-crl",
+        "tsa-006-registered-id-of-a-short-oid-in-the-subject-alt-name-verifies",
+        "tsa-006-directory-name-with-a-short-oid-in-the-subject-alt-name-verifies",
+        "tsa-003-short-purpose-beside-time-stamping-is-not-exclusive"
       ]
     },
     {
@@ -993,7 +996,10 @@
         "crl-077-good-v1-crl-supersedes-an-older-listing",
         "crl-077-bad-v1-crl-listing-the-signer",
         "crl-077-bad-v1-crl-with-extensions",
-        "crl-077-bad-v1-crl-with-entry-extensions"
+        "crl-077-bad-v1-crl-with-entry-extensions",
+        "tsa-006-registered-id-of-a-short-oid-in-the-subject-alt-name-verifies",
+        "tsa-006-directory-name-with-a-short-oid-in-the-subject-alt-name-verifies",
+        "tsa-003-short-purpose-beside-time-stamping-is-not-exclusive"
       ]
     },
     {
@@ -12102,6 +12108,90 @@
       ]
     },
     {
+      "file": "good-path-extension-oid-short.exe",
+      "sha256": "4b94add3eefcd1c2e5463a777352be7da9e5513d92ab3f583eca336ad8a011d8",
+      "bytes": 2368,
+      "description": "ALG-T018 signed inert PE, the narrow change of good-path-basic.exe, re-signed by its issuers: the OID 1.2.3, two content octets, which const-oid refuses, stands in the values of the signer's subjectAltName (the type of a directoryName's attribute, an otherName's type-id and a registeredID), extKeyUsage, authorityKeyIdentifier and cRLDistributionPoints (a registeredID each), and in its issuer's extKeyUsage and critical nameConstraints, which excludes another name of that attribute. Image, CMS and certificate signatures are valid. Expected outcome: verified, the purpose reported as written (PATH-033, owner 2026-12-10).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-extension-oid-short",
+        "path-033-parse-extension-oid-short"
+      ]
+    },
+    {
+      "file": "good-path-extension-oid-long.exe",
+      "sha256": "85b918284ae1df41dee4dd397a7da12aaf1df6354749f55cb6aba6aef4acd0d4",
+      "bytes": 2688,
+      "description": "ALG-T018 signed inert PE, the narrow change of good-path-basic.exe, re-signed by its issuers: the OID 1.2 and forty arcs of 1, 41 content octets, which const-oid refuses, stands in the values of the signer's subjectAltName (the type of a directoryName's attribute, an otherName's type-id and a registeredID), extKeyUsage, authorityKeyIdentifier and cRLDistributionPoints (a registeredID each), and in its issuer's extKeyUsage and critical nameConstraints, which excludes another name of that attribute. Image, CMS and certificate signatures are valid. Expected outcome: verified, the purpose reported as written (PATH-033, owner 2026-12-10).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-extension-oid-long",
+        "path-033-parse-extension-oid-long"
+      ]
+    },
+    {
+      "file": "good-path-extension-oid-root-2.exe",
+      "sha256": "0829319e6d396cb6fcfb66dd8a24d1ea0d63be663a57a774fdf0cb1ab7cd6ae4",
+      "bytes": 2376,
+      "description": "ALG-T018 signed inert PE, the narrow change of good-path-basic.exe, re-signed by its issuers: the OID 2.999.1, whose first sub-identifier is 120 or more, which const-oid refuses, stands in the values of the signer's subjectAltName (the type of a directoryName's attribute, an otherName's type-id and a registeredID), extKeyUsage, authorityKeyIdentifier and cRLDistributionPoints (a registeredID each), and in its issuer's extKeyUsage and critical nameConstraints, which excludes another name of that attribute. Image, CMS and certificate signatures are valid. Expected outcome: verified, the purpose reported as written (PATH-033, owner 2026-12-10).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-extension-oid-root-2",
+        "path-033-parse-extension-oid-root-2"
+      ]
+    },
+    {
+      "file": "good-path-extension-oid-six-octet-arc.exe",
+      "sha256": "43b23390912f6dde2cd6454886375d80a1d7e63b2c3c09ecb188c117296d96aa",
+      "bytes": 2416,
+      "description": "ALG-T018 signed inert PE, the narrow change of good-path-basic.exe, re-signed by its issuers: the OID 1.2.34359738369, an arc of six octets, which const-oid refuses, stands in the values of the signer's subjectAltName (the type of a directoryName's attribute, an otherName's type-id and a registeredID), extKeyUsage, authorityKeyIdentifier and cRLDistributionPoints (a registeredID each), and in its issuer's extKeyUsage and critical nameConstraints, which excludes another name of that attribute. Image, CMS and certificate signatures are valid. Expected outcome: verified, the purpose reported as written (PATH-033, owner 2026-12-10).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-extension-oid-six-octet-arc",
+        "path-033-parse-extension-oid-six-octet-arc"
+      ]
+    },
+    {
+      "file": "bad-path-extension-oid-short-excluded.exe",
+      "sha256": "d754400032b5a7f73b4a0242da18045ea5aa8034adb2381935a5d209d0d1ad2b",
+      "bytes": 2376,
+      "description": "ALG-T018 signed inert PE: good-path-extension-oid-short.exe whose issuer's nameConstraints excludes the directoryName the signer's subjectAltName holds. Image, CMS and certificate signatures are valid. Expected outcome: rejected, the name is excluded.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-extension-oid-short-excluded-name"
+      ]
+    },
+    {
       "file": "bad-path-leaf-critical-extension-oid-long.exe",
       "sha256": "fd70fa2a407cc893ec5e4619815f6f566688c772357b5573968f0b941a8f3e36",
       "bytes": 2280,
@@ -13017,7 +13107,8 @@
         "crl-076-good-long-extension-supersedes-an-older-listing",
         "crl-076-bad-long-extension-revoked-leaf",
         "crl-076-bad-long-critical-extension",
-        "crl-006-good-ca-certs-crl-for-an-issuer"
+        "crl-006-good-ca-certs-crl-for-an-issuer",
+        "path-033-crl-key-id-with-a-short-oid-clears-alone"
       ]
     },
     {
@@ -13649,7 +13740,12 @@
         "path-022-good-san-directory-name",
         "path-022-bad-san-directory-name-excluded",
         "path-014-good-fetch-completes-a-path-beside-a-revoked-one-to-a-root-that-repeats-ski",
-        "crl-006-good-ca-certs-crl-for-an-issuer"
+        "crl-006-good-ca-certs-crl-for-an-issuer",
+        "path-033-extension-oid-short",
+        "path-033-extension-oid-long",
+        "path-033-extension-oid-root-2",
+        "path-033-extension-oid-six-octet-arc",
+        "path-033-extension-oid-short-excluded-name"
       ]
     },
     {
@@ -15423,7 +15519,13 @@
         "crl-006-good-user-certs-crl-for-a-signer-that-lists-a-point",
         "crl-006-bad-user-certs-crl-for-a-signer-whose-point-has-reasons",
         "crl-006-good-user-certs-crl-for-a-signer-whose-point-has-a-crl-issuer",
-        "crl-056-role-flag-false-without-a-point-unsupported"
+        "crl-056-role-flag-false-without-a-point-unsupported",
+        "path-033-extension-oid-short",
+        "path-033-extension-oid-long",
+        "path-033-extension-oid-root-2",
+        "path-033-extension-oid-six-octet-arc",
+        "path-033-extension-oid-short-excluded-name",
+        "path-033-crl-key-id-with-a-short-oid-clears-alone"
       ]
     },
     {
@@ -15696,7 +15798,13 @@
         "crl-006-bad-user-certs-crl-for-a-signer-whose-point-has-reasons",
         "crl-006-good-user-certs-crl-for-a-signer-whose-point-has-a-crl-issuer",
         "crl-006-good-ca-certs-crl-for-an-issuer",
-        "crl-056-role-flag-false-without-a-point-unsupported"
+        "crl-056-role-flag-false-without-a-point-unsupported",
+        "path-033-extension-oid-short",
+        "path-033-extension-oid-long",
+        "path-033-extension-oid-root-2",
+        "path-033-extension-oid-six-octet-arc",
+        "path-033-extension-oid-short-excluded-name",
+        "path-033-crl-key-id-with-a-short-oid-clears-alone"
       ]
     },
     {
@@ -17855,6 +17963,28 @@
       ]
     },
     {
+      "file": "tsa-good-san-registered-id-short.exe",
+      "sha256": "ef6869b40eae570ce257fa59c2db50269018e1b64c17303238529be5f9ce8d07",
+      "bytes": 3920,
+      "description": "ALG-T018: good-san-registered-id-short. The `tsa` name is a registeredID of `2a 03`, the DER OID 1.2.3, which const-oid refuses, and the TSA certificate's subjectAltName holds it. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-006-registered-id-of-a-short-oid-in-the-subject-alt-name-verifies"
+      ]
+    },
+    {
+      "file": "tsa-good-san-directory-name-oid-short.exe",
+      "sha256": "3b572092c55dc7fd6483df5ecfe77410bbc9099dd1109f1b163046f1cf996553",
+      "bytes": 3944,
+      "description": "ALG-T018: good-san-directory-name-oid-short. The `tsa` name is a directoryName of one attribute whose type is `2a 03`, the DER OID 1.2.3, which const-oid refuses, and the TSA certificate's subjectAltName holds it. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-006-directory-name-with-a-short-oid-in-the-subject-alt-name-verifies"
+      ]
+    },
+    {
       "file": "tsa-name-mismatch.exe",
       "sha256": "569293323d17f873e7e82ab348c94222716df6ff1dba20fc2f29a266f5e07f22",
       "bytes": 3856,
@@ -18170,6 +18300,18 @@
         "tsa-003-eku-mixed-noncritical",
         "tsa-003-strict-eku-mixed-noncritical",
         "tsa-009-a-non-critical-mixed-eku-reports-not-exclusive-under-the-critical-policy"
+      ],
+      "paired_good": "tsa-good.exe"
+    },
+    {
+      "file": "tsa-eku-mixed-short.exe",
+      "sha256": "eff085f7af8dab553ed87b7729a2d30118d032e1e9dfc677fd7883d81fb8e1e1",
+      "bytes": 3832,
+      "description": "ALG-T018: eku-mixed-short. The TSA certificate's extKeyUsage lists timeStamping and `2a 03`, the DER OID 1.2.3, which const-oid refuses. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected rejection: timeStamping is not its only purpose.",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "tsa-003-short-purpose-beside-time-stamping-is-not-exclusive"
       ],
       "paired_good": "tsa-good.exe"
     },
@@ -20962,6 +21104,22 @@
       ]
     },
     {
+      "file": "crl-issuer-key-id-oid-short.crl",
+      "sha256": "9f33c3294da44eabe5a00d542ac32467d3468bf013bba32655e0e2f7e45fd1c3",
+      "bytes": 251,
+      "description": "ALG-T018: a full CRL of the issuer that lists nothing, current at 1800000000, whose authorityKeyIdentifier names the issuer's certificate by key, issuer and serial with a registeredID of `2a 03` (1.2.3, two content octets), a valid DER OID const-oid refuses, beside that issuer. Signed by the issuer. Expected outcome: usable (PATH-033, owner 2026-12-10).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-crl-key-id-with-a-short-oid-clears-alone"
+      ]
+    },
+    {
       "file": "crl-issuer-65-crls.pem",
       "sha256": "324384504950cd98fbb28631bb11935cbe26497c262aaa16b57aa9a495e0ebf2",
       "bytes": 21437,
@@ -23188,6 +23346,22 @@
       "license": "Apache-2.0"
     },
     {
+      "file": "fuzz-tsa-name-fixture-0-tsa-good-san-registered-id-short.exe.tsaname",
+      "sha256": "cc51f6a8bfbacfb1a68b368ee9ca68f77e148747a28118e4f100a77873b92a83",
+      "bytes": 69,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Recorded, not built: the call of TSA-006's matcher that verifying tsa-good-san-registered-id-short.exe makes, its tsa field and its TSA certificate's subject and subjectAltNames. Intended outcome, pinned by every_seed_reaches_the_matcher_as_its_fixture_does and the_tsa_006_fixtures_are_seeds in engine/src/tests/tsa_name_seeds.rs: the target's matcher gives it the verdict tsa-good-san-registered-id-short.exe's own verification got (a match).",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-tsa-name-fixture-0-tsa-good-san-directory-name-oid-short.exe.tsaname",
+      "sha256": "ffd30bca38fab3472445c2cdbd5498913d951b4766ac492ebf98eb05e741f194",
+      "bytes": 93,
+      "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Recorded, not built: the call of TSA-006's matcher that verifying tsa-good-san-directory-name-oid-short.exe makes, its tsa field and its TSA certificate's subject and subjectAltNames. Intended outcome, pinned by every_seed_reaches_the_matcher_as_its_fixture_does and the_tsa_006_fixtures_are_seeds in engine/src/tests/tsa_name_seeds.rs: the target's matcher gives it the verdict tsa-good-san-directory-name-oid-short.exe's own verification got (a match).",
+      "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
+      "license": "Apache-2.0"
+    },
+    {
       "file": "fuzz-tsa-name-fixture-0-tsa-name-mismatch.exe.tsaname",
       "sha256": "b41459b05dc5effd4c661f678d7700a3c8c5edd51e8c745a504fb9563a39833a",
       "bytes": 59,
@@ -25137,7 +25311,25 @@
         "crl-016-bad-released-beside-a-crl-of-another-key",
         "crl-068-bad-crl-signer-revoked",
         "crl-007-bad-fetched-own-listing-beside-a-crl-of-another-key",
-        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key"
+        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key",
+        "path-033-crl-key-id-with-a-short-oid-names-the-signer-of-a-crl-that-revokes"
+      ]
+    },
+    {
+      "file": "good-crl-signer-extension-oid-short.exe",
+      "sha256": "996b6fa8f528431ea92bb5d7b6fd1427d3168153e8fd38089c6ff713c82281a0",
+      "bytes": 2664,
+      "description": "ALG-T018 signed inert PE: the signer and the issuer of good-crl-signers.exe with its good CRL signer, whose certificate has a subjectAltName that holds a registeredID of `2a 03` (1.2.3, two content octets), which const-oid refuses. Image, CMS and certificate signatures are valid. Expected outcome: the CRL signer's CRL clears and revokes (PATH-033, owner 2026-12-10).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-crl-signer-with-a-short-extension-oid-clears",
+        "path-033-crl-signer-with-a-short-extension-oid-revokes-beside-an-older-good-crl"
       ]
     },
     {
@@ -25237,7 +25429,10 @@
         "limit-011-eight-crl-signers",
         "limit-011-nine-crl-signers",
         "crl-007-bad-fetched-own-listing-beside-a-crl-of-another-key",
-        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key"
+        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key",
+        "path-033-crl-key-id-with-a-short-oid-names-the-signer-of-a-crl-that-revokes",
+        "path-033-crl-signer-with-a-short-extension-oid-clears",
+        "path-033-crl-signer-with-a-short-extension-oid-revokes-beside-an-older-good-crl"
       ]
     },
     {
@@ -25304,7 +25499,10 @@
         "limit-011-eight-crl-signers",
         "limit-011-nine-crl-signers",
         "crl-007-bad-fetched-own-listing-beside-a-crl-of-another-key",
-        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key"
+        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key",
+        "path-033-crl-key-id-with-a-short-oid-names-the-signer-of-a-crl-that-revokes",
+        "path-033-crl-signer-with-a-short-extension-oid-clears",
+        "path-033-crl-signer-with-a-short-extension-oid-revokes-beside-an-older-good-crl"
       ]
     },
     {
@@ -25358,7 +25556,8 @@
         "crl-007-bad-own-listing-in-an-unusable-crl-beside-a-newer-crl-of-another-key",
         "crl-016-bad-released-beside-a-crl-of-another-key",
         "crl-007-bad-fetched-own-listing-beside-a-crl-of-another-key",
-        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key"
+        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key",
+        "path-033-crl-signer-with-a-short-extension-oid-clears"
       ]
     },
     {
@@ -25375,7 +25574,24 @@
       },
       "cases": [
         "crl-007-bad-listed-by-a-separate-crl-signer",
-        "crl-007-bad-listed-by-a-newer-crl-of-another-key"
+        "crl-007-bad-listed-by-a-newer-crl-of-another-key",
+        "path-033-crl-signer-with-a-short-extension-oid-revokes-beside-an-older-good-crl"
+      ]
+    },
+    {
+      "file": "crl-signer-separate-key-id-oid-short-lists-signer.crl",
+      "sha256": "877a4c5d2745edcf66fcef0b6056ad42c9269a97a596b9e703545d4d684f7fca",
+      "bytes": 300,
+      "description": "ALG-T018: crl-signer-separate-lists-signer.crl whose authorityKeyIdentifier names the separate CRL signer by key, issuer and serial with a registeredID of `2a 03` (1.2.3, two content octets), which const-oid refuses, beside that issuer. Expected outcome: it names its signer, so it revokes beside an older CRL of the issuer that lists nothing (PATH-033, owner 2026-12-10).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-033-crl-key-id-with-a-short-oid-names-the-signer-of-a-crl-that-revokes"
       ]
     },
     {
@@ -25552,7 +25768,9 @@
       },
       "cases": [
         "crl-007-bad-listed-by-a-newer-crl-of-another-key",
-        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key"
+        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key",
+        "path-033-crl-key-id-with-a-short-oid-names-the-signer-of-a-crl-that-revokes",
+        "path-033-crl-signer-with-a-short-extension-oid-revokes-beside-an-older-good-crl"
       ]
     },
     {

@@ -31,7 +31,7 @@ pub(crate) fn fails_before_any_path(
     leaf: &DecodedCertificate,
     signing_time: Option<SigningTime<'_>>,
 ) -> bool {
-    use x509_cert::ext::pkix::ExtendedKeyUsage;
+    use crate::x509_model::extensions::ExtendedKeyUsage;
     let lifetime = || {
         leaf.tbs_certificate
             .get::<ExtendedKeyUsage>()
@@ -73,7 +73,7 @@ fn lacks_digital_signature(leaf: &Certificate) -> Result<bool> {
 }
 
 /// Whether an extKeyUsage lists Microsoft lifetime signing.
-fn lists_lifetime_signing(usage: &x509_cert::ext::pkix::ExtendedKeyUsage) -> bool {
+fn lists_lifetime_signing(usage: &crate::x509_model::extensions::ExtendedKeyUsage) -> bool {
     usage.0.iter().any(|id| id.as_bytes() == LIFETIME_SIGNING)
 }
 
@@ -149,7 +149,7 @@ impl SignerRequirements {
         signing_time: Option<u64>,
         now: u64,
     ) -> Result<Self> {
-        use x509_cert::ext::pkix::ExtendedKeyUsage;
+        use crate::x509_model::extensions::ExtendedKeyUsage;
         Self::check_digital_signature(leaf)?;
         let lifetime_signing = if eku == TIME_STAMPING {
             let (critical, usage) = leaf

@@ -2243,6 +2243,17 @@ fn held_memory_figures() {
             8_000_000,
             Filling::Authority(Named::Directory(Shape::Cns)),
         ),
+        // Types of one octet, which x509-cert refuses (ALG-T018).
+        (
+            1,
+            8_000_000,
+            Filling::Authority(Named::Directory(Shape::ShortRdns)),
+        ),
+        (
+            1,
+            8_000_000,
+            Filling::Authority(Named::Directory(Shape::ShortPairs)),
+        ),
         (1, 8_000_000, Filling::Authority(Named::Misordered)),
         (1, 1_100_000, Filling::Authority(Named::Misordered)),
         (1, 8_000_000, Filling::Both(Named::Misordered)),

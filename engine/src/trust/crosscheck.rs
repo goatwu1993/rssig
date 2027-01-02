@@ -316,10 +316,8 @@ fn webpki_authoritative(
     tbs: &crate::x509_model::TbsCertList,
     cert: &crate::x509_model::Certificate,
 ) -> bool {
-    use x509_cert::ext::pkix::{
-        CrlDistributionPoints,
-        crl::dp::IssuingDistributionPoint,
-        name::{DistributionPointName, GeneralName},
+    use crate::x509_model::extensions::{
+        CrlDistributionPoints, DistributionPointName, GeneralName, IssuingDistributionPoint,
     };
     let Some(idp) = tbs
         .crl_extensions
@@ -373,7 +371,7 @@ fn written_scope(
     tbs: &crate::x509_model::TbsCertList,
     value: &[u8],
 ) -> Option<(
-    x509_cert::ext::pkix::crl::dp::IssuingDistributionPoint,
+    crate::x509_model::extensions::IssuingDistributionPoint,
     Vec<PointName>,
 )> {
     let issuer = crate::universal_string::name_der(&tbs.issuer).ok()?;
@@ -395,7 +393,7 @@ fn webpki_scope_holds(
     cert: &crate::x509_model::Certificate,
     end_entity: bool,
 ) -> bool {
-    use x509_cert::ext::pkix::{CrlDistributionPoints, crl::dp::IssuingDistributionPoint};
+    use crate::x509_model::extensions::{CrlDistributionPoints, IssuingDistributionPoint};
     let Some(idp) = tbs
         .crl_extensions
         .iter()
@@ -449,12 +447,11 @@ fn scope_name_holds(
     tbs: &crate::x509_model::TbsCertList,
     cert: &crate::x509_model::Certificate,
 ) -> bool {
-    use ::der::Encode;
-    use x509_cert::ext::pkix::{
-        CrlDistributionPoints, IssuerAltName,
-        crl::dp::IssuingDistributionPoint,
-        name::{DistributionPointName, GeneralName},
+    use crate::x509_model::extensions::{
+        CrlDistributionPoints, DistributionPointName, GeneralName, IssuerAltName,
+        IssuingDistributionPoint,
     };
+    use ::der::Encode;
     let Some(idp) = tbs
         .crl_extensions
         .iter()
@@ -503,7 +500,7 @@ fn scope_name_holds(
         return false;
     };
     // `base` (a Name, DER) with `rdn` appended, as a directoryName.
-    let expanded = |base: &[u8], rdn: &x509_cert::name::RelativeDistinguishedName| {
+    let expanded = |base: &[u8], rdn: &crate::x509_model::extensions::RelativeDistinguishedName| {
         let body = [crate::der::one(base, 0x30).ok()?.body, &rdn.to_der().ok()?].concat();
         let name = ::der::asn1::AnyRef::new(::der::Tag::Sequence, &body)
             .ok()?
@@ -538,7 +535,7 @@ fn scope_name_holds(
         Err(_) => return false,
     };
     let written_points = points_with_x400_addresses(cert, &points);
-    let named = |(at, point): (usize, &x509_cert::ext::pkix::crl::dp::DistributionPoint)| {
+    let named = |(at, point): (usize, &crate::x509_model::extensions::DistributionPoint)| {
         let base = match &point.crl_issuer {
             None => issuer.clone(),
             Some(names) => {
@@ -569,7 +566,7 @@ fn scope_name_holds(
         })
     };
     // One of too many issuer-relative points does not decide (CRL-010).
-    let relative = |point: &&x509_cert::ext::pkix::crl::dp::DistributionPoint| {
+    let relative = |point: &&crate::x509_model::extensions::DistributionPoint| {
         let name = &point.distribution_point;
         matches!(
             name,
@@ -1060,7 +1057,7 @@ pub(super) fn confirm(
     {
         let tbs = &crls[choice.index].tbs;
         let lists_points = matches!(
-            extension::<x509_cert::ext::pkix::CrlDistributionPoints>(
+            extension::<crate::x509_model::extensions::CrlDistributionPoints>(
                 &at.certificate.tbs_certificate
             ),
             Ok(Some((_, points))) if !points.0.is_empty()
@@ -1297,7 +1294,7 @@ fn is_partition(tbs: &crate::x509_model::TbsCertList) -> bool {
 /// Whether the issuingDistributionPoint of `tbs` reads and names its point by
 /// a fullName, the only name webpki reads (CRL-056).
 fn names_point_in_full(tbs: &crate::x509_model::TbsCertList) -> bool {
-    use x509_cert::ext::pkix::{crl::dp::IssuingDistributionPoint, name::DistributionPointName};
+    use crate::x509_model::extensions::{DistributionPointName, IssuingDistributionPoint};
     tbs.crl_extensions
         .iter()
         .flatten()
@@ -1378,8 +1375,9 @@ fn runs(
 /// but for its path length: valid at `time`, its basicConstraints cA, and its
 /// extKeyUsage, when it has one, listing `eku` (the identifier's contents).
 fn may_issue(at: &PathCertificate<'_>, eku: &[u8], time: u64) -> bool {
+    use crate::x509_model::extensions::ExtendedKeyUsage;
     use ::der::oid::AssociatedOid;
-    use x509_cert::ext::pkix::{BasicConstraints, ExtendedKeyUsage};
+    use x509_cert::ext::pkix::BasicConstraints;
     let tbs = &at.certificate.tbs_certificate;
     let [not_before, not_after] = crate::early_time::dates(&at.certificate, at.der);
     let time = i64::try_from(time).unwrap_or(i64::MAX);
