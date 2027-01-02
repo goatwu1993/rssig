@@ -88504,6 +88504,133 @@
       }
     },
     {
+      "id": "crl-076-good-long-serial",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-076",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-long-serial.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-076-good-long-serial-fetched",
+      "decision": "CRL-076",
+      "input": "good-crl-discovery.exe",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "crl-root-long-serial.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--fetch-crls",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        },
+        "crl_requests": [
+          "http://crl.example.invalid/test.crl"
+        ]
+      }
+    },
+    {
+      "id": "crl-076-good-long-serial-supersedes-an-older-listing",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-076",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-written-out-false-listing-the-signer.crl",
+        "--crl",
+        "fixtures/crl-root-long-serial.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-076-bad-long-serial-beside-the-signer",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-076",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-long-serial-and-the-signer.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-077-good-v1-crl",
       "input": "good-crl-discovery.exe",
       "decision": "CRL-077",

@@ -62,7 +62,7 @@ fn listing(issuer: &str, key: u8, serial: &SerialNumber, code: u8) -> Vec<u8> {
         parameters: None,
     };
     let entry = RevokedCert {
-        serial_number: serial.clone(),
+        serial_number: crate::x509_model::tests::listed(serial.clone()),
         revocation_date: at(AT - 60),
         crl_entry_extensions: Some(vec![reason(code)]),
     };
@@ -611,7 +611,7 @@ fn held(crl: LoadedCrl, serial: &[u8]) -> serde_json::Value {
 #[test]
 fn what_a_failure_holds_of_a_crl_is_bounded() {
     const EMAIL: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 9, 1];
-    /// The longest serial number that decodes: 21 octets.
+    /// The longest serial number of a certificate that decodes: 21 octets.
     const SERIAL: &[u8] = &[0x7f; 21];
     let size = |value: &serde_json::Value| value.to_string().len();
     let mut issuers = Vec::new();
@@ -980,7 +980,7 @@ fn what_is_kept_of_a_serials_entries_answers_every_rule_as_they_do() {
                 .filter_map(move |(place, list)| list.get(nth).map(|&shape| (place, shape)))
         })
         .map(|(place, shape)| RevokedCert {
-            serial_number: serial(place),
+            serial_number: crate::x509_model::tests::listed(serial(place)),
             revocation_date: at(shapes[shape].0),
             crl_entry_extensions: Some(shapes[shape].1.clone()).filter(|e| !e.is_empty()),
         })
@@ -988,7 +988,7 @@ fn what_is_kept_of_a_serials_entries_answers_every_rule_as_they_do() {
     let mut critical = reason(1);
     critical.critical = true;
     let beside = RevokedCert {
-        serial_number: SerialNumber::from(1u8),
+        serial_number: crate::x509_model::tests::listed(SerialNumber::from(1u8)),
         revocation_date: at(AT - 60),
         crl_entry_extensions: Some(vec![critical]),
     };

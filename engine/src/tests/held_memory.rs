@@ -1102,8 +1102,9 @@ fn stored(count: usize, octets: usize, filling: Filling) -> Input {
             let number = extension("1.2.3.4", &[2, 1, n as u8]);
             let entries = |each: usize, with: Option<Vec<Extension>>| {
                 let revoked = |at: usize| crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::new(&(at as u32 + 1_000).to_be_bytes()[1..])
-                        .unwrap(),
+                    serial_number: crate::x509_model::tests::listed(
+                        SerialNumber::new(&(at as u32 + 1_000).to_be_bytes()[1..]).unwrap(),
+                    ),
                     revocation_date: Time::UtcTime(
                         ::der::asn1::UtcTime::from_unix_duration(Duration::from_secs(NOW - 60))
                             .unwrap(),

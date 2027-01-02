@@ -62,7 +62,7 @@ fn directory(name: &[u8]) -> Vec<u8> {
 
 fn listing(cert: &DecodedCertificate, revoked_at: u64, code: u8) -> impl FnOnce(&mut TbsCertList) {
     let entry = RevokedCert {
-        serial_number: cert.tbs_certificate.serial_number.clone(),
+        serial_number: crate::x509_model::tests::listed(cert.tbs_certificate.serial_number.clone()),
         revocation_date: at(revoked_at),
         crl_entry_extensions: Some(vec![reason(code)]),
     };

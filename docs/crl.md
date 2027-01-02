@@ -873,7 +873,7 @@ Apart from rssig's own CRL rules (its signature, issuer, scope, time and entries
     - One refuses what rssig uses: Bouncy Castle a critical authorityKeyIdentifier (X509CRLImpl.java:82-110), which OpenSSL handles (x_crl.c:303-306): rssig uses the CRL, since RFC 5280 section 5.2 bars one only for "a critical extension that the application cannot process", and rssig reads this one, critical or not, and refuses it where malformed (CRL-005); that "Conforming CAs MUST mark this extension as non-critical" (section 4.2.1.1, whose syntax section 5.2.1 takes) binds the issuer. Bouncy Castle also refuses, for the same signature check, a `critical FALSE` written out on a CRL extension, not on an entry's, which rssig reads (CRL-075); OpenSSL a critical reasonCode or invalidityDate in any entry, which Bouncy Castle refuses too in the certificate's own (CertPathValidatorUtilities.java:416; CRL-072).
     - The reader admits, and no certificate that passes can use: an empty issuer name, which could only speak for a certificate whose issuer name is empty too (PATH-050), and which Bouncy Castle alone refuses to read (TBSCertList.java:194).
     - The reader admits, and the scope rules then refuse, as both or one of them do: a distributionPoint of two names (both), octets after the issuingDistributionPoint (Bouncy Castle; OpenSSL reads past them), a fullName that holds no name (both), and onlyContainsUserCerts beside onlyContainsCACerts (x_crl.c:367; PKIXCRLValidator.java:212-221).
-    - Both admit, as rssig does: thisUpdate or nextUpdate as a GeneralizedTime before 2050, an empty list of entries or of entry extensions, a serial of any sign (and of any length, but rssig only up to 21 octets, CRL-T172), an unmarked issuingDistributionPoint, and a DEFAULT FALSE written out in one or as an entry extension's `critical`.
+    - Both admit, as rssig does: thisUpdate or nextUpdate as a GeneralizedTime before 2050, an empty list of entries or of entry extensions, a serial of any sign and length (CRL-076), an unmarked issuingDistributionPoint, and a DEFAULT FALSE written out in one or as an entry extension's `critical`.
   - RFC 5280 sections 5.1, 5.2 and 5.3: the profile the reader's rules come from, where webpki follows it; its departures are in the comparison above.
   - Before CRL-T093 webpki's own parse decided this in production (CRL-T083, `webpki_crl.rs`); the reader changed no result.
 - **Unit tests:** `each_rule_reads_as_webpki_reads_it`, `webpki_refuses_a_point_relative_to_the_issuer`, `each_reading_is_reachable`, `a_crl_without_next_update_that_does_not_reencode_is_not_judged`, `a_stand_in_that_does_not_encode_is_not_judged` and `a_crl_too_large_for_its_stand_in_is_not_judged_for_that` in `engine/src/trust/rssig_crl/tests.rs`; `a_critical_authority_key_identifier_is_judged_as_one_that_is_not` in `engine/src/trust/revocation/tests.rs`; `a_point_relative_to_the_issuer_is_a_predicted_difference`, `a_relative_point_rssig_refuses_panics`, `a_planted_reading_of_a_crl_with_a_relative_point_panics`, `a_planted_admission_of_a_relative_point_panics`, `a_planted_admission_of_a_crl_that_names_no_point_panics`, `an_unpredicted_reading_by_webpki_is_caught_where_a_crl_is_compared` in `engine/src/trust/crl_differential/tests.rs`.
@@ -1256,10 +1256,9 @@ bytes (CRL-056). A certificate's extension is read alike (PATH-018).
 ### CRL-076: A CRL is usable however long a value in it is
 
 rssig's CRL reader has no bound of its own on a value in a CRL (its issuer, an
-extension, a name of its issuingDistributionPoint) but the 2^32 - 2 octets a CRL
-itself may have. The decoding before it still refuses a value of 2^28 octets and a
-serial number over 21 octets (CRL-T172); what
-bounds the whole CRL still does
+extension, a listed serial number, a name of its issuingDistributionPoint) but the
+2^32 - 2 octets a CRL itself may have. The decoding before it refuses a value
+of 2^28 octets; what bounds the whole CRL holds
 ([LIMIT-006](limit.md#limit-006-a-command-names-at-most-128-files-and-loads-a-bounded-store),
 [CRL-045](#crl-045-a-retrieved-crl-over-the-size-cap-is-never-evidence)). Such a CRL
 clears, revokes and supersedes as any other, and every other rule of CRL-056
@@ -1267,26 +1266,29 @@ holds, the 20 octets of a cRLNumber among them. A delta or an indirect CRL,
 unusable anyway, with a value of 65,535 octets or more beside its tbsCertList and
 list of entries keeps what it lists counting where CRL-016 would discount it
 (CRL-T171). A certificate keeps its own bound
-([PATH-016](path.md#path-016-a-path-certificate-must-be-der-as-the-path-builder-reads-it)).
+([PATH-016](path.md#path-016-a-path-certificate-must-be-der-as-the-path-builder-reads-it)),
+and a serial number of at most 21 octets.
 
 - **Status:** Decided
 - **Decided by:** owner, PR #590 (2027-01-01, Claude conversation, "Use the CRL
-  (Recommended)")
+  (Recommended)"); for a listed serial number, PR #607 (2027-01-02, CRL-T172,
+  "Use the CRL (Recommended)")
 - **Pins:** acceptance
 - **Sources:**
-  - RFC 5280 section 5 bounds only a cRLNumber (section 5.2.3).
+  - RFC 5280 bounds only a cRLNumber (section 5.2.3) and, for a CA, a serial
+    number (4.1.2.2: 20 octets).
   - OpenSSL 3a3f1356 `crypto/asn1/tasn_dec.c` bounds a value by what holds it,
     but for a name, of at most 1 MiB (`crypto/x509/x_name.c:24`, `:163`): rssig
     departs, by the argument below, but for a directoryName it reads itself (CRL-013).
   - Bouncy Castle e03fee0b
     `core/src/main/java/org/bouncycastle/asn1/StreamUtil.java:47-96`
-    (`findLimit`) bounds it by the length of the input in memory.
+    (`findLimit`) bounds it by the input's length.
   - webpki 0.103.16 `src/der.rs` (`TWO_BYTE_DER_SIZE`) refuses 65,535 octets in
     any value but the CRL, its tbsCertList and its list of entries: a
     [predicted difference](testing.md#crl-differential).
-  - Written argument: rssig decodes a CRL before reading it, so the bound saved
-    no work.
-- **Unit tests:** `a_value_of_a_crl_may_be_of_any_length`
+  - Written argument: a CRL is decoded before it is read; the bound saved nothing.
+- **Unit tests:** `a_crl_may_list_a_serial_number_of_any_length`
+  (`engine/src/x509_model/tests.rs`), `a_value_of_a_crl_may_be_of_any_length`
   and `the_entries_of_a_delta_or_indirect_crl_are_read_if_nothing_else_is_wrong`
   (`engine/src/trust/rssig_crl/tests.rs`),
   `a_listing_that_revokes_nothing_of_the_issuer_does_not_count_beside_a_full_crl`

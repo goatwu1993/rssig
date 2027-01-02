@@ -426,7 +426,8 @@ pub(super) fn write(out: &mut Generated) {
         .revoked_certificates
         .as_mut()
         .unwrap()[0]
-        .serial_number = good_cms.certs[0].tbs_certificate.serial_number.clone();
+        .serial_number =
+        crate::x509_model::tests::listed(good_cms.certs[0].tbs_certificate.serial_number.clone());
     let sig: Signature = ca_key.sign(&revoked_leaf.tbs_cert_list.to_der().unwrap());
     revoked_leaf.signature = BitString::from_bytes(sig.to_der().as_bytes()).unwrap();
     out.put(

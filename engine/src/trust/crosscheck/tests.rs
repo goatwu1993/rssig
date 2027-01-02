@@ -185,7 +185,7 @@ fn crl(issuer: &str, key: &SigningKey, content: Crl) -> LoadedCrl {
         .into_iter()
         .flat_map(|(serials, reason)| serials.into_iter().map(move |serial| (serial, reason)))
         .map(|(serial, reason)| RevokedCert {
-            serial_number: SerialNumber::from(serial),
+            serial_number: crate::x509_model::tests::listed(SerialNumber::from(serial)),
             revocation_date: at(NOW - 200),
             crl_entry_extensions: reason.map(|reason| {
                 vec![Extension {

@@ -879,6 +879,21 @@ pub(super) fn write(out: &mut Generated) {
                 ..clean.clone()
             },
         ),
+        // CRL-076: a serial number of 22 octets, one more than x509-cert reads.
+        (
+            "crl-root-long-serial.crl",
+            Crl {
+                entries: vec![entry(&tlv(2, &[1; 22]), &[])],
+                ..clean.clone()
+            },
+        ),
+        (
+            "crl-root-long-serial-and-the-signer.crl",
+            Crl {
+                entries: vec![entry(&tlv(2, &[1; 22]), &[]), entry(&listed, &[])],
+                ..clean.clone()
+            },
+        ),
         // CRL-010: for the point of
         // `good-crl-point-of-some-reasons-then-of-all.exe`.
         (

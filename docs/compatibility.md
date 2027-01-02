@@ -248,7 +248,8 @@ and [errors](library.md#an-error-names-a-crl-by-four-fields-and-gives-its-certif
   - a CA certificate as signer (PATH-003);
   - unique identifiers (PATH-045);
   - validity before 1970 (PATH-020), and a CRL dated before 1970 (CRL-071);
-  - a CRL with a value of 65,535 octets or more (CRL-076);
+  - a CRL with a value of 65,535 octets or more, or that lists a serial number
+    over 21 octets (CRL-076);
   - a CRL scoped by role that names no distribution point (CRL-006);
   - a v1 CRL and a CRL without extensions (CRL-077);
   - names inside an email, URI or directory name constraint (PATH-022);

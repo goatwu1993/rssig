@@ -999,7 +999,11 @@
         "crl-077-bad-v1-crl-with-entry-extensions",
         "tsa-006-registered-id-of-a-short-oid-in-the-subject-alt-name-verifies",
         "tsa-006-directory-name-with-a-short-oid-in-the-subject-alt-name-verifies",
-        "tsa-003-short-purpose-beside-time-stamping-is-not-exclusive"
+        "tsa-003-short-purpose-beside-time-stamping-is-not-exclusive",
+        "crl-076-good-long-serial",
+        "crl-076-good-long-serial-fetched",
+        "crl-076-good-long-serial-supersedes-an-older-listing",
+        "crl-076-bad-long-serial-beside-the-signer"
       ]
     },
     {
@@ -9386,7 +9390,11 @@
         "crl-077-good-v1-crl-supersedes-an-older-listing",
         "crl-077-bad-v1-crl-listing-the-signer",
         "crl-077-bad-v1-crl-with-extensions",
-        "crl-077-bad-v1-crl-with-entry-extensions"
+        "crl-077-bad-v1-crl-with-entry-extensions",
+        "crl-076-good-long-serial",
+        "crl-076-good-long-serial-fetched",
+        "crl-076-good-long-serial-supersedes-an-older-listing",
+        "crl-076-bad-long-serial-beside-the-signer"
       ]
     },
     {
@@ -27420,6 +27428,30 @@
       ]
     },
     {
+      "file": "crl-root-long-serial.crl",
+      "sha256": "a43bef70fb1fa81e9f3e8712d20f792e794eb4144beb00bc096b84c4f5cb5171",
+      "bytes": 229,
+      "description": "CRL-076: a current CRL of root.der whose one entry has a serial number of 22 octets. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-076-good-long-serial",
+        "crl-076-good-long-serial-fetched",
+        "crl-076-good-long-serial-supersedes-an-older-listing"
+      ]
+    },
+    {
+      "file": "crl-root-long-serial-and-the-signer.crl",
+      "sha256": "878e3450b4f4db8c120a5dc3693a1aa024f3c2da6267ecfe0428559571b7e944",
+      "bytes": 252,
+      "description": "CRL-076: a current CRL of root.der that lists a serial number of 22 octets and then the test signer. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-076-bad-long-serial-beside-the-signer"
+      ]
+    },
+    {
       "file": "tsa-good-policy-past-4096-octets.exe",
       "sha256": "3f170188d2198943e34472a3a040e1701f11b587579c9a8ce3a1a7821dabc349",
       "bytes": 7928,
@@ -27598,7 +27630,8 @@
       "license": "Apache-2.0",
       "cases": [
         "crl-075-written-out-false-listing-the-signer-revokes-and-asks-no-source",
-        "crl-077-good-v1-crl-supersedes-an-older-listing"
+        "crl-077-good-v1-crl-supersedes-an-older-listing",
+        "crl-076-good-long-serial-supersedes-an-older-listing"
       ]
     },
     {

@@ -898,7 +898,7 @@ fn write_eku_retry_ca_fixture(out: &mut Generated) {
             next_update: Some(tm(NOW + 1000)),
             revoked_certificates: revoked.map(|serial| {
                 vec![crate::x509_model::RevokedCert {
-                    serial_number: SerialNumber::from(serial),
+                    serial_number: crate::x509_model::tests::listed(SerialNumber::from(serial)),
                     revocation_date: tm(NOW - 50),
                     crl_entry_extensions: None,
                 }]

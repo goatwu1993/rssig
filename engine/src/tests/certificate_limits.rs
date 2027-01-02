@@ -470,7 +470,7 @@ fn revoking(issuer: &[u8], key: u8, serial: &[u8], extensions: Vec<Extension>) -
     crate::trust::crl_under(issuer, key, extensions, |tbs| {
         let at = Duration::from_secs(NOW - 60);
         tbs.revoked_certificates = Some(vec![crate::x509_model::RevokedCert {
-            serial_number: SerialNumber::new(serial).unwrap(),
+            serial_number: crate::x509_model::tests::listed(SerialNumber::new(serial).unwrap()),
             revocation_date: Time::UtcTime(::der::asn1::UtcTime::from_unix_duration(at).unwrap()),
             crl_entry_extensions: None,
         }]);

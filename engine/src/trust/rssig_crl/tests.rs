@@ -1468,8 +1468,7 @@ fn a_v1_crl_without_next_update_is_judged() {
 /// CRL-076: every value the reader reads may hold 65,535 octets or more, and
 /// webpki takes one so long only as the CRL, its tbsCertList and its list of
 /// entries: each reading without that bound is what the reader gives a short
-/// value. The row of the serial shows the reader alone: the
-/// decoding before it refuses it (CRL-T172).
+/// value.
 #[test]
 fn a_value_of_a_crl_may_be_of_any_length() {
     let long = [0; SIZE_LIMIT];

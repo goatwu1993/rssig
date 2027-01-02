@@ -82,7 +82,9 @@ const LONGEST: usize = 5_880;
 /// search offers every path through them and the last is good.
 fn revoking(issuer: &[u8], key: u8, count: u8) -> Vec<u8> {
     let revoked = (1..count).map(|serial| RevokedCert {
-        serial_number: x509_cert::serial_number::SerialNumber::new(&[1, serial]).unwrap(),
+        serial_number: crate::x509_model::tests::listed(
+            x509_cert::serial_number::SerialNumber::new(&[1, serial]).unwrap(),
+        ),
         revocation_date: at(AT - 60),
         crl_entry_extensions: None,
     });
@@ -674,7 +676,9 @@ fn too_many_relative_points_fail_a_certificate_beside_other_crls() {
     let listing_signer = |scope: Vec<Extension>, code: u8| {
         crl_under(&x, 2, scope, |tbs| {
             tbs.revoked_certificates = Some(vec![RevokedCert {
-                serial_number: leaf.tbs_certificate.serial_number.clone(),
+                serial_number: crate::x509_model::tests::listed(
+                    leaf.tbs_certificate.serial_number.clone(),
+                ),
                 revocation_date: at(AT - 60),
                 crl_entry_extensions: Some(vec![reason(code)]),
             }]);
@@ -943,7 +947,9 @@ fn a_partition_openssl_does_not_match_still_asks_for_a_name() {
         ] {
             let (root, leaf, issuers) = chain_under(&x, 1, &[listing(&listed_points)]);
             let entry = RevokedCert {
-                serial_number: x509_cert::serial_number::SerialNumber::new(serial).unwrap(),
+                serial_number: crate::x509_model::tests::listed(
+                    x509_cert::serial_number::SerialNumber::new(serial).unwrap(),
+                ),
                 revocation_date: at(AT - 60),
                 crl_entry_extensions: of_entry.clone().map(|extension| vec![extension]),
             };

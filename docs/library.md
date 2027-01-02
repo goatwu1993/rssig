@@ -1259,6 +1259,13 @@ It is now used as any other
 ([CRL-076](crl.md#crl-076-a-crl-is-usable-however-long-a-value-in-it-is)), so a file can
 verify by it, or fail with what it lists. No API changes.
 
+#### A CRL that lists a serial number over 21 octets is used
+
+It did not load as a supplied CRL (`--crl` ended with exit 2) and was a failed
+retrieval as a fetched one. It is now used as any other
+([CRL-076](crl.md#crl-076-a-crl-is-usable-however-long-a-value-in-it-is)), so a file can
+verify by it, or fail with what it lists. `x509::Crl::from_der` reads it.
+
 #### A v1 CRL and a CRL without extensions are used
 
 A v1 CRL that leaves its version out did not load as a supplied CRL
