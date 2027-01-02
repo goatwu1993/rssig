@@ -68,7 +68,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T175` | CRL-T174 docs: Trim CRL-007, CRL-010, CRL-041, CRL-061 and CRL-062, the longest CRL entries |
+| `CRL` | `CRL-T177` | CRL-T176 docs: Trim CRL-020, 033, 037, 039, 045, 047, 049, 051, 055 and 065: retrieval and its report |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T090` | PATH-T089 fix: Decide whether a VisibleString is read in a `tsa` name or an extension's name (owner decision) |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
@@ -859,8 +859,15 @@ that.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): request behavior only: the agent decides and tells (AGENTS.md, "Ask the owner first").
 - [ ] **CRL-T052** fix: Decide whether a request whose byte allowance cannot hold any CRL is made. The engine skips a certificate only when no retained byte is left; with a few left, `HttpCrlSource` still makes HTTP requests that must fail on `crl_response_bytes`, spending its 16-request and 64-URL caps now that every certificate is asked.
 
-- [ ] **CRL-T148** docs: Trim the CRL entries over the word limit.
-  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
+- [ ] **CRL-T148** docs: Trim CRL-002, 015, 052, 053, 056, 057, 060, 063, 064 and 067: which CRL is usable.
+  Move a separate rule whole to an entry of its own and keep the rule's words (PR #615); cut the rest as
+  [Length and shape](docs/decisions.md#length-and-shape) says.
+- [ ] **CRL-T175** docs: Trim CRL-008, 009, 013, 016, 017, 027, 042, 043, 058, 059, 066 and 068: which CRL decides.
+  Move a separate rule whole to an entry of its own and keep the rule's words (PR #615); cut the rest as
+  [Length and shape](docs/decisions.md#length-and-shape) says.
+- [ ] **CRL-T176** docs: Trim CRL-020, 033, 037, 039, 045, 047, 049, 051, 055 and 065: retrieval and its report.
+  Move a separate rule whole to an entry of its own and keep the rule's words (PR #615); cut the rest as
+  [Length and shape](docs/decisions.md#length-and-shape) says.
 
 ### TIME
 
