@@ -242,7 +242,26 @@ fn a_token_needs_a_signing_certificate_that_names_its_signer_first() {
                 assert_eq!(with(&later), None, "{name}: {issuer:02x?}");
             }
         }
+        // A UniversalString (PATH-034), in an ediPartyName and in a directoryName
+        // beside another attribute.
+        let party = |tag: u8, text: &[u8]| {
+            let party = tlv(0xa5, &tlv(0xa1, &tlv(tag, text)));
+            pair(&[party], &[2, 1, 1])
+        };
+        let attribute =
+            |kind: u8, tag: u8, text: &[u8]| seq(&[oid(&[0x55, 4, kind]), tlv(tag, text)]);
+        let shared = [attribute(3, 12, b"a"), attribute(11, 0x1c, b"\0\0\0a")];
+        let shared = directory(&seq(&[tlv(0x31, &shared.concat())]));
+        for read in [
+            party(12, b"a"),
+            party(0x1c, b"\0\0\0a"),
+            pair(&[shared], &[2, 1, 1]),
+        ] {
+            let later = |tsa: &Certificate| vec![id_of(tsa, hash), read.clone()];
+            assert_eq!(with(&later), None, "{name}");
+        }
         for (what, broken) in [
+            ("a party of no text", party(0x1c, &[0, 0, 0xd8, 0])),
             ("an OCTET STRING", tlv(4, &[7; 32])),
             ("an empty ID", seq(&[])),
             ("three fields", id(&[7; 32], &[seq(&[]), seq(&[])].concat())),

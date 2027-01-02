@@ -372,9 +372,9 @@ impl<'a> CertificateId<'a> {
 /// applies to a path certificate's subjectAltName
 /// (`trust::subject_alt_name_decodes`), so trusted and integrity-only
 /// verification agree on which names are malformed; the field alone also
-/// reads in a directoryName a UniversalString (PATH-034) and an RDN that repeats
-/// an attribute (PATH-048), which that decoder does not. A malformed field or
-/// subjectAltName fails closed, never as a mismatch (TSA-008).
+/// reads an RDN that repeats an attribute (PATH-048), which that decoder does
+/// not. A malformed field or subjectAltName fails closed, never as a mismatch
+/// (TSA-008).
 pub(crate) fn check_tsa_name(field: &[u8], cert: &crate::report::DecodedCertificate) -> Result<()> {
     let mut body = der::one(field, 0xa0)?.body;
     let name = der::take(&mut body)?;

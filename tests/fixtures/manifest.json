@@ -956,9 +956,9 @@
         "alg-004-sha224-digest",
         "crl-052-critical-authority-key-identifier-decides",
         "tsa-005-policy-past-4096-octets-verifies",
-        "path-013-bad-leaf-san-universal-string-directory-name",
+        "path-034-leaf-san-universal-string-directory-name-verifies",
         "path-033-leaf-extension-oid-of-two-octets",
-        "path-034-bad-leaf-universal-strings-in-one-rdn",
+        "path-034-leaf-universal-strings-in-one-rdn-verifies",
         "path-049-bad-signer-with-a-stray-field",
         "crl-072-critical-reason-code-of-another-certificate",
         "crl-072-critical-invalidity-date-of-another-certificate",
@@ -27463,14 +27463,114 @@
       ]
     },
     {
-      "file": "bad-difference-leaf-san-universal-string.exe",
-      "sha256": "0e30eeee3237031721e150f3a7cca07a5a460f3b7847502e23a014f7d2cf96f1",
-      "bytes": 1792,
-      "description": "PATH-013: a signer that root.der issued, whose subjectAltName is one directoryName with a UniversalString. Deterministic public test keys.",
+      "file": "good-leaf-universal-strings-in-one-rdn.exe",
+      "sha256": "edef1984605c87bde7ad6448dfd0b047bd52e9efab42779d55a3147b5faadc06",
+      "bytes": 1768,
+      "description": "PATH-034: a signer that root.der issued, whose subject is one RDN of two attributes, each a UniversalString. Deterministic public test keys.",
       "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "path-013-bad-leaf-san-universal-string-directory-name"
+        "path-034-leaf-universal-strings-in-one-rdn-verifies"
+      ]
+    },
+    {
+      "file": "good-leaf-san-universal-string.exe",
+      "sha256": "0e30eeee3237031721e150f3a7cca07a5a460f3b7847502e23a014f7d2cf96f1",
+      "bytes": 1792,
+      "description": "PATH-034: a signer that root.der issued, whose subjectAltName is one directoryName with a UniversalString. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-leaf-san-universal-string-directory-name-verifies"
+      ]
+    },
+    {
+      "file": "good-issuer-universal-string-in-one-rdn.exe",
+      "sha256": "c47bdf96ef2406aa953deb4e8e67a3a6a77d0cf7f04471444097a63526e3e727",
+      "bytes": 2216,
+      "description": "PATH-034: the chain of good-intermediate.exe, the intermediate named by one RDN of two organizationalUnits, a UniversalString and a BMPString. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-issuer-universal-string-in-one-rdn-verifies"
+      ]
+    },
+    {
+      "file": "bad-ca-excludes-a-universal-string-name.exe",
+      "sha256": "3cfb182f349d3896e939dafce17fd6c5c0176cec70e6e67e459aad4c078f9935",
+      "bytes": 2240,
+      "description": "PATH-034: an intermediate whose nameConstraints excludes the signer's subject, written as a UniversalString. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-excluded-universal-string-name-is-rejected"
+      ]
+    },
+    {
+      "file": "good-ca-excludes-another-universal-string-name.exe",
+      "sha256": "3bcb53ef89256ec474d39d241806d1f5b53a6f5b1bf63c692254a9313ff91da0",
+      "bytes": 2224,
+      "description": "PATH-034: an intermediate whose nameConstraints excludes another name than the signer's, written as a UniversalString. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-another-excluded-universal-string-name-verifies"
+      ]
+    },
+    {
+      "file": "good-leaf-point-universal-string.exe",
+      "sha256": "2d6782ff53dc54b18cd26b9b34a08242617cb797bc8562317133ba7962f3578b",
+      "bytes": 1824,
+      "description": "PATH-034: a signer that root.der issued, whose one distribution point is a directoryName with a UniversalString. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-universal-string-point-partition-decides",
+        "path-034-universal-string-point-partition-revokes"
+      ]
+    },
+    {
+      "file": "crl-root-point-of-a-universal-string.crl",
+      "sha256": "619d9aac956ecb8653740f49965ffb902c7771fcad88967518d124698ec0e67c",
+      "bytes": 228,
+      "description": "PATH-034: a current CRL of root.der that lists nothing, whose issuingDistributionPoint names the point of good-leaf-point-universal-string.exe as a UTF8String. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-universal-string-point-partition-decides"
+      ]
+    },
+    {
+      "file": "crl-root-point-of-a-universal-string-revoking.crl",
+      "sha256": "cb73b364ae1a74eccfc33e1ffffd04acb92873f32f160dbef26eb3bcabc7d4c4",
+      "bytes": 254,
+      "description": "PATH-034: the same, listing that signer. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-universal-string-point-partition-revokes"
+      ]
+    },
+    {
+      "file": "crl-root-aki-universal-string.crl",
+      "sha256": "62c694c843afe0293e2a6340c9b41396656fc6c1d20b60c173b6d67c6675d7b9",
+      "bytes": 300,
+      "description": "PATH-034: a current CRL of root.der that lists nothing, whose authorityKeyIdentifier names root.der by key, serial number and issuer, a UniversalString. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-crl-naming-its-key-by-a-universal-string-decides"
+      ]
+    },
+    {
+      "file": "crl-root-aki-universal-string-revoking.crl",
+      "sha256": "1819454740425724a0ab1aee505443e5ad50de14fa5ef88f1d0a5fe044360d3e",
+      "bytes": 323,
+      "description": "PATH-034: the same, listing the signer of good-countersignature.exe. Deterministic public test keys.",
+      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-034-crl-naming-its-key-by-a-universal-string-revokes"
       ]
     },
     {
@@ -27482,17 +27582,6 @@
       "license": "Apache-2.0",
       "cases": [
         "path-033-leaf-extension-oid-of-two-octets"
-      ]
-    },
-    {
-      "file": "bad-difference-leaf-universal-string-pair.exe",
-      "sha256": "edef1984605c87bde7ad6448dfd0b047bd52e9efab42779d55a3147b5faadc06",
-      "bytes": 1768,
-      "description": "PATH-034: a signer that root.der issued, whose subject is one RDN of two attributes, each a UniversalString. Deterministic public test keys.",
-      "generator": "engine/src/tests/reference_differences.rs::regenerate_reference_difference_fixtures",
-      "license": "Apache-2.0",
-      "cases": [
-        "path-034-bad-leaf-universal-strings-in-one-rdn"
       ]
     },
     {

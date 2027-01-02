@@ -20,8 +20,8 @@ fn directory(value: &[u8]) -> Vec<u8> {
     tlv(0xa4, &tlv(0x30, &tlv(0x31, &attribute(value))))
 }
 
-/// Each name is decoded twice, to judge the whole value and to be kept, and
-/// dropped before the next is.
+/// Each name of a point is decoded twice, to judge the whole value and to be
+/// kept, and dropped before the next is; one of a key once, as its octets are kept.
 #[test]
 fn a_crl_holds_one_decoded_name_at_a_time() {
     const N: usize = 300;
@@ -31,9 +31,9 @@ fn a_crl_holds_one_decoded_name_at_a_time() {
             .collect()
     };
     // A directoryName's one RDN is held beside it, while it is judged.
-    for (names, depth, read) in [
-        (numbered(|name| tlv(0x86, name)), 1, 2 * N),
-        (numbered(directory), 2, 3 * N),
+    for (names, depth, read, of_key) in [
+        (numbered(|name| tlv(0x86, name)), 1, 2 * N, N),
+        (numbered(directory), 2, 3 * N, 2 * N),
     ] {
         let value = tlv(0x30, &[full_name(&names), vec![0x81, 1, 0xff]].concat());
         let crl = crl_under(&forge::name("X"), 3, vec![point(&value)], |_| {});
@@ -60,7 +60,7 @@ fn a_crl_holds_one_decoded_name_at_a_time() {
         let crl = crl_under(&forge::name("X"), 3, vec![authority], |_| {});
         elements::take();
         let crl = LoadedCrl::load(&crl).unwrap();
-        assert_eq!(elements::take(), (depth, read));
+        assert_eq!(elements::take(), (depth, of_key));
         assert_eq!(crl.authority_key, Ok(Some(b"key".to_vec())));
         let named = crl.authority_cert.as_ref().unwrap();
         assert_eq!(named.serial.as_deref(), Some(&[7][..]));

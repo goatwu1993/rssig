@@ -24,9 +24,9 @@
 //! name rssig read before holds one except by mistake.
 //!
 //! `der` sorts the attributes of an RDN as it decodes, by type and then by
-//! tag, and a larger tag could move a re-tagged value past another of its
-//! type, so a UniversalString in an RDN of several attributes is left as it
-//! is, and refused (PATH-T050).
+//! tag, and a larger tag can move a re-tagged value past another of its type:
+//! the copy is put in order after it is re-tagged, and what is written back
+//! after the original tag is, so an RDN that was in DER order is again.
 //!
 //! A UniversalString whose length is not a multiple of 4, or that holds a
 //! code point that is no Unicode scalar value (a surrogate, or above
@@ -47,9 +47,10 @@
 //!
 //! Only the attribute values of a certificate's issuer and subject, of a CRL's
 //! issuer, of a bare Name and of a directoryName GeneralName that is decoded
-//! as one (a TSTInfo `tsa` field) are re-tagged. A name inside an extension
-//! (a directoryName) or a CRL entry is not, and a UniversalString there still
-//! fails to decode; a CRL's scope and an issuerAltName are then read by
+//! as one (a TSTInfo `tsa` field) are re-tagged here. An extension that holds
+//! names is judged by such a copy too (`crate::set_order::judged_copy`), and its
+//! names are compared from the file's octets; a CRL's scope, an issuerAltName
+//! and a CRL entry's certificateIssuer are read by
 //! `crate::trust::written_names` (CRL-010). A GeneralName is decoded only to
 //! be judged well formed (its Name is compared from its own bytes), so a value
 //! under 0xDC in it is not refused: it decoded before, and nothing reads it as a UniversalString.
@@ -112,6 +113,20 @@ pub(crate) enum Kind {
     GeneralName,
 }
 
+impl Kind {
+    fn shape(self) -> Shape {
+        match self {
+            Self::Certificate => Shape::Certificate,
+            #[cfg(feature = "verify-core")]
+            Self::Crl => Shape::Crl,
+            #[cfg(feature = "verify-core")]
+            Self::Name => Shape::Name,
+            #[cfg(feature = "verify-core")]
+            Self::GeneralName => Shape::GeneralName,
+        }
+    }
+}
+
 /// The names `kind` holds in `der`: at most two, or `None` where the DER is
 /// not the shape expected, which the decoder then reports as it did before
 /// this module. The fields around the names of a certificate or CRL are a
@@ -154,29 +169,21 @@ fn names(der: &[u8], kind: Kind) -> Option<Vec<Node<'_>>> {
 }
 
 /// Calls `visit` on the value of each attribute of the names `kind` holds in
-/// `der` (`SEQUENCE OF SET OF SEQUENCE { type, value }`), in order, with
-/// whether its RDN holds more than one attribute; `None` where the DER is not
-/// that shape. It holds no collection of the elements, so a name of any
+/// `der` (`SEQUENCE OF SET OF SEQUENCE { type, value }`), in order; `None` where
+/// the DER is not that shape. It holds no collection of the elements, so a name of any
 /// number of RDNs costs no more memory than one of few, and has no count
 /// limit: the decoder reads as many.
-fn walk(der: &[u8], kind: Kind, mut visit: impl FnMut(Node<'_>, bool)) -> Option<()> {
+fn walk(der: &[u8], kind: Kind, mut visit: impl FnMut(Node<'_>)) -> Option<()> {
     for name in names(der, kind)? {
         let mut rdns = name.expect(0x30).ok()?.body;
         while !rdns.is_empty() {
-            let rdn = take(&mut rdns).ok()?.expect(0x31).ok()?;
-            let mut count = 0usize;
-            let mut counted = rdn.body;
-            while !counted.is_empty() {
-                take(&mut counted).ok()?;
-                count += 1;
-            }
-            let mut attributes = rdn.body;
+            let mut attributes = take(&mut rdns).ok()?.expect(0x31).ok()?.body;
             while !attributes.is_empty() {
                 let mut parts = take(&mut attributes).ok()?.expect(0x30).ok()?.body;
                 take(&mut parts).ok()?;
                 let value = take(&mut parts).ok()?;
                 if parts.is_empty() {
-                    visit(value, count > 1);
+                    visit(value);
                 }
             }
         }
@@ -189,11 +196,7 @@ fn walk(der: &[u8], kind: Kind, mut visit: impl FnMut(Node<'_>, bool)) -> Option
 #[cfg(feature = "verify-core")]
 pub(crate) fn name_holds_only(der: &[u8], tags: &[u8]) -> bool {
     let mut only = true;
-    walk(der, Kind::Name, |value, _| {
-        only &= tags.contains(&value.tag)
-    })
-    .is_some()
-        && only
+    walk(der, Kind::Name, |value| only &= tags.contains(&value.tag)).is_some() && only
 }
 
 /// The identifier octet of a UTF8String.
@@ -241,11 +244,6 @@ fn offset(whole: &[u8], part: &[u8]) -> usize {
 
 /// `der` with each UniversalString name value re-tagged for `der`, and
 /// the attributes of each RDN in DER order (`crate::set_order`).
-///
-/// A UniversalString in an RDN of several attributes is left as it is: `der`
-/// sorts the attributes of an RDN as it decodes them, by type and then by tag,
-/// so the placeholder (a larger tag) could move it past another attribute of
-/// its type and write the RDN back in another order than the file's.
 #[cfg(feature = "verify-core")]
 pub(crate) fn readable(der: &[u8], kind: Kind) -> Result<Cow<'_, [u8]>, Error> {
     walked_readable(der, kind).map(|(readable, _)| readable)
@@ -253,7 +251,6 @@ pub(crate) fn readable(der: &[u8], kind: Kind) -> Result<Cow<'_, [u8]>, Error> {
 
 /// `readable`, and whether the names were walked to their last value.
 fn walked_readable(der: &[u8], kind: Kind) -> Result<(Cow<'_, [u8]>, bool), Error> {
-    let mut changed: Vec<usize> = Vec::new();
     let mut refused = None;
     #[cfg(feature = "verify-core")]
     let refuses_placeholder = !matches!(kind, Kind::GeneralName);
@@ -264,13 +261,9 @@ fn walked_readable(der: &[u8], kind: Kind) -> Result<(Cow<'_, [u8]>, bool), Erro
     let of_file = matches!(kind, Kind::Certificate | Kind::Crl);
     #[cfg(not(feature = "verify-core"))]
     let of_file = true;
-    let walked = walk(der, kind, |value, multi_valued| {
+    let walked = walk(der, kind, |value| {
         let at = offset(der, value.full);
         let refusal = match value.tag {
-            UNIVERSAL_STRING if !multi_valued && text(value.body).is_some() => {
-                changed.push(at);
-                None
-            }
             PLACEHOLDER if refuses_placeholder => Some(ErrorKind::TagUnknown { byte: PLACEHOLDER }),
             VISIBLE_STRING if of_file => Some(NAME_WITH_A_VISIBLE_STRING),
             tag => no_unicode_text(tag, value.body),
@@ -285,24 +278,9 @@ fn walked_readable(der: &[u8], kind: Kind) -> Result<(Cow<'_, [u8]>, bool), Erro
     if let Some(error) = refused {
         return Err(error);
     }
+    // After the walk, so that a refusal is of the first value the file holds.
     let mut readable = None;
-    if walked.is_some() {
-        for at in changed {
-            readable.get_or_insert_with(|| der.to_vec())[at] = PLACEHOLDER;
-        }
-    }
-    // After the walk, so that a refusal is of the first value the file holds,
-    // and in the same copy: a re-tagged value is alone in its RDN.
-    let shape = match kind {
-        Kind::Certificate => Shape::Certificate,
-        #[cfg(feature = "verify-core")]
-        Kind::Crl => Shape::Crl,
-        #[cfg(feature = "verify-core")]
-        Kind::Name => Shape::Name,
-        #[cfg(feature = "verify-core")]
-        Kind::GeneralName => Shape::GeneralName,
-    };
-    crate::set_order::put_in_order(der, shape, &mut readable);
+    crate::set_order::make_readable(der, kind.shape(), &mut readable);
     let readable = readable.map_or(Cow::Borrowed(der), Cow::Owned);
     Ok((readable, walked.is_some()))
 }
@@ -368,20 +346,31 @@ fn stray_field(der: &[u8]) -> Option<Error> {
     None
 }
 
-/// `der`, the encoding of a certificate, a CRL or a Name that was
-/// written back, with the original tag of each name value put back.
+/// The attributes of `rdn`, decoded here, in the order of their encodings in
+/// the file, if that was DER's: a UniversalString stands where its own tag puts
+/// it, not the one it is held under.
 #[cfg(feature = "verify-core")]
-fn restored(mut der: Vec<u8>, kind: Kind) -> Vec<u8> {
-    let mut at: Vec<usize> = Vec::new();
-    let _ = walk(&der, kind, |value, _| {
-        if value.tag == PLACEHOLDER {
-            at.push(offset(&der, value.full));
-        }
-    });
-    for at in at {
-        der[at] = UNIVERSAL_STRING;
+pub(crate) fn in_written_order(
+    rdn: &crate::x509_model::RelativeDistinguishedName,
+) -> Vec<&crate::x509_model::AttributeTypeAndValue> {
+    use ::der::{Encode, Tagged};
+    let mut attributes: Vec<_> = rdn.0.iter().collect();
+    let held = |value: &::der::Any| u8::from(value.tag()) == PLACEHOLDER;
+    if attributes.len() > 1 && attributes.iter().any(|attribute| held(&attribute.value)) {
+        attributes.sort_by_cached_key(|attribute| {
+            let mut der = attribute.to_der().unwrap_or_default();
+            if held(&attribute.value) {
+                let value = attribute.value.encoded_len().ok();
+                let at = value.and_then(|length| usize::try_from(length).ok());
+                let at = at.and_then(|length| der.len().checked_sub(length));
+                if let Some(tag) = at.and_then(|at| der.get_mut(at)) {
+                    *tag = UNIVERSAL_STRING;
+                }
+            }
+            der
+        });
     }
-    der
+    attributes
 }
 
 /// Gives back the room the lists of `name` do not use, which changes nothing
@@ -519,7 +508,10 @@ pub(crate) fn name_from_der(der: &[u8]) -> Result<Name, Error> {
 /// The DER of `name` with its UniversalString values as they were read.
 #[cfg(feature = "verify-core")]
 pub(crate) fn name_der(name: &Name) -> Result<Vec<u8>, Error> {
-    Ok(restored(name.to_der()?, Kind::Name))
+    Ok(crate::set_order::restored(
+        name.to_der()?,
+        Kind::Name.shape(),
+    ))
 }
 
 /// The DER of `certificate`, built or decoded, with its UniversalString name
@@ -527,7 +519,10 @@ pub(crate) fn name_der(name: &Name) -> Result<Vec<u8>, Error> {
 /// was decoded is encoded by [`read_certificate_der`].
 #[cfg(feature = "verify-core")]
 pub(crate) fn certificate_der(certificate: &Certificate) -> Result<Vec<u8>, Error> {
-    Ok(restored(certificate.to_der()?, Kind::Certificate))
+    Ok(crate::set_order::restored(
+        certificate.to_der()?,
+        Kind::Certificate.shape(),
+    ))
 }
 
 /// [`certificate_der`] of the certificate decoded from `der`, with its dates as
@@ -547,7 +542,7 @@ pub(crate) fn read_certificate_der(
 /// date before 1970 has its stand-in (`crate::early_time`).
 #[cfg(feature = "verify-core")]
 pub(crate) fn crl_der(crl: &CertificateList) -> Result<Vec<u8>, Error> {
-    Ok(restored(crl.to_der()?, Kind::Crl))
+    Ok(crate::set_order::restored(crl.to_der()?, Kind::Crl.shape()))
 }
 
 #[cfg(all(test, feature = "verify-core"))]
@@ -632,17 +627,55 @@ mod tests {
         }
     }
 
-    /// PATH-T050: the name of an extension is not re-tagged, so a
-    /// directoryName holding a UniversalString does not decode there.
+    /// PATH-034: an extension is judged by a copy that `der` reads, which
+    /// holds no UniversalString, and its value is not changed; x509-cert by
+    /// itself reads none there.
     #[test]
-    fn an_extension_name_with_a_universal_string_does_not_decode() {
+    fn an_extension_name_with_a_universal_string_is_judged_to_decode() {
+        use crate::set_order::judge;
+        use crate::x509_model::extensions::SubjectAltName;
         use ::der::Decode;
-        let san = tlv(0x30, &tlv(0xa4, &name(0x1c, &ucs4("rssig"))));
-        assert!(crate::x509_model::extensions::SubjectAltName::from_der(&san).is_err());
-        // The same name written as a UTF8String decodes, so the string type
-        // is what refuses it.
-        let utf8 = tlv(0x30, &tlv(0xa4, &name(0x0c, b"rssig")));
-        assert!(crate::x509_model::extensions::SubjectAltName::from_der(&utf8).is_ok());
+        let san = |name: &[u8]| tlv(0x30, name);
+        let directory = |rdns: &[Vec<u8>]| tlv(0xa4, &tlv(0x30, &rdns.concat()));
+        let text = ucs4("\u{e9}");
+        let good = [(3, 0x1c, &text[..])];
+        let party = |tag: u8, value: &[u8]| {
+            let field = |number, tag, value: &[u8]| tlv(number, &tlv(tag, value));
+            let fields = [field(0xa0, tag, value), field(0xa1, 0x0c, b"p")];
+            tlv(0xa5, &fields.concat())
+        };
+        for name in [
+            directory(&[rdn(&good)]),
+            directory(&[rdn(&[(3, 0x0c, b"a"), (11, 0x1c, &text)])]),
+            party(0x1c, &text),
+        ] {
+            assert!(SubjectAltName::from_der(&san(&name)).is_err());
+            assert!(judge::<SubjectAltName>(&san(&name)).is_ok(), "{name:02x?}");
+        }
+        for name in [
+            // No whole character, and a surrogate.
+            directory(&[rdn(&[(3, 0x1c, &[0, 0, 0])])]),
+            party(0x1c, &[0, 0, 0xd8, 0]),
+            // The tag it is held under beside it, in any RDN.
+            directory(&[rdn(&good), rdn(&[(3, PLACEHOLDER, &text)])]),
+            directory(&[rdn(&[(3, PLACEHOLDER, &text), (11, 0x1c, &text)])]),
+        ] {
+            assert!(judge::<SubjectAltName>(&san(&name)).is_err(), "{name:02x?}");
+        }
+        // Beside an x400Address both are read (PATH-013), and an RDN that
+        // repeats one is refused, as any an extension holds (PATH-048).
+        let x400_address = tlv(0xa3, &tlv(0x30, &[]));
+        let beside = [
+            &x400_address[..],
+            &directory(&[rdn(&good)]),
+            &party(0x1c, &text),
+        ];
+        assert!(judge::<SubjectAltName>(&san(&beside.concat())).is_ok());
+        let twice = directory(&[rdn(&[good[0], good[0]])]);
+        assert!(judge::<SubjectAltName>(&san(&twice)).is_err());
+        // That tag alone decodes, as any private tag.
+        let private = directory(&[rdn(&[(3, PLACEHOLDER, &text)])]);
+        assert!(judge::<SubjectAltName>(&san(&private)).is_ok());
     }
 
     /// An RDN of the given `(type, tag, content)` attributes.
@@ -660,30 +693,72 @@ mod tests {
     }
 
     /// `der` sorts the attributes of an RDN as it decodes, by type and then by
-    /// tag, so a placeholder tag could move a UniversalString past another
-    /// value of its type: it is left as it is in an RDN of several attributes,
-    /// and x509-cert refuses it, as before PATH-034 (PATH-T050).
+    /// tag: the placeholder, a larger tag, moves a UniversalString past another
+    /// value of its type, and the name is written back, and its attributes
+    /// reported, in the order of the file (PATH-034).
     #[test]
-    fn a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse() {
-        let universal = ucs4("a");
-        for attributes in [
+    fn a_universal_string_in_a_multi_valued_rdn_is_read_and_written_back() {
+        let (a, b) = (ucs4("a"), ucs4("b"));
+        for (attributes, moves) in [
             // Beside a value of its own type, with a tag between the two.
-            vec![(11, 0x1c, &universal[..]), (11, 0x1e, &[0u8, b'b'][..])],
-            // Beside another type.
-            vec![(3, 0x0c, &b"a"[..]), (11, 0x1c, &universal[..])],
+            (
+                vec![(11, 0x1c, &a[..]), (11, 0x1e, &[0u8, b'b', 0, b'c'][..])],
+                true,
+            ),
+            // Two of them, and beside another type.
+            (vec![(11, 0x1c, &a[..]), (11, 0x1c, &b[..])], false),
+            (vec![(3, 0x0c, &b"a"[..]), (11, 0x1c, &a[..])], false),
+            // One that stands twice (PATH-048).
+            (vec![(11, 0x1c, &a[..]), (11, 0x1c, &a[..])], false),
         ] {
             let der = tlv(0x30, &rdn(&attributes));
-            assert!(matches!(readable(&der, Kind::Name), Ok(Cow::Borrowed(_))));
-            let error = name_from_der(&der).unwrap_err();
-            assert!(
-                matches!(error.kind(), ErrorKind::TagUnknown { byte: 0x1c }),
-                "{error}"
-            );
+            let name = name_from_der(&der).unwrap();
+            assert_eq!(name_der(&name).unwrap(), der);
+            assert_eq!(judge_general_name(&tlv(0xa4, &der)), Ok(()));
+            let held: Vec<_> = name.0[0].0.iter().collect();
+            let written = in_written_order(&name.0[0]);
+            assert_eq!(held != written, moves, "{der:02x?}");
+            for (attribute, (_, tag, content)) in written.iter().zip(&attributes) {
+                let held = if *tag == 0x1c { PLACEHOLDER } else { *tag };
+                assert_eq!(u8::from(attribute.value.tag()), held);
+                assert_eq!(attribute.value.value(), *content);
+            }
+            // Written in another order, it is the same name, in DER order.
+            let reversed: Vec<_> = attributes.iter().rev().copied().collect();
+            let reversed = name_from_der(&tlv(0x30, &rdn(&reversed))).unwrap();
+            assert_eq!(name_der(&reversed).unwrap(), der);
         }
-        // The same RDN without a UniversalString reads, in DER order, and
-        // writes back as it was.
-        let der = tlv(0x30, &rdn(&[(3, 0x0c, b"a"), (11, 0x1e, &[0, b'b'][..])]));
-        assert_eq!(name_der(&name_from_der(&der).unwrap()).unwrap(), der);
+        // One that is no text, or beside its stand-in tag, is refused there too.
+        for attributes in [
+            [(3, 0x0c, &b"a"[..]), (11, 0x1c, &[0, 0, 0][..])],
+            [(3, 0x0c, &b"a"[..]), (11, PLACEHOLDER, &a[..])],
+        ] {
+            assert!(name_from_der(&tlv(0x30, &rdn(&attributes))).is_err());
+        }
+    }
+
+    /// The same beside a type that only the engine's model holds, of one octet
+    /// or of 40 (PATH-033), which a GeneralName is read with too.
+    #[test]
+    fn a_universal_string_beside_a_type_const_oid_does_not_hold_is_written_back() {
+        for octets in [1, 40] {
+            let id = tlv(6, &[0x2a; 40][..octets]);
+            let other = tlv(0x30, &[id, tlv(0x0c, b"a")].concat());
+            let text = tlv(
+                0x30,
+                &[tlv(6, &[0x55, 4, 11]), tlv(0x1c, &ucs4("a"))].concat(),
+            );
+            let mut attributes = [other, text];
+            attributes.sort();
+            let der = tlv(0x30, &tlv(0x31, &attributes.concat()));
+            attributes.reverse();
+            let reversed = tlv(0x30, &tlv(0x31, &attributes.concat()));
+            for written in [&der, &reversed] {
+                let name = name_from_der(written).unwrap();
+                assert_eq!(name_der(&name).unwrap(), der);
+                assert_eq!(judge_general_name(&tlv(0xa4, written)), Ok(()));
+            }
+        }
     }
 
     /// A name of any number of RDNs is walked: the walk has no element cap,
@@ -992,7 +1067,7 @@ mod tests {
                     names(der, Kind::Certificate).map(|names| names.len()),
                     Some(2)
                 );
-                assert!(walk(der, Kind::Certificate, |_, _| {}).is_some());
+                assert!(walk(der, Kind::Certificate, |_| {}).is_some());
             }
             decodes
         };

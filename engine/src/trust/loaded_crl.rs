@@ -13,7 +13,7 @@ use crate::domain::NamedCrl;
 use crate::early_time::{self, CrlDates};
 use crate::report::DecodedCertificate;
 use crate::set_order;
-use crate::x509_model::extensions::{AuthorityKeyIdentifier, GeneralName};
+use crate::x509_model::extensions::AuthorityKeyIdentifier;
 use crate::x509_model::{Oid, RevokedCert};
 use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
@@ -799,11 +799,7 @@ impl LoadedCrl {
             .find(|e| e.extn_id == AuthorityKeyIdentifier::OID)
             .map(|e| {
                 set_order::authority_key::<_, ScopeNames>(e.extn_value.as_bytes(), |name| {
-                    let GeneralName::DirectoryName(name) = name else {
-                        return None;
-                    };
-                    let name = CanonicalName::new(name.to_der().ok()?);
-                    Some(PointName::Directory(name))
+                    PointName::Directory(CanonicalName::new(name.to_vec()))
                 })
             });
         let authority_key = match &aki {
@@ -1106,9 +1102,8 @@ impl ScopeNames {
 /// `name`, read from an extension, as a name CRL-041 compares. A name that
 /// does not re-encode is held as no bytes, which `PointName::matches` and
 /// the cRLIssuer check let match nothing.
-/// Nothing in an extension was read as a UniversalString (PATH-034), so a
-/// value tagged as its placeholder stays what it is, and matches only its
-/// own bytes.
+/// A decoded extension holds no UniversalString (PATH-034), so a value tagged
+/// as its placeholder stays what it is, and matches only its own bytes.
 pub(super) fn comparable(name: &crate::x509_model::extensions::Name) -> CanonicalName {
     CanonicalName::new(name.to_der().unwrap_or_default())
 }
@@ -1146,6 +1141,44 @@ pub(super) fn point_names(
             ))]
         }
     }
+}
+
+/// [`point_names`] of a certificate's distribution point, by its octets
+/// (`set_order::written_points`).
+pub(super) fn written_point_names(name: crate::der::Node<'_>, base: &[u8]) -> Vec<PointName> {
+    if name.tag == 0xa0 {
+        return written_names_of(name).collect();
+    }
+    let expanded = crate::der::one(base, 0x30).ok().and_then(|base| {
+        let body = [base.body, &written_rdn(name)].concat();
+        let name = ::der::asn1::AnyRef::new(::der::Tag::Sequence, &body).ok()?;
+        name.to_der().ok()
+    });
+    vec![PointName::Directory(CanonicalName::new(
+        expanded.unwrap_or_default(),
+    ))]
+}
+
+/// The RDN that a nameRelativeToCRLIssuer, whose `[1]` stands for its SET, is.
+pub(super) fn written_rdn(name: crate::der::Node<'_>) -> Vec<u8> {
+    let mut rdn = name.full.to_vec();
+    if let Some(tag) = rdn.first_mut() {
+        *tag = 0x31;
+    }
+    rdn
+}
+
+/// The names of a GeneralNames, under any tag, that is judged to decode, by
+/// their octets.
+pub(super) fn written_names_of(names: crate::der::Node<'_>) -> impl Iterator<Item = PointName> {
+    let mut rest = names.body;
+    core::iter::from_fn(move || {
+        let name = crate::der::take(&mut rest).ok()?;
+        Some(match super::directory_name(name) {
+            Some(name) => PointName::Directory(CanonicalName::new(name.to_vec())),
+            None => PointName::Other(name.full.to_vec()),
+        })
+    })
 }
 
 /// Whether the CRL signature verifies under `spki`. `None` when the signature

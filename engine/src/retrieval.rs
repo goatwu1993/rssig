@@ -4,7 +4,6 @@
 //! the default one).
 pub use crate::domain::CrlSourceErrorKind;
 use crate::x509_model::Certificate;
-use crate::x509_model::extensions::{CrlDistributionPoints, DistributionPointName, GeneralName};
 use crate::{
     TrustStore,
     asked::AskedCertificate,
@@ -527,9 +526,9 @@ fn listed_points(
     cert: &Certificate,
     strict: bool,
 ) -> Result<Vec<Result<String, Unusable>>, VerificationError> {
-    let value = crate::set_order::extension::<CrlDistributionPoints>(&cert.tbs_certificate)
+    let value = crate::set_order::distribution_points(&cert.tbs_certificate)
         .map_err(|e| error(ErrorCode::InvalidCertificate, e.to_string()))?;
-    let Some((_, points)) = value else {
+    let Some(points) = value else {
         return Ok(Vec::new());
     };
     let mut listed = Vec::new();
@@ -550,8 +549,8 @@ fn listed_points(
         }
     };
     let mut urls = 0;
-    for point in points.0 {
-        if point.reasons.is_some() || point.crl_issuer.is_some() {
+    for point in crate::set_order::written_points(&points) {
+        if point.has_reasons || point.crl_issuer.is_some() {
             let e = error(
                 ErrorCode::CrlFetchDenied,
                 "partitioned or indirect CRL distribution points are unsupported",
@@ -562,7 +561,7 @@ fn listed_points(
             note(&mut listed, e);
             continue;
         }
-        let Some(DistributionPointName::FullName(names)) = point.distribution_point else {
+        let Some(names) = point.name.filter(|name| name.tag == 0xa0) else {
             let e = error(
                 ErrorCode::CrlFetchDenied,
                 "CRL distribution point requires a full URI name",
@@ -573,8 +572,11 @@ fn listed_points(
             note(&mut listed, e);
             continue;
         };
-        for name in names {
-            let GeneralName::UniformResourceIdentifier(uri) = name else {
+        let mut names = names.body;
+        while let Ok(name) = crate::der::take(&mut names) {
+            // A uniformResourceIdentifier, an IA5String.
+            let uri = (name.tag == 0x86).then(|| core::str::from_utf8(name.body));
+            let Some(Ok(uri)) = uri else {
                 let e = error(
                     ErrorCode::CrlFetchDenied,
                     "non-URI CRL distribution point is unsupported",
@@ -588,8 +590,8 @@ fn listed_points(
             if strict && urls >= MAX_LISTED_URLS {
                 return Err(limit("crl_urls", MAX_LISTED_URLS, urls, 1));
             }
-            if uri.as_str().len() > 2048 {
-                let e = limit("crl_url_bytes", 2048, 0, uri.as_str().len());
+            if uri.len() > 2048 {
+                let e = limit("crl_url_bytes", 2048, 0, uri.len());
                 if strict {
                     return Err(e);
                 }
@@ -597,7 +599,7 @@ fn listed_points(
                 continue;
             }
             urls += 1;
-            listed.push(Ok(uri.as_str().into()));
+            listed.push(Ok(uri.into()));
         }
     }
     // Counted here; the report bounds its own entries again.
@@ -5548,6 +5550,26 @@ mod tests {
         assert_eq!(last.names, past as u64);
         // The strict public discovery still fails at the first such name.
         assert!(strictly_listed(&cert).is_err());
+    }
+    /// The strict public discovery takes a URI of 2048 octets and 16 URIs, and
+    /// fails at one more of either; the other skips the long one alone (CRL-024).
+    #[test]
+    fn the_length_and_count_of_listed_uris_are_bounded_at_their_limits() {
+        let at = "u".repeat(2048);
+        let over = "u".repeat(2049);
+        let resource = |uris: &[&str]| {
+            let error = strictly_listed(&signer_with_names(0, uris)).unwrap_err();
+            error.details()["resource"].clone()
+        };
+        let listed = strictly_listed(&signer_with_names(0, &[&at]));
+        assert_eq!(listed.unwrap(), [at.as_str()]);
+        assert_eq!(resource(&[&over]), "crl_url_bytes");
+        let listed = listed_points(&signer_with_names(0, &[&over, &at]), false).unwrap();
+        assert!(listed[0].is_err() && listed[1].as_ref().is_ok_and(|uri| *uri == at));
+        let most = ["http://a/"; MAX_LISTED_URLS + 1];
+        let listed = strictly_listed(&signer_with_names(0, &most[1..]));
+        assert_eq!(listed.unwrap().len(), MAX_LISTED_URLS);
+        assert_eq!(resource(&most), "crl_urls");
     }
     /// CRL-024: the count of the names past the bound goes from the
     /// certificate's points to the report, which counts each of them in its

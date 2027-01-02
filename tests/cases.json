@@ -90490,8 +90490,110 @@
       }
     },
     {
-      "id": "path-034-bad-leaf-universal-strings-in-one-rdn",
-      "input": "bad-difference-leaf-universal-string-pair.exe",
+      "id": "path-034-leaf-universal-strings-in-one-rdn-verifies",
+      "input": "good-leaf-universal-strings-in-one-rdn.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-034-issuer-universal-string-in-one-rdn-verifies",
+      "input": "good-issuer-universal-string-in-one-rdn.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-034-leaf-san-universal-string-directory-name-verifies",
+      "input": "good-leaf-san-universal-string.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-034-excluded-universal-string-name-is-rejected",
+      "input": "bad-ca-excludes-a-universal-string-name.exe",
       "decision": "PATH-034",
       "command": [
         "verify",
@@ -90510,8 +90612,175 @@
             {
               "ok": false,
               "error": {
-                "code": "malformed_cms",
-                "stage": "cms"
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "name_constraint_violation"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-034-another-excluded-universal-string-name-verifies",
+      "input": "good-ca-excludes-another-universal-string-name.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-034-universal-string-point-partition-decides",
+      "input": "good-leaf-point-universal-string.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-point-of-a-universal-string.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-034-universal-string-point-partition-revokes",
+      "input": "good-leaf-point-universal-string.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-point-of-a-universal-string-revoking.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-034-crl-naming-its-key-by-a-universal-string-decides",
+      "input": "good-countersignature.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-aki-universal-string.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-034-crl-naming-its-key-by-a-universal-string-revokes",
+      "input": "good-countersignature.exe",
+      "decision": "PATH-034",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-aki-universal-string-revoking.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
               }
             }
           ]
@@ -103528,39 +103797,6 @@
               "policy": {
                 "trust": "roots",
                 "revocation": "none"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "path-013-bad-leaf-san-universal-string-directory-name",
-      "input": "bad-difference-leaf-san-universal-string.exe",
-      "decision": "PATH-013",
-      "command": [
-        "verify",
-        "--no-system-roots",
-        "--roots",
-        "fixtures/root.der",
-        "--no-revocation",
-        "--time",
-        "1800000000"
-      ],
-      "expect": {
-        "exit_code": 1,
-        "json": {
-          "ok": false,
-          "results": [
-            {
-              "ok": false,
-              "error": {
-                "code": "certificate_chain_invalid",
-                "stage": "certificate_chain",
-                "details": {
-                  "extension": "2.5.29.17",
-                  "reason": "malformed_extension"
-                }
               }
             }
           ]

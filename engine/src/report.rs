@@ -224,7 +224,10 @@ pub(crate) fn name_display(name: &Name) -> String {
     name.0
         .iter()
         .rev()
-        .map(|rdn| rdn.0.iter().map(&attribute).collect::<Vec<_>>().join("+"))
+        .map(|rdn| {
+            let attributes = crate::universal_string::in_written_order(rdn).into_iter();
+            attributes.map(&attribute).collect::<Vec<_>>().join("+")
+        })
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -243,7 +246,7 @@ impl DistinguishedName {
         };
         for rdn in &name.0 {
             let mut attributes = Vec::with_capacity(rdn.0.len());
-            for atv in rdn.0.iter() {
+            for atv in crate::universal_string::in_written_order(rdn) {
                 let oid = crate::oid::dotted(&atv.oid);
                 let raw = atv.value.value();
                 let tag = atv.value.tag();
@@ -730,6 +733,37 @@ impl NamedCrl {
 mod tests {
     use super::*;
     use ::der::Tag;
+
+    /// The attributes of one RDN, listed in the order of the file's tags where a
+    /// UniversalString is one (PATH-034), and each text a name is known by in its
+    /// own list.
+    #[test]
+    fn the_texts_of_an_rdn_are_listed_by_their_type() {
+        // Each under 128 octets.
+        let tlv = |tag: u8, body: &[u8]| [&[tag, body.len() as u8][..], body].concat();
+        let attribute = |kind: u8, tag: u8, value: &[u8]| {
+            tlv(0x30, &[tlv(6, &[0x55, 4, kind]), tlv(tag, value)].concat())
+        };
+        // A BMPString after a UniversalString, whose stand-in tag is the larger.
+        let attributes = [
+            attribute(3, 0x0c, b"n"),
+            attribute(6, 0x13, b"c"),
+            attribute(10, 0x0c, b"o"),
+            attribute(11, 0x1c, b"\0\0\0u"),
+            attribute(11, 0x1e, b"\0v\0w"),
+        ];
+        let der = tlv(0x30, &tlv(0x31, &attributes.concat()));
+        let name = crate::universal_string::name_from_der(&der).unwrap();
+        let report = DistinguishedName::parse(&name);
+        assert_eq!(report.common_names, ["n"]);
+        assert_eq!(report.countries, ["c"]);
+        assert_eq!(report.organizations, ["o"]);
+        assert_eq!(report.organizational_units, ["u", "vw"]);
+        assert_eq!(
+            report.display,
+            "CN=n+C=c+O=o+2.5.4.11=#1c0400000075+2.5.4.11=#1e0400760077"
+        );
+    }
 
     /// TIME-T006, LIB-T029: no certificate that decodes can fail to be
     /// reported. `parse` holds the bytes it was given (LIB-T018), so a report

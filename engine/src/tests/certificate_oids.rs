@@ -434,8 +434,10 @@ fn an_x400_address_beside_such_an_oid_is_read() {
             "{class}"
         );
         let key = seq(&[tlv(0xa1, &names.concat()), tlv(0x82, &[1])]);
-        let (_, issuers) = authority_key::<(), Vec<()>>(&key, |_| Some(())).unwrap();
-        assert_eq!(issuers.unwrap().len(), 3, "{class}");
+        // Of its names, the directoryName alone is given.
+        let (_, issuers): (_, Option<Vec<_>>) = authority_key(&key, <[u8]>::to_vec).unwrap();
+        let written = crate::der::one(&names[2], 0xa4).unwrap().body;
+        assert_eq!(issuers.unwrap(), [written], "{class}");
     }
 }
 

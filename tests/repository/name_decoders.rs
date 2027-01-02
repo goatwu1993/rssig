@@ -281,7 +281,7 @@ const LISTED: [(&str, &str); 34] = [
 /// (`enclosing`), the call, and on how many lines of MIR the function and its
 /// closures have it, in each build that has it, so that one more does not pass. A call
 /// is on one line; a function value is on several, so list a call in its place.
-const ENCODED: [(&str, &str, usize); 24] = [
+const ENCODED: [(&str, &str, usize); 25] = [
     // `universal_string`, which puts the tag back.
     ("universal_string::name_der", "<Name as Encode>::to_der", 1),
     (
@@ -294,6 +294,12 @@ const ENCODED: [(&str, &str, usize); 24] = [
         "<CertificateList as Encode>::to_der",
         1,
     ),
+    // What the attributes of an RDN are put in order by, the tag put back.
+    (
+        "universal_string::in_written_order",
+        "<AttributeTypeAndValue as Encode>::to_der",
+        1,
+    ),
     // One value of a name: the tag is put back in the first, and the second
     // and the text are of a value under another tag.
     ("report::name_display", "<Any as Encode>::to_der", 2),
@@ -303,11 +309,6 @@ const ENCODED: [(&str, &str, usize); 24] = [
         1,
     ),
     // Names of an extension, where no value is re-tagged.
-    (
-        "trust::loaded_crl::<impl at engine/src/trust/loaded_crl.rs>::load_as",
-        "<Name as Encode>::to_der",
-        1,
-    ),
     (
         "trust::loaded_crl::<impl at engine/src/trust/loaded_crl.rs>::of",
         "<GeneralName as Encode>::to_der",
@@ -324,14 +325,9 @@ const ENCODED: [(&str, &str, usize); 24] = [
         1,
     ),
     (
-        "trust::listed_points::<impl at engine/src/trust/listed_points.rs>::of",
-        "<RelativeDistinguishedName as Encode>::to_der",
-        1,
-    ),
-    (
         "trust::crosscheck::scope_name_holds",
         "<Name as Encode>::to_der",
-        2,
+        1,
     ),
     (
         "trust::crosscheck::scope_name_holds",
@@ -347,6 +343,11 @@ const ENCODED: [(&str, &str, usize); 24] = [
     // `name_der` gave.
     (
         "trust::loaded_crl::point_names",
+        "<AnyRef<'_> as Encode>::to_der",
+        1,
+    ),
+    (
+        "trust::loaded_crl::written_point_names",
         "<AnyRef<'_> as Encode>::to_der",
         1,
     ),
@@ -380,6 +381,7 @@ const ENCODED: [(&str, &str, usize); 24] = [
     ("set_order::check", "<Name as Encode>::to_der", 1),
     ("set_order::check::as_x509_cert", "<T as Encode>::to_der", 1),
     ("set_order::check::as_x509_cert", "<X as Encode>::to_der", 1),
+    ("set_order::check::by_name", "<Name as Encode>::to_der", 1),
     (
         "set_order::check::extension_as_x509_cert",
         "<T as Encode>::to_der",

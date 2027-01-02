@@ -34,8 +34,11 @@
 //! It never changes a result: nothing it does is counted or logged. What it compared is counted
 //! ([`crate::RevocationCrosscheckCounts`]).
 use super::issuer_key::{IssuerKey, Spki};
-use super::listed_points::{Reading, full_name, points_with_x400_addresses};
-use super::loaded_crl::{LoadedCrl, PointName, listed_after_signing, lists_apart, lists_releasing};
+use super::listed_points::Reading;
+use super::loaded_crl::{
+    LoadedCrl, PointName, listed_after_signing, lists_apart, lists_releasing, written_names_of,
+    written_point_names,
+};
 use super::loading::RefusedCrls;
 use super::path::AcceptedPath;
 use super::revocation::{ChosenCrl, SignedAt, claims_issuer};
@@ -44,7 +47,9 @@ use crate::RevocationCrosscheckCounts as Counts;
 use crate::crypto::ALGORITHMS;
 use crate::early_time::{crl_from_1970, is_after};
 use crate::report::DecodedCertificate;
-use crate::set_order::{extension, extension_value};
+use crate::set_order::{
+    WrittenPoint, distribution_points, extension, extension_value, written_points,
+};
 use alloc::vec::Vec;
 use core::ops::Range;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -317,7 +322,7 @@ fn webpki_authoritative(
     cert: &crate::x509_model::Certificate,
 ) -> bool {
     use crate::x509_model::extensions::{
-        CrlDistributionPoints, DistributionPointName, GeneralName, IssuingDistributionPoint,
+        DistributionPointName, GeneralName, IssuingDistributionPoint,
     };
     let Some(idp) = tbs
         .crl_extensions
@@ -327,7 +332,7 @@ fn webpki_authoritative(
     else {
         return true;
     };
-    let Ok(Some((_, points))) = extension::<CrlDistributionPoints>(&cert.tbs_certificate) else {
+    let Ok(Some(points)) = distribution_points(&cert.tbs_certificate) else {
         return true;
     };
     let uris = |name: &Option<DistributionPointName>| -> Vec<Vec<u8>> {
@@ -355,11 +360,14 @@ fn webpki_authoritative(
             })
             .collect(),
     };
-    points
-        .0
-        .iter()
-        .filter(|point| point.reasons.is_none() && point.crl_issuer.is_none())
-        .flat_map(|point| uris(&point.distribution_point))
+    written_points(&points)
+        .filter(|point| !point.has_reasons && point.crl_issuer.is_none())
+        .filter_map(|point| point.name.filter(|name| name.tag == 0xa0))
+        .flat_map(written_names_of)
+        .filter_map(|name| match name {
+            PointName::Other(name) => Some(crate::der::one(&name, 0x86).ok()?.body.to_vec()),
+            PointName::Directory(_) => None,
+        })
         .any(|uri| scope.contains(&uri))
 }
 
@@ -393,7 +401,7 @@ fn webpki_scope_holds(
     cert: &crate::x509_model::Certificate,
     end_entity: bool,
 ) -> bool {
-    use crate::x509_model::extensions::{CrlDistributionPoints, IssuingDistributionPoint};
+    use crate::x509_model::extensions::IssuingDistributionPoint;
     let Some(idp) = tbs
         .crl_extensions
         .iter()
@@ -415,7 +423,7 @@ fn webpki_scope_holds(
         idp.only_contains_user_certs
     };
     !left_out
-        && extension::<CrlDistributionPoints>(&cert.tbs_certificate).is_ok()
+        && distribution_points(&cert.tbs_certificate).is_ok()
         && webpki_authoritative(tbs, cert)
 }
 
@@ -448,8 +456,7 @@ fn scope_name_holds(
     cert: &crate::x509_model::Certificate,
 ) -> bool {
     use crate::x509_model::extensions::{
-        CrlDistributionPoints, DistributionPointName, GeneralName, IssuerAltName,
-        IssuingDistributionPoint,
+        DistributionPointName, GeneralName, IssuerAltName, IssuingDistributionPoint,
     };
     use ::der::Encode;
     let Some(idp) = tbs
@@ -529,21 +536,22 @@ fn scope_name_holds(
     let of_crl_issuer = directory(crl_issuer);
     // Points that do not decode are not "no points": rssig never lets a
     // partition decide for such a certificate, by any name.
-    let points = match extension::<CrlDistributionPoints>(&cert.tbs_certificate) {
-        Ok(Some((_, points))) => points.0,
-        Ok(None) => Vec::new(),
+    let points = match distribution_points(&cert.tbs_certificate) {
+        Ok(points) => points,
         Err(_) => return false,
     };
-    let written_points = points_with_x400_addresses(cert, &points);
-    let named = |(at, point): (usize, &crate::x509_model::extensions::DistributionPoint)| {
-        let base = match &point.crl_issuer {
+    let points: Vec<WrittenPoint<'_>> = points
+        .iter()
+        .flat_map(|points| written_points(points))
+        .collect();
+    let named = |point: &WrittenPoint<'_>| {
+        let base = match point.crl_issuer {
             None => issuer.clone(),
             Some(names) => {
-                let directories: Vec<Vec<u8>> = names
-                    .iter()
+                let directories: Vec<Vec<u8>> = written_names_of(names)
                     .filter_map(|name| match name {
-                        GeneralName::DirectoryName(name) => name.to_der().ok(),
-                        _ => None,
+                        PointName::Directory(name) => Some(name.der().to_vec()),
+                        PointName::Other(_) => None,
                     })
                     .collect();
                 if !directories
@@ -555,39 +563,27 @@ fn scope_name_holds(
                 directories[0].clone()
             }
         };
-        point.distribution_point.as_ref().is_none_or(|name| {
-            let names = match name {
-                DistributionPointName::FullName(names) => full_name(names, written_points.get(at))
-                    .map(as_written)
-                    .collect(),
-                relative => names(relative, &base),
-            };
-            unnamed || names.iter().any(|name| scope.contains(name))
+        point.name.is_none_or(|name| {
+            let mut names = written_point_names(name, &base).into_iter();
+            unnamed || names.any(|name| scope.contains(&as_written(name)))
         })
     };
     // One of too many issuer-relative points does not decide (CRL-010).
-    let relative = |point: &&crate::x509_model::extensions::DistributionPoint| {
-        let name = &point.distribution_point;
-        matches!(
-            name,
-            Some(DistributionPointName::NameRelativeToCRLIssuer(_))
-        )
-    };
+    let relative = |point: &&WrittenPoint<'_>| point.name.is_some_and(|name| name.tag == 0xa1);
     let too_many =
         points.iter().filter(relative).count() > super::listed_points::MAX_RELATIVE_POINTS;
     if points
         .iter()
-        .enumerate()
-        .filter(|(_, point)| {
-            point.reasons.is_none()
+        .filter(|point| {
+            !point.has_reasons
                 && !(too_many && relative(point))
-                && (unnamed || point.crl_issuer.is_none() && point.distribution_point.is_some())
+                && (unnamed || point.crl_issuer.is_none() && point.name.is_some())
         })
         .any(named)
     {
         return true;
     }
-    if points.iter().enumerate().any(named) {
+    if points.iter().any(named) {
         return false;
     }
     if unnamed {
@@ -1057,10 +1053,8 @@ pub(super) fn confirm(
     {
         let tbs = &crls[choice.index].tbs;
         let lists_points = matches!(
-            extension::<crate::x509_model::extensions::CrlDistributionPoints>(
-                &at.certificate.tbs_certificate
-            ),
-            Ok(Some((_, points))) if !points.0.is_empty()
+            distribution_points(&at.certificate.tbs_certificate),
+            Ok(Some(points)) if written_points(&points).next().is_some()
         );
         assert!(
             !is_partition(tbs)

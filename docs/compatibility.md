@@ -185,7 +185,10 @@ The [changelog](../CHANGELOG.md) has the pull requests of each release.
 
 - Paths:
   - an x400Address in a certificate's or timestamp's name (PATH-013, TSA-006), or in a
-    CRL's authorityKeyIdentifier (CRL-005).
+    CRL's authorityKeyIdentifier (CRL-005);
+  - a UniversalString in an RDN of several attributes, in a name of a certificate's
+    extension or of a CRL's authorityKeyIdentifier, or in an ediPartyName of a
+    timestamp (PATH-034).
 - Revocation:
   - a CRL dated before 1970 (CRL-071);
   - a CRL with a value of 65,535 octets or more, or that lists a serial number
@@ -705,9 +708,8 @@ issuer or subject, `universal_string` (PATH-034), and the
 other three classes in the low tag number form (numbers 0 to 30), except that
 a value in an issuer or subject written as a primitive `private_28` is refused
 (PATH-034). A certificate or CRL whose name holds any other tag, such as a
-`visible_string` (PATH-051), a high tag number, a primitive `private_28`, a UniversalString of a length that is no
-multiple of four or that holds a value that is no Unicode scalar value, or a
-UniversalString in an RDN of several attributes (PATH-T050), does not decode,
+`visible_string` (PATH-051), a high tag number, a primitive `private_28`, or a UniversalString of a length that is no
+multiple of four or that holds a value that is no Unicode scalar value, does not decode,
 so no name is written for it. A name
 attribute's value is decoded for `utf8_string`, `printable_string`,
 `ia5_string`, `numeric_string` and `bmp_string` when its

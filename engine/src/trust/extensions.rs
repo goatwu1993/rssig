@@ -234,7 +234,7 @@ pub(crate) fn subject_alt_name_decodes(value: &[u8]) -> bool {
 /// octet. `None` for any other extension.
 #[cfg(any(test, feature = "fuzzing"))]
 pub(crate) fn check_judged(id: u8, value: &[u8]) -> Option<Option<&'static str>> {
-    use crate::set_order::certificate_extension_value;
+    use crate::set_order::{Shape, certificate_extension_value};
     use crate::x509_model::extensions::{CrlDistributionPoints, NameConstraints, SubjectAltName};
     use ::der::Error;
     // What the value decoded whole is, if judging it fails as decoding it does.
@@ -251,6 +251,19 @@ pub(crate) fn check_judged(id: u8, value: &[u8]) -> Option<Option<&'static str>>
         let issuers = point.crl_issuer.iter().flatten();
         point.distribution_point.is_none() && issuers.count() == 0
     }
+    // x509-cert reads no UniversalString (PATH-034): it is given what `judge`
+    // has it read.
+    let written = value;
+    let shape = match id {
+        17 => Some(Shape::GeneralNames),
+        30 => Some(Shape::NameConstraints),
+        31 => Some(Shape::DistributionPoints),
+        35 => Some(Shape::AuthorityKey),
+        33 => None,
+        _ => return None,
+    };
+    let copy = shape.map(|shape| set_order::judged_copy(value, shape));
+    let value = copy.as_deref().unwrap_or(value);
     let whole = match id {
         17 => alike(
             set_order::judge::<SubjectAltName>(value),
@@ -279,8 +292,8 @@ pub(crate) fn check_judged(id: u8, value: &[u8]) -> Option<Option<&'static str>>
         _ => return None,
     };
     let oid = Oid::from(::der::asn1::ObjectIdentifier::from_bytes(&[0x55, 0x1d, id]).ok()?);
-    let judged = certificate_extension_defect(&oid, value)
-        .or_else(|| policy::defect(oid.as_bytes(), value))?;
+    let judged = certificate_extension_defect(&oid, written)
+        .or_else(|| policy::defect(oid.as_bytes(), written))?;
     assert_eq!(judged, whole, "2.5.29.{id}: {value:02x?}");
     Some(whole)
 }

@@ -137,6 +137,7 @@ path-033-ca-eku-padded-purpose-is-not-reported-as-another-oid accept path accept
 path-033-crl-signer-with-a-short-extension-oid-clears accept accept revocation CRL-007
 path-034-chain-with-universal-string-names-verifies accept accept revocation PATH-034
 path-034-crl-without-next-update-with-a-universal-string-issuer-decides-good accept accept revocation PATH-034
+path-034-universal-string-point-partition-decides accept accept revocation PATH-034
 path-037-chain-with-universal-string-names-chains-to-a-root-spelled-otherwise accept accept path PATH-037
 path-037-issuer-name-with-a-tab-for-a-space accept accept path PATH-037
 path-037-issuer-name-with-set-out-of-der-order-verifies accept accept path PATH-037
@@ -403,7 +404,6 @@ navx-006-trailing-data-before-digest malformed_cms accept accept NAVX-006
 path-007-bad-ca-eku invalid_eku accept accept PATH-007
 path-008-rdp-bad-signer-key-usage invalid_key_usage accept accept PATH-008
 path-013-bad-leaf-san-non-ascii certificate_chain_invalid accept accept PATH-013
-path-013-bad-leaf-san-universal-string-directory-name certificate_chain_invalid accept accept PATH-013 PATH-T050
 path-013-bad-root-malformed-aki-before-a-clean-copy certificate_chain_invalid accept accept PATH-013
 path-013-bad-root-malformed-aki-beside-a-clean-copy certificate_chain_invalid accept accept PATH-013
 path-013-bad-root-malformed-aki-beside-a-clean-copy-with-revocation certificate_chain_invalid accept accept PATH-013
@@ -444,7 +444,6 @@ path-026-a-usage-failure-lists-16-purposes-whole invalid_eku accept accept PATH-
 path-033-crl-key-id-with-a-short-oid-names-the-signer-of-a-crl-that-revokes certificate_revoked accept accept CRL-007
 path-033-crl-signer-with-a-short-extension-oid-revokes-beside-an-older-good-crl certificate_revoked accept accept CRL-007
 path-033-crl-with-a-wide-arc-extension-id-revokes-beside-a-good-crl certificate_revoked accept accept PATH-033
-path-034-bad-leaf-universal-strings-in-one-rdn malformed_cms accept accept PATH-034 PATH-T050
 path-045-bad-leaf-unique-id-unused-bits certificate_chain_invalid accept accept PATH-045
 path-045-bad-tsa-unique-id-unused-bits certificate_chain_invalid accept accept PATH-045
 path-051-a-fetched-crl-with-a-visible-string-of-another-issuer-leaves-status-unknown revocation_unknown accept accept PATH-051
@@ -713,6 +712,7 @@ path-030-bad-node-cap-exceeded-message certificate_chain_invalid path accept PAT
 path-031-certificates-with-replaceable-crl-hold-the-input-bytes crl_not_yet_valid revocation accept CRL-073
 path-032-an-intermediate-held-twice-canonical-copy-first-fails certificate_chain_invalid path accept PATH-032
 path-034-embedded-universal-string-of-a-partial-character-is-refused-integrity-only malformed_cms signature accept PATH-034
+path-034-excluded-universal-string-name-is-rejected certificate_chain_invalid path accept PATH-034
 path-038-bad-ca-empty-point certificate_chain_invalid path accept PATH-038
 path-038-bad-ca-point-with-an-empty-crl-issuer certificate_chain_invalid path accept PATH-038
 path-038-bad-leaf-empty-point certificate_chain_invalid path accept PATH-038
