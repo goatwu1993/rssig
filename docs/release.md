@@ -2,8 +2,8 @@
 
 What a release of rssig supports and ships, and how one is made. rssig is
 pre-release (0.x) and unpublished:
-nothing is on crates.io, and the releases, 0.2.0 (BUILD-T007), 0.3.0 and
-0.4.0, are tagged on GitHub only, with source and no binaries. Nothing here claims Windows
+nothing is on crates.io, and the releases, 0.2.0 (BUILD-T007), 0.3.0,
+0.4.0 and 0.5.0, are tagged on GitHub only, with source and no binaries. Nothing here claims Windows
 policy parity ([boundaries](boundaries.md)).
 
 ## Supported toolchain
@@ -20,9 +20,9 @@ It was measured, not estimated, on 2026-12-01 against the committed
 | 1.89.0 | passes | passes (both packages) | builds with no features, `xml` and `verify-core`; `cargo test -p rssig-engine --no-default-features --features verify-core` passes |
 | 1.88.0 | fails: `uuid@1.29.0 requires rustc 1.89.0` | not reached | not reached |
 
-The 1.89.0 row was measured again for 0.3.0 on 2026-12-15 (`main` e5c802f) and
-for 0.4.0 on 2026-12-31 (`main` e60023a4), on x86_64 Linux with the release's
-changes: every cell passes as above, the `thumbv7em-none-eabi` builds included.
+The 1.89.0 row was measured again for 0.3.0 on 2026-12-15 (`main` e5c802f),
+for 0.4.0 on 2026-12-31 (`main` e60023a4) and for 0.5.0 on 2027-01-02 (`main`
+ef2d00b9), on x86_64 Linux with the release's changes: every cell passes as above, the `thumbv7em-none-eabi` builds included.
 
 1.88 is not only refused by the declaration: with `--ignore-rust-version`,
 `uuid` 1.29 (through `cfb`, the engine's `msi` feature) fails to compile there
@@ -190,7 +190,7 @@ rssig follows Cargo's semver rules for 0.x versions and nothing more:
   until 1.0 a consumer pins the exact version it was written against.
   Supported versions and vulnerability reporting are in
   [SECURITY.md](../SECURITY.md) (DOC-T008, PR #145).
-- 0.2.0 (BUILD-T007), 0.3.0 and 0.4.0 are tagged on GitHub only, with no binaries; binaries
+- 0.2.0 (BUILD-T007), 0.3.0, 0.4.0 and 0.5.0 are tagged on GitHub only, with no binaries; binaries
   (BUILD-T009) and publishing to crates.io are later decisions. Install one with
   `cargo install --locked --git https://github.com/goatwu1993/rssig --tag v<version> rssig`.
 
@@ -293,7 +293,7 @@ merge from the release task's draft to the tag is in
    These commands assume GNU tar and coreutils; on macOS use `gtar` (Homebrew
    `gnu-tar`) and `shasum -a 256`, which writes the same format.
    Attach the archives and `SHA256SUMS` to the GitHub release.
-7. **Crates.** Only once publishing is decided (not for 0.2.0, 0.3.0 or 0.4.0):
+7. **Crates.** Only once publishing is decided (not for 0.2.0 to 0.5.0):
    `cargo publish -p rssig-engine`, then `-p rssig`. Before the first publish, add `repository` and `documentation`
    to both manifests (`cargo package` warns that they are missing).
 
@@ -353,6 +353,7 @@ proprietary) with `--fetch-crls`.
   (POLICY-T011).
 - 0.4.0, on 2026-12-31, with the same roots: the same 49 of the 50 and both
   `.winmd` files, and the same results for `System.Numerics.Vectors.dll`.
+- 0.5.0, on 2027-01-02, with the same roots: the same again.
 
 ```sh
 v=1.0.4370.26 p=microsoft.web.webview2
@@ -381,7 +382,7 @@ each before use.
 ### A file through a catalog of Microsoft
 
 PowerShell 7.5.0 (not committed) has a module with a catalog of its scripts, which are signed themselves too. On
-2027-01-01, with the roots above, its three scripts verify through it, each by
+2027-01-01, and again for 0.5.0 on 2027-01-02, with the roots above, its three scripts verify through it, each by
 `digests.file`:
 
 ```sh

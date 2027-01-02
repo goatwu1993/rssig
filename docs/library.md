@@ -1168,6 +1168,22 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### Two listings in a CRL that cannot decide no longer revoke beside a full CRL
+
+A certificate that a delta CRL lists only as removeFromCRL, or an indirect CRL only in
+another CA's entry, was `ErrorCode::CertificateRevoked` beside a usable CRL that omits
+it. It is now good where the issuer's own key signed that CRL
+([CRL-016](crl.md#crl-016-a-listing-counts-only-from-a-current-crl-and-the-newest-decides)).
+Alone, either CRL is `ErrorCode::InvalidCrl` as before. No API changes.
+
+#### A retrieved CRL whose issuer name holds a constructed string is held against its issuer
+
+Such a CRL does not load, and was passed over, so another current CRL of the issuer
+could decide good. The status is now `ErrorCode::RevocationUnknown` unless a newer CRL
+decides
+([CRL-061](crl.md#crl-061-a-retrieved-body-that-does-not-load-leaves-its-issuers-status-unknown-unless-a-newer-crl-decides)).
+No API changes.
+
 #### A timestamp's name is searched among any number of names
 
 An RFC 3161 token whose `tsa` name had to be searched in a subjectAltName of more than
@@ -1372,7 +1388,8 @@ A signer or intermediate whose issuer name holds no attribute fails its path wit
 `empty_issuer_name`
 ([PATH-050](path.md#path-050-a-path-certificate-with-an-empty-issuer-name-fails-the-path)). It
 verified before. A root may still have an empty subject, but issues nothing that
-verifies.
+verifies. The search goes on past such an intermediate, and a CRL
+whose signer is refused so is not used, so a file can also verify that did not.
 
 #### A CRL body that did not load lets no second path verify a file
 
