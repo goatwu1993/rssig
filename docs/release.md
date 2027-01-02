@@ -218,13 +218,18 @@ presses "Approve workflows to run"
 Never write the version or a changelog line by hand. For another version than
 the one it proposes, put `Release-As: <version>` at the end of a commit's message.
 
-Two pull requests make a release. The release task's own comes first: steps 1
+Two pull requests make a release. The release task's own comes first, and is not split: steps 1
 and 2 are done in it, and what they measure is written down in it. Before it
 merges every other required task of the milestone is done (`make status`), its
 line on the scheduled fuzz runs ends in "none to handle", and each exit criterion
 of the release task's document, which the merge deletes, is met. The bot's
 pull request then changes the version and the changelog alone; steps 3 to 5 are
 of it.
+
+Steps 3 to 5 are the coordinating session's
+([coordinate-release](../.claude/skills/coordinate-release/SKILL.md), "The last steps of a release"). What else may
+merge from the release task's draft to the tag is in
+[pr-maintenance](../.claude/skills/pr-maintenance/SKILL.md), "Merge".
 
 1. **Migration.** Write the release's section in
    [From one version to the next](compatibility.md#from-one-version-to-the-next):
@@ -255,8 +260,8 @@ of it.
    the bot's pull request
    (`gh workflow run ci.yml --ref release-please--branches--main--components--rssig`)
    and see `Verify (macos-latest)` pass before the merge: no pull request runs
-   it. A push to `main` moves that head: merge nothing else until the release is
-   merged, or run it again. A macOS job cancelled with no steps
+   it. A push to `main` moves that head: after one, this run and step 4's start
+   again on the new head, whose own checks may need the owner's approval again. A macOS job cancelled with no steps
    never got a runner and tested nothing: run it again. One cancelled after 20
    minutes timed out: read its log.
 4. **Fuzz run.** Start the `Fuzz` workflow by hand on the same head

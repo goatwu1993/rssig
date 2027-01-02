@@ -708,6 +708,20 @@ BUILD-T076.
 - Why: on one day three pull requests asked it (#572, #593, #592), the last three
   times, and each answer was to allow it.
 
+### 31: a release under way stops other merges (2027-01-02)
+
+- What a session does differently: from the release task's draft to the tag it
+  merges only what pr-maintenance, "Merge", "no release under way", lets through;
+  the coordinator does steps 3 to 5 of the release checklist, and the owner
+  approves the runs and merges; the owner confirms a milestone's list before its
+  pull request merges; a session tells the one that started it that it has
+  merged; the coordinator wakes itself each hour; only a milestone whose release
+  task is open takes lines.
+- Owner, 2027-01-02: "From release task draft (Recommended)", "Before its PR
+  merges (Recommended)" and "No, only open ones (Recommended)".
+- Why: the cold-start audit before 0.5.0 (2026-12-31) found each of these not
+  said, or said in two ways (DOC-T074).
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known

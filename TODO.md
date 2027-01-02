@@ -1072,14 +1072,11 @@ that.
   "Task IDs" above. Detail in [doc-t033.md](docs/tasks/doc-t033.md).
 - [ ] **DOC-T035** docs: Say how a pull request stacked on another lands, and who notices one that conflicts with main.
   The cold-start audit of DOC-T027 found neither stated.
-- [ ] **DOC-T074** docs: Close the gaps the cold-start audit before 0.5.0 found (owner decision: what merges).
-  Old milestone lines, the freeze and the last steps of a release, how a merge reaches the coordinator, and more; the
-  list is in [doc-t074.md](docs/tasks/doc-t074.md).
 - [ ] **DOC-T075** docs: Move what changed after 0.4.0 out of the section From 0.3 to 0.4.
   docs/compatibility.md lists there what main accepts or refuses since v0.4.0 (CRL-006, CRL-071, CRL-076, CRL-077,
   PATH-051, an x400Address); it belongs to BUILD-T078's section From 0.4 to 0.5 (found in the review of PR #606).
 - [ ] **DOC-T036** docs: Close the coordinator's gaps that the cold-start audit of PR #349 found.
-  In-flight and stopped sessions, the release gate, merge reports and what may run together; the list is in
+  In-flight and stopped sessions, merge reports and what may run together; the list is in
   [doc-t036.md](docs/tasks/doc-t036.md).
 - [ ] **DOC-T037** docs: Close the gaps a session taking a task met in the cold-start audit of PR #349.
   Commands a skill needs and lacks, and the review's level; the list is in

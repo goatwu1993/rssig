@@ -17,14 +17,6 @@ In the `coordinate-release` skill, unless another place is named:
 - **Merge reports.** "From the commit the last report named" names a commit
   no file holds, so a new coordinator may never tell the owner what was
   decided without asking.
-- **Order.** How the plan's order, priority and "waited for" rank is not said.
-- **The release gate.** The release task is taken when the exit criteria
-  hold, and one of them, that the checklist passes, is met by that task alone.
-- **After the release's pull request.** Its merge removes the release task, so
-  section 1 finds no open milestone, while
-  steps 3 and 4 of the [release checklist](../release.md#release-checklist),
-  the macOS and the fuzz run, may not have run. Have section 1
-  see both pass before the release's pull request merges (cold-start audit of PR #404).
 - **Starting a session.** Section 3 gives the line, the model and the effort,
   and not the tool that starts it, the environment, the permission mode or what
   to do where the model or the effort cannot be set (the same audit; the tool,

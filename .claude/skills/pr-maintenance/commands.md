@@ -77,12 +77,31 @@ merge_by_squash() {
       -f sha="$(git rev-parse HEAD)" -f commit_title="$title (#<n>)" \
       -F commit_message=@"$work/message.txt" --jq '.sha'
 }
+# No release under way, read last since one can start during the waits. It
+# prints what holds the merge. A pull request free of the rule (SKILL.md,
+# "Merge") leaves `no_release` out.
+no_release() {
+  # The pull requests before main: one merged in between is then done on main.
+  local file task pulls tags last="" last_task=""
+  pulls="$(gh api "repos/$slug/pulls?state=open&per_page=100" --jq '.[].title')" &&
+    git fetch --quiet origin main && tags="$(git ls-remote --tags origin)" || return 2
+  for file in $(git ls-tree --name-only origin/main milestones/ | sort -V); do
+    task="$(git show "origin/main:$file" | awk '$1 == "release" { print $2 }')"
+    if git show origin/main:TODO.md | grep -qF -e "- [ ] **$task**"; then
+      ! grep -wF -e "$task" <<<"$pulls" || return 1
+    else
+      last="$(basename "$file" .txt)" last_task="$task"
+    fi
+  done
+  [ -z "$last" ] || grep -q "refs/tags/v$last\$" <<<"$tags" ||
+    { echo "$last_task is done and v$last has no tag"; return 1; }
+}
 # At the head to merge. `make pr-check` reads what GitHub has, or fails. "Error
 # 3": it names what it could not check. Check that by hand; go on from `wait`.
 # `merge-check.sh` exits 2 when main moved while it ran: run it again.
 PR_CHECK_NUMBER=<n> make pr-check && scripts/ci-state.sh wait &&
   scripts/ci-state.sh verdicts <n> && scripts/merge-check.sh &&
-  scripts/ci-state.sh main && merge_by_squash
+  scripts/ci-state.sh main && no_release && merge_by_squash
 
 # Main's checks of the merge commit, which the merge printed. Exit 2 and
 # "read <commit>": a newer run replaced it; wait again, on that commit.
